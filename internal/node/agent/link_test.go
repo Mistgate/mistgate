@@ -449,6 +449,10 @@ func newHoldLinkServer(t *testing.T, h *harness, fail int) *holdLinkServer {
 		if _, _, err := agentlink.ReadFrame(r.Context(), ws); err != nil { // Hello
 			return
 		}
+		// before HelloAck: the agent has its session as soon as that arrives, and dropLinks may be called at once
+		s.mu.Lock()
+		s.live = append(s.live, ws)
+		s.mu.Unlock()
 		if agentlink.WriteFrame(r.Context(), ws, &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_HelloAck{
 			HelloAck: &agentv1.HelloAck{LinkSupported: true},
 		}}) != nil {
@@ -461,9 +465,6 @@ func newHoldLinkServer(t *testing.T, h *harness, fail int) *holdLinkServer {
 			}
 			return
 		}
-		s.mu.Lock()
-		s.live = append(s.live, ws)
-		s.mu.Unlock()
 		for {
 			if _, _, err := agentlink.ReadFrame(r.Context(), ws); err != nil {
 				return
@@ -780,7 +781,8 @@ func TestAgentLongHeldSessionResetsBackoffDelay(t *testing.T) {
 	}})
 	ls := newHoldLinkServer(t, h, 1) // the first link attempt fails, the second is established and stays up
 	h.a.backoffMin, h.a.backoffMax = 100*time.Millisecond, 800*time.Millisecond
-	h.a.resetAfter, h.a.linkHoldFor = 300*time.Millisecond, 400*time.Millisecond
+	// the hold counts from the failed link attempt and the session starts later: the rest is what a loaded machine may lose
+	h.a.resetAfter, h.a.linkHoldFor = 300*time.Millisecond, time.Second
 	logs := &lockedLogBuffer{}
 	h.a.log = slog.New(slog.NewTextHandler(logs, nil))
 	h.start()
