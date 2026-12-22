@@ -122,27 +122,20 @@ func TestMistWindowsInterop(t *testing.T) {
 	back.Close()
 	send("cut")
 	expect("resumed")
-	stats, err := r.e.Collect(r.ctx)
-	if err != nil || len(stats.Sessions) != 2 || r.out.tcpCalls.Load() != 2 || r.out.udpCalls.Load() != 1 {
-		t.Fatal("resume changed origin or session count")
-	}
 	const firstBytes = 2 * (32768 + 1472)
-	if len(stats.Traffic) != 2 ||
-		stats.Traffic[0] != (plugin.UserTraffic{CredID: "a", InboundID: r.spec.ID, Up: firstBytes, Down: firstBytes}) ||
-		stats.Traffic[1] != (plugin.UserTraffic{CredID: "b", InboundID: r.spec.ID, Up: 32 << 10, Down: 32 << 10}) {
-		t.Fatal("wrong traffic attribution or duplicate delivery")
+	peer := plugin.UserTraffic{CredID: "b", InboundID: r.spec.ID, Up: 32 << 10, Down: 32 << 10}
+	stats := r.settle(t, plugin.UserTraffic{CredID: "a", InboundID: r.spec.ID, Up: firstBytes, Down: firstBytes}, peer)
+	if len(stats.Sessions) != 2 || r.out.tcpCalls.Load() != 2 || r.out.udpCalls.Load() != 1 {
+		t.Fatal("resume changed origin or session count")
 	}
 	if r.apply(t, b).Restarted {
 		t.Fatal("revocation restarted the listener")
 	}
 	send("revoked")
 	expect("isolated")
-	stats, err = r.e.Collect(r.ctx)
-	if err != nil || len(stats.Sessions) != 1 || stats.Sessions[0].CredID != "b" || r.out.tcpCalls.Load() != 2 || r.out.udpCalls.Load() != 1 {
+	stats = r.settle(t, peer)
+	if len(stats.Sessions) != 1 || stats.Sessions[0].CredID != "b" || r.out.tcpCalls.Load() != 2 || r.out.udpCalls.Load() != 1 {
 		t.Fatal("revocation failed to isolate the device")
-	}
-	if len(stats.Traffic) != 1 || stats.Traffic[0] != (plugin.UserTraffic{CredID: "b", InboundID: r.spec.ID, Up: 32 << 10, Down: 32 << 10}) {
-		t.Fatal("unexpected traffic after revocation")
 	}
 	send("close")
 	expect("closed")
