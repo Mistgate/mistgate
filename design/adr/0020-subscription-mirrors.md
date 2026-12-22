@@ -57,8 +57,11 @@ that of the last device instead, for the panel or for a group.
 - A mirror node sees the token and the answer of each request it serves, because it ends the TLS. The no-logging rule
   for tokens, addresses and answers applies there too. Whoever controls a running mirror can read what passes through it
   and, for apps that check no signature, change it.
-- The panel stores only a hash of the token, so it must keep the mirror id and device tags of what it sent: without them
-  it could not write a tombstone after a token changed.
+- A rotated token is gone from the panel's database, so the panel keeps the mirror id and device tags of what it sent:
+  without them it could not write a tombstone for the old link.
+- The panel finds what to revoke by comparing the snapshots it made with the people and devices it has, every few minutes,
+  rather than from each place that disables a person, changes a link or removes a device. A tombstone may come minutes
+  late; the credentials are already gone from the nodes by then.
 - Traffic and expiry figures in a snapshot are as old as the snapshot.
 - Both editions send snapshots over the agent link (0003, 0006). The format uses the standard library only and builds
   for `js/wasm`.
