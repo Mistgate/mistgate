@@ -1033,11 +1033,11 @@ func (s *Service) ExtendUsers(ctx context.Context, req *connect.Request[adminv1.
 	}
 	s.audit(ctx, actor(ctx), "users_extend", map[string]any{"count": len(us), "names": nameList(names), "days": m.Days})
 	if err := s.Recompute(ctx, m.UserIds); err != nil { // a quota period that is due; the sweep does it within a minute anyway
-		s.log.Error("access: recompute after an extension", "err", err)
+		s.log.Error("access: recompute after an extension", "code", "extend_recompute_failed", "err", err)
 	}
 	users, err := s.loadUsers(ctx, m.UserIds...)
 	if err != nil {
-		s.log.Error("access: read the people after an extension", "err", err)
+		s.log.Error("access: read the people after an extension", "code", "extend_read_failed", "err", err)
 	}
 	return connect.NewResponse(&adminv1.ExtendUsersResponse{Users: users}), nil
 }
