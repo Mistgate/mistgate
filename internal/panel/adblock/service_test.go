@@ -29,7 +29,7 @@ type web struct {
 	srv *httptest.Server
 
 	mu       sync.Mutex
-	bodies   map[string]string // address -> list; an absent address answers 503
+	bodies   map[string]string // address -> list, or "redirect:<url>"; an absent address answers 503
 	requests []string
 	headers  []http.Header
 	queries  []string
@@ -47,6 +47,10 @@ func newWeb(t *testing.T) *web {
 		w.mu.Unlock()
 		if !ok {
 			rw.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if to, redirect := strings.CutPrefix(body, "redirect:"); redirect {
+			http.Redirect(rw, r, to, http.StatusFound)
 			return
 		}
 		rw.Header().Set("Content-Encoding", "gzip")
@@ -253,6 +257,7 @@ func TestServiceFallbackAddressAndOldCopy(t *testing.T) {
 	}
 	f.asked(f.later(59 * time.Minute))
 	f.asked(f.later(2*time.Minute), urlA, altA)
+	f.asked(f.later(61*time.Minute), urlA, altA) // a network failure is tried again every hour
 	if n := f.warnings("adblock_list_update_failed", sources[0].file); n != 1 {
 		t.Fatalf("%d warnings within a day, want 1", n)
 	}
@@ -322,9 +327,141 @@ func TestServiceShrunkSourceWaitsAWeek(t *testing.T) {
 	if len(f.published) != 1 || f.copyOf(0) != big {
 		t.Fatal("a copy that lost two thirds replaced the stored one")
 	}
+	// After a restart what the stored copy blocks is read from it.
+	f.restart()
+	f.asked(f.check(), urlA, altA)
+	if f.copyOf(0) != big {
+		t.Fatal("after a restart the smaller copy replaced the stored one")
+	}
 	f.later(7 * 24 * time.Hour)
 	if !f.has("shrunk.example") || f.copyOf(0) == big {
 		t.Fatal("the smaller copy is not taken after 7 days")
+	}
+}
+
+// spoil puts a page where the copy of source i was, with the time of now: it looks new and cannot be read.
+func (f *fixture) spoil(i int) {
+	f.t.Helper()
+	if err := os.WriteFile(f.svc.path(i), []byte("<!DOCTYPE html>"), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.Chtimes(f.svc.path(i), f.now, f.now); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestServiceReadsNoCopyWhileNothingIsNew(t *testing.T) {
+	f := newFixture(t)
+	f.check()
+	f.spoil(0) // a read of one would be logged
+	f.spoil(1)
+	f.web.set(0, "")
+	f.web.set(1, "")
+	f.asked(f.later(25*time.Hour), urlA, altA, urlB, altB)
+	if f.warnings("adblock_copy_unreadable", sources[0].file)+f.warnings("adblock_copy_unreadable", sources[1].file) != 0 {
+		t.Fatalf("a copy was parsed for nothing: %s", f.logs.String())
+	}
+}
+
+func TestServiceDownloadsTheSourcesTogether(t *testing.T) {
+	f := newFixture(t)
+	f.web.set(1, "")
+	f.asked(f.check(), urlA, urlB, altB)
+	f.web.set(1, blockList("b", minBlocking, ""))
+	f.asked(f.later(time.Hour), urlB)                      // the first is one hour old: it stays
+	f.asked(f.later(23*time.Hour+time.Minute), urlA, urlB) // the second is 23 hours old: it goes with the first
+	f.asked(f.later(23 * time.Hour))
+	f.asked(f.later(time.Hour+time.Minute), urlA, urlB)
+
+	young := newFixture(t)
+	young.check()
+	later := young.now.Add(14 * time.Hour) // as if the second copy had come 14 hours after the first
+	if err := os.Chtimes(young.svc.path(1), later, later); err != nil {
+		t.Fatal(err)
+	}
+	young.asked(young.later(24*time.Hour+time.Minute), urlA) // the second is 10 hours old: it waits for its own day
+}
+
+func TestServiceUnreadableCopyIsDownloadedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.check()
+	f.spoil(0)
+	f.web.set(0, "")
+	f.restart()
+	f.asked(f.check(), urlA, altA)
+	if f.has("a0.example") || f.warnings("adblock_copy_unreadable", sources[0].file) != 1 {
+		t.Fatalf("log: %s", f.logs.String())
+	}
+	f.asked(f.later(59 * time.Minute))
+	f.web.set(0, blockList("a", minBlocking, ""))
+	f.asked(f.later(2*time.Minute), urlA) // the copy on disk looks an hour old, and is still owed
+	if !f.has("a0.example") || f.copyOf(0) != blockList("a", minBlocking, "") {
+		t.Fatal("the copy was not replaced")
+	}
+	f.asked(f.later(2 * time.Hour))
+}
+
+func TestServiceRefusedCopyWaitsLongerEachTime(t *testing.T) {
+	f := newFixture(t)
+	f.web.set(0, "<!DOCTYPE html>")
+	f.asked(f.check(), urlA, altA, urlB)
+	for _, hours := range []time.Duration{1, 2, 4, 8, 16, 24, 24} {
+		if got := f.later(hours*time.Hour - time.Minute); slices.Contains(got, urlA) {
+			t.Fatalf("asked before %d hours: %q", hours, got)
+		}
+		if got := f.later(time.Minute); !slices.Contains(got, urlA) {
+			t.Fatalf("not asked after %d hours: %q", hours, got)
+		}
+	}
+}
+
+// Each source passes on its own and the two cannot be built into a list: neither copy is stored.
+func TestServiceStoresNoCopyWithoutAList(t *testing.T) {
+	f := newFixture(t)
+	f.check()
+	a, b := f.copyOf(0), f.copyOf(1)
+	f.web.set(0, blockList("a", minBlocking, "||google.com^\n@@||google.com^\n"))
+	f.web.set(1, blockList("b", minBlocking, "@@||google.com^$badfilter\n"))
+	f.asked(f.later(25*time.Hour), urlA, urlB)
+	if len(f.published) != 1 || f.copyOf(0) != a || f.copyOf(1) != b {
+		t.Fatalf("published %d lists", len(f.published))
+	}
+	if f.warnings("adblock_list_build_failed", "build") != 1 || strings.Contains(f.logs.String(), "google.com") {
+		t.Fatalf("log: %s", f.logs.String())
+	}
+	f.asked(f.later(time.Hour), urlA, urlB)
+	f.asked(f.later(time.Hour))
+	f.asked(f.later(time.Hour), urlA, urlB)
+}
+
+func TestServiceCopyThatCannotBeStored(t *testing.T) {
+	f := newFixture(t)
+	tmp := f.svc.path(0) + ".tmp" // a directory where the copy is written first
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.asked(f.check(), urlA, urlB)
+	if _, err := os.Stat(f.svc.path(0)); !errors.Is(err, fs.ErrNotExist) || !f.has("a0.example") || f.warnings("adblock_list_store_failed", sources[0].file) != 1 {
+		t.Fatalf("copy %v, log: %s", err, f.logs.String())
+	}
+	f.asked(f.later(10 * time.Minute))
+	if err := os.Remove(tmp); err != nil {
+		t.Fatal(err)
+	}
+	f.asked(f.later(50*time.Minute), urlA)
+	if f.copyOf(0) != blockList("a", minBlocking, "") {
+		t.Fatal("the copy was not stored")
+	}
+	f.asked(f.later(time.Hour))
+}
+
+func TestServiceRefusesARedirectToHTTP(t *testing.T) {
+	f := newFixture(t)
+	f.web.set(0, "redirect:http://lists.example/a")
+	f.web.setAt("https://lists.example/a", blockList("a", minBlocking, "")) // the test server records every address as https
+	f.asked(f.check(), urlA, altA, urlB)
+	if f.has("a0.example") {
+		t.Fatal("the redirect was followed")
 	}
 }
 

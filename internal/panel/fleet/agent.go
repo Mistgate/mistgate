@@ -582,7 +582,7 @@ func sessionCloseError(close *SessionClose) error {
 
 // helloInfo takes what the node says about itself. Every string is bounded: they are stored and shown in the UI. vps: this
 // panel serves the link fetch route (LINK FETCH), so a link-only agent that lists link-fetch/1 gets the network table and
-// VPS updates over it, as if it listed nets/1 and update/1. The agent does not list those itself: an older VPS panel would
+// VPS updates over it, as if it listed nets/1 and update/1 (the ad block list comes that way too, by resolver-block/1). The agent does not list those itself: an older VPS panel would
 // then send it updates it cannot fetch.
 func helloInfo(h *agentv1.Hello, vps bool, now time.Time) store.HelloInfo {
 	latest := now.Add(maxClockAhead).Unix()

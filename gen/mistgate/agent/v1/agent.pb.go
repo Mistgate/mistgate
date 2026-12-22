@@ -1835,8 +1835,8 @@ type Hello struct {
 	// by an agent that can also run OS jobs; the panel sends UpdateOs only when it is listed.
 	// "panel-link/1" (NodeSettings.panel_link_url: a link node moves to a new panel link address on its own); only a link node
 	// lists it, an mTLS node ignores the address.
-	// "link-fetch/1": a link-only agent fetches update files and the network table over the link with HelloAck.fetch_token
-	// (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
+	// "link-fetch/1": a link-only agent fetches update files, the network table and the ad block list over the link with
+	// HelloAck.fetch_token (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
 	// cannot fetch; a VPS panel that serves the route reads "link-fetch/1" with "update-link/1" as both.
 	// "sub-host/1": the agent can be the subscription host (NodeSettings.sub_host, StatsBatch.sub_host; see "SUBSCRIPTION HOST").
 	// "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks

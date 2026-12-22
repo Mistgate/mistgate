@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net"
 	"net/netip"
@@ -60,14 +61,14 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 	}
 	nodes, err := s.st.Nodes(ctx, false)
 	if err != nil {
-		return nil, s.internal("nodes", err)
+		return nil, fmt.Errorf("nodes: %w", err)
 	}
 	for _, n := range nodes {
 		own.add(n.Address)
 		own.add(n.IPv6Entry)
 		inbounds, err := s.st.Access().InboundsFull(ctx, n.ID)
 		if err != nil {
-			return nil, s.internal("inbounds", err)
+			return nil, fmt.Errorf("inbounds: %w", err)
 		}
 		for _, in := range inbounds {
 			if in.Inbound.ID == skip {
@@ -75,7 +76,7 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 			}
 			merged, err := s.mergedSettings(in.Profile)
 			if err != nil {
-				return nil, s.internal("open profile secrets", err)
+				return nil, fmt.Errorf("open profile secrets: %w", err)
 			}
 			spec, err := s.buildSpec(in, merged)
 			if err != nil {
@@ -92,7 +93,8 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 	return own, nil
 }
 
-// OwnHosts are the panel's own hosts (ownHostsOf), sorted: names and IP addresses without port or scheme.
+// OwnHosts are the panel's own hosts (ownHostsOf), sorted: names and IP addresses without port or scheme. It logs nothing:
+// a background job asks, and says itself what went wrong, not every time.
 func (s *Service) OwnHosts(ctx context.Context) ([]string, error) {
 	own, err := s.ownHostsOf(ctx, "")
 	if err != nil {
@@ -117,7 +119,7 @@ func (s *Service) realityTargetOwnRefusal(ctx context.Context, f store.AccessInb
 	}
 	own, err := s.ownHostsOf(ctx, f.Inbound.ID)
 	if err != nil {
-		return err
+		return s.internal("own hosts", err)
 	}
 	if own[hostKey(host)] {
 		return coded(connect.CodeInvalidArgument, "reality_target_own", "target", target, "node", f.Node.Name)

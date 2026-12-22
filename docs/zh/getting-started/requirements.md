@@ -89,7 +89,7 @@ Agent 仅会更改下表列出的内容和自身创建的对象：它不会编�
 | sysctl | `/etc/sysctl.d/90-mistgate.conf`：`net.core.default_qdisc = fq`、`net.ipv4.tcp_congestion_control = bbr`，以及至少 16 MiB 的 `net.core.rmem_max` / `net.core.wmem_max`；这些值也会应用到运行中的内核。增大的 UDP 套接字缓冲区有助于 QUIC 在高负载下减少丢包。新的 UDP 中继套接字会从 `net.core.rmem_default` 和 `net.core.wmem_default` 继承至少 1 MiB；`net.ipv4.udp_mem` 仍会限制 UDP 内存总量。`net.netfilter.nf_conntrack_max` 至少为 65,536，`net.netfilter.nf_conntrack_buckets` 至少为 16,384；保留更高的当前值。 | 每次 Agent 启动时 |
 | journald | `/etc/systemd/journald.conf.d/90-mistgate.conf`：`SystemMaxUse=200M`、`RuntimeMaxUse=200M`。文件发生更改时重启 journald。 | 每次 Agent 启动时 |
 | 防火墙：SSH 防护和端口跳跃 | nftables 表 `inet mistgate_node`。 | 每次 Agent 启动时；端口跳跃范围更改时 |
-| AmneziaWG | 接口 `mgawg<port>`、nftables 表 `inet mistgate_awg`（客户端 NAT、MSS 钳制、阻止客户端彼此通信；隧道中除 ping 隧道地址外，无法访问节点上的其他内容）。启用 IPv4 转发；隧道使用 IPv6 时启用 IPv6 转发，并将接口的 `accept_ra=1` 改为 `accept_ra=2`，以便主机保留自己的 IPv6。仅实时设置转发值。无论解析器开启还是关闭，客户端发往 `192.0.2.53` 和 `192.0.2.54` 的查询都不会被转发出节点。 | 节点运行 AmneziaWG 服务器期间 |
+| AmneziaWG | 接口 `mgawg<port>`、nftables 表 `inet mistgate_awg`（客户端 NAT、MSS 钳制、阻止客户端彼此通信；隧道中除 ping 隧道地址以及解析器开启时的 DNS 外，无法访问节点上的其他内容）。启用 IPv4 转发；隧道使用 IPv6 时启用 IPv6 转发，并将接口的 `accept_ra=1` 改为 `accept_ra=2`，以便主机保留自己的 IPv6。仅实时设置转发值。无论解析器开启还是关闭，客户端发往 `192.0.2.53` 和 `192.0.2.54` 的查询都不会被转发出节点。 | 节点运行 AmneziaWG 服务器期间 |
 | 供隧道使用的 Mistgate 解析器 | nftables 表 `inet mistgate_awg_dns`：在 AmneziaWG 隧道内，把隧道自身地址的 53 端口重定向到 15353 端口，把 `192.0.2.54` 的 53 端口重定向到 15354 端口。在已启用的 UFW 中为 UDP 和 TCP 的 15353、15354 添加允许规则。 | 仅当节点的解析器开启时 |
 | WARP | 接口 `mgwarp`、路由表 51820（规则优先级为 90 和 110）、nftables 表 `inet mistgate_warp`。 | 节点使用 WARP 期间 |
 | UDP 交付检测 | 临时 nftables 表 `inet mistgate_udpcheck`，只会在优先级 -500 的 prerouting 处统计并丢弃带有检测 8 字节标记的数据报；检测结束或保留时间到期后移除此表。 | UDP 交付检测运行期间 |
