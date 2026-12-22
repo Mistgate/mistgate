@@ -14,6 +14,7 @@ import { useClientLogs } from "./client-logs";
 import { BlockedList, DeviceRow, IdleBadge, IdleNote, LinkDeviceRows, RowMenu, Secondary, Seen, SharedRow, Tile, splitDevices } from "./link-devices";
 import { nowSec } from "./format";
 import type { BlockedN, DeviceN as Device, UserN as User } from "./model";
+import { RouterCards } from "./router-card";
 import { TelegramSection, telegramShown } from "./telegram-proxy";
 import { useTx } from "./t";
 import { TrustTunnelSection, trustTunnelShown } from "./trusttunnel-key";
@@ -22,7 +23,7 @@ import { ConnectionCounts } from "./user-connection";
 import { CardHead, P } from "./user-bits";
 
 /**
- * The Devices tab: the places taken (dots and the sentence), the routers (when there are any), the apps on the link, the AmneziaVPN keys, TrustTunnel, the blocked ones,
+ * The Devices tab: the places taken (dots and the sentence), a card for each router (router-card.tsx), the apps on the link, the AmneziaVPN keys, TrustTunnel, the blocked ones,
  * the Telegram proxy and what the nodes saw (user-connection.tsx). Every device row is alike (link-devices.tsx: the tile, the name over
  * one quiet line, the status, the ⋯). A way the person does not have and has nothing in is left out; "in the only count mode" a person
  * over the limit gets one quiet line on why nothing is refused. Logs for support live on their own tab, but a device of the Mistgate app
@@ -125,16 +126,7 @@ export function DevicesPanel({
         </section>
       )}
 
-      {routers.length > 0 && (
-        <section className="up-card">
-          <CardHead title={t("up.routers")}>
-            <span className="up-lc up-r">{t("up.routersHint")}</span>
-          </CardHead>
-          <ul className="up-rts">
-            <LinkDeviceRows devices={routers} nodeName={nodeName} now={now} onChanged={actions.refresh} logs={logs} />
-          </ul>
-        </section>
-      )}
+      <RouterCards devices={routers} nodeName={nodeName} nodeCountry={nodeCountry} now={now} onChanged={actions.refresh} logs={logs} />
 
       {showSub && (
         <section className="up-card">

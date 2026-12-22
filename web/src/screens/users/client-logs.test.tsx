@@ -210,6 +210,34 @@ describe("asking a device for its logs", () => {
     expect([...document.querySelectorAll(".up-mn")].at(-1)!.textContent).toContain("Request logs");
   });
 
+  it("says on a router's card that its logs were asked for", async () => {
+    ops.listClientDebug.mockResolvedValue({ items: [logInfo({ deviceId: "dev_rt", deviceModel: "Home router" })] });
+    await mount([device("dev_rt", "Home router", { platform: "linux", osVersion: "KeeneticOS 5.1.8" })]);
+    const label = [...document.querySelectorAll(".up-rtr header [aria-label]")].find((e) => e.textContent === en["clientlogs.badge.open"]);
+    expect(label?.getAttribute("aria-label")).toContain("Asked by adm_owner");
+    await menu("Home router");
+    expect(items()).toContain(en["clientlogs.cancelAsk"]);
+    expect(items()).not.toContain("Request logs");
+  });
+
+  it("does not carry a note and the switch that were not sent over to another device", async () => {
+    ops.listClientDebug.mockResolvedValue({ items: [] });
+    ops.requestClientDebug.mockResolvedValue({ request: logInfo({}) });
+    await mount([device("dev_pc", "Office PC"), device("dev_mac", "Studio Mac")], owner, "logs");
+    await click(button(`${en["clientlogs.ask"]}: Office PC`));
+    const note = () => dialog().querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note(), "only for the office");
+      note().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(dialog().querySelector<HTMLElement>("[role=switch]")!);
+    await click(button(en["users.cancel"], dialog()));
+    await click(button(`${en["clientlogs.ask"]}: Studio Mac`));
+    expect(note().value).toBe("");
+    await click(button(en["clientlogs.send"], dialog()));
+    expect(ops.requestClientDebug).toHaveBeenCalledWith({ deviceId: "dev_mac", note: "", level: "info" });
+  });
+
   it("keeps the window open and says why when the panel refuses", async () => {
     ops.listClientDebug.mockResolvedValue({ items: [] });
     ops.requestClientDebug.mockRejectedValue(new ConnectError("this device already has an open request", Code.FailedPrecondition));

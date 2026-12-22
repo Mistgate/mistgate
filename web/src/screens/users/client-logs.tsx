@@ -243,7 +243,9 @@ export function useClientLogs(userId: string): { ctl: LogsCtl | undefined; dialo
   const bundle = deleting !== null && (logView(deleting) === "received" || logView(deleting) === "unasked");
   const dialogs = (
     <>
+      {/* a window of its own for each device: a note written for one and not sent does not turn up in the request to another */}
       <RequestLogsModal
+        key={asking?.id}
         device={asking}
         open={askOpen}
         onOpenChange={setAskOpen}

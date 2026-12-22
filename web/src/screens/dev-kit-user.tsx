@@ -35,7 +35,7 @@ import { GoneCard, UserDetail, userTabs, type UserTab } from "./users/user-detai
 // state: ok (alice: active, 38 GB of 100) | over (the quota is used up) | exp (the term ended) | off (disabled) | new (never connected) | full (every place
 //   is taken) | groups (ten groups) | tt-off | tt-none | tt-nol (a key and no link) | tt-paused (a key on hold) | track (over the limit, only counted) |
 //   pw-removed (alice's page password was removed) | pw-off (the instance asks for no page password) | alert (an open alert about alice) | logs (devices of the Mistgate app and what came of their logs) |
-//   router (a Keenetic router at home beside the apps and a key) | routers (its other states: offline, not renamed, the link changed, inactive) | gone (the person was just deleted)
+//   router (a Keenetic router at home beside the apps and a key) | routers (its other states: offline, not renamed, on two nodes, the link changed, inactive) | gone (the person was just deleted)
 // ui: dirty (a limit changed: the save bar) | group | newgroup | dns | menu | qr (the TrustTunnel QR) | link-qr | pw (the page password shown) | pw-change | pw-remove (the question in the block) | pw-changed (a change made: the new password) | pw-restored (brought back) |
 //   reset | delete | add (add a key) | hover (a day of the chart) | tgqr | extra-add (the list of groups to add) | extra-menu (the menu of a chip) |
 //   extra-confirm-add | extra-confirm-remove | extra-confirm-main | extra-confirm-none (the window of a change of groups, on made-up impact)
@@ -155,7 +155,7 @@ export function changeDemoOf(ui: string): ChangeDemo | null {
 
 const router = (over: object) =>
   dev({ platform: "linux", model: "Роутер дома", osVersion: "KeeneticOS 5.1.8", client: "Mistgate/0.3.1", enrolled: true, fingerprint: "c41f07", usedBytes: 64.2 * GB, firstSeenUnix: NOW - 26 * D, lastSeenUnix: NOW - 12 * 60, lastOnlineUnix: NOW - 60, ...over });
-/** The devices of the two router scenes: a home as the board draws it, and the router row in its other states. */
+/** The devices of the two router scenes: a home as the board draws it, and the router card in all its states. */
 const routerDevices = (state: string) => {
   const pc = dev({ id: "dev_pc", platform: "windows", model: "Desktop-Alice", osVersion: "Windows 11 24H2", client: "Mistgate/0.3.1", online: true, onlineNodeIds: [id("de1")], fingerprint: "3ef1d8", usedBytes: 21.4 * GB, firstSeenUnix: NOW - 28 * D, lastSeenUnix: NOW - 60, enrolled: true });
   if (state === "router")
@@ -166,11 +166,12 @@ const routerDevices = (state: string) => {
       dev({ id: "dev_ipad", kind: DeviceKind.KEY, platform: "android", model: "Телевизор", protocols: ["awg"], awgProfileId: "p_awg", awgProfileName: "AmneziaWG 3.1", awgVersion: "3.1", address: "10.66.4.2", lastHandshakeUnix: NOW - D, firstSeenUnix: NOW - 20 * D }),
     ];
   return [
-    router({ id: "dev_rt", lastSeenUnix: NOW - 40 * 60, lastOnlineUnix: NOW - 3 * H }),
+    router({ id: "dev_rt", online: true, onlineNodeIds: [id("de1")] }),
+    router({ id: "dev_rt5", model: "Офис", lastSeenUnix: NOW - D, lastOnlineUnix: NOW - 3 * H, fingerprint: "f2a960" }),
     router({ id: "dev_rt2", model: "Hero (KN-1012)", online: true, onlineNodeIds: [id("de1")], fingerprint: "90ab3e" }),
+    router({ id: "dev_rt6", model: "Мастерская", online: true, onlineNodeIds: [id("de1"), id("fi1")], fingerprint: "5d08c7" }),
     router({ id: "dev_rt3", model: "Дача", online: true, onlineNodeIds: [id("fi1")], lastSeenUnix: NOW - 2 * D, enrolLinkStale: true, fingerprint: "17d2c5" }),
     router({ id: "dev_rt4", model: "Старый роутер", osVersion: "KeeneticOS 4.3.6", client: "Mistgate/0.3.0", lastSeenUnix: NOW - 40 * D, lastOnlineUnix: NOW - 40 * D, idle: true, idleSinceUnix: NOW - 40 * D, fingerprint: "6be804" }),
-    pc,
   ];
 };
 
@@ -424,11 +425,12 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "user-dv-menu", state: "ok", title: "The menu of a device", w: 1440, h: 900, params: "&tab=devices&ui=menu" },
   { id: "user-dv-full", state: "full", title: "Every place taken: the amber line, the shared place, the banner", w: 1440, h: 1500, params: "&tab=devices" },
   { id: "user-dv-track", state: "track", title: "Over the limit in the only-count mode: the quiet line, no banner", w: 1440, h: 900, params: "&tab=devices" },
-  { id: "user-dv-router", state: "router", title: "A Keenetic router at home, above the apps", w: 1440, h: 1500, params: "&tab=devices" },
+  { id: "user-dv-router", state: "router", title: "A Keenetic router at home: its card above the apps", w: 1440, h: 1500, params: "&tab=devices" },
   { id: "user-dv-router-light", state: "router", title: "The router on the light theme", w: 1440, h: 1500, params: "&tab=devices&theme=light" },
   { id: "user-dv-router-phone", state: "router", title: "The router on a phone", w: 400, h: 2400, params: "&tab=devices" },
   { id: "user-dv-router-fa", state: "router", title: "The router right to left", w: 1440, h: 1500, params: "&tab=devices&lang=fa" },
-  { id: "user-dv-routers", state: "routers", title: "Routers: offline, not renamed, the link changed, inactive", w: 1440, h: 1100, params: "&tab=devices" },
+  { id: "user-dv-routers", state: "routers", title: "Routers: online, offline, not renamed, on two nodes, the link changed, inactive", w: 1440, h: 1500, params: "&tab=devices" },
+  { id: "user-dv-routers-phone", state: "routers", title: "The same routers on a phone", w: 400, h: 2000, params: "&tab=devices" },
   { id: "user-dv-new", state: "new", title: "No device yet", w: 1440, h: 900, params: "&tab=devices" },
   { id: "user-dv-add", state: "ok", title: "Add a key (the window of the product)", w: 1440, h: 900, params: "&tab=devices&ui=add" },
   { id: "user-dv-tt-off", state: "tt-off", title: "TrustTunnel off", w: 1440, h: 1100, params: "&tab=devices" },
