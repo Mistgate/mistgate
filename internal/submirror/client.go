@@ -1,7 +1,10 @@
 package submirror
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/hpke"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
@@ -43,21 +46,26 @@ const (
 var clientHeaders = []string{"X-Mistgate-Caps", "If-None-Match", "User-Agent", "X-Ver-Os"}
 
 // ClientKey opens the requests of the clients.
-type ClientKey struct{ key *ecdh.PrivateKey }
+type ClientKey struct {
+	key    hpke.PrivateKey
+	public string
+}
 
 // NewClientKey makes the key of a secret of 32 bytes, vault.Derive(ClientKeyLabel).
 func NewClientKey(secret []byte) *ClientKey {
 	k, err := ecdh.X25519().NewPrivateKey(secret)
-	if err != nil { // only for another length, and in FIPS mode
+	if err != nil { // only for another length
 		panic(err)
 	}
-	return &ClientKey{k}
+	key, err := hpke.NewDHKEMPrivateKey(k)
+	if err != nil { // only for another curve
+		panic(err)
+	}
+	return &ClientKey{key: key, public: base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes())}
 }
 
 // Public is the public half as sync names it.
-func (k *ClientKey) Public() string {
-	return base64.RawURLEncoding.EncodeToString(k.key.PublicKey().Bytes())
-}
+func (k *ClientKey) Public() string { return k.public }
 
 // ClientRequest is an opened request.
 type ClientRequest struct {
@@ -73,11 +81,11 @@ func (k *ClientKey) Open(raw []byte) (*ClientRequest, error) {
 	if len(raw) < clientEnc+tagSize || len(raw) > MaxClientRequest {
 		return nil, ErrInvalid
 	}
-	from, err := hpkeReceive(k.key, raw[:clientEnc], []byte(clientInfo))
+	to, err := hpke.NewRecipient(raw[:clientEnc], k.key, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte(clientInfo))
 	if err != nil {
 		return nil, ErrInvalid
 	}
-	plain, err := from.open(nil, raw[clientEnc:])
+	plain, err := to.Open(nil, raw[clientEnc:])
 	if err != nil {
 		return nil, ErrInvalid
 	}
@@ -89,11 +97,14 @@ func (k *ClientKey) Open(raw []byte) (*ClientRequest, error) {
 	if json.Unmarshal(plain, &in) != nil {
 		return nil, ErrInvalid
 	}
-	q := &ClientRequest{ID: base64.RawURLEncoding.EncodeToString(raw[:clientEnc]), Time: in.Time, Key: in.Key, Header: http.Header{}, answer: from.export(clientExport, 32)}
+	q := &ClientRequest{ID: base64.RawURLEncoding.EncodeToString(raw[:clientEnc]), Time: in.Time, Key: in.Key, Header: http.Header{}}
 	for name, value := range in.Headers {
 		if v, ok := value.(string); ok && slices.Contains(clientHeaders, http.CanonicalHeaderKey(name)) && !strings.ContainsFunc(v, unicode.IsControl) {
 			q.Header.Set(name, v)
 		}
+	}
+	if q.answer, err = to.Export(clientExport, 32); err != nil {
+		return nil, ErrInvalid
 	}
 	return q, nil
 }
@@ -124,7 +135,11 @@ func (q *ClientRequest) Seal(status int, header http.Header, body []byte) ([]byt
 	binary.BigEndian.PutUint32(inside, uint32(len(packed)))
 	copy(inside[4:], packed)
 
-	aead, err := newGCM(q.answer)
+	block, err := aes.NewCipher(q.answer)
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	aead, err := cipher.NewGCM(block)
 	if err != nil {
 		return nil, ErrInvalid
 	}

@@ -39,13 +39,10 @@ of the request, not by the agent's session.
 - The format has a version. Another repository implements it from the byte layout and the fixed test vector.
 
 **The Mistgate client goes through a mirror sealed.** It needs no snapshots, since it keeps the last answer itself; it needs a way
-to the living panel. Its device key is a lasting secret, so a mirror never sees it. The client seals its sync with HPKE (RFC 9180)
-for a key of the panel, and the panel seals the answer with a key exported from the same context. The node passes
-bytes it can neither read nor forge.
+to the living panel. Its device key is a lasting secret, so a mirror never sees it. The client seals its sync with HPKE
+(RFC 9180, `crypto/hpke`) for a key of the panel, and the panel seals the answer with a key exported from the same context. The
+node passes bytes it can neither read nor forge.
 
-- The panel's side is written on the primitives of the standard library. With `crypto/hpke` and all its suites the sealed sync took
-  104 KiB of the 120 the public Worker had left, without it 53. The tests compare it with `crypto/hpke` and with the published
-  vector of the suite.
 - The format is `internal/submirror/client.go`, and its bytes are frozen with test vectors made outside Go. Another format gets another
   path and another field of sync.
 - Sync names the mirrors and the public key (`mirrors`) to a client that announced `mirrors=2`, in every answer while there is a

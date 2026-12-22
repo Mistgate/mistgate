@@ -6,14 +6,18 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/hpke"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,7 +176,18 @@ func sealFor(t *testing.T, public string, plain string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	enc, sealed, _ := hpkeSend(t, pub, []byte(clientInfo), nil, []byte(plain), "")
+	to, err := hpke.NewDHKEMPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, s, err := hpke.NewSender(to, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte(clientInfo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := s.Seal(nil, []byte(plain))
+	if err != nil {
+		t.Fatal(err)
+	}
 	return append(enc, sealed...)
 }
 
@@ -186,23 +201,39 @@ func TestClientRequestOpen(t *testing.T) {
 	if q.Time != 5 || q.Key != "k" || len(q.Header) != 2 || q.Header.Get("X-Mistgate-Caps") != "v=1" || q.Header.Get("X-Ver-OS") != "11" {
 		t.Fatalf("opened %+v", q)
 	}
-	changed := bytes.Clone(good)
-	changed[0] ^= 1
-	masked := bytes.Clone(good) // X25519 ignores this bit: the same request must not pass for another one
-	masked[31] ^= 0x80
-	for name, raw := range map[string][]byte{
+	refused := map[string][]byte{
 		"nothing":     nil,
 		"short":       good[:47],
 		"cut":         good[:len(good)-1],
-		"changed":     changed,
-		"masked bit":  masked,
-		"zero point":  append(make([]byte, 32), good[32:]...),
+		"short enc":   good[1:],
+		"long enc":    slices.Insert(bytes.Clone(good), 32, 0),
 		"enc only":    good[:32],
 		"another key": sealFor(t, NewClientKey(bytes.Repeat([]byte{8}, 32)).Public(), `{}`),
 		"no JSON":     sealFor(t, k.Public(), "hello"),
 		"too large":   sealFor(t, k.Public(), "{}"+strings.Repeat(" ", MaxClientRequest)),
+	}
+	for i := range good {
+		bad := bytes.Clone(good)
+		bad[i] ^= 0x80 // of byte 31 too, where X25519 ignores it: the same request must not pass for another one
+		refused[fmt.Sprintf("byte %d", i)] = bad
+	}
+	for _, point := range []string{ // of a small order: with any key the secret is zeros, which everybody knows
+		"0000000000000000000000000000000000000000000000000000000000000000",
+		"0100000000000000000000000000000000000000000000000000000000000000",
+		"e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+		"5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+		"ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+		"edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+		"eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
 	} {
-		if q, err := k.Open(raw); !errors.Is(err, ErrInvalid) || q != nil {
+		enc, err := hex.DecodeString(point)
+		if err != nil || len(enc) != 32 {
+			t.Fatal(point, err)
+		}
+		refused["point "+point] = append(enc, good[32:]...)
+	}
+	for name, raw := range refused { // all with the very same error: nothing says what was wrong
+		if q, err := k.Open(raw); err != ErrInvalid || q != nil {
 			t.Errorf("%s: %+v, %v", name, q, err)
 		}
 	}
