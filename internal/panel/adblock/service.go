@@ -17,8 +17,11 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 )
 
@@ -30,14 +33,15 @@ const (
 	warnEvery    = 24 * time.Hour // the same failure is logged once in this time
 	fetchTimeout = 2 * time.Minute
 	reloadPause  = 3 * time.Second // after a Reload, so that saves in a row make one list
+	retryEvery   = time.Minute     // how often Retry is taken
 )
 
 // sources are Hagezi Multi Normal and the AdGuard DNS filter, both GPL-3.0: downloaded while the panel runs, never shipped
 // with Mistgate (NOTICE). The url is also what the built list names as the source, whichever address the copy came from.
-var sources = [...]struct{ file, url, fallback string }{
-	{"hagezi.txt", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/multi.txt",
+var sources = [...]struct{ id, file, url, fallback string }{
+	{"hagezi_normal", "hagezi.txt", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/multi.txt",
 		"https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/multi.txt"},
-	{"adguard.txt", "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
+	{"adguard_dns", "adguard.txt", "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
 		"https://cdn.jsdelivr.net/gh/AdguardTeam/AdGuardSDNSFilter@gh-pages/Filters/filter.txt"},
 }
 
@@ -57,7 +61,8 @@ type Config struct {
 	Log        *slog.Logger
 }
 
-// Service keeps the built list up to date. It runs in one goroutine (Run) and keeps no parsed list between two builds.
+// Service keeps the built list up to date. It runs in one goroutine (Run) and keeps no parsed list between two builds. The
+// other goroutines call Reload, Retry, Lists and Check.
 type Service struct {
 	cfg    Config
 	sha    string   // of the published list, "" before the first one
@@ -67,6 +72,14 @@ type Service struct {
 	warned map[string]time.Time
 	reload chan struct{}
 	settle func(context.Context) // the pause after a Reload; a test holds it
+
+	unneeded   bool // no node uses the list
+	builtNames uint32
+	builtUnix  int64
+	status     atomic.Pointer[adminv1.GetAdblockListsResponse] // what Lists returns, never changed once stored
+	retryNow   chan struct{}
+	retried    atomic.Int64 // when Retry was last taken, in nanoseconds
+	checking   sync.Mutex   // one Check at a time
 }
 
 // sourceState is what is remembered of a source between two checks.
@@ -74,6 +87,31 @@ type sourceState struct {
 	blocking int           // names the stored copy blocks, 0 = not known: what KeepOld compares with
 	retry    time.Time     // set while a download is owed after a failure
 	pause    time.Duration // the last pause after a copy that did not pass
+
+	code       string // why the last attempt failed (AdblockList.error_code), "" = it did not
+	unreadable bool   // the stored copy cannot be used
+	fetching   bool
+}
+
+// failure is why a copy did not pass, with the code AdblockList.error_code has for it.
+type failure struct {
+	code string
+	err  error
+}
+
+func (f failure) Error() string { return f.err.Error() }
+func (f failure) Unwrap() error { return f.err }
+
+// codeOf is the error_code of a failed download: without one of its own, no usable answer came.
+func codeOf(err error) string {
+	var f failure
+	switch {
+	case errors.Is(err, errCanary):
+		return "canary"
+	case errors.As(err, &f):
+		return f.code
+	}
+	return "unreachable"
 }
 
 // download is a copy that passed its checks and is not stored yet.
@@ -99,7 +137,9 @@ func New(cfg Config) *Service {
 		case <-time.After(reloadPause):
 		}
 	}
-	return &Service{cfg: cfg, warned: map[string]time.Time{}, reload: make(chan struct{}, 1), settle: settle}
+	s := &Service{cfg: cfg, warned: map[string]time.Time{}, reload: make(chan struct{}, 1), retryNow: make(chan struct{}, 1), settle: settle}
+	s.publish()
+	return s
 }
 
 // Reload makes Run check in a few seconds instead of at its next turn: the owner's rules changed. It may be called from
@@ -111,7 +151,86 @@ func (s *Service) Reload() {
 	}
 }
 
-// Run checks the lists at the start, then every 10 minutes and shortly after a Reload, until ctx ends.
+// Retry forgets the pauses after the failed downloads and makes Run check at once. It is taken once a minute, false
+// otherwise. It may be called from any goroutine and never waits.
+func (s *Service) Retry() bool {
+	now, last := s.cfg.Now().UnixNano(), s.retried.Load()
+	since := now - last // below 0: the clock was put back
+	if last != 0 && since >= 0 && since < int64(retryEvery) || !s.retried.CompareAndSwap(last, now) {
+		return false
+	}
+	select {
+	case s.retryNow <- struct{}{}:
+	default: // a check is owed already
+	}
+	return true
+}
+
+// forgetPauses makes every download that is owed due now.
+func (s *Service) forgetPauses() {
+	for i := range s.src {
+		if !s.src[i].retry.IsZero() {
+			// Not zero: the copy on disk may look new and the download still be owed.
+			s.src[i].retry, s.src[i].pause = s.cfg.Now(), 0
+		}
+	}
+}
+
+// Lists says how the lists stand, as Run last saw them. It may be called from any goroutine and never waits; the answer
+// must not be changed.
+func (s *Service) Lists() *adminv1.GetAdblockListsResponse { return s.status.Load() }
+
+// publish makes what is known of the lists now the answer of Lists.
+func (s *Service) publish() {
+	r := &adminv1.GetAdblockListsResponse{BuiltNames: s.builtNames, BuiltUnix: s.builtUnix}
+	for i, src := range sources {
+		st := s.src[i]
+		l := &adminv1.AdblockList{Id: src.id, Url: src.url}
+		if fi, err := os.Stat(s.path(i)); err == nil {
+			l.UpdatedUnix, l.Names = fi.ModTime().Unix(), uint32(st.blocking)
+		}
+		code := st.code
+		if code == "" && st.unreadable {
+			code = "unreadable"
+		}
+		switch {
+		case s.unneeded:
+			l.State = adminv1.AdblockListState_ADBLOCK_LIST_STATE_NOT_NEEDED
+		case st.fetching:
+			l.State = adminv1.AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING
+		case code != "":
+			l.State, l.ErrorCode = adminv1.AdblockListState_ADBLOCK_LIST_STATE_FAILED, code
+			if !st.retry.IsZero() {
+				l.NextTryUnix = st.retry.Unix()
+			}
+		case l.UpdatedUnix != 0:
+			l.State = adminv1.AdblockListState_ADBLOCK_LIST_STATE_READY
+		default: // the first download is still to come
+			l.State = adminv1.AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING
+		}
+		r.Lists = append(r.Lists, l)
+	}
+	s.status.Store(r)
+}
+
+// count reads the stored copies whose names are not counted yet, so that a panel that needs no list still says what it has.
+func (s *Service) count(ctx context.Context) {
+	read := false
+	for i := range sources {
+		if s.src[i].blocking != 0 || s.src[i].unreadable {
+			continue
+		}
+		if _, err := os.Stat(s.path(i)); err == nil {
+			s.stored(ctx, i)
+			read = true
+		}
+	}
+	if read {
+		debug.FreeOSMemory()
+	}
+}
+
+// Run checks the lists at the start, then every 10 minutes and shortly after a Reload or a Retry, until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(checkEvery)
 	defer t.Stop()
@@ -120,6 +239,8 @@ func (s *Service) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-t.C:
+		case <-s.retryNow:
+			s.forgetPauses()
 		case <-s.reload:
 			// Every new list is a download of megabytes by every node: what is saved during the pause goes into this one.
 			s.settle(ctx)
@@ -139,7 +260,10 @@ func (s *Service) check(ctx context.Context) {
 		s.warn(ctx, "nodes", "adblock_nodes_read_failed", "ad block lists: cannot read the nodes", err)
 		return
 	}
+	s.unneeded = !needed
+	defer s.publish()
 	if !needed {
+		s.count(ctx)
 		return
 	}
 	// Without them the list could block the panel or a node: no list is built until they can be read.
@@ -193,16 +317,28 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, rules
 	var fresh [len(sources)]download // stored only once a list has been built with them
 	var tried [len(sources)]bool
 	got := false
+	for i := range sources {
+		s.src[i].fetching = due[i]
+	}
+	defer func() {
+		for i := range s.src {
+			s.src[i].fetching = false
+		}
+	}()
 	fetch := func(i int) {
 		tried[i] = true
+		s.src[i].fetching = true
+		s.publish()
 		d, refused, err := s.download(ctx, i, now)
 		if err != nil {
+			s.src[i].fetching, s.src[i].code = false, codeOf(err)
 			if refused {
 				s.backOff(i, now)
 			} else {
 				s.src[i].retry = now.Add(retryAfter)
 			}
 			s.warn(ctx, sources[i].file, "adblock_list_update_failed", "ad block list not updated", err)
+			s.publish()
 			return
 		}
 		fresh[i], got = d, true
@@ -236,24 +372,30 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, rules
 	if len(lists) == 0 {
 		return
 	}
-	out, err := Build(lists, rules, own)
+	out, names, err := build(lists, rules, own)
 	if err != nil {
 		// ponytail: a list that cannot be built holds back both new copies, also when only one of them is at fault. Building
 		// with one new and one stored copy would tell which; do that if it ever happens.
 		for i := range fresh {
 			if fresh[i].list != nil {
 				s.backOff(i, now)
+				s.src[i].code = "build_failed"
+			} else if !got && s.src[i].code == "" {
+				s.src[i].code = "build_failed"
 			}
 		}
 		s.warn(ctx, "build", "adblock_list_build_failed", "ad block list not built", err)
 		return
 	}
 	for i := range fresh {
+		if s.src[i].code == "build_failed" && s.src[i].retry.IsZero() { // with a download owed, what is built is the old copy
+			s.src[i].code = ""
+		}
 		if fresh[i].list == nil {
 			continue
 		}
 		if err := s.store(i, fresh[i].data, now); err != nil {
-			s.src[i].retry = now.Add(retryAfter)
+			s.src[i].retry, s.src[i].code = now.Add(retryAfter), "store_failed"
 			s.warn(ctx, sources[i].file, "adblock_list_store_failed", "ad block list copy not stored", err)
 			continue
 		}
@@ -263,6 +405,7 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, rules
 	sum := sha256.Sum256(out)
 	if sha := hex.EncodeToString(sum[:]); sha != s.sha {
 		s.sha = sha
+		s.builtNames, s.builtUnix = uint32(names), now.Unix()
 		s.cfg.Publish(out)
 		s.cfg.Log.Info("ad block list built", "bytes", len(out), "sources", len(lists))
 	}
@@ -288,11 +431,12 @@ func (s *Service) stored(ctx context.Context, i int) *List {
 	s.src[i].blocking = 0
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
+			s.src[i].unreadable = true
 			s.warn(ctx, sources[i].file, "adblock_copy_unreadable", "ad block list copy unusable", err)
 		}
 		return nil
 	}
-	s.src[i].blocking = l.Blocking
+	s.src[i].blocking, s.src[i].unreadable = l.Blocking, false
 	return l
 }
 
@@ -338,7 +482,7 @@ func (s *Service) download(ctx context.Context, i int, now time.Time) (d downloa
 				if !KeepOld(s.src[i].blocking, l.Blocking, age) {
 					return download{data, l}, false, nil
 				}
-				err = fmt.Errorf("adblock: %d blocked names, the stored copy has %d", l.Blocking, s.src[i].blocking)
+				err = failure{"shrunk", fmt.Errorf("adblock: %d blocked names, the stored copy has %d", l.Blocking, s.src[i].blocking)}
 			}
 			refused = true
 		}
@@ -360,7 +504,7 @@ func (s *Service) get(ctx context.Context, url string) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("adblock: status %d", resp.StatusCode)
+		return nil, failure{"http_status", fmt.Errorf("adblock: status %d", resp.StatusCode)}
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, maxSource+1))
 }

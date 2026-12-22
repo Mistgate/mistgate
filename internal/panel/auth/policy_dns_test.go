@@ -49,3 +49,20 @@ func TestResolverRulesProcedurePolicy(t *testing.T) {
 		}
 	}
 }
+
+// The ad block lists: every admin reads them and checks a name, only the owner has them downloaded again, no token does
+// either.
+func TestAdblockProcedurePolicy(t *testing.T) {
+	for path, want := range map[string]string{
+		adminv1connect.DnsServiceGetAdblockListsProcedure:    store.RoleReadonly,
+		adminv1connect.DnsServiceCheckAdblockDomainProcedure: store.RoleReadonly,
+		adminv1connect.DnsServiceRetryAdblockListsProcedure:  store.RoleOwner,
+	} {
+		if got := ProcedureRole(path); got != want {
+			t.Errorf("%s needs %s, want %s", path, got, want)
+		}
+		if _, ok := TokenAccess(path); ok {
+			t.Errorf("%s is open to tokens", path)
+		}
+	}
+}

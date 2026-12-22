@@ -95,6 +95,7 @@ type Service struct {
 	// Set by BlockingWith, nil on a panel without blocking (rules.go).
 	cleanName    func(string) (string, bool)
 	rulesChanged func()
+	lists        AdblockLists                                            // ListsWith, nil on a panel without blocking (adblock.go)
 	swapSetting  func(ctx context.Context, key, old, value string) error // the store's; a test comes in between
 }
 

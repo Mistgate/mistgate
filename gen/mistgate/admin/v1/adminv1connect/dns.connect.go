@@ -63,6 +63,15 @@ const (
 	// DnsServiceSetResolverRulesProcedure is the fully-qualified name of the DnsService's
 	// SetResolverRules RPC.
 	DnsServiceSetResolverRulesProcedure = "/mistgate.admin.v1.DnsService/SetResolverRules"
+	// DnsServiceGetAdblockListsProcedure is the fully-qualified name of the DnsService's
+	// GetAdblockLists RPC.
+	DnsServiceGetAdblockListsProcedure = "/mistgate.admin.v1.DnsService/GetAdblockLists"
+	// DnsServiceRetryAdblockListsProcedure is the fully-qualified name of the DnsService's
+	// RetryAdblockLists RPC.
+	DnsServiceRetryAdblockListsProcedure = "/mistgate.admin.v1.DnsService/RetryAdblockLists"
+	// DnsServiceCheckAdblockDomainProcedure is the fully-qualified name of the DnsService's
+	// CheckAdblockDomain RPC.
+	DnsServiceCheckAdblockDomainProcedure = "/mistgate.admin.v1.DnsService/CheckAdblockDomain"
 )
 
 // DnsServiceClient is a client for the mistgate.admin.v1.DnsService service.
@@ -95,6 +104,20 @@ type DnsServiceClient interface {
 	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION
 	// "unavailable_in_edition: feature=node_blocking" on the Cloudflare edition, which has no blocking.
 	SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error)
+	// The ad block lists of the blocking on the node resolver. All three calls answer UNIMPLEMENTED on a panel without
+	// blocking (the Cloudflare edition).
+	//
+	// How the downloads of the lists stand.
+	GetAdblockLists(context.Context, *connect.Request[v1.GetAdblockListsRequest]) (*connect.Response[v1.GetAdblockListsResponse], error)
+	// Forgets the pause after a failed download and has the lists checked at once (owner only). It does not wait for a
+	// download. RESOURCE_EXHAUSTED "adblock_retry_too_soon" within a minute of the last one.
+	RetryAdblockLists(context.Context, *connect.Request[v1.RetryAdblockListsRequest]) (*connect.Response[v1.RetryAdblockListsResponse], error)
+	// What the block list does with a name, as the panel would build it now from the stored copies of the lists, the owner's
+	// rules and its own names. Only rules on the name itself and on its parents count: a node also blocks a name by the target
+	// of its CNAME, which is not seen here. The name is not logged. INVALID_ARGUMENT "adblock_domain_invalid";
+	// FAILED_PRECONDITION "adblock_list_not_ready" while no list is stored; ABORTED "adblock_check_busy" while another check
+	// runs.
+	CheckAdblockDomain(context.Context, *connect.Request[v1.CheckAdblockDomainRequest]) (*connect.Response[v1.CheckAdblockDomainResponse], error)
 }
 
 // NewDnsServiceClient constructs a client for the mistgate.admin.v1.DnsService service. By default,
@@ -168,6 +191,24 @@ func NewDnsServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(dnsServiceMethods.ByName("SetResolverRules")),
 			connect.WithClientOptions(opts...),
 		),
+		getAdblockLists: connect.NewClient[v1.GetAdblockListsRequest, v1.GetAdblockListsResponse](
+			httpClient,
+			baseURL+DnsServiceGetAdblockListsProcedure,
+			connect.WithSchema(dnsServiceMethods.ByName("GetAdblockLists")),
+			connect.WithClientOptions(opts...),
+		),
+		retryAdblockLists: connect.NewClient[v1.RetryAdblockListsRequest, v1.RetryAdblockListsResponse](
+			httpClient,
+			baseURL+DnsServiceRetryAdblockListsProcedure,
+			connect.WithSchema(dnsServiceMethods.ByName("RetryAdblockLists")),
+			connect.WithClientOptions(opts...),
+		),
+		checkAdblockDomain: connect.NewClient[v1.CheckAdblockDomainRequest, v1.CheckAdblockDomainResponse](
+			httpClient,
+			baseURL+DnsServiceCheckAdblockDomainProcedure,
+			connect.WithSchema(dnsServiceMethods.ByName("CheckAdblockDomain")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -183,6 +224,9 @@ type dnsServiceClient struct {
 	resetUserDnsChoices *connect.Client[v1.ResetUserDnsChoicesRequest, v1.ResetUserDnsChoicesResponse]
 	getResolverRules    *connect.Client[v1.GetResolverRulesRequest, v1.GetResolverRulesResponse]
 	setResolverRules    *connect.Client[v1.SetResolverRulesRequest, v1.SetResolverRulesResponse]
+	getAdblockLists     *connect.Client[v1.GetAdblockListsRequest, v1.GetAdblockListsResponse]
+	retryAdblockLists   *connect.Client[v1.RetryAdblockListsRequest, v1.RetryAdblockListsResponse]
+	checkAdblockDomain  *connect.Client[v1.CheckAdblockDomainRequest, v1.CheckAdblockDomainResponse]
 }
 
 // ListDnsPresets calls mistgate.admin.v1.DnsService.ListDnsPresets.
@@ -235,6 +279,21 @@ func (c *dnsServiceClient) SetResolverRules(ctx context.Context, req *connect.Re
 	return c.setResolverRules.CallUnary(ctx, req)
 }
 
+// GetAdblockLists calls mistgate.admin.v1.DnsService.GetAdblockLists.
+func (c *dnsServiceClient) GetAdblockLists(ctx context.Context, req *connect.Request[v1.GetAdblockListsRequest]) (*connect.Response[v1.GetAdblockListsResponse], error) {
+	return c.getAdblockLists.CallUnary(ctx, req)
+}
+
+// RetryAdblockLists calls mistgate.admin.v1.DnsService.RetryAdblockLists.
+func (c *dnsServiceClient) RetryAdblockLists(ctx context.Context, req *connect.Request[v1.RetryAdblockListsRequest]) (*connect.Response[v1.RetryAdblockListsResponse], error) {
+	return c.retryAdblockLists.CallUnary(ctx, req)
+}
+
+// CheckAdblockDomain calls mistgate.admin.v1.DnsService.CheckAdblockDomain.
+func (c *dnsServiceClient) CheckAdblockDomain(ctx context.Context, req *connect.Request[v1.CheckAdblockDomainRequest]) (*connect.Response[v1.CheckAdblockDomainResponse], error) {
+	return c.checkAdblockDomain.CallUnary(ctx, req)
+}
+
 // DnsServiceHandler is an implementation of the mistgate.admin.v1.DnsService service.
 type DnsServiceHandler interface {
 	ListDnsPresets(context.Context, *connect.Request[v1.ListDnsPresetsRequest]) (*connect.Response[v1.ListDnsPresetsResponse], error)
@@ -265,6 +324,20 @@ type DnsServiceHandler interface {
 	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION
 	// "unavailable_in_edition: feature=node_blocking" on the Cloudflare edition, which has no blocking.
 	SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error)
+	// The ad block lists of the blocking on the node resolver. All three calls answer UNIMPLEMENTED on a panel without
+	// blocking (the Cloudflare edition).
+	//
+	// How the downloads of the lists stand.
+	GetAdblockLists(context.Context, *connect.Request[v1.GetAdblockListsRequest]) (*connect.Response[v1.GetAdblockListsResponse], error)
+	// Forgets the pause after a failed download and has the lists checked at once (owner only). It does not wait for a
+	// download. RESOURCE_EXHAUSTED "adblock_retry_too_soon" within a minute of the last one.
+	RetryAdblockLists(context.Context, *connect.Request[v1.RetryAdblockListsRequest]) (*connect.Response[v1.RetryAdblockListsResponse], error)
+	// What the block list does with a name, as the panel would build it now from the stored copies of the lists, the owner's
+	// rules and its own names. Only rules on the name itself and on its parents count: a node also blocks a name by the target
+	// of its CNAME, which is not seen here. The name is not logged. INVALID_ARGUMENT "adblock_domain_invalid";
+	// FAILED_PRECONDITION "adblock_list_not_ready" while no list is stored; ABORTED "adblock_check_busy" while another check
+	// runs.
+	CheckAdblockDomain(context.Context, *connect.Request[v1.CheckAdblockDomainRequest]) (*connect.Response[v1.CheckAdblockDomainResponse], error)
 }
 
 // NewDnsServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -334,6 +407,24 @@ func NewDnsServiceHandler(svc DnsServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(dnsServiceMethods.ByName("SetResolverRules")),
 		connect.WithHandlerOptions(opts...),
 	)
+	dnsServiceGetAdblockListsHandler := connect.NewUnaryHandler(
+		DnsServiceGetAdblockListsProcedure,
+		svc.GetAdblockLists,
+		connect.WithSchema(dnsServiceMethods.ByName("GetAdblockLists")),
+		connect.WithHandlerOptions(opts...),
+	)
+	dnsServiceRetryAdblockListsHandler := connect.NewUnaryHandler(
+		DnsServiceRetryAdblockListsProcedure,
+		svc.RetryAdblockLists,
+		connect.WithSchema(dnsServiceMethods.ByName("RetryAdblockLists")),
+		connect.WithHandlerOptions(opts...),
+	)
+	dnsServiceCheckAdblockDomainHandler := connect.NewUnaryHandler(
+		DnsServiceCheckAdblockDomainProcedure,
+		svc.CheckAdblockDomain,
+		connect.WithSchema(dnsServiceMethods.ByName("CheckAdblockDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.DnsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DnsServiceListDnsPresetsProcedure:
@@ -356,6 +447,12 @@ func NewDnsServiceHandler(svc DnsServiceHandler, opts ...connect.HandlerOption) 
 			dnsServiceGetResolverRulesHandler.ServeHTTP(w, r)
 		case DnsServiceSetResolverRulesProcedure:
 			dnsServiceSetResolverRulesHandler.ServeHTTP(w, r)
+		case DnsServiceGetAdblockListsProcedure:
+			dnsServiceGetAdblockListsHandler.ServeHTTP(w, r)
+		case DnsServiceRetryAdblockListsProcedure:
+			dnsServiceRetryAdblockListsHandler.ServeHTTP(w, r)
+		case DnsServiceCheckAdblockDomainProcedure:
+			dnsServiceCheckAdblockDomainHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -403,4 +500,16 @@ func (UnimplementedDnsServiceHandler) GetResolverRules(context.Context, *connect
 
 func (UnimplementedDnsServiceHandler) SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.SetResolverRules is not implemented"))
+}
+
+func (UnimplementedDnsServiceHandler) GetAdblockLists(context.Context, *connect.Request[v1.GetAdblockListsRequest]) (*connect.Response[v1.GetAdblockListsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.GetAdblockLists is not implemented"))
+}
+
+func (UnimplementedDnsServiceHandler) RetryAdblockLists(context.Context, *connect.Request[v1.RetryAdblockListsRequest]) (*connect.Response[v1.RetryAdblockListsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.RetryAdblockLists is not implemented"))
+}
+
+func (UnimplementedDnsServiceHandler) CheckAdblockDomain(context.Context, *connect.Request[v1.CheckAdblockDomainRequest]) (*connect.Response[v1.CheckAdblockDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.CheckAdblockDomain is not implemented"))
 }

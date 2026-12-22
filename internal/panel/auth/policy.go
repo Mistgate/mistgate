@@ -180,6 +180,10 @@ var procedureLevels = map[string]level{
 	// The owner's own rules of the node resolver's blocking: what the whole fleet answers, so writing them is the owner's.
 	adminv1connect.DnsServiceGetResolverRulesProcedure: levelRead,
 	adminv1connect.DnsServiceSetResolverRulesProcedure: levelOwner,
+	// The ad block lists: every admin reads how they stand and asks what they do with a name; a new download is the owner's.
+	adminv1connect.DnsServiceGetAdblockListsProcedure:    levelRead,
+	adminv1connect.DnsServiceCheckAdblockDomainProcedure: levelRead,
+	adminv1connect.DnsServiceRetryAdblockListsProcedure:  levelOwner,
 
 	// SubscriptionService: readonly may read; owner and helper change how subscriptions look.
 	adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure:    levelRead,

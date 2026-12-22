@@ -78,6 +78,7 @@ const keys: Record<string, MessageKey> = {
   page_dns_choice: "audit.page_dns_choice",
   user_dns_choices_reset: "audit.user_dns_choices_reset",
   resolver_rules: "audit.resolver_rules",
+  adblock_retry: "audit.adblock_retry",
   device_create: "audit.device_create",
   device_configs: "audit.device_configs",
   device_rotate: "audit.device_rotate",

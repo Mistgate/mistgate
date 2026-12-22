@@ -24,15 +24,18 @@ func (k *core) addAdblock() {
 	cfg.Dir = filepath.Join(k.c.DataDir, "adblock")
 	cfg.OwnNames, cfg.Now, cfg.Log = k.acc.OwnHosts, k.c.Clock, k.log
 	svc := adblock.New(cfg)
-	k.reloadBlocklist = svc.Reload
+	k.reloadBlocklist, k.adblockLists = svc.Reload, svc
 	k.c.BackgroundStarters = append(k.c.BackgroundStarters, BackgroundJob{Name: "adblock-lists", Run: svc.Run})
 }
 
 // resolverRules lets the owner's rules be saved where the panel builds a list: their names are cleaned as the names of the
-// lists are, and a change is built into the list at once.
+// lists are, and a change is built into the list at once. It gives DnsService the lists themselves too.
 func (k *core) resolverRules(s *dns.Service) {
 	if k.reloadBlocklist != nil {
 		s.BlockingWith(adblock.CleanName, k.reloadBlocklist)
+	}
+	if k.adblockLists != nil {
+		s.ListsWith(k.adblockLists)
 	}
 }
 
