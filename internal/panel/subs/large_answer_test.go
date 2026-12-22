@@ -3,7 +3,6 @@ package subs
 import (
 	"bytes"
 	"compress/gzip"
-	"fmt"
 	"io"
 	"net/http/httptest"
 	"strconv"
@@ -15,84 +14,94 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-func TestListCompressionAndLargeEvent(t *testing.T) {
-	r := newRig(t, func(c *Config) {
+// largeRig serves tokA a list that is over largeAnswerBytes plain and far below it packed; every request starts a new day, so the
+// once-a-day rule never hides an event another request would have written.
+func largeRig(t *testing.T) (r *rig, request func(method, token, ua, encoding string) (*httptest.ResponseRecorder, *store.EventRow)) {
+	r = newRig(t, func(c *Config) {
 		c.MaxPerHour = -1
 		c.AfterResponse = func(f func()) { f() }
-		c.MinInterval = time.Minute
 	})
-	r.src.set(tokA, access.SubView{UserName: "alice", Status: access.StatusActive, Lines: []string{strings.Repeat("example", 4000)}})
-	request := func(method, token, ua, encoding string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/"+token, nil)
-		req.Header.Set("User-Agent", ua)
-		req.Header.Set("Accept-Encoding", encoding)
-		rec := httptest.NewRecorder()
-		r.h.ServeHTTP(rec, req)
-		return rec
+	r.src.set(tokA, access.SubView{UserID: "usr_a", UserName: "alice", Status: access.StatusActive, Lines: []string{strings.Repeat("example", 4000)}})
+	return r, func(method, token, ua, encoding string) (*httptest.ResponseRecorder, *store.EventRow) {
+		r.now = r.now.Add(24 * time.Hour)
+		return r.large(method, token, ua, encoding)
 	}
-	noEvent := func() {
-		t.Helper()
-		select {
-		case e := <-r.ev.ch:
-			t.Fatalf("unexpected event: %+v", e)
-		default:
+}
+
+// large makes a request now and returns the event it wrote, nil for none.
+func (r *rig) large(method, token, ua, encoding string) (*httptest.ResponseRecorder, *store.EventRow) {
+	req := httptest.NewRequest(method, "/"+token, nil)
+	req.Header.Set("User-Agent", ua)
+	req.Header.Set("Accept-Encoding", encoding)
+	rec := httptest.NewRecorder()
+	r.h.ServeHTTP(rec, req)
+	select {
+	case e := <-r.ev.ch:
+		return rec, &e
+	default:
+		return rec, nil
+	}
+}
+
+func TestListIsPackedForAppsThatAcceptIt(t *testing.T) {
+	_, request := largeRig(t)
+	plain, _ := request("GET", tokA, "Happ", "")
+	packed, _ := request("GET", tokA, "Happ", "gzip")
+	refused, _ := request("GET", tokA, "Happ", "gzip;q=0")
+	if packed.Header().Get("Content-Encoding") != "gzip" || plain.Header().Get("Content-Encoding") != "" || refused.Header().Get("Content-Encoding") != "" {
+		t.Fatal("the list is packed for an app that does not accept it, or not packed for one that does")
+	}
+	for _, rec := range []*httptest.ResponseRecorder{plain, packed, refused} {
+		if !strings.Contains(rec.Header().Get("Vary"), "Accept-Encoding") {
+			t.Fatalf("Vary: %q", rec.Header().Get("Vary"))
 		}
 	}
-	zipped := request("GET", tokA, "Happ", "gzip")
-	if zipped.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(zipped.Header().Get("Vary"), "Accept-Encoding") {
-		t.Fatalf("gzip headers: %v", zipped.Header())
-	}
-	noEvent()
-	zr, err := gzip.NewReader(bytes.NewReader(zipped.Body.Bytes()))
+	zr, err := gzip.NewReader(packed.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unzipped, err := io.ReadAll(zr)
-	if err != nil {
-		t.Fatal(err)
+	if body, err := io.ReadAll(zr); err != nil || !bytes.Equal(body, plain.Body.Bytes()) || !bytes.Equal(body, refused.Body.Bytes()) {
+		t.Fatalf("the packed list differs from the plain one: %v", err)
 	}
-	zr.Close()
-	if len(unzipped) <= largeAnswerBytes || zipped.Body.Len() >= largeAnswerBytes {
-		t.Fatal("fixture does not cross the compression threshold")
-	}
-	plain := request("GET", tokA, "Happ", "")
-	if plain.Header().Get("Content-Encoding") != "" || !bytes.Equal(unzipped, plain.Body.Bytes()) || !strings.Contains(plain.Header().Get("Vary"), "Accept-Encoding") {
-		t.Fatal("plain response differs")
-	}
-	var e store.EventRow
-	select {
-	case e = <-r.ev.ch:
-	default:
-		t.Fatal("missing event")
-	}
-	expected := 17 + plain.Body.Len()
-	for name, values := range plain.Result().Header {
-		for _, value := range values {
-			expected += len(name) + len(value) + 4
+}
+
+// The event is about what an app was really sent: its size on the wire, for a GET, and not for a browser or a HEAD.
+func TestLargeAnswerEvent(t *testing.T) {
+	r, request := largeRig(t)
+	for _, c := range []struct {
+		name, method, token, ua, encoding string
+		want                              bool
+	}{
+		{"plain", "GET", tokA, "Happ", "", true},
+		{"gzip refused", "GET", tokA, "Happ", "gzip;q=0", true},
+		{"packed, small on the wire", "GET", tokA, "Happ", "gzip", false},
+		{"HEAD", "HEAD", tokA, "Happ", "", false},
+		{"browser", "GET", tokA, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36", "", false},
+		{"small list", "GET", tokB, "Happ", "", false},
+	} {
+		rec, e := request(c.method, c.token, c.ua, c.encoding)
+		if (e != nil) != c.want {
+			t.Errorf("%s: event %+v, want one: %v", c.name, e, c.want)
+		}
+		if e == nil {
+			continue
+		}
+		size := len("HTTP/1.1 200 OK\r\n") + rec.Body.Len()
+		for name, values := range rec.Result().Header {
+			for _, value := range values {
+				size += len(name) + len(value) + 4
+			}
+		}
+		if e.UserID != "usr_a" || e.Params["format"] != "list" || e.Params["gzip"] != "false" || e.Params["bytes"] != strconv.Itoa(size) {
+			t.Errorf("%s: event %+v, want %d bytes", c.name, e, size)
 		}
 	}
-	if e.Code != EventSubscriptionLarge || e.Severity != 2 || e.Source != "panel" || e.Params["user"] != "alice" || e.Params["format"] != "list" || e.Params["bytes"] != strconv.Itoa(expected) || e.Params["gzip"] != "false" {
-		t.Fatalf("event: %+v, expected bytes %d", e, expected)
+
+	// The day's second answer does not go to the store at all.
+	if _, e := request("GET", tokA, "Happ", ""); e == nil {
+		t.Fatal("no event on a new day")
 	}
-	if strings.Contains(fmt.Sprint(e.Params), tokA) {
-		t.Fatal("token in event")
-	}
-	zero := request("GET", tokA, "Happ", "gzip;q=0")
-	if zero.Header().Get("Content-Encoding") != "" || !bytes.Equal(zero.Body.Bytes(), plain.Body.Bytes()) {
-		t.Fatal("q=0 response differs")
-	}
-	noEvent()
-	request("HEAD", tokA, "Happ", "")
-	noEvent()
-	request("GET", tokA, "Mozilla/5.0", "")
-	noEvent()
-	request("GET", tokB, "Happ", "")
-	noEvent()
-	r.now = r.now.Add(24 * time.Hour)
-	request("GET", tokA, "Happ", "")
-	select {
-	case <-r.ev.ch:
-	default:
-		t.Fatal("missing next-day event")
+	if _, e := r.large("GET", tokA, "Happ", ""); e != nil {
+		t.Fatal("a second event on the same day")
 	}
 }

@@ -79,9 +79,10 @@ type FormatSource interface {
 	SubscriptionWith(ctx context.Context, token string, opt access.SubOptions) (access.SubView, error)
 }
 
-// Events receives the "link shared" signal; *store.Store implements it.
+// Events receives the "link shared" and "answer too large" signals; *store.Store implements it.
 type Events interface {
 	InsertEvent(ctx context.Context, e store.EventRow) error
+	RecordSubscriptionLarge(ctx context.Context, userID, format string, bytes int, gzip bool, now time.Time) error
 }
 
 // Routing supplies the Happ `routing` header value for a user (the effective DNS preset rendered as a Happ
@@ -93,11 +94,9 @@ type Routing interface {
 // EventSharedSuspect is the event code written when one link is used from many networks.
 const EventSharedSuspect = "subscription_shared_suspect"
 
-// EventSubscriptionLarge is the event code written once a day for a token whose answer is over largeAnswerBytes on the wire.
-const EventSubscriptionLarge = "subscription_large"
-
-// largeAnswerBytes: some mobile networks cut a TLS connection to foreign hosts after 16 KB, so a larger answer may never arrive.
-const largeAnswerBytes = 16 << 10
+// largeAnswerBytes: some mobile networks cut a TLS connection to foreign hosts after 16 KB. The handshake with its certificates takes
+// 2 to 4 KB of them, so an answer over 12 KB may never arrive whole.
+const largeAnswerBytes = 12 << 10
 
 // Config of the handler. Zero values of the limits mean the defaults below; a negative value switches
 // that protection off.
@@ -276,11 +275,10 @@ type tokenState struct {
 	cached map[viewKey]cachedView // the data of the last fetch per view format and device, reused for MinInterval
 	expire *time.Timer            // empties cached MinInterval after the last fetch (see remember)
 
-	day           int64               // unix day of nets
-	nets          map[uint64]struct{} // keyed hashes of the networks seen today, capped
-	reported      bool                // the event for this day was written
-	largeDay      int64               // unix day of largeReported
-	largeReported bool                // the subscription_large event for largeDay was written
+	day      int64               // unix day of nets
+	nets     map[uint64]struct{} // keyed hashes of the networks seen today, capped
+	reported bool                // the event for this day was written
+	largeDay int64               // unix day the subscription_large event was last handed to the store
 }
 
 // viewKey says whose view a cached fetch is. A device has credentials of its own, so a view is the device's: two HWIDs
@@ -611,8 +609,8 @@ func (w *answerCounter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// respondMeasured is respond that, for an app's GET, counts the bytes on the wire (headers estimated, body as sent) and writes the
-// once-a-day subscription_large event above largeAnswerBytes: a user name, the format and the size, never the token.
+// respondMeasured is respond that, for an app's GET, counts the bytes on the wire (headers estimated, body as sent) and records the
+// subscription_large event above largeAnswerBytes. The store keeps it to one a day per person; largeDay only saves its queries.
 func (h *handler) respondMeasured(w http.ResponseWriter, r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings, sf adminv1.SubFormat, format plugin.ClientFormat, st *tokenState, app bool, now time.Time) {
 	if !app || r.Method != http.MethodGet || h.cfg.Events == nil {
 		h.respond(w, r, token, v, set, sf, format)
@@ -625,12 +623,12 @@ func (h *handler) respondMeasured(w http.ResponseWriter, r *http.Request, token 
 	}
 	st.mu.Lock()
 	day := now.UTC().Unix() / 86400
-	if st.largeReported && st.largeDay == day {
-		st.mu.Unlock()
+	seen := st.largeDay == day
+	st.largeDay = day
+	st.mu.Unlock()
+	if seen {
 		return
 	}
-	st.largeDay, st.largeReported = day, true
-	st.mu.Unlock()
 	name := "list"
 	switch format {
 	case plugin.FormatMihomo:
@@ -640,13 +638,10 @@ func (h *handler) respondMeasured(w http.ResponseWriter, r *http.Request, token 
 	case plugin.FormatSingbox:
 		name = "sing-box"
 	}
-	e := store.EventRow{Time: now, Severity: 2, Code: EventSubscriptionLarge, Source: "panel", Params: map[string]string{
-		"user": v.UserName, "format": name, "bytes": strconv.Itoa(cw.bytes), "gzip": strconv.FormatBool(cw.gzip),
-	}}
 	h.after(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := h.cfg.Events.InsertEvent(ctx, e); err != nil && h.cfg.Log != nil {
+		if err := h.cfg.Events.RecordSubscriptionLarge(ctx, v.UserID, name, cw.bytes, cw.gzip, now); err != nil && h.cfg.Log != nil {
 			h.cfg.Log.Warn("write subscription event", "code", "subscription_large_event_write_failed", "err", err)
 		}
 	})

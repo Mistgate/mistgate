@@ -91,6 +91,19 @@ func (s *Store) RecordDeviceLimitReached(ctx context.Context, userID string, use
 	return err
 }
 
+// RecordSubscriptionLarge adds the subscription_large event to a person's history unless they have one of the same UTC day: one
+// conditional insert, so a restart or another isolate does not repeat it. bytes is the size of the answer on the wire.
+func (s *Store) RecordSubscriptionLarge(ctx context.Context, userID, format string, bytes int, gzip bool, now time.Time) error {
+	params, _ := json.Marshal(map[string]string{"format": format, "bytes": strconv.Itoa(bytes), "gzip": strconv.FormatBool(gzip)})
+	ts := unix(now)
+	_, err := s.W.ExecContext(ctx, `
+		INSERT INTO event (ts, severity, code, source, user_id, params_json)
+		SELECT ?, 2, 'subscription_large', 'panel', ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM event WHERE user_id = ? AND code = 'subscription_large' AND ts >= ?)`,
+		ts, userID, string(params), userID, ts-ts%86400)
+	return err
+}
+
 // InsertEvent appends an event (for panel and admin events; other modules may use it too).
 func (s *Store) InsertEvent(ctx context.Context, e EventRow) error {
 	return insertEvent(ctx, s.W, e)
