@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"runtime/debug"
 	"sort"
 	"strconv"
 	"sync"
@@ -131,16 +130,8 @@ func newWithTimings(env engine.Env, ts timings) (*eng, error) {
 
 func (e *eng) Protocol() string { return Protocol }
 
-func (e *eng) Version() string {
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, dep := range bi.Deps {
-			if dep.Path == "golang.org/x/net" && dep.Version != "" {
-				return "TrustTunnel h2/h3, " + dep.Version
-			}
-		}
-	}
-	return "TrustTunnel h2/h3"
-}
+// Version has no number: the server is the node's own code and goes by the node's version.
+func (e *eng) Version() string { return "TrustTunnel h2/h3" }
 
 func (e *eng) Capabilities() engine.Capabilities {
 	return engine.Capabilities{RateLimitPerCred: true, RateLimitPerUser: true, HardExpiry: true}

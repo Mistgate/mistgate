@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/common.proto.
  */
 export const file_mistgate_admin_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("Ch5taXN0Z2F0ZS9hZG1pbi92MS9jb21tb24ucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIogBCgxTdGF0dXNSZWFzb24SDAoEY29kZRgBIAEoCRI7CgZwYXJhbXMYAiADKAsyKy5taXN0Z2F0ZS5hZG1pbi52MS5TdGF0dXNSZWFzb24uUGFyYW1zRW50cnkaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIwCg1Qcm90b2NvbENvdW50EhAKCHByb3RvY29sGAEgASgJEg0KBXVzZXJzGAIgASgNIswECgdJbmJvdW5kEgoKAmlkGAEgASgJEhIKCnByb2ZpbGVfaWQYAiABKAkSFAoMcHJvZmlsZV9uYW1lGAMgASgJEhAKCHByb3RvY29sGAQgASgJEg8KB25vZGVfaWQYBSABKAkSEQoJbm9kZV9uYW1lGAYgASgJEgwKBHBvcnQYByABKA0SFwoPdGxzX3NlcnZlcl9uYW1lGAggASgJEi4KBXN0YXRlGAkgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuSW5ib3VuZFN0YXRlEhIKCmxhc3RfZXJyb3IYCiABKAkSFwoPY2VydF9waW5fc2hhMjU2GAsgASgJEh8KE2NlcnRfbm90X2FmdGVyX3VuaXgYDCABKANCAjACEjAKA2F3ZxgNIAEoCzIjLm1pc3RnYXRlLmFkbWluLnYxLkF3Z0luYm91bmRTdGF0dXMSDgoGZWdyZXNzGA4gASgJEhUKDXBvcnRfb3ZlcnJpZGUYDyABKA0SIAoYdGxzX3NlcnZlcl9uYW1lX292ZXJyaWRlGBAgASgJEg8KB2VuYWJsZWQYESABKAgSHwoXZGlyZWN0X2luX3N1YnNjcmlwdGlvbnMYEiABKAgSCwoDY2RuGBMgASgIEh8KF3JlYWxpdHlfdGFyZ2V0X292ZXJyaWRlGBQgASgJEhYKDnJlYWxpdHlfdGFyZ2V0GBUgASgJEhMKC3B1YmxpY19wb3J0GBYgASgNEhAKCGRuc196b25lGBcgASgJEhYKDmFkZHJlc3NfaGlkZGVuGBggASgIIoQCChBBd2dJbmJvdW5kU3RhdHVzEg8KB2JhY2tlbmQYASABKAkSFwoPYmFja2VuZF92ZXJzaW9uGAIgASgJEhAKCGlmYWNlX3VwGAMgASgIEg0KBXBlZXJzGAQgASgNEhgKEHBlZXJzX2hhbmRzaGFrZW4YBSABKA0SFAoMcGVlcnNfb25saW5lGAYgASgNEiEKFW5ld2VzdF9oYW5kc2hha2VfdW5peBgHIAEoA0ICMAISGgoOdWRwX3J4X3BhY2tldHMYCCABKARCAjACEhsKE3Vua25vd25fcGVlcl9ldmVudHMYCSABKA0SGQoNcmVwb3J0ZWRfdW5peBgKIAEoA0ICMAIijQEKC1dhcnBTdW1tYXJ5EisKBXN0YXRlGAEgASgOMhwubWlzdGdhdGUuYWRtaW4udjEuV2FycFN0YXRlEi0KBnNvdXJjZRgCIAEoDjIdLm1pc3RnYXRlLmFkbWluLnYxLldhcnBTb3VyY2USDAoEY29sbxgDIAEoCRIUCgxhY2NvdW50X3R5cGUYBCABKAkixwIKCVBvcnRDaGVjaxIPCgdub2RlX2lkGAEgASgJEgwKBHBvcnQYAiABKA0SDwoHdmVyZGljdBgDIAEoCRIMCgRzZW50GAQgASgNEgsKA2dvdBgFIAEoDRIYCgxjaGVja2VkX3VuaXgYBiABKANCAjACEhQKCGJhZF91bml4GAcgASgDQgIwAhIOCgZzZW5kZXIYCCABKAkSDgoGcmVhc29uGAkgASgJEhYKDnNlbmRlcl92ZXJkaWN0GAogASgJEhYKDmNvbmZpcm1fc2VuZGVyGAsgASgJEhQKDGNvbmZpcm1fc2VudBgMIAEoDRITCgtjb25maXJtX2dvdBgNIAEoDRIXCg9jb25maXJtX3ZlcmRpY3QYDiABKAkSDQoFYmxhbWUYDyABKAkSHAoQcHJvdG9jb2xfb2tfdW5peBgQIAEoA0ICMAIikAEKCFRjcENoZWNrEgwKBHBvcnQYASABKA0SDAoEcm9sZRgCIAEoCRIMCgRhbHBuGAMgASgIEg8KB3Byb2ZpbGUYBCABKAkSDwoHdmVyZGljdBgFIAEoCRIOCgZyZWFzb24YBiABKAkSDgoGc2VuZGVyGAcgASgJEhgKDGNoZWNrZWRfdW5peBgIIAEoA0ICMAIigQgKCExpbmtIb3VyEhsKD2hvdXJfc3RhcnRfdW5peBgBIAEoA0ICMAISEAoIY29ubmVjdHMYAiABKA0SDwoHcmVqZWN0cxgDIAEoDRINCgVkcm9wcxgEIAEoDRIOCgZzdGFsbHMYBSABKA0SFAoIb25saW5lX3MYBiABKARCAjACEhQKDHVua25vd25fa2V5cxgHIAEoDRIOCgZoZWxsb3MYCCABKA0SEgoKaGFuZHNoYWtlcxgJIAEoDRIVCg1jbGllbnRfY2xvc2VzGAogASgNEg8KB2ZyZWV6ZXMYCyABKA0SDQoFcXVpZXQYDCABKA0SEAoIYWNjZXB0ZWQYDSABKA0SFgoOaGVsbG9zX2ZvcmVpZ24YDiABKA0SDgoGcnR0X21zGA8gASgNEhUKDWxvc3NfcGVybWlsbGUYECABKA0SEwoLcnR0X3NhbXBsZXMYESABKA0SFQoJcGt0c19zZW50GBIgASgEQgIwAhIVCg1oc191bmZpbmlzaGVkGBMgASgNEhcKD3Rsc19hbGVydHNfc2VudBgUIAEoDRIXCg90bHNfYWxlcnRzX3JlY3YYFSABKA0SGAoQdGxzX2NlcnRfcmVmdXNlZBgWIAEoDRIYChByZWFsaXR5X2ZhbGxiYWNrGBcgASgNEhMKC2F1dGhfZmFpbGVkGBggASgNEhIKCnRjcF9zdGFsbHMYGSABKA0SFgoOdGNwX3N0YWxsc18xNmsYGiABKA0SEwoLaW5pdGlhdGlvbnMYGyABKA0SEQoJcmVzcG9uc2VzGBwgASgNEhsKE3Jlc3BvbnNlc191bm1hdGNoZWQYHSABKA0SFgoOdHVubmVsX2Jsb2NrZWQYHiABKA0SFgoOdHVubmVsX25vX2lwdjQYHyABKA0SGwoTdHVubmVsX2Nvbm5fcmVmdXNlZBggIAEoDRIfChd0dW5uZWxfY29ubl91bnJlYWNoYWJsZRghIAEoDRIXCg90dW5uZWxfY29ubl9kbnMYIiABKA0SGQoRdHVubmVsX2Nvbm5fb3RoZXIYIyABKA0SFgoOdHVubmVsX3RpbWVvdXQYJCABKA0SHgoWdHVubmVsX290aGVyX2RlYWRsaW5lcxglIAEoDRIeChZ0dW5uZWxfb3RoZXJfYXV0aG9yaXR5GCYgASgNEhkKEXR1bm5lbF9vdGhlcl9pY21wGCcgASgNEhkKEXR1bm5lbF9vdGhlcl9kaWFsGCggASgNEhwKFHR1bm5lbF9zdHJlYW1fY2xvc2VkGCkgASgNEh8KF3R1bm5lbF9zdHJlYW1fY3JlZF9nb25lGCogASgNEiAKGHR1bm5lbF9zdHJlYW1fY29ubl9saW1pdBgrIAEoDSLFAQoOSGVsbG9LZXhEZXZpY2USEQoJZGV2aWNlX2lkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSEQoJdXNlcl9uYW1lGAMgASgJEg4KBmNsaWVudBgEIAEoCRIQCghwbGF0Zm9ybRgFIAEoCRIQCghoZWxsb19wcRgGIAEoDRIVCg1oZWxsb19jbGFzc2ljGAcgASgNEhUKDWhlbGxvX3Vua25vd24YCCABKA0SGgoObGFzdF9ob3VyX3VuaXgYCSABKANCAjACIlAKC05vZGVTaGFyaW5nEi4KBG1vZGUYASABKA4yIC5taXN0Z2F0ZS5hZG1pbi52MS5Ob2RlU2hhcmVNb2RlEhEKCWdyb3VwX2lkcxgCIAMoCSIxCgZRckNvZGUSCQoBbhgBIAEoDRIMCgRiaXRzGAIgASgMEg4KBndpbmRvdxgDIAEoASrVAQoKTm9kZVN0YXR1cxIbChdOT0RFX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE05PREVfU1RBVFVTX1BFTkRJTkcQARIWChJOT0RFX1NUQVRVU19PTkxJTkUQAhIUChBOT0RFX1NUQVRVU19ET1dOEAMSFAoQTk9ERV9TVEFUVVNfQkxJUBAEEhoKFk5PREVfU1RBVFVTX05PX1RSQUZGSUMQBRIYChROT0RFX1NUQVRVU19VUERBVElORxAGEhcKE05PREVfU1RBVFVTX1JFVElSRUQQByphCgNBcHASEwoPQVBQX1VOU1BFQ0lGSUVEEAASDAoIQVBQX0hBUFAQARIPCgtBUFBfQU1ORVpJQRACEhAKDEFQUF9URUxFR1JBTRADEhQKEEFQUF9UUlVTVF9UVU5ORUwQBCqYAQoMSW5ib3VuZFN0YXRlEh0KGUlOQk9VTkRfU1RBVEVfVU5TUEVDSUZJRUQQABIZChVJTkJPVU5EX1NUQVRFX1BFTkRJTkcQARIYChRJTkJPVU5EX1NUQVRFX0FDVElWRRACEhgKFElOQk9VTkRfU1RBVEVfRkFJTEVEEAMSGgoWSU5CT1VORF9TVEFURV9ESVNBQkxFRBAEKtQBCglXYXJwU3RhdGUSGgoWV0FSUF9TVEFURV9VTlNQRUNJRklFRBAAEh0KGVdBUlBfU1RBVEVfTk9UX0NPTkZJR1VSRUQQARIWChJXQVJQX1NUQVRFX1VOS05PV04QAhIaChZXQVJQX1NUQVRFX1VOQVZBSUxBQkxFEAMSFwoTV0FSUF9TVEFURV9TVEFSVElORxAEEhEKDVdBUlBfU1RBVEVfVVAQBRITCg9XQVJQX1NUQVRFX0RPV04QBhIXChNXQVJQX1NUQVRFX0RJU0FCTEVEEAcqXwoKV2FycFNvdXJjZRIbChdXQVJQX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFldBUlBfU09VUkNFX1JFR0lTVEVSRUQQARIYChRXQVJQX1NPVVJDRV9JTVBPUlRFRBACKn8KDU5vZGVTaGFyZU1vZGUSHwobTk9ERV9TSEFSRV9NT0RFX1VOU1BFQ0lGSUVEEAASFwoTTk9ERV9TSEFSRV9NT0RFX0FMTBABEhoKFk5PREVfU0hBUkVfTU9ERV9MSVNURUQQAhIYChROT0RFX1NIQVJFX01PREVfTk9ORRADQsYBChVjb20ubWlzdGdhdGUuYWRtaW4udjFCC0NvbW1vblByb3RvUAFaOmdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL2FkbWluL3YxO2FkbWludjGiAgNNQViqAhFNaXN0Z2F0ZS5BZG1pbi5WMcoCEU1pc3RnYXRlXEFkbWluXFYx4gIdTWlzdGdhdGVcQWRtaW5cVjFcR1BCTWV0YWRhdGHqAhNNaXN0Z2F0ZTo6QWRtaW46OlYxYgZwcm90bzM");
+  fileDesc("Ch5taXN0Z2F0ZS9hZG1pbi92MS9jb21tb24ucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIogBCgxTdGF0dXNSZWFzb24SDAoEY29kZRgBIAEoCRI7CgZwYXJhbXMYAiADKAsyKy5taXN0Z2F0ZS5hZG1pbi52MS5TdGF0dXNSZWFzb24uUGFyYW1zRW50cnkaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIwCg1Qcm90b2NvbENvdW50EhAKCHByb3RvY29sGAEgASgJEg0KBXVzZXJzGAIgASgNIv4ECgdJbmJvdW5kEgoKAmlkGAEgASgJEhIKCnByb2ZpbGVfaWQYAiABKAkSFAoMcHJvZmlsZV9uYW1lGAMgASgJEhAKCHByb3RvY29sGAQgASgJEg8KB25vZGVfaWQYBSABKAkSEQoJbm9kZV9uYW1lGAYgASgJEgwKBHBvcnQYByABKA0SFwoPdGxzX3NlcnZlcl9uYW1lGAggASgJEi4KBXN0YXRlGAkgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuSW5ib3VuZFN0YXRlEhIKCmxhc3RfZXJyb3IYCiABKAkSFwoPY2VydF9waW5fc2hhMjU2GAsgASgJEh8KE2NlcnRfbm90X2FmdGVyX3VuaXgYDCABKANCAjACEjAKA2F3ZxgNIAEoCzIjLm1pc3RnYXRlLmFkbWluLnYxLkF3Z0luYm91bmRTdGF0dXMSDgoGZWdyZXNzGA4gASgJEhUKDXBvcnRfb3ZlcnJpZGUYDyABKA0SIAoYdGxzX3NlcnZlcl9uYW1lX292ZXJyaWRlGBAgASgJEg8KB2VuYWJsZWQYESABKAgSHwoXZGlyZWN0X2luX3N1YnNjcmlwdGlvbnMYEiABKAgSCwoDY2RuGBMgASgIEh8KF3JlYWxpdHlfdGFyZ2V0X292ZXJyaWRlGBQgASgJEhYKDnJlYWxpdHlfdGFyZ2V0GBUgASgJEhMKC3B1YmxpY19wb3J0GBYgASgNEhAKCGRuc196b25lGBcgASgJEhYKDmFkZHJlc3NfaGlkZGVuGBggASgIEjAKBmVuZ2luZRgZIAEoCzIgLm1pc3RnYXRlLmFkbWluLnYxLkVuZ2luZVZlcnNpb24iUQoNRW5naW5lVmVyc2lvbhIQCghwcm90b2NvbBgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEg0KBWJ1aWxkGAMgASgJEg4KBmtlcm5lbBgEIAEoCCKEAgoQQXdnSW5ib3VuZFN0YXR1cxIPCgdiYWNrZW5kGAEgASgJEhcKD2JhY2tlbmRfdmVyc2lvbhgCIAEoCRIQCghpZmFjZV91cBgDIAEoCBINCgVwZWVycxgEIAEoDRIYChBwZWVyc19oYW5kc2hha2VuGAUgASgNEhQKDHBlZXJzX29ubGluZRgGIAEoDRIhChVuZXdlc3RfaGFuZHNoYWtlX3VuaXgYByABKANCAjACEhoKDnVkcF9yeF9wYWNrZXRzGAggASgEQgIwAhIbChN1bmtub3duX3BlZXJfZXZlbnRzGAkgASgNEhkKDXJlcG9ydGVkX3VuaXgYCiABKANCAjACIo0BCgtXYXJwU3VtbWFyeRIrCgVzdGF0ZRgBIAEoDjIcLm1pc3RnYXRlLmFkbWluLnYxLldhcnBTdGF0ZRItCgZzb3VyY2UYAiABKA4yHS5taXN0Z2F0ZS5hZG1pbi52MS5XYXJwU291cmNlEgwKBGNvbG8YAyABKAkSFAoMYWNjb3VudF90eXBlGAQgASgJIscCCglQb3J0Q2hlY2sSDwoHbm9kZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgNEg8KB3ZlcmRpY3QYAyABKAkSDAoEc2VudBgEIAEoDRILCgNnb3QYBSABKA0SGAoMY2hlY2tlZF91bml4GAYgASgDQgIwAhIUCghiYWRfdW5peBgHIAEoA0ICMAISDgoGc2VuZGVyGAggASgJEg4KBnJlYXNvbhgJIAEoCRIWCg5zZW5kZXJfdmVyZGljdBgKIAEoCRIWCg5jb25maXJtX3NlbmRlchgLIAEoCRIUCgxjb25maXJtX3NlbnQYDCABKA0SEwoLY29uZmlybV9nb3QYDSABKA0SFwoPY29uZmlybV92ZXJkaWN0GA4gASgJEg0KBWJsYW1lGA8gASgJEhwKEHByb3RvY29sX29rX3VuaXgYECABKANCAjACIpABCghUY3BDaGVjaxIMCgRwb3J0GAEgASgNEgwKBHJvbGUYAiABKAkSDAoEYWxwbhgDIAEoCBIPCgdwcm9maWxlGAQgASgJEg8KB3ZlcmRpY3QYBSABKAkSDgoGcmVhc29uGAYgASgJEg4KBnNlbmRlchgHIAEoCRIYCgxjaGVja2VkX3VuaXgYCCABKANCAjACIoEICghMaW5rSG91chIbCg9ob3VyX3N0YXJ0X3VuaXgYASABKANCAjACEhAKCGNvbm5lY3RzGAIgASgNEg8KB3JlamVjdHMYAyABKA0SDQoFZHJvcHMYBCABKA0SDgoGc3RhbGxzGAUgASgNEhQKCG9ubGluZV9zGAYgASgEQgIwAhIUCgx1bmtub3duX2tleXMYByABKA0SDgoGaGVsbG9zGAggASgNEhIKCmhhbmRzaGFrZXMYCSABKA0SFQoNY2xpZW50X2Nsb3NlcxgKIAEoDRIPCgdmcmVlemVzGAsgASgNEg0KBXF1aWV0GAwgASgNEhAKCGFjY2VwdGVkGA0gASgNEhYKDmhlbGxvc19mb3JlaWduGA4gASgNEg4KBnJ0dF9tcxgPIAEoDRIVCg1sb3NzX3Blcm1pbGxlGBAgASgNEhMKC3J0dF9zYW1wbGVzGBEgASgNEhUKCXBrdHNfc2VudBgSIAEoBEICMAISFQoNaHNfdW5maW5pc2hlZBgTIAEoDRIXCg90bHNfYWxlcnRzX3NlbnQYFCABKA0SFwoPdGxzX2FsZXJ0c19yZWN2GBUgASgNEhgKEHRsc19jZXJ0X3JlZnVzZWQYFiABKA0SGAoQcmVhbGl0eV9mYWxsYmFjaxgXIAEoDRITCgthdXRoX2ZhaWxlZBgYIAEoDRISCgp0Y3Bfc3RhbGxzGBkgASgNEhYKDnRjcF9zdGFsbHNfMTZrGBogASgNEhMKC2luaXRpYXRpb25zGBsgASgNEhEKCXJlc3BvbnNlcxgcIAEoDRIbChNyZXNwb25zZXNfdW5tYXRjaGVkGB0gASgNEhYKDnR1bm5lbF9ibG9ja2VkGB4gASgNEhYKDnR1bm5lbF9ub19pcHY0GB8gASgNEhsKE3R1bm5lbF9jb25uX3JlZnVzZWQYICABKA0SHwoXdHVubmVsX2Nvbm5fdW5yZWFjaGFibGUYISABKA0SFwoPdHVubmVsX2Nvbm5fZG5zGCIgASgNEhkKEXR1bm5lbF9jb25uX290aGVyGCMgASgNEhYKDnR1bm5lbF90aW1lb3V0GCQgASgNEh4KFnR1bm5lbF9vdGhlcl9kZWFkbGluZXMYJSABKA0SHgoWdHVubmVsX290aGVyX2F1dGhvcml0eRgmIAEoDRIZChF0dW5uZWxfb3RoZXJfaWNtcBgnIAEoDRIZChF0dW5uZWxfb3RoZXJfZGlhbBgoIAEoDRIcChR0dW5uZWxfc3RyZWFtX2Nsb3NlZBgpIAEoDRIfChd0dW5uZWxfc3RyZWFtX2NyZWRfZ29uZRgqIAEoDRIgChh0dW5uZWxfc3RyZWFtX2Nvbm5fbGltaXQYKyABKA0ixQEKDkhlbGxvS2V4RGV2aWNlEhEKCWRldmljZV9pZBgBIAEoCRIPCgd1c2VyX2lkGAIgASgJEhEKCXVzZXJfbmFtZRgDIAEoCRIOCgZjbGllbnQYBCABKAkSEAoIcGxhdGZvcm0YBSABKAkSEAoIaGVsbG9fcHEYBiABKA0SFQoNaGVsbG9fY2xhc3NpYxgHIAEoDRIVCg1oZWxsb191bmtub3duGAggASgNEhoKDmxhc3RfaG91cl91bml4GAkgASgDQgIwAiJQCgtOb2RlU2hhcmluZxIuCgRtb2RlGAEgASgOMiAubWlzdGdhdGUuYWRtaW4udjEuTm9kZVNoYXJlTW9kZRIRCglncm91cF9pZHMYAiADKAkiMQoGUXJDb2RlEgkKAW4YASABKA0SDAoEYml0cxgCIAEoDBIOCgZ3aW5kb3cYAyABKAEq1QEKCk5vZGVTdGF0dXMSGwoXTk9ERV9TVEFUVVNfVU5TUEVDSUZJRUQQABIXChNOT0RFX1NUQVRVU19QRU5ESU5HEAESFgoSTk9ERV9TVEFUVVNfT05MSU5FEAISFAoQTk9ERV9TVEFUVVNfRE9XThADEhQKEE5PREVfU1RBVFVTX0JMSVAQBBIaChZOT0RFX1NUQVRVU19OT19UUkFGRklDEAUSGAoUTk9ERV9TVEFUVVNfVVBEQVRJTkcQBhIXChNOT0RFX1NUQVRVU19SRVRJUkVEEAcqYQoDQXBwEhMKD0FQUF9VTlNQRUNJRklFRBAAEgwKCEFQUF9IQVBQEAESDwoLQVBQX0FNTkVaSUEQAhIQCgxBUFBfVEVMRUdSQU0QAxIUChBBUFBfVFJVU1RfVFVOTkVMEAQqmAEKDEluYm91bmRTdGF0ZRIdChlJTkJPVU5EX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVSU5CT1VORF9TVEFURV9QRU5ESU5HEAESGAoUSU5CT1VORF9TVEFURV9BQ1RJVkUQAhIYChRJTkJPVU5EX1NUQVRFX0ZBSUxFRBADEhoKFklOQk9VTkRfU1RBVEVfRElTQUJMRUQQBCrUAQoJV2FycFN0YXRlEhoKFldBUlBfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlXQVJQX1NUQVRFX05PVF9DT05GSUdVUkVEEAESFgoSV0FSUF9TVEFURV9VTktOT1dOEAISGgoWV0FSUF9TVEFURV9VTkFWQUlMQUJMRRADEhcKE1dBUlBfU1RBVEVfU1RBUlRJTkcQBBIRCg1XQVJQX1NUQVRFX1VQEAUSEwoPV0FSUF9TVEFURV9ET1dOEAYSFwoTV0FSUF9TVEFURV9ESVNBQkxFRBAHKl8KCldhcnBTb3VyY2USGwoXV0FSUF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZXQVJQX1NPVVJDRV9SRUdJU1RFUkVEEAESGAoUV0FSUF9TT1VSQ0VfSU1QT1JURUQQAip/Cg1Ob2RlU2hhcmVNb2RlEh8KG05PREVfU0hBUkVfTU9ERV9VTlNQRUNJRklFRBAAEhcKE05PREVfU0hBUkVfTU9ERV9BTEwQARIaChZOT0RFX1NIQVJFX01PREVfTElTVEVEEAISGAoUTk9ERV9TSEFSRV9NT0RFX05PTkUQA0LGAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQgtDb21tb25Qcm90b1ABWjpnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9hZG1pbi92MTthZG1pbnYxogIDTUFYqgIRTWlzdGdhdGUuQWRtaW4uVjHKAhFNaXN0Z2F0ZVxBZG1pblxWMeICHU1pc3RnYXRlXEFkbWluXFYxXEdQQk1ldGFkYXRh6gITTWlzdGdhdGU6OkFkbWluOjpWMWIGcHJvdG8z");
 
 /**
  * Why a status is what it is. The UI localizes `code`; `params` fill the placeholders.
@@ -228,6 +228,13 @@ export type Inbound = Message<"mistgate.admin.v1.Inbound"> & {
    * @generated from field: bool address_hidden = 24;
    */
   addressHidden: boolean;
+
+  /**
+   * What the node runs this server with; only GetProfile fills it. For AmneziaWG it is what the server itself runs on.
+   *
+   * @generated from field: mistgate.admin.v1.EngineVersion engine = 25;
+   */
+  engine?: EngineVersion | undefined;
 };
 
 /**
@@ -236,6 +243,50 @@ export type Inbound = Message<"mistgate.admin.v1.Inbound"> & {
  */
 export const InboundSchema: GenMessage<Inbound> = /*@__PURE__*/
   messageDesc(file_mistgate_admin_v1_common, 2);
+
+/**
+ * What a node runs one protocol with, read from the line its agent sends (agent.v1.EngineInfo).
+ *
+ * @generated from message mistgate.admin.v1.EngineVersion
+ */
+export type EngineVersion = Message<"mistgate.admin.v1.EngineVersion"> & {
+  /**
+   * Plugin id: "hysteria2"; "resolver" for the node's own DNS resolver.
+   *
+   * @generated from field: string protocol = 1;
+   */
+  protocol: string;
+
+  /**
+   * "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "v1" (Mist). Empty: the software has no number of its
+   * own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
+   * has not said one that could be read.
+   *
+   * @generated from field: string version = 2;
+   */
+  version: string;
+
+  /**
+   * What tells two builds apart where there are no releases: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
+   *
+   * @generated from field: string build = 3;
+   */
+  build: string;
+
+  /**
+   * AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
+   *
+   * @generated from field: bool kernel = 4;
+   */
+  kernel: boolean;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.EngineVersion.
+ * Use `create(EngineVersionSchema)` to create a new message.
+ */
+export const EngineVersionSchema: GenMessage<EngineVersion> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_common, 3);
 
 /**
  * AmneziaWG interface state of one inbound (agent.v1.AwgHealth).
@@ -312,7 +363,7 @@ export type AwgInboundStatus = Message<"mistgate.admin.v1.AwgInboundStatus"> & {
  * Use `create(AwgInboundStatusSchema)` to create a new message.
  */
 export const AwgInboundStatusSchema: GenMessage<AwgInboundStatus> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 3);
+  messageDesc(file_mistgate_admin_v1_common, 4);
 
 /**
  * The WARP badge of a node card.
@@ -350,7 +401,7 @@ export type WarpSummary = Message<"mistgate.admin.v1.WarpSummary"> & {
  * Use `create(WarpSummarySchema)` to create a new message.
  */
 export const WarpSummarySchema: GenMessage<WarpSummary> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 4);
+  messageDesc(file_mistgate_admin_v1_common, 5);
 
 /**
  * One port of a node in the UDP delivery check (design/udp-port-check.md).
@@ -466,7 +517,7 @@ export type PortCheck = Message<"mistgate.admin.v1.PortCheck"> & {
  * Use `create(PortCheckSchema)` to create a new message.
  */
 export const PortCheckSchema: GenMessage<PortCheck> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 5);
+  messageDesc(file_mistgate_admin_v1_common, 6);
 
 /**
  * One TCP port of a node in the port check (design/vless.md section 7.4): does a connection reach Mistgate itself.
@@ -534,7 +585,7 @@ export type TcpCheck = Message<"mistgate.admin.v1.TcpCheck"> & {
  * Use `create(TcpCheckSchema)` to create a new message.
  */
 export const TcpCheckSchema: GenMessage<TcpCheck> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 6);
+  messageDesc(file_mistgate_admin_v1_common, 7);
 
 /**
  * One hour of connection counters (agent.proto LinkCounters) summed over a bucket: a device on an inbound
@@ -774,7 +825,7 @@ export type LinkHour = Message<"mistgate.admin.v1.LinkHour"> & {
  * Use `create(LinkHourSchema)` to create a new message.
  */
 export const LinkHourSchema: GenMessage<LinkHour> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 7);
+  messageDesc(file_mistgate_admin_v1_common, 8);
 
 /**
  * One device's ClientHello counts over the window (GetFleetConnectionsResponse.hello_kex_classic, GetUserConnectionResponse.hello_kex).
@@ -840,7 +891,7 @@ export type HelloKexDevice = Message<"mistgate.admin.v1.HelloKexDevice"> & {
  * Use `create(HelloKexDeviceSchema)` to create a new message.
  */
 export const HelloKexDeviceSchema: GenMessage<HelloKexDevice> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 8);
+  messageDesc(file_mistgate_admin_v1_common, 9);
 
 /**
  * A share asked for: the mode, and for LISTED the groups that receive the node (at least one; empty for ALL and NONE).
@@ -864,7 +915,7 @@ export type NodeSharing = Message<"mistgate.admin.v1.NodeSharing"> & {
  * Use `create(NodeSharingSchema)` to create a new message.
  */
 export const NodeSharingSchema: GenMessage<NodeSharing> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 9);
+  messageDesc(file_mistgate_admin_v1_common, 10);
 
 /**
  * A QR code the panel draws itself: the server encodes (internal/qr) and says which modules are dark, the page makes the
@@ -901,7 +952,7 @@ export type QrCode = Message<"mistgate.admin.v1.QrCode"> & {
  * Use `create(QrCodeSchema)` to create a new message.
  */
 export const QrCodeSchema: GenMessage<QrCode> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_common, 10);
+  messageDesc(file_mistgate_admin_v1_common, 11);
 
 /**
  * Status of a node as the admin UI shows it.

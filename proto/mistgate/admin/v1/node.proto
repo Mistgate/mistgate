@@ -353,6 +353,8 @@ message NodeFacts {
   int64 boot_unix = 10 [jstype = JS_NUMBER];
   // Engine versions, "hysteria2: hysteria core v2.12.3".
   repeated string engines = 11;
+  // The same engines in the same order, read into parts.
+  repeated EngineVersion engine_versions = 12;
 }
 
 // Per-node tunables. Zero = default.

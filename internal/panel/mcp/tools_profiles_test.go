@@ -20,7 +20,7 @@ func seedProfile(e *testEnv, id string, inbounds ...*adminv1.Inbound) {
 	e.w.profiles[id] = &worldProfile{
 		summary: &adminv1.ProfileSummary{
 			Id: id, Name: "Main", Protocol: "hysteria2", Summary: "UDP 443", NodeCount: uint32(len(inbounds)),
-			UserCount: 4, Version: 7,
+			UserCount: 4, Version: 7, Engines: []*adminv1.ProfileEngine{{Version: "2.14.1", NodeIds: []string{nodeA}}},
 			Warnings: []*adminv1.StatusReason{{Code: "inbound_failed", Params: map[string]string{"node": "de1"}}},
 			Formats: []*adminv1.ProfileFormat{
 				{Format: adminv1.SubFormat_SUB_FORMAT_BASE64_URIS, Ok: true},
@@ -51,7 +51,7 @@ func fixtureInbound(id, profileID, nodeID, nodeName string) *adminv1.Inbound {
 		Port: 443, TlsServerName: "effective.example", PortOverride: 8443, TlsServerNameOverride: "edge.example", Enabled: true,
 		DirectInSubscriptions: false, Cdn: true,
 		RealityTarget: "shop.example.com:443", RealityTargetOverride: "shop.example.com:443",
-		State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
+		State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Engine: &adminv1.EngineVersion{Protocol: "hysteria2", Version: "2.14.1"},
 	}
 }
 
@@ -149,6 +149,9 @@ func TestProfileReadToolsMaskSecretsAndExposePlacement(t *testing.T) {
 	if len(profiles.Profiles[0].Warnings) != 1 || profiles.Profiles[0].Warnings[0].Code != "inbound_failed" || len(profiles.Profiles[0].Formats) != 2 {
 		t.Errorf("warnings/formats were omitted: %+v", profiles.Profiles[0])
 	}
+	if got := profiles.Profiles[0].Engines; len(got) != 1 || got[0].Version != "2.14.1" || !slices.Equal(got[0].NodeIDs, []string{nodeA}) {
+		t.Errorf("engine versions = %+v", got)
+	}
 
 	e.w.mu.Lock()
 	e.w.profiles["prf_test"].inbounds = append(e.w.profiles["prf_test"].inbounds, &adminv1.Inbound{Id: "forwarded", Protocol: "vless", Port: 19443, PublicPort: 443})
@@ -172,6 +175,23 @@ func TestProfileReadToolsMaskSecretsAndExposePlacement(t *testing.T) {
 		inbound.RealityTarget != "shop.example.com:443" || inbound.RealityTargetOverride != "shop.example.com:443" ||
 		inbound.DirectInSubscriptions || !inbound.CDN || !slices.Contains(profile.GroupIDs, "grp_1") {
 		t.Errorf("inbound projection: %+v; groups=%v", inbound, profile.GroupIDs)
+	}
+	if inbound.EngineVersion != "2.14.1" || profile.Inbounds[1].EngineVersion != "" {
+		t.Errorf("engine versions = %q and %q", inbound.EngineVersion, profile.Inbounds[1].EngineVersion)
+	}
+}
+
+func TestEngineText(t *testing.T) {
+	for want, e := range map[string]*adminv1.EngineVersion{
+		"":                     nil,
+		"26.11.9":              {Version: "26.11.9"},
+		"v1, build 2026-12-22": {Version: "v1", Build: "2026-12-22"},
+		"build b996849":        {Build: "b996849"},
+		"kernel module":        {Kernel: true},
+	} {
+		if got := engineText(e); got != want {
+			t.Errorf("%v reads %q, want %q", e, got, want)
+		}
 	}
 }
 

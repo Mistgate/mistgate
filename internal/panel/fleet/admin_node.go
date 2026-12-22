@@ -25,6 +25,7 @@ import (
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/decoy"
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/edition"
 	"github.com/mistgate/mistgate/internal/panel/nodeshare"
@@ -656,6 +657,8 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 				v = awgNow
 			}
 			nf.Engines = append(nf.Engines, e.Protocol+": "+v)
+			read := enginever.Parse(e.Protocol, v)
+			nf.EngineVersions = append(nf.EngineVersions, &adminv1.EngineVersion{Protocol: e.Protocol, Version: read.Version, Build: read.Build, Kernel: read.Kernel})
 		}
 		if auth.HidesNodeAddresses(ctx) {
 			nf.Hostname = "" // the server's own name usually resolves to its address

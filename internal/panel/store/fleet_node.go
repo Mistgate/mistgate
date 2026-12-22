@@ -375,12 +375,32 @@ func (s *Store) NodeFacts(ctx context.Context, id string) (NodeFactsRow, error) 
 		return NodeFactsRow{}, err
 	}
 	f.RAMTotal, f.DiskTotal = uint64(ram), uint64(disk)
-	var es []struct{ Protocol, Version string }
-	_ = json.Unmarshal([]byte(eng), &es)
-	for _, e := range es {
-		f.Engines = append(f.Engines, EngineRow{e.Protocol, e.Version})
-	}
+	f.Engines = engineRows(eng)
 	return f, nil
+}
+
+func engineRows(stored string) []EngineRow {
+	var es []EngineRow
+	_ = json.Unmarshal([]byte(stored), &es)
+	return es
+}
+
+// NodeEngines is what every node said of its engines in its last Hello, by node id.
+func (s *Store) NodeEngines(ctx context.Context) (map[string][]EngineRow, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT node_id, engines_json FROM node_facts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]EngineRow{}
+	for rows.Next() {
+		var id, stored string
+		if err := rows.Scan(&id, &stored); err != nil {
+			return nil, err
+		}
+		out[id] = engineRows(stored)
+	}
+	return out, rows.Err()
 }
 
 // NodeDisconnected records the end of the session that still owns the live row.
