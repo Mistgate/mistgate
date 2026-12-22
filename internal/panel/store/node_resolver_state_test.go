@@ -8,7 +8,7 @@ import (
 )
 
 // exerciseNodeResolverState: the report with its state_since, and the hourly counters. It leaves nod_a and nod_b with a
-// report each.
+// report each until it retires nod_b.
 func exerciseNodeResolverState(t *testing.T, s *Store) {
 	t.Helper()
 	ctx := context.Background()
@@ -108,5 +108,12 @@ func exerciseNodeResolverState(t *testing.T, s *Store) {
 	count("nod_a", now.Add(-49*time.Hour), ResolverCounts{Queries: 1})
 	if n, err := s.PruneNodeResolverHours(ctx, now.Add(-48*time.Hour)); err != nil || n != 1 {
 		t.Fatalf("prune removed %d, %v", n, err)
+	}
+	// a retired node's report goes with it
+	if err := s.RetireNode(ctx, "nod_b", now); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.NodeResolverReports(ctx); err != nil || len(got) != 1 || got["nod_b"] != "" {
+		t.Fatalf("reports after a retire: %v, %v", got, err)
 	}
 }

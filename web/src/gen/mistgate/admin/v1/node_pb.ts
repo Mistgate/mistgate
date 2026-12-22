@@ -425,10 +425,10 @@ export type NodeResolver = Message<"mistgate.admin.v1.NodeResolver"> & {
 
   /**
    * The node answers at the resolver's addresses and the panel can hand them out: the agent lists "node-resolver/2" and the
-   * panel holds its latest report, in which it either holds the mark (ResolverHealth.address_given) or is switched on and not
-   * in STANDBY. The report is kept while the node is disconnected, and dropped only when the node sends a batch without
-   * StatsBatch.resolver. The result of the self check (pending, FAILED, error_code) does not change it. Who gets the address:
-   * DnsPreset.node_resolver.
+   * panel holds its latest report, and either that report holds the mark (ResolverHealth.address_given), or the node is
+   * switched on (Node.node_resolver_enabled) and the report says SELF or SERVERS. The report is kept while the node is
+   * disconnected, and dropped when the node sends a batch without StatsBatch.resolver or is retired. The result of the self
+   * check (pending, FAILED, error_code) does not change it. Who gets the address: DnsPreset.node_resolver.
    *
    * @generated from field: bool ready = 8;
    */
@@ -4484,8 +4484,8 @@ export const GetPathLossResponseSchema: GenMessage<GetPathLossResponse> = /*@__P
  * NodeResolver.address_given. The checks are made in this order and the first that applies is the state:
  *  1. the agent does not list "node-resolver/2": AGENT_OLD;
  *  2. switched off and not marked: OFF;
- *  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, or it
- *     is switched on and the report still says STANDBY): UNKNOWN;
+ *  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, the
+ *     report holds no result of the check that the panel knows, or it is switched on and the report still says STANDBY): UNKNOWN;
  *  4. the self check gets no answer: DOWN;
  *  5. error_code is listen_failed or firewall_failed: DEGRADED;
  *  6. switched off (and so marked, standing by): OFF;

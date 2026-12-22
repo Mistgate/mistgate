@@ -40,8 +40,13 @@ func TestNodeResolverState(t *testing.T) {
 	}{
 		"old agent": {caps: []string{agentcap.NodeResolver}, on: true, marked: true, report: &health{Mode: self, Check: failed},
 			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_AGENT_OLD},
+		// switched off, and the report from before still says it resolves: not ready
 		"off, not marked": {report: &health{Mode: self, Check: failed},
-			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF, ready: true},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF},
+		"a check the panel does not know": {on: true, report: &health{Mode: self, Check: failed + 1},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen, ready: true},
+		"no check result at all": {on: true, report: &health{Mode: self},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen, ready: true},
 		"not connected": {on: true, disconnected: true, report: &health{Mode: self, Check: failed},
 			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen, ready: true},
 		"no report": {on: true, state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen},

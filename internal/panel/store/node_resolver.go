@@ -153,10 +153,15 @@ type ResolverDay struct {
 // NodeResolverDays is the ResolverDay of every node that counted anything, by node id; a nodeID limits it to that node.
 func (s *Store) NodeResolverDays(ctx context.Context, nodeID string, now time.Time) (map[string]ResolverDay, error) {
 	since := now.UTC().Truncate(time.Hour).Add(-23 * time.Hour).Unix()
+	// The node's condition is added only when asked: then the primary key finds its rows.
+	where, args := `hour_start >= ?`, []any{since}
+	if nodeID != "" {
+		where, args = `node_id = ? AND hour_start >= ?`, []any{nodeID, since}
+	}
 	// With the one max() SQLite takes queries_per_min from the row that has it.
 	rows, err := s.R.QueryContext(ctx, `SELECT node_id, sum(queries), sum(cache_hits), sum(blocked), sum(fallbacks), sum(servfail),
 			queries_per_min, max(counted_at)
-		FROM node_resolver_hour WHERE hour_start >= ?1 AND (?2 = '' OR node_id = ?2) GROUP BY node_id`, since, nodeID)
+		FROM node_resolver_hour WHERE `+where+` GROUP BY node_id`, args...)
 	if err != nil {
 		return nil, err
 	}

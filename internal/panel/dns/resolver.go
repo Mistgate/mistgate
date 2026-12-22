@@ -15,8 +15,8 @@ import (
 // The node resolver as the panel sees it (admin.v1.NodeResolver): decided here, for the node cards, the fleet and the
 // DNS presets alike. The rules are written in node.proto.
 
-// resolverStale: a report older than this says nothing current about the node.
-const resolverStale = 5 * time.Minute
+// ResolverStale: a report older than this says nothing current about the node.
+const ResolverStale = 5 * time.Minute
 
 // ResolverNode is what the panel holds about the resolver of one node.
 type ResolverNode struct {
@@ -49,15 +49,19 @@ func NodeResolver(n ResolverNode, now time.Time) *adminv1.NodeResolver {
 	out.Mode = adminv1.NodeResolverMode(h.Mode) // the two enums have the same numbers
 	out.LatencyMs, out.ErrorCode, out.CheckedUnix = h.LatencyMs, h.ErrorCode, h.CheckedUnix
 	out.BlockNames, out.BlockUpdatedUnix = h.BlockNames, h.BlockUpdatedUnix
-	// The result of the self check does not change ready. Without a report both conditions are false.
-	out.Ready = h.AddressGiven || h.Mode == agentv1.ResolverMode_RESOLVER_MODE_SELF || h.Mode == agentv1.ResolverMode_RESOLVER_MODE_SERVERS
+	// The result of the self check does not change ready. Without a report both conditions are false. The switch counts
+	// beside the report's mode: a node switched off without the mark may lose the link before it says so.
+	out.Ready = h.AddressGiven ||
+		n.On && (h.Mode == agentv1.ResolverMode_RESOLVER_MODE_SELF || h.Mode == agentv1.ResolverMode_RESOLVER_MODE_SERVERS)
+	// a result this panel does not know says nothing: not OK
+	known := h.Check >= agentv1.ResolverCheck_RESOLVER_CHECK_PENDING && h.Check <= agentv1.ResolverCheck_RESOLVER_CHECK_FAILED
 
 	// The order is the contract's: the first that applies is the state.
 	switch {
 	case !n.On && !n.Marked:
 		out.State = adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF
 		return out
-	case !n.Connected || report == nil || now.Sub(n.Report.ReportedAt) > resolverStale ||
+	case !n.Connected || report == nil || !known || now.Sub(n.Report.ReportedAt) > ResolverStale ||
 		n.On && h.Mode == agentv1.ResolverMode_RESOLVER_MODE_STANDBY:
 		out.State = adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN
 		if !n.LastSeen.IsZero() {
