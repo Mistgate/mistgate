@@ -740,10 +740,6 @@ func doctorDetail(l L, p map[string]string) (string, bool) {
 		return l.pick("It does not answer in some of the AmneziaWG tunnels. With AmneziaWG keys sites may not open",
 			"Отвечает не во всех туннелях AmneziaWG. По ключам AmneziaWG сайты могут не открываться",
 			"在部分 AmneziaWG 隧道中没有回应。使用 AmneziaWG 密钥时网站可能打不开"), true
-	case "node_resolver.fallback":
-		return l.pick("The node could not find addresses itself and asks the backup servers. Sites open",
-			"Нода сама не смогла найти адреса и спрашивает запасные серверы. Сайты открываются",
-			"节点自己未能找到地址，正在询问备用服务器。网站可以打开"), true
 	case "warp_path.unknown_state":
 		return l.pick("Unknown WARP state", "Неизвестное состояние WARP", "未知的 WARP 状态"), true
 	default:

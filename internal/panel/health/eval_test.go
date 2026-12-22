@@ -992,7 +992,7 @@ func TestRealityTargetFromDoctor(t *testing.T) {
 func TestNodeResolverOnTheBackupServersIsInfo(t *testing.T) {
 	e := newEnv(t)
 	e.node("de1", "hetzner", true)
-	e.report("de1", false, withCode(res("node_resolver", dWarn, "fallback"), "node_resolver.fallback"))
+	e.report("de1", false, withCode(res("node_resolver", dWarn, ""), "node_resolver.fallback"))
 	if al := e.active()["doctor_warn/de1/node_resolver"]; al.Severity != sevInfo {
 		t.Fatalf("fallback: %+v", al)
 	}

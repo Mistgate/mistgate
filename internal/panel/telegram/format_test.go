@@ -241,9 +241,6 @@ func TestDoctorAlertSaysWhatIsWrongWithTheNodeResolver(t *testing.T) {
 		{"node_resolver.tunnels_down", "en", "some of the AmneziaWG tunnels"},
 		{"node_resolver.tunnels_down", "ru", "не во всех туннелях AmneziaWG"},
 		{"node_resolver.tunnels_down", "zh", "部分 AmneziaWG 隧道"},
-		{"node_resolver.fallback", "en", "asks the backup servers"},
-		{"node_resolver.fallback", "ru", "спрашивает запасные серверы"},
-		{"node_resolver.fallback", "zh", "备用服务器"},
 	} {
 		got := alertOpened(tc.lang, store.HealthAlert{Kind: "doctor_fail", Severity: 3, Params: map[string]string{
 			"check": "node_resolver", "detail_code": tc.code, "detail": "self, probe_timeout", "mode": "self"}}, "nl", "")
