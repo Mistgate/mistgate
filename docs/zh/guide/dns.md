@@ -185,7 +185,7 @@ DNS 预设决定用户的应用会向哪些 DNS 服务器发送查询，以及�
 | sing-box JSON | 同上。服务器选择中的 `direct` 选项会消失：选择了它的用户，流量将经过 VPN。 | 仅用于查找节点自身的地址。 |
 | Mistgate 应用 | 同上，但 AmneziaWG 服务器按每个节点单独判断。 | 不询问。 |
 | AmneziaVPN 和 AmneziaWG 密钥、TrustTunnel 链接 | 自己的节点已就绪，并且已开启解析器。 | 不询问：密钥中只有节点地址。 |
-| mihomo 内核的应用 | 仅限 AmneziaWG 服务器，按每个节点单独判断。 | AmneziaWG 以外的所有 VPN 服务器始终询问。 |
+| mihomo 内核的应用 | 仅限 AmneziaWG 服务器，按每个节点单独判断。 | 对 AmneziaWG 以外的所有 VPN 服务器，始终询问。 |
 | 其他获取链接列表的应用（默认情况下的 v2rayNG、Streisand、Shadowrocket） | 从不：它们不会从面板得到 DNS。 | |
 
 **就绪**表示 Agent 版本够新，并且节点已报告它在解析器地址上应答。短暂断线或一次检查失败不会取消就绪状态。如果服务器经过中继，需要就绪的是出口节点。
