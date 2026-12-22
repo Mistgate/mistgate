@@ -69,5 +69,11 @@ that of the last device instead, for the panel or for a group.
   (`Routing`, `Ping-*`).
 - A snapshot is rendered for the mirrors, without the load of the nodes in Happ's server names.
 - Traffic and expiry figures in a snapshot are as old as the snapshot.
+- A mirror node asks for records and holds the cursor, so the panel keeps nothing per node and both editions do the same.
+  A revocation reaches a connected mirror within about a minute after the sweep wrote its tombstone.
+- A node keeps no tombstones: it erases what one covers, and its cursor refuses everything older.
+- A panel restored from an older backup tells a node that is ahead of it to drop everything and start over. If the panel
+  has already written something newer before the node asked, snapshots it no longer knows stay until they expire; they
+  name credentials the nodes refuse.
 - Both editions send snapshots over the agent link (0003, 0006). The format uses the standard library only and builds
   for `js/wasm`.

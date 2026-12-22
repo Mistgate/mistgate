@@ -200,3 +200,87 @@ func (s *Store) PruneSubMirror(ctx context.Context, now time.Time) error {
 		WHERE expires_at <= ? AND seq < (SELECT MAX(seq) FROM sub_mirror_record)`, unix(now))
 	return err
 }
+
+// SubMirrorBatch is what one mirror node is sent at a time.
+type SubMirrorBatch struct {
+	Records [][]byte // signed records in the order of their sequence numbers
+	LastSeq uint64   // every record that exists up to this number, from the one asked for on, is in Records
+	More    bool     // there are records after LastSeq
+	Reset   bool     // the node is ahead of the panel: it must drop what it has and start from 0
+}
+
+// subMirrorNode is true while the node of the parameter ?1 is a mirror and not retired.
+const subMirrorNode = `EXISTS (SELECT 1 FROM sub_mirror m JOIN node n ON n.id = m.node_id
+	WHERE m.node_id = ?1 AND n.state <> 'retired')`
+
+// subMirrorSizes gives one row even when there are no records, for the newest number. The limit stands inside: outside, every
+// batch of a node's first transfer would read and sort all the records left.
+const subMirrorSizes = `
+	SELECT COALESCE(r.seq, 0), COALESCE(r.size, 0), COALESCE((SELECT MAX(seq) FROM sub_mirror_record), 0)
+	FROM (SELECT 1) LEFT JOIN (
+		SELECT seq, length(record) AS size FROM sub_mirror_record WHERE seq > ?2 ORDER BY seq LIMIT 200
+	) r ON TRUE
+	WHERE ` + subMirrorNode + `
+	ORDER BY r.seq`
+
+// SubMirrorRecordsAfter returns the records after the sequence number after, at most maxBytes of them but always at least
+// one; nothing for a node that is no mirror. D1 returns a BLOB as an array of numbers, so a batch must be small: the sizes
+// are read first and only the records that fit after them.
+//
+// A record that is replaced between the two reads leaves the range for a higher number, and no record can appear inside
+// it (a write takes a number above all others), so LastSeq stays the number up to which nothing that exists is skipped.
+func (s *Store) SubMirrorRecordsAfter(ctx context.Context, nodeID string, after uint64, maxBytes int) (SubMirrorBatch, error) {
+	var batch SubMirrorBatch
+	from := int64(min(after, 1<<53-1)) // D1 takes no larger integer, and no sequence number gets there
+	rows, err := s.R.QueryContext(ctx, subMirrorSizes, nodeID, from)
+	if err != nil {
+		return batch, err
+	}
+	defer rows.Close()
+	var cut, newest int64
+	var size int
+	mirror := false
+	for rows.Next() {
+		var seq int64
+		var n int
+		if err := rows.Scan(&seq, &n, &newest); err != nil {
+			return SubMirrorBatch{}, err
+		}
+		mirror = true
+		if seq == 0 || cut != 0 && size+n > maxBytes {
+			break
+		}
+		cut, size = seq, size+n
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return SubMirrorBatch{}, err
+	}
+	switch {
+	case !mirror:
+		return batch, nil
+	case after > uint64(newest):
+		batch.Reset = true
+		return batch, nil
+	case cut == 0:
+		return batch, nil
+	}
+	records, err := s.R.QueryContext(ctx, `
+		SELECT record FROM sub_mirror_record WHERE seq > ?2 AND seq <= ?3 AND `+subMirrorNode+` ORDER BY seq`,
+		nodeID, from, cut)
+	if err != nil {
+		return batch, err
+	}
+	defer records.Close()
+	for records.Next() {
+		var record []byte
+		if err := records.Scan(&record); err != nil {
+			return SubMirrorBatch{}, err
+		}
+		batch.Records = append(batch.Records, record)
+	}
+	if err := records.Err(); err != nil {
+		return SubMirrorBatch{}, err
+	}
+	batch.LastSeq, batch.More = uint64(cut), cut < newest
+	return batch, nil
+}

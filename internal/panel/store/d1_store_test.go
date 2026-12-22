@@ -850,6 +850,7 @@ func TestD1SubscriptionLarge(t *testing.T) {
 
 func TestD1SubMirrorStorage(t *testing.T) {
 	subMirrorStoreProof(t, openD1Store(t))
+	subMirrorBatchProof(t, openD1Store(t))
 }
 
 func TestD1TCPChecksStorage(t *testing.T) {

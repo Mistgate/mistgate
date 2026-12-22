@@ -794,6 +794,9 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	if s.GetSubHostPending() {
 		sig += "|sub-host-pending"
 	}
+	if len(s.SubMirrorKey) != 0 { // absent unless the node is a mirror: other signatures stay as they were
+		sig += "|sub-mirror=" + hex.EncodeToString(s.SubMirrorKey)
+	}
 	return sig
 }
 

@@ -38,6 +38,13 @@ const maxCertLife = 11 * 365 * 24 * time.Hour
 // maxClockAhead is how far ahead of the panel's clock a moment a node reports as past (its boot, its build) may be.
 const maxClockAhead = 24 * time.Hour
 
+// subMirrorBatchBytes bounds the records of one SubMirrorRecords message (one larger record goes alone), and
+// subMirrorEvery how often a session is answered: a node must not make the panel read that much with every frame.
+const (
+	subMirrorBatchBytes = 256 << 10
+	subMirrorEvery      = time.Second
+)
+
 // SessionState is the compact connection protocol state. The live admin view is stored in node_live.
 type SessionState struct {
 	Version         uint8     `json:"v"`
@@ -58,6 +65,7 @@ type SessionState struct {
 	EventTokenAt           time.Time                 `json:"evta,omitzero"`
 	ReliableEventTokens    uint16                    `json:"revt,omitempty"`
 	ReliableEventTokenAt   time.Time                 `json:"revta,omitzero"`
+	SubMirrorAt            time.Time                 `json:"sma,omitzero"` // the last SubMirrorSync that was taken
 	DroppedEvents          uint64                    `json:"evd,omitempty"`
 	DroppedEventLogAt      time.Time                 `json:"evdl,omitzero"`
 	AckPending             uint64                    `json:"p,omitempty"`
@@ -554,6 +562,8 @@ func (c *SessionCore) agentFrame(ctx context.Context, tr *coreTransition, event 
 		if tr.state.OsStatusEnabled {
 			c.f.recordOsStatus(ctx, tr.state.NodeID, m.GetOsStatus(), event.At)
 		}
+	case m.GetSubMirrorSync() != nil:
+		c.subMirrorSync(ctx, tr, m.GetSubMirrorSync().HaveSeq, event.At)
 	case m.GetUpdateProgress() != nil:
 		if u := c.f.updates(); u != nil {
 			if err := u.RecordProgress(ctx, tr.state.NodeID, m.GetUpdateProgress()); err != nil {
@@ -561,6 +571,27 @@ func (c *SessionCore) agentFrame(ctx context.Context, tr *coreTransition, event 
 			}
 		}
 	}
+}
+
+// subMirrorSync answers a mirror node with the records after the one it has; nothing new is no answer at all. An early
+// question is ignored: the node asks again.
+func (c *SessionCore) subMirrorSync(ctx context.Context, tr *coreTransition, have uint64, now time.Time) {
+	if !store.CapabilityPresent(tr.state.AgentCaps, agentcap.SubMirror) || now.Sub(tr.state.SubMirrorAt) < subMirrorEvery {
+		return
+	}
+	tr.state.SubMirrorAt = now
+	batch, err := c.f.st.SubMirrorRecordsAfter(ctx, tr.state.NodeID, have, subMirrorBatchBytes)
+	if err != nil {
+		c.f.log.Warn("read mirror records", "code", "sub_mirror_read_failed", "node", tr.state.NodeID, "err", err)
+		return
+	}
+	if !batch.Reset && batch.LastSeq == 0 {
+		return
+	}
+	tr.Frames = append(tr.Frames, &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_SubMirrorRecords{
+		SubMirrorRecords: &agentv1.SubMirrorRecords{AfterSeq: have, Records: batch.Records, LastSeq: batch.LastSeq,
+			More: batch.More, Reset_: batch.Reset},
+	}})
 }
 
 func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64, st *agentv1.StatsBatch, now time.Time) {

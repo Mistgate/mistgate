@@ -150,6 +150,7 @@ type Agent struct {
 	id               atomic.Pointer[identity]
 	awgKmodAttempted atomic.Bool
 	decoySite        *decoy.Site
+	mirror           *subMirror // the subscription mirror's records (sub_mirror.go)
 
 	// A new panel link address (panellink.go). meta.Link, meta.NextLink, meta.PrevLink, meta.PrevMTLS, meta.LinkSince and cfg.LinkURL
 	// change at run time and are guarded by metaMu, as are the persisted subscription host role and routes.
@@ -315,6 +316,8 @@ type Agent struct {
 	renewEvery   time.Duration
 	doctorFirst  time.Duration // 0 = 30 s after connect
 	doctorEvery  time.Duration // 0 = 10 min
+	mirrorEvery  time.Duration // 0 = 1 min: how often a mirror node asks for records
+	mirrorAgain  time.Duration // 0 = 2 s: how soon it asks again when there are more
 	prepWatch    time.Duration // 0 = 5 s: how often the kernel-module job's status file is read
 	kmodWatch    time.Duration // 0 = 1 s: how often kmod-sync status is checked
 	sweepEvery   time.Duration
@@ -560,6 +563,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		a.log.Warn("persisted decoy site ignored", "code", "decoy_state_invalid", "err", siteErr)
 	}
 	a.id.Store(id)
+	a.mirror = openSubMirror(cfg.StateDir, a.log, a.now)
 	a.bridgeEntry = nodebridge.NewEntry()
 	a.bridgeEntry.SetLogger(a.log.With("source", "bridge"))
 	a.hostEntry = nodebridge.NewEntry()
@@ -735,7 +739,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.warm = true
 
 	var wg sync.WaitGroup
-	loops := []func(context.Context){a.worker, a.collectLoop, a.renewLoop, a.sweepLoop, a.networkTableLoop, a.osStatusLoop}
+	loops := []func(context.Context){a.worker, a.collectLoop, a.renewLoop, a.sweepLoop, a.networkTableLoop, a.osStatusLoop, a.subMirrorSweepLoop}
 	if a.cfg.Warp != nil {
 		loops = append(loops, a.cfg.Warp.Run)
 	}
@@ -1342,7 +1346,9 @@ type session struct {
 	switchMu    sync.Mutex // serializes starting a route switch with dispatch starting new work
 	routeSwitch atomic.Bool
 	routeWake   chan struct{}
-	workerJobs  atomic.Int32 // session jobs queued or running in the worker
+	// mirrorRecords hands the panel's answer to subMirrorSync: the receive loop does no disk work.
+	mirrorRecords chan *pb.SubMirrorRecords
+	workerJobs    atomic.Int32 // session jobs queued or running in the worker
 
 	mu   sync.Mutex
 	logs map[string]context.CancelFunc
@@ -1704,7 +1710,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	s := &session{
 		a: a, ctx: ctx, cancel: cancel, stream: stream,
 		ctl: make(chan ctlMsg, 64), wake: make(chan struct{}, 1), logs: map[string]context.CancelFunc{}, recv: make(chan struct{}),
-		routeWake: make(chan struct{}, 1),
+		routeWake: make(chan struct{}, 1), mirrorRecords: make(chan *pb.SubMirrorRecords, 1),
 	}
 	a.cur.Store(s)
 	defer a.cur.CompareAndSwap(s, nil)
@@ -1727,6 +1733,8 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	go func() { defer wg.Done(); s.writer() }()
 	wg.Add(1)
 	go func() { defer wg.Done(); a.doctorSchedule(s) }()
+	wg.Add(1)
+	go func() { defer wg.Done(); a.subMirrorSync(s) }()
 	if holdFor > 0 {
 		wg.Add(1)
 		go func() { defer wg.Done(); a.endHeldSession(s, holdFor, &holdExpired) }()
@@ -1830,6 +1838,7 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
+		a.mirror.setKey(ack.Settings.SubMirrorKey)
 		if changed {
 			a.clientIPv6DoctorPending.Store(true)
 		}
@@ -1855,6 +1864,11 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 	switch m := msg.Message.(type) {
 	case *pb.ConnectResponse_Ack:
 		a.out.ack(m.Ack.UpToSeq)
+	case *pb.ConnectResponse_SubMirrorRecords:
+		select {
+		case s.mirrorRecords <- m.SubMirrorRecords:
+		default: // still at the one before: the next question brings these again
+		}
 	case *pb.ConnectResponse_DesiredState:
 		a.dsIn.Add(1)
 		if !a.submit(s, job{ds: m.DesiredState}) {
@@ -2341,6 +2355,7 @@ func (a *Agent) retire(ctx context.Context, j job) {
 		j.s.sendSync(cmdResult(res), 10*time.Second)
 		j.s.drain(3 * time.Second)
 	}
+	a.mirror.close()
 	if err := wipeState(a.cfg.StateDir); err != nil {
 		a.log.Error("could not delete the state directory", "code", "state_directory_delete_failed", "err", err)
 	}
