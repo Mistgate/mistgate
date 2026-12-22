@@ -273,7 +273,7 @@ func TestServiceOwnersRulesSavedBeforeTheResolver(t *testing.T) {
 
 // Reload makes a running service build soon, without waiting for its next turn and without a request, and once for the
 // saves that follow each other.
-func TestServiceReload(t *testing.T) {
+func TestServiceReloadWhileRunning(t *testing.T) {
 	f := newFixture(t)
 	f.check()
 	var rules atomic.Pointer[Rules]

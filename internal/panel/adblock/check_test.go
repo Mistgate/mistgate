@@ -181,7 +181,7 @@ func TestCheckRefusals(t *testing.T) {
 }
 
 // The calls of the other goroutines while Run downloads, builds and stores: the race detector watches them.
-func TestCallsWhileTheListsAreBuilt(t *testing.T) {
+func TestServiceCallsWhileRunning(t *testing.T) {
 	f := newFixture(t)
 	published := make(chan []byte, 4)
 	f.svc.cfg.Publish = func(list []byte) { published <- list }

@@ -665,7 +665,7 @@ func TestServiceListErrorCodes(t *testing.T) {
 }
 
 // Retry drops the pause after a failed download, wakes a running service and is taken once a minute.
-func TestServiceRetry(t *testing.T) {
+func TestServiceRetryWhileRunning(t *testing.T) {
 	f := newFixture(t)
 	f.web.set(0, "<!DOCTYPE html>")
 	published := make(chan []byte, 4)
