@@ -627,7 +627,7 @@ export const loops = {
         if (!(await s.evaluate(done))) await s.wait(0.33);
       }
       const next = await s.rect(btn(T("win.node.addProfile")));
-      await s.cam(view(478, next.y + next.h - 322, 680), 0.4);
+      await s.cam(view(505, next.y + next.h - 311, 653), 0.4);
       s.speed(3);
       await s.wait(0.4);
       s.speed(1);
