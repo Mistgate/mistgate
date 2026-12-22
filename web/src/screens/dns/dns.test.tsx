@@ -245,16 +245,16 @@ describe("the owner's own rules", () => {
     await write(block(), "ads.example.org\nmine.example"); // tracker.example.net is taken out, mine.example written
     await refetch();
     expect(block().value).toBe("ads.example.org\nmine.example");
-    expect(text()).not.toContain(en["err.resolver_rules_stale"]);
+    expect(text()).not.toContain(en["dn.bk.stale"]);
     elsewhere({ block: ["ads.example.org", "theirs.example", "tracker.example.net"], allow: [] });
     await refetch();
     expect(block().value).toBe("ads.example.org\nmine.example");
-    expect(text()).toContain(en["err.resolver_rules_stale"]);
+    expect(text()).toContain(en["dn.bk.stale"]);
     expect(off(en["subs.save"])).toBe(true);
     await click(reload);
     expect(block().value).toBe("ads.example.org\ntheirs.example\nmine.example");
     expect(allow().value).toBe("");
-    expect(text()).not.toContain(en["err.resolver_rules_stale"]);
+    expect(text()).not.toContain(en["dn.bk.stale"]);
     expect(host.querySelector("[role=status]")!.textContent).toBe(en["dn.bk.reloaded"]);
     expect(document.activeElement).toBe(button(en["subs.save"]));
     await click(en["subs.save"]);
@@ -273,7 +273,14 @@ describe("the owner's own rules", () => {
     await click(reload);
     expect(text()).toContain(en["err.network"]);
     expect(allow().value).toBe("shop.example.com\nmine.example");
+    let arrive = () => {};
+    api.get.mockImplementationOnce(() => new Promise((done) => (arrive = () => done(answer()))));
     await click(reload);
+    expect(allow().readOnly).toBe(true); // the edits are on their way to the new rules
+    expect(off(en["subs.discard"])).toBe(true);
+    await act(async () => arrive());
+    await settle();
+    expect(allow().readOnly).toBe(false);
     expect(allow().value).toBe("shop.example.com\ntheirs.example\nmine.example");
     expect(text()).not.toContain(en["err.network"]);
   });

@@ -47,7 +47,7 @@ async function draw(state: string, lang: Lang = "en") {
 const text = () => document.body.textContent ?? "";
 
 const says: Record<string, () => void> = {
-  "block-stale": () => expect(text()).toContain(en["err.resolver_rules_stale"]),
+  "block-stale": () => expect(text()).toContain(en["dn.bk.stale"]),
   "block-idn": () => expect([...document.querySelectorAll("textarea")][0]!.value).toContain("реклама.рф"),
   "block-many": () => expect([...document.querySelectorAll("textarea")][0]!.value.split("\n")).toHaveLength(1000),
   "block-who": () => expect(document.querySelectorAll(".bk-nd")).toHaveLength(4),

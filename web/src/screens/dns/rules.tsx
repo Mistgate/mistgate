@@ -15,7 +15,7 @@ import { fieldChanged, isStaleRules, namesOf, rangeOf, rebase, refusedField, res
 
 type Edit = Record<Side, string> & { from: Rules };
 
-/** 1000 names of the longest kind (253 letters) and their line ends: a longer text cannot be a list the panel takes. */
+/** 1000 names of the longest kind (253 letters) and their line ends. A longer text is refused here, also when it is long only by repeats. */
 const maxText = 1000 * 255;
 
 /**
@@ -98,6 +98,8 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
     else save.mutate(edit);
   };
   const busy = save.isPending || !!rulesDemo.busy;
+  // edits are being moved to the new rules: nothing typed or discarded now may meet that answer
+  const locked = busy || reload.isPending;
   const stale = dirty && !busy && (refused || edit.from.version !== rules.version);
 
   return (
@@ -124,11 +126,11 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
                 autoCorrect="off"
                 value={text(side)}
                 // what is sent is what is seen: nothing typed during a save can be lost with its answer
-                readOnly={!owner || busy}
+                readOnly={!owner || locked}
                 onChange={(e) => type(side, e.target.value)}
                 // nothing really changed (a line added and taken out): the field follows the panel again, but not under the caret
                 onBlur={() => {
-                  if (dirty || busy) return;
+                  if (dirty || locked) return;
                   setEdit(null);
                   clear();
                 }}
@@ -159,7 +161,7 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
         <>
           {stale && (
             <div className="bk-st" role="alert">
-              <span>{t("err.resolver_rules_stale")}</span>
+              <span>{t("dn.bk.stale")}</span>
               <Button className="sb-btn" disabled={reload.isPending} focusableWhenDisabled onClick={() => reload.mutate()}>
                 {t("dn.bk.reload")}
               </Button>
@@ -174,7 +176,7 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
             )}
             <Button
               className="sb-btn"
-              disabled={!dirty || busy}
+              disabled={!dirty || locked}
               onClick={() => {
                 setEdit(null);
                 clear();
