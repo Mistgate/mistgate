@@ -47,7 +47,7 @@ func TestCodeGuessesCloseThePasswordSignIn(t *testing.T) {
 	if badPassword := failureOf(t, attempt(from(), "ada", "wrong password here", right())); !proto.Equal(closed, badPassword) {
 		t.Errorf("the answer tells a right password from a wrong one: %v, %v", closed, badPassword)
 	}
-	if len(lockouts) != 1 || lockouts[0].Login != "ada" || !lockouts[0].Until.Equal(clock.Add(LockDuration).Truncate(time.Second)) {
+	if len(lockouts) != 1 || lockouts[0].Login != "ada" || !lockouts[0].Until.Equal(clock.Add(LockDuration)) {
 		t.Errorf("the owner is told once, with the end of the lock: %+v", lockouts)
 	}
 
@@ -130,5 +130,48 @@ func TestNewPasswordOpensTheClosedSignIn(t *testing.T) {
 				t.Errorf("still closed: %v", err)
 			}
 		})
+	}
+}
+
+// The lock comes with the count, and telling about it waits until the answer is out: a right password must not take longer than a
+// wrong one. A right code whose credential was replaced meanwhile is not a wrong code.
+func TestLockIsToldAfterTheAnswer(t *testing.T) {
+	s, st, clock := newTestService(t)
+	_, secret := passwordAdmin(t, s, st, "ada")
+	*clock = clock.Add(31 * time.Second)
+	s.sleep = func(context.Context, time.Duration) error { return nil }
+	var later []func()
+	s.SetEventRunner(func(run func()) { later = append(later, run) })
+	rows := func() (n int) {
+		t.Helper()
+		if err := st.R.QueryRow(`SELECT count(*) FROM audit_log WHERE action = 'lockout'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	attempt := loginFrom(t, s)
+	for i := range MaxCodeFailures {
+		_ = attempt(fmt.Sprintf("203.0.113.%d", i+1), "ada", testPassword, "000000")
+	}
+	if n := rows(); n != 0 {
+		t.Fatalf("%d lockout rows written before the answer", n)
+	}
+	for _, run := range later {
+		run()
+	}
+	if n := rows(); n != 1 {
+		t.Errorf("%d lockout rows, want one", n)
+	}
+
+	*clock = clock.Add(LockDuration + time.Second)
+	if _, err := st.W.Exec(`CREATE TRIGGER replaced AFTER UPDATE OF totp_step ON admin_password
+		BEGIN UPDATE admin_password SET hash = hash || 'x' WHERE admin_id = NEW.admin_id; END`); err != nil {
+		t.Fatal(err)
+	}
+	if codeOf(attempt("198.51.100.7", "ada", testPassword, totpCode(secret, totpStep(*clock)))) != connect.CodeUnauthenticated {
+		t.Fatal("signed in with a replaced password")
+	}
+	if f, err := st.LoginFailures(context.Background(), codeLockPrefix+"ada", *clock, FailureWindow); err != nil || f.Failures != 0 {
+		t.Errorf("a right code counted as a wrong one: %+v %v", f, err)
 	}
 }
