@@ -102,7 +102,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <tr>
 <td width="50%">
 <h3>İstemci gözüyle kontroller</h3>
-<p>Bir sunucu çevrimiçi olduğu hâlde insanlar bağlanamayabilir. Bu yüzden panel her 5 dakikada bir, her düğümdeki her profile gerçek bir tünel açar. Art arda iki başarısızlıktan sonra uyarı alırsınız. Her düğüm ayrıca kendi sunucusunda 23 kontrol yapar.</p>
+<p>Bir sunucu çevrimiçi olduğu hâlde insanlar bağlanamayabilir. Bu yüzden panel her 5 dakikada bir, her düğümdeki her profile gerçek bir tünel açar. Art arda iki başarısızlıktan sonra uyarı alırsınız. Her düğüm ayrıca kendi sunucusunda 26 kontrol yapar.</p>
 <p><a href="docs/en/operations/health.md">Belgeler →</a></p>
 </td>
 <td width="50%"><img alt="Kontrol tablosu: düğümler ve protokoller, yanıt süreleriyle; sorunlu bir düğüm nedenini göstermek için açılmış" src="docs/images/readme/health.webp" width="100%"></td>

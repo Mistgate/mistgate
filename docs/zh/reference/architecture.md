@@ -40,7 +40,7 @@ Mistgate 由两个 Go 程序组成：面板（`mistgate`）和节点 Agent（`mi
 | `torrentguard` | BT 下载拦截：根据协议特征识别客户端发起的明文 BitTorrent 流量，不按端口识别。Hysteria2 会检查它代理的流；对 AmneziaWG，主机会将隧道流量交给 Agent，在内核中拦截匹配项。参见 [BT 下载拦截](../guide/torrent-protection.md)。 |
 | `warp`, `egress` | 节点的 WARP 隧道，以及引擎使用的出口（直连或 WARP）。 |
 | `certs` | 节点上服务器使用的 Let’s Encrypt 证书和自签名证书。 |
-| `doctor` | 主机检查和十项修复。 |
+| `doctor` | 主机检查和十一项修复。 |
 | `update`, `awgprep` | 使用签名发布包进行自更新；按需构建 AmneziaWG 内核模块。 |
 | `speedtest` | 带宽测试：通过并行下载和上传测试最近的 Ookla 服务器（Cloudflare 等作为备用），并限制字节数和耗时。 |
 

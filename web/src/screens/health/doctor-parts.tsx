@@ -45,6 +45,7 @@ export const checkMarks: Record<string, { icon: IconName; tone: Tone }> = {
   kernel_headers: { icon: "cpu", tone: "sand" },
   time_sync: { icon: "clock", tone: "sand" },
   resolver: { icon: "dns", tone: "sky" },
+  node_resolver: { icon: "dns", tone: "sky" },
   ipv6: { icon: "globe", tone: "sky" },
   foreign_vpn: { icon: "shieldOff", tone: "sky" },
   foreign_nft: { icon: "shieldOff", tone: "sky" },

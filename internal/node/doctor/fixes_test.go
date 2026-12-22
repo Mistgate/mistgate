@@ -69,6 +69,7 @@ type fixRig struct {
 	warpReconnections int
 	warpRechecks      int
 	awgRepairs        int
+	resolverRestarts  int
 }
 
 func newFixRig(t *testing.T) (*fixRig, func(...func(*Env)) *Doctor) {
@@ -116,6 +117,8 @@ func newFixRig(t *testing.T) (*fixRig, func(...func(*Env)) *Doctor) {
 			}
 			e.AwgModuleRepair = func(context.Context) error { r.awgRepairs++; return nil }
 			e.LaunchInstallNftables = func(context.Context) error { r.nftLaunches++; return nil }
+			e.NodeResolver = from(&NodeResolver{Mode: "self", Check: "failed", ErrorCode: "probe_timeout"})
+			e.RestartNodeResolver = func(context.Context) error { r.resolverRestarts++; return nil }
 			e.RestartInbound = func(_ context.Context, id string) (uint32, error) { r.restarts = append(r.restarts, id); return 1, nil }
 			e.Warp = func(context.Context) WarpInfo { return WarpInfo{Configured: true, State: "down"} }
 			e.ReconnectWarp = func(context.Context) (bool, error) { r.warpReconnections++; return true, nil }
@@ -153,7 +156,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 			t.Errorf("%s dry run found nothing to do on a host that needs it: %+v", fix, out)
 		}
 	}
-	if r.fx.vacuum != 0 || r.fx.set != 0 || r.baseline != 0 || len(r.restarts) != 0 || r.warpReconnections != 0 || r.forward.applies != 0 || r.securityLaunches != 0 || r.nftLaunches != 0 || r.awgRepairs != 0 {
+	if r.fx.vacuum != 0 || r.fx.set != 0 || r.baseline != 0 || len(r.restarts) != 0 || r.warpReconnections != 0 || r.forward.applies != 0 || r.securityLaunches != 0 || r.nftLaunches != 0 || r.awgRepairs != 0 || r.resolverRestarts != 0 {
 		t.Fatalf("a dry run acted: vacuum=%d set=%d baseline=%d restarts=%v warp_reconnects=%d forward_applies=%d security_launches=%d", r.fx.vacuum, r.fx.set, r.baseline, r.restarts, r.warpReconnections, r.forward.applies, r.securityLaunches)
 	}
 	if after := snapshot(t, r.f.root); after != before {

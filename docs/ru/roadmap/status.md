@@ -79,7 +79,7 @@ Mistgate в **бете**; текущий релиз — `v0.2.2`. Он рабо�
         - "[Отклик через открытый туннель и время подключения отдельно](../operations/health/checks.md#что-значат-числа), а также [уведомление, когда хост панели теряет UDP](../operations/health/checks.md#когда-сервер-панели-теряет-udp)."
         - "[Алерты](../operations/health/alerts.md) в админке и в Telegram."
         - "[Наблюдатель панели](../operations/panel-watcher.md): Cloudflare Worker раз в минуту проверяет панель и пишет в Telegram, если она не отвечает."
-        - "[Закрытие алерта](../operations/health/alerts.md#закрытие), пока проблема не прошла, и [23 проверки доктора](../operations/health/doctor.md#проверки), среди них CPU steal, отслеживание соединений и открытые файлы агента."
+        - "[Закрытие алерта](../operations/health/alerts.md#закрытие), пока проблема не прошла, и [26 проверок доктора](../operations/health/doctor.md#проверки), среди них CPU steal, отслеживание соединений и открытые файлы агента."
     - title: Обновления
       section: updates
       points:

@@ -151,6 +151,7 @@ var checkTitles = map[string]localizedText{
 	"reality_target":  {en: "REALITY target site", ru: "Сайт-цель REALITY", zh: "REALITY 目标站点"},
 	"host_firewall":   {en: "Server firewall", ru: "Firewall сервера", zh: "服务器防火墙"},
 	"ssh_guard":       {en: "SSH guard", ru: "SSH Guard", zh: "SSH 防护"},
+	"node_resolver":   {en: "Mistgate resolver", ru: "Резолвер Mistgate", zh: "Mistgate 解析器"},
 	"kernel_headers":  {en: "Kernel headers", ru: "Заголовки ядра", zh: "内核头文件"},
 	"awg_backend":     {en: "AmneziaWG module", ru: "Модуль AmneziaWG", zh: "AmneziaWG 模块"},
 	"warp_path":       {en: "WARP is down", ru: "WARP не работает", zh: "WARP 异常"},
@@ -697,7 +698,7 @@ func doctorTitle(l L, check string) string {
 	return l.pick("Node check", "Проверка узла", "节点检查")
 }
 
-// doctorDetail words the WARP doctor rows that can open alerts. The agent's free-form detail is deliberately never a
+// doctorDetail words the WARP and node resolver doctor rows that can open alerts. The agent's free-form detail is deliberately never a
 // fallback: it can contain English, inbound ids or other node-local identifiers. Unknown codes use the check title.
 func doctorDetail(l L, p map[string]string) (string, bool) {
 	switch p["detail_code"] {
@@ -731,6 +732,18 @@ func doctorDetail(l L, p map[string]string) (string, bool) {
 			"WARP 已暂停；使用它的协议配置会停止转发："+profiles), true
 	case "warp_path.down":
 		return l.pick("WARP is down", "WARP не работает", "WARP 异常"), true
+	case "node_resolver.down":
+		return l.pick("It does not answer. For those who use this node's resolver, sites may not open",
+			"Не отвечает. У тех, кто пользуется резолвером этой ноды, сайты могут не открываться",
+			"没有回应。使用此节点解析器的用户可能无法打开网站"), true
+	case "node_resolver.tunnels_down":
+		return l.pick("It does not answer in some of the AmneziaWG tunnels. With AmneziaWG keys sites may not open",
+			"Отвечает не во всех туннелях AmneziaWG. По ключам AmneziaWG сайты могут не открываться",
+			"在部分 AmneziaWG 隧道中没有回应。使用 AmneziaWG 密钥时网站可能打不开"), true
+	case "node_resolver.fallback":
+		return l.pick("The node could not find addresses itself and asks the backup servers. Sites open",
+			"Нода сама не смогла найти адреса и спрашивает запасные серверы. Сайты открываются",
+			"节点自己未能找到地址，正在询问备用服务器。网站可以打开"), true
 	case "warp_path.unknown_state":
 		return l.pick("Unknown WARP state", "Неизвестное состояние WARP", "未知的 WARP 状态"), true
 	default:

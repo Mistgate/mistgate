@@ -50,7 +50,7 @@ The panel is one process. `cmd/mistgate` wires the modules together; they know e
 | `torrentguard` | Torrent protection: recognises plaintext BitTorrent that a client starts by its protocol signature, never by port. Hysteria2 checks the flows it proxies; for AmneziaWG the host hands tunnel flows to the agent and a match is blocked in the kernel. See [Torrent protection](../guide/torrent-protection.md). |
 | `warp`, `egress` | The node's WARP tunnel and the exits (direct or WARP) the engines use. |
 | `certs` | Let's Encrypt and self-signed certificates for the servers on the node. |
-| `doctor` | Host checks and the ten fixes. |
+| `doctor` | Host checks and the eleven fixes. |
 | `update`, `awgprep` | Self-update from signed bundles; building the AmneziaWG kernel module on request. |
 | `speedtest` | The bandwidth test: parallel downloads and uploads against the nearest Ookla server (Cloudflare and others as fallbacks), with byte and time limits. |
 
