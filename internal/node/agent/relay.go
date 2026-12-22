@@ -147,10 +147,10 @@ func (a *Agent) relayGuard(next *model) hostctl.ForwardGuard {
 	return g
 }
 
-// subHostOwnsTCPPort is checked after planShares: the subscription front owns its TCP port even without a
-// regular inbound. Relays must neither bind that port nor divert its packets before they reach the front.
+// subHostOwnsTCPPort is checked after planShares: the front of the subscription host or mirror owns its TCP port even
+// without a regular inbound. Relays must neither bind that port nor divert its packets before they reach the front.
 func (a *Agent) subHostOwnsTCPPort(port uint16) bool {
-	return port != 0 && a.place[plugin.SubHostRouteID] == uint32(port)
+	return port != 0 && (a.place[plugin.SubHostRouteID] == uint32(port) || a.place[plugin.SubMirrorRouteID] == uint32(port))
 }
 
 // listeningRelayTCPClaims releases shared HTTPS masquerade ports before the relays that listen on a port themselves (a reverse
@@ -203,7 +203,7 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 		r := &pb.RelayResult{RelayId: f.ID}
 		results[f.ID] = r
 		if f.Network == "tcp" && a.subHostOwnsTCPPort(f.Port) {
-			r.Error = "refused: TCP port is used by the subscription host"
+			r.Error = "refused: TCP port is used by the subscription host or mirror"
 			continue
 		}
 		if f.Mode == "reverse" {

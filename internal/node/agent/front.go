@@ -14,8 +14,9 @@ import (
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
-// The TCP ports services share by SNI. Where plugin.TCPSharePlan says a port has two services or more, the agent binds it
-// itself (internal/node/front) and every service of the port accepts from its route of the front (engine.Env.SharedListener);
+// The TCP ports services share by SNI. Where plugin.TCPSharePlan says a port has two services or more, or a site of the
+// agent's own that no engine can listen for, the agent binds it itself (internal/node/front) and every service of the port
+// accepts from its route of the front (engine.Env.SharedListener);
 // anywhere else the engines listen as they always did. reconcile moves an inbound between the two by removing it and applying
 // it again, in this order, on every transition (the port is the one thing that cannot be held twice):
 //   - alone -> shared: the engines that listened alone are removed (they free the port), the front binds it, then the engines
@@ -51,7 +52,9 @@ func (a *Agent) planShares(next *model) map[uint16]plugin.TCPPortShare {
 	}
 	fronts := map[uint16]plugin.TCPPortShare{}
 	place, noRun := map[string]uint32{}, map[string]string{}
-	for port, p := range plugin.TCPSharePlan(specs, a.hostExtra(specs)...) {
+	extra := a.hostExtra(specs)
+	extra = append(extra, a.mirrorExtra(specs, extra)...)
+	for port, p := range plugin.TCPSharePlan(specs, extra...) {
 		if p.Front() {
 			fronts[port] = p
 			for _, r := range p.Routes {

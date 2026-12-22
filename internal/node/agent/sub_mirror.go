@@ -2,9 +2,10 @@ package agent
 
 // The subscription mirror of a node (design/adr/0020-subscription-mirrors.md; agent.proto "SUBSCRIPTION MIRROR"): the
 // records the panel signed, kept on disk for the time the panel cannot answer. The agent pulls them over its session and
-// holds the cursor. On disk, under <state dir>/sub-mirror/: state.json (the panel's public key and the cursor) and one
-// file per snapshot, <id hex>/<device hex>.<format number>. A tombstone is not kept: the cursor already refuses anything
-// older than it. An error here is logged without its file name, which holds a record's id.
+// holds the cursor. On disk, under <state dir>/sub-mirror/: state.json (the panel's public key, the cursor and the role the
+// node serves by, sub_mirror_role.go) and one file per snapshot, <id hex>/<device hex>.<format number>. A tombstone is not
+// kept: the cursor already refuses anything older than it. An error here is logged without its file name, which holds a
+// record's id.
 
 import (
 	"bytes"
@@ -38,8 +39,9 @@ const (
 )
 
 type subMirrorState struct {
-	Key []byte `json:"key"`
-	Seq uint64 `json:"seq"`
+	Key  []byte      `json:"key"`
+	Seq  uint64      `json:"seq"`
+	Role *mirrorRole `json:"role,omitempty"`
 }
 
 type subMirror struct {
@@ -48,8 +50,13 @@ type subMirror struct {
 	now  func() time.Time
 	wake chan struct{} // the node became a mirror: ask at once
 
-	// served is key for who answers requests (sub_mirror_serve.go): without mu, which apply holds while it writes and syncs.
-	served atomic.Pointer[ed25519.PublicKey]
+	// served is key for who answers requests (sub_mirror_serve.go), serving is role for the reconcile, and reported the last
+	// status for the stats: without mu, which apply holds while it writes and syncs, for seconds on a slow disk.
+	served   atomic.Pointer[ed25519.PublicKey]
+	serving  atomic.Pointer[mirrorRole]
+	reported atomic.Pointer[pb.SubMirrorStatus]
+	// Since the agent started: requests answered with a snapshot, and those of a known link it had none for.
+	snapshotsServed, devicesRefused atomic.Uint64
 
 	mu     sync.Mutex        // guards what follows and every change under dir
 	key    ed25519.PublicKey // nil = not a mirror
@@ -58,6 +65,12 @@ type subMirror struct {
 	max    int64
 	fullAt time.Time // when the limit was last hit and expired records were looked for
 	closed bool      // the node is retired: nothing is written any more
+
+	role    *mirrorRole    // as saved; nil = nothing is served. Never changed once set, only replaced.
+	invalid bool           // the settings carry a role that is none
+	pending *mirrorPending // the latest settings that could not be saved (retry)
+	count   int            // record files
+	synced  time.Time      // when an answer of the panel was last applied
 }
 
 func fileCost(size int64) int64 { return (size + subMirrorBlock - 1) / subMirrorBlock * subMirrorBlock }
@@ -87,11 +100,15 @@ func openSubMirror(stateDir string, log *slog.Logger, now func() time.Time) *sub
 	}
 	m.seq = st.Seq
 	m.use(st.Key)
+	if st.Role != nil && st.Role.valid() {
+		m.serve(st.Role)
+	}
 	for _, dir := range m.idDirs() {
 		files, _ := os.ReadDir(dir)
 		for _, f := range files {
 			if info, err := f.Info(); err == nil {
 				m.size += fileCost(info.Size())
+				m.count++
 			}
 		}
 	}
@@ -113,6 +130,12 @@ func (m *subMirror) idDirs() []string {
 func (m *subMirror) use(key ed25519.PublicKey) {
 	m.key = key
 	m.served.Store(&key)
+}
+
+// serve changes the role, for the settings and for the reconcile.
+func (m *subMirror) serve(role *mirrorRole) {
+	m.role = role
+	m.serving.Store(role)
 }
 
 // servingKey is nil while there is nothing to serve.
@@ -137,7 +160,11 @@ func recordName(device submirror.Device, format submirror.Format) string {
 // a failure have no cursor, so the next start deletes them, and a cursor never stands for records that are gone.
 func (m *subMirror) wipe() error {
 	m.use(nil)
-	m.seq, m.size = 0, 0
+	m.serve(nil)
+	m.seq, m.size, m.count = 0, 0, 0
+	if _, err := os.Stat(m.dir); errors.Is(err, fs.ErrNotExist) {
+		return nil // never a mirror: a disk that takes no writes is no trouble of ours
+	}
 	err := os.Remove(filepath.Join(m.dir, subMirrorStateFile))
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
 		err = os.RemoveAll(m.dir)
@@ -148,51 +175,103 @@ func (m *subMirror) wipe() error {
 	return err
 }
 
-func (m *subMirror) save(key ed25519.PublicKey, seq uint64) error {
-	raw, err := json.Marshal(subMirrorState{Key: key, Seq: seq})
+func (m *subMirror) save(key ed25519.PublicKey, seq uint64, role *mirrorRole) error {
+	raw, err := json.Marshal(subMirrorState{Key: key, Seq: seq, Role: role})
 	if err != nil {
 		return err
 	}
 	return writeFileAtomic(filepath.Join(m.dir, subMirrorStateFile), raw, 0o600)
 }
 
-// setKey takes NodeSettings.sub_mirror_key: the same key keeps all, none deletes all, another one starts from 0.
-func (m *subMirror) setKey(key []byte) {
+// set takes NodeSettings.sub_mirror_key and sub_mirror: the same key keeps the records, none deletes all, another one
+// starts from 0. No key, no role. changed says the role the node serves by is another one now.
+func (m *subMirror) set(key []byte, r *pb.SubMirrorRole) (changed bool) {
 	if m == nil {
-		return
+		return false
 	}
+	var role *mirrorRole
+	var invalid bool
 	if len(key) != ed25519.PublicKeySize {
 		key = nil
+	} else {
+		role, invalid = mirrorRoleOf(r)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || key != nil && bytes.Equal(key, m.key) {
-		return
+	if m.closed {
+		return false
 	}
-	if m.restart(bytes.Clone(key)) {
+	if invalid && !m.invalid {
+		m.log.Warn("subscription mirror role is not usable", "code", "sub_mirror_role_invalid") // never its values
+	}
+	m.invalid = invalid
+	return m.take(bytes.Clone(key), role)
+}
+
+// take is set under mu.
+func (m *subMirror) take(key ed25519.PublicKey, role *mirrorRole) (changed bool) {
+	before := m.role
+	m.pending = nil
+	switch {
+	case key != nil && bytes.Equal(key, m.key):
+		if role.equal(m.role) {
+			break
+		}
+		if err := m.save(m.key, m.seq, role); err != nil {
+			m.log.Warn("subscription mirror role not saved", "code", "sub_mirror_write_failed", "err", pathless(err))
+			m.pending = &mirrorPending{key, role}
+			break
+		}
+		m.serve(role)
+	case m.restart(key, role):
 		select {
 		case m.wake <- struct{}{}:
 		default:
 		}
 	}
+	return !before.equal(m.role)
 }
 
-// restart drops everything and, with a key, makes the node a mirror that holds nothing. After a failure it is none until
-// the next settings: what could not be removed must not get a new cursor, it may hold a snapshot revoked meanwhile.
-func (m *subMirror) restart(key ed25519.PublicKey) bool {
-	if err := m.wipe(); err != nil || key == nil {
-		return false
-	}
-	err := os.MkdirAll(m.dir, 0o700)
+// restart drops everything and, with a key, makes the node a mirror that holds nothing and serves by role. After a failure
+// it is none until the next settings or retry: what could not be removed must not get a new cursor, it may hold a snapshot
+// revoked meanwhile.
+func (m *subMirror) restart(key ed25519.PublicKey, role *mirrorRole) bool {
+	m.pending = nil
+	err := m.wipe() // says itself what it could not remove
 	if err == nil {
-		err = m.save(key, 0)
+		if key == nil {
+			return false
+		}
+		if err = os.MkdirAll(m.dir, 0o700); err == nil {
+			err = m.save(key, 0, role)
+		}
+		if err != nil {
+			m.log.Warn("subscription mirror not set up", "code", "sub_mirror_write_failed", "err", pathless(err))
+		}
 	}
 	if err != nil {
-		m.log.Warn("subscription mirror not set up", "code", "sub_mirror_write_failed", "err", pathless(err))
+		m.pending = &mirrorPending{key, role}
 		return false
 	}
 	m.use(key)
+	m.serve(role)
 	return true
+}
+
+// retry saves again what could not be saved, even if the panel has no reason to send the settings once more. It does not
+// wait for apply: there is a next time.
+func (m *subMirror) retry() (changed bool) {
+	if m == nil {
+		return false
+	}
+	if !m.mu.TryLock() {
+		return false
+	}
+	defer m.mu.Unlock()
+	if m.pending == nil || m.closed {
+		return false
+	}
+	return m.take(m.pending.key, m.pending.role)
 }
 
 // cursor is the number everything up to which is applied; false while the node is no mirror.
@@ -220,6 +299,7 @@ func (m *subMirror) close() {
 	defer m.mu.Unlock()
 	m.closed = true
 	m.served.Store(nil)
+	m.serving.Store(nil)
 }
 
 // apply takes one answer of the panel; again says there is more to ask for now. The cursor moves only when every record
@@ -236,7 +316,15 @@ func (m *subMirror) apply(b *pb.SubMirrorRecords) (again bool) {
 		return false
 	}
 	if b.Reset_ {
-		return m.restart(m.key)
+		role := m.role
+		if m.pending != nil { // the settings said another one that could not be saved yet
+			role = m.pending.role
+		}
+		ok := m.restart(m.key, role)
+		if ok {
+			m.synced = m.now()
+		}
+		return ok
 	}
 	if b.LastSeq <= m.seq {
 		return false
@@ -269,10 +357,10 @@ func (m *subMirror) apply(b *pb.SubMirrorRecords) (again bool) {
 	if skipped > 0 {
 		m.log.Warn("subscription mirror records skipped", "code", "sub_mirror_record_skipped", "count", skipped)
 	}
-	if err := m.save(m.key, b.LastSeq); err != nil {
+	if err := m.save(m.key, b.LastSeq, m.role); err != nil {
 		return failed(err)
 	}
-	m.seq = b.LastSeq
+	m.seq, m.synced = b.LastSeq, now
 	return b.More
 }
 
@@ -297,6 +385,7 @@ func (m *subMirror) remove(dir, prefix string) error {
 			return err
 		}
 		m.size -= fileCost(info.Size())
+		m.count--
 	}
 	_ = os.Remove(dir) // fails while it holds other records
 	return nil
@@ -307,10 +396,11 @@ func (m *subMirror) write(dir, file string, raw []byte, now time.Time) error {
 	path := filepath.Join(dir, file)
 	cost := fileCost(int64(len(raw)))
 	var old int64
+	existed := false
 	fits := func() bool {
-		old = 0
+		old, existed = 0, false
 		if info, err := os.Stat(path); err == nil {
-			old = fileCost(info.Size())
+			old, existed = fileCost(info.Size()), true
 		}
 		return m.size-old+cost <= m.max
 	}
@@ -335,6 +425,9 @@ func (m *subMirror) write(dir, file string, raw []byte, now time.Time) error {
 		return err
 	}
 	m.size += cost - old
+	if !existed {
+		m.count++
+	}
 	return nil
 }
 

@@ -27,9 +27,9 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/agent/v1/agentv1connect"
 	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/panel/auth"
-	"github.com/mistgate/mistgate/internal/panel/httpserver/ratelimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/update"
+	"github.com/mistgate/mistgate/internal/reqlimit"
 	"github.com/mistgate/mistgate/internal/subclient"
 	"github.com/mistgate/mistgate/web"
 )
@@ -188,7 +188,7 @@ type Limits struct {
 var defaultAgentRate = Rate{PerSecond: 5, Burst: 30}
 
 // limiter builds the limiter for r, or for def when r is the zero value.
-func (l Limits) limiter(r, def Rate) *ratelimit.Limiter {
+func (l Limits) limiter(r, def Rate) *reqlimit.Limiter {
 	if r == (Rate{}) {
 		r = def
 	}
@@ -196,7 +196,7 @@ func (l Limits) limiter(r, def Rate) *ratelimit.Limiter {
 	if keys <= 0 {
 		keys = 10000
 	}
-	return ratelimit.New(r.PerSecond, r.Burst, keys)
+	return reqlimit.New(r.PerSecond, r.Burst, keys)
 }
 
 // agentUnauthBody caps the body of a request on the agent SNI that has no certificate (Enroll carries
@@ -230,10 +230,10 @@ type Server struct {
 	hostAdmin   http.Handler // prefix "/"
 	prefixAdmin http.Handler // with AdminPrefix stripped
 
-	pubLim, adminLim, agentLim, tunnelAgentLim *ratelimit.Limiter
+	pubLim, adminLim, agentLim, tunnelAgentLim *reqlimit.Limiter
 
 	mirrored  *mount // the mount of Config.MirrorPrefix, nil without mirrors
-	mirrorLim *ratelimit.Limiter
+	mirrorLim *reqlimit.Limiter
 
 	lastAdmin atomic.Pointer[adminSeen] // see adminBrowser
 }
@@ -564,11 +564,11 @@ func agentStream(r *http.Request) bool {
 }
 
 // allow takes a token of l for the client of r; when there is none it writes the 429 and returns false.
-func (s *Server) allow(l *ratelimit.Limiter, w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) allow(l *reqlimit.Limiter, w http.ResponseWriter, r *http.Request) bool {
 	return s.allowKey(l, auth.SourceKey(s.clientIP(r)), w, r)
 }
 
-func (s *Server) allowKey(l *ratelimit.Limiter, key string, w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) allowKey(l *reqlimit.Limiter, key string, w http.ResponseWriter, r *http.Request) bool {
 	ok, retry := l.Allow(key)
 	if !ok {
 		s.decoy.tooMany(w, r, retry)
@@ -940,7 +940,7 @@ type tunnelConnKey struct{}
 
 type tunnelConn struct {
 	host    string // the subscription domain on the agent lane, empty on the anonymous lane
-	linkLim *ratelimit.Limiter
+	linkLim *reqlimit.Limiter
 }
 
 func (s *Server) tunnelConnContext(ctx context.Context, c net.Conn) context.Context {
