@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/mirror"
@@ -17,11 +18,8 @@ import (
 
 type fakeMirror struct {
 	mu   sync.Mutex
-	off  bool
 	kept []mirror.View
 }
-
-func (f *fakeMirror) Wanted() bool { return !f.off }
 
 func (f *fakeMirror) Save(_ context.Context, v mirror.View) error {
 	f.mu.Lock()
@@ -30,10 +28,23 @@ func (f *fakeMirror) Save(_ context.Context, v mirror.View) error {
 	return nil
 }
 
+// mirrored makes a node a mirror, or none.
+func mirrored(t *testing.T, st *store.Store, on bool) {
+	t.Helper()
+	query := `DELETE FROM sub_mirror`
+	if on {
+		query = `INSERT INTO sub_mirror (node_id, created_at) SELECT min(id), 1 FROM node`
+	}
+	if _, err := st.W.Exec(query); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The mirrors get what an app was answered, unpacked and without the listener's own headers; a page, a HEAD, a person without
 // access and a panel without mirrors leave nothing.
 func TestMirrorKeepsTheAnswersOfApps(t *testing.T) {
 	r := newRig(t, "/k3xq8")
+	mirrored(t, r.st, true)
 	m := &fakeMirror{}
 	inner, _ := r.handler(func(c *subs.Config) {
 		c.Mirror, c.MinInterval, c.MaxPerHour = m, -1, -1
@@ -52,6 +63,7 @@ func TestMirrorKeepsTheAnswersOfApps(t *testing.T) {
 		return m.kept[want-1]
 	}
 
+	before := time.Now()
 	list := fetch(h, "/"+tok, happUA, "X-HWID", strings.ToUpper(hwidA), "Accept-Encoding", "gzip")
 	if list.Header().Get("Content-Encoding") != "gzip" {
 		t.Fatal("the list was not packed")
@@ -60,6 +72,9 @@ func TestMirrorKeepsTheAnswersOfApps(t *testing.T) {
 	if v.Token != tok || v.UserID != uid || v.HWID != strings.ReplaceAll(hwidA, "-", "") || v.Shared || v.Format != submirror.FormatList ||
 		string(v.Answer.Body) != string(gunzip(t, list.Body.Bytes())) || v.Answer.Header.Get("Subscription-Userinfo") == "" {
 		t.Fatalf("the kept list is not the answer: %+v", v)
+	}
+	if v.At.Before(before) || v.At.After(time.Now()) {
+		t.Fatalf("made at %v, the fetch was at %v", v.At, before)
 	}
 	for _, name := range []string{"Content-Encoding", "Vary", "X-Listener"} {
 		if v.Answer.Header.Get(name) != "" {
@@ -94,9 +109,9 @@ func TestMirrorKeepsTheAnswersOfApps(t *testing.T) {
 		h.ServeHTTP(rec, req)
 	}
 	fetch(h, "/"+tok, chrome)
-	m.off = true
+	mirrored(t, r.st, false)
 	fetch(h, "/"+tok, happUA)
-	m.off = false
+	mirrored(t, r.st, true)
 	if _, err := r.st.W.Exec(`UPDATE user SET disabled = 1, status = 'disabled' WHERE id = ?`, uid); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +122,7 @@ func TestMirrorKeepsTheAnswersOfApps(t *testing.T) {
 // A refused device leaves nothing; past the ceiling of TRACK the app has the shared device, and the snapshot says so.
 func TestMirrorAndTheDeviceLimit(t *testing.T) {
 	r := newRig(t, "/k3xq8")
+	mirrored(t, r.st, true)
 	m := &fakeMirror{}
 	h, _ := r.handler(func(c *subs.Config) {
 		c.Mirror, c.MinInterval, c.MaxPerHour = m, -1, -1

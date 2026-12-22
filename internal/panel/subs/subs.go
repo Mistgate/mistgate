@@ -490,6 +490,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		admitted = true
 	}
 
+	made := h.cfg.Now()
 	v, err := h.fetch(r.Context(), token, format, hint, app, !app, noLinkAWG)
 	if errors.Is(err, access.ErrUnknownToken) {
 		h.tokens.Delete(token) // a rotated or deleted link stops being remembered
@@ -518,7 +519,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.notSupported(w, r, hint, app)
 	h.respondMeasured(w, r, token, v, set, sf, format, st, app, now)
 	if app {
-		h.keepForMirrors(r, token, v, set, sf, format, hint)
+		h.keepForMirrors(r, token, v, set, sf, format, hint, made)
 	}
 }
 
