@@ -11,28 +11,51 @@ on:
       - ".github/workflows/wiki.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
+# Nothing may write by default: only the publish job, which runs no project or third-party code, gets contents: write.
+permissions: {}
 
 concurrency:
   group: wiki
   cancel-in-progress: false
 
 jobs:
-  wiki:
+  # runs pnpm (third-party code), so read-only, and the checkout keeps no token
+  pages:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: site/package.json
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
       - run: pnpm --dir site install --frozen-lockfile
-      - name: Generate and push the wiki
+      - name: Generate the wiki pages
+        run: pnpm --dir site wiki -- --out "$RUNNER_TEMP/wiki"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wiki
+          path: ${{ runner.temp }}/wiki/
+          if-no-files-found: error
+
+  publish:
+    needs: pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wiki
+          path: ${{ runner.temp }}/pages
+      - name: Push the wiki
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -43,7 +66,9 @@ jobs:
             echo "::notice::The wiki repository cannot be cloned. Enable Wiki in the repository settings and create its first page once (Wiki > Create the first page); the next run will publish."
             exit 0
           fi
-          pnpm --dir site wiki -- --out "$wiki" --clean
+          # the pages of the last run go: a removed page of docs/ must not stay
+          rm -f "$wiki"/*.md
+          cp "$RUNNER_TEMP"/pages/*.md "$wiki"/
           cd "$wiki"
           git add -A
           if git diff --cached --quiet; then

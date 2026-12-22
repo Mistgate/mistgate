@@ -1,10 +1,14 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"] # a stable or testing tag needs a green run of its commit (release.yml)
   pull_request:
   # by hand (gh workflow run ci.yml --ref main): GitHub can drop a push event, and then nothing else starts the run
   workflow_dispatch:
+
+# Every job only reads, and no checkout keeps the token: the jobs run third-party code (modules, npm, cargo, an image).
+permissions:
+  contents: read
 
 jobs:
   race:
@@ -18,16 +22,22 @@ jobs:
     # declined the fix). The XHTTP races and the checkptr reports of earlier cores are gone too.
     # Avrea runner (8 vCPU, 16 GB; December 2026 trial): the longest job, to measure the speed-up against the hosted one.
     runs-on: ${{ vars.RUNNER_RACE || 'avrea-ubuntu-24.04-8-vcpu-16gb' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
       - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/
   edge-store:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
@@ -61,8 +71,11 @@ jobs:
     # Not on Avrea: its kernel (7.3.7-avrea) has no nft_redir, nft_queue or nft_limit, which the hostctl tests load.
     # Blacksmith has these modules.
     runs-on: ${{ vars.RUNNER_GO || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
@@ -84,7 +97,7 @@ jobs:
       - run: go test -timeout 20m ./...
         env:
           MGP_REQUIRE_BUSYBOX: "1"
-      - run: shellcheck scripts/install.sh
+      - run: shellcheck scripts/install.sh scripts/govulncheck-replaced.sh
       - run: shellcheck -s sh -o all internal/panel/ownprobe/mistgate-probe.sh
       - run: shellcheck internal/panel/ownprobe/testdata/fakecurl.sh scripts/e2e/probe.sh
       # Debian trixie exercises the OpenSSL fallback, including releases without panel-manifest.sshsig.
@@ -95,7 +108,7 @@ jobs:
           CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/scripts.test" ./scripts
           docker run --rm -v "$PWD:/w:ro" -v "$RUNNER_TEMP/scripts.test:/scripts.test:ro" -w /w/scripts \
             -e MISTGATE_INSTALL_REQUIRE_OPENSSL=1 -e MISTGATE_RELEASE_PUBLIC_KEY \
-            debian:trixie-slim sh -c 'apt-get update -qq && apt-get install -y -qq bash curl openssl openssh-client >/dev/null && /scripts.test -test.v -test.count=1'
+            debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 sh -c 'apt-get update -qq && apt-get install -y -qq bash curl openssl openssh-client >/dev/null && /scripts.test -test.v -test.count=1'
       # Ubuntu's OpenSSL 3.0 cannot verify Ed25519ctx, so this proves the SSHSIG path is used.
       - name: Installer tests (Ubuntu ssh-keygen)
         env:
@@ -103,16 +116,11 @@ jobs:
           MISTGATE_RELEASE_PUBLIC_KEY: ${{ vars.MISTGATE_RELEASE_PUBLIC_KEY }}
         run: go test -count=1 ./scripts
       - run: go build ./...
-      # GO-2026-5288 (an OOM in hysteria's QUIC sniffer) is fixed upstream by apernet/hysteria#1547, which v2.12.3
-      # includes, but the vulnerability database names no fixed version; it is skipped, any other called one fails.
-      # GO-2026-6651 (xray-core: a pinned CA lets a client skip the host check when its dialer leaves ServerName empty) is
-      # fixed only in an untagged commit (Xray v26.7.11). Mistgate pins self-signed leaf certificates, never a CA, and runs
-      # xray-core as a server; its in-process VLESS check pins only in tests. Skipped until xray-core is bumped with a full e2e.
       - name: govulncheck
-        run: |
-          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 -format json ./... > vuln.json
-          n=$(jq -s '[.[] | .finding? // empty | select(.osv != "GO-2026-5288" and .osv != "GO-2026-6651" and .trace[0].function != null)] | length' vuln.json)
-          if [ "$n" -gt 0 ]; then go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...; exit 1; fi
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      # The run above does not know the modules go.mod replaces (the engines that take connections from the internet among them).
+      - name: govulncheck of the replaced modules
+        run: scripts/govulncheck-replaced.sh
 
   wireguard-interop:
     # Stock WireGuard clients against the node's AmneziaWG engine with neutral parameters (plain WireGuard, issue #221):
@@ -122,6 +130,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
@@ -151,6 +161,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
@@ -164,8 +176,11 @@ jobs:
 
   buf:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
@@ -173,11 +188,14 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: web/package.json
@@ -194,8 +212,11 @@ jobs:
 
   docs:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: site/package.json
@@ -214,10 +235,13 @@ jobs:
     # without its content security policy, or a sitemap that disagrees with the pages. The stand with headless Chrome
     # (landing/pipeline `pnpm check`) is not run here. Nothing is deployed from CI.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       MG_STARS: "" # the docs build asks GitHub for the star count; none here
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: site/package.json
@@ -239,17 +263,27 @@ jobs:
       - run: pnpm --dir site build:all
       - run: pnpm --dir site/landing/pipeline test # after the build: its output tests run only when build/ exists
       - name: Private names in the built site
-        # the pattern is a repository secret, not a line of this public file (a variable would be printed in the public log); without it the step only says so
+        # the pattern is a repository secret, not a line of this public file (a variable would be printed in the public log);
+        # without it (a pull request from a fork) the step only warns
         env:
           PRIVATE_NAMES_PATTERN: ${{ secrets.PRIVATE_NAMES_PATTERN }}
         run: |
-          if [ -z "$PRIVATE_NAMES_PATTERN" ]; then echo "::notice::secrets.PRIVATE_NAMES_PATTERN is not set: the private-names scan did not run"; exit 0; fi
-          if grep -rIilE "$PRIVATE_NAMES_PATTERN" site/public; then echo "private names in the built site" >&2; exit 1; fi
+          if [ -z "$PRIVATE_NAMES_PATTERN" ]; then echo "::warning::secrets.PRIVATE_NAMES_PATTERN is not set: the private-names scan did not run"; exit 0; fi
+          found=0
+          grep -rIilE -e "$PRIVATE_NAMES_PATTERN" site/public || found=$?
+          case $found in # 0: found, 1: clean, anything else: grep could not look (a broken pattern, no site)
+            0) echo "private names in the built site" >&2; exit 1 ;;
+            1) ;;
+            *) echo "the private-names scan did not run: grep failed with $found" >&2; exit 1 ;;
+          esac
 
   watcher-worker:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: deploy/cloudflare-watcher/package.json
@@ -267,8 +301,11 @@ jobs:
 
   edge-worker:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: edge/worker/package.json
