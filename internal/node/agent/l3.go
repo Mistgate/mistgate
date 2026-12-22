@@ -80,8 +80,8 @@ func (a *Agent) ClientIPv6Disabled() bool { return a.settings.Load().GetClientIp
 // for it on every session and query.
 func (a *Agent) NodeResolverEnabled() bool { return a.settings.Load().GetNodeResolverEnabled() }
 
-// NodeResolverStandby says the address of this node's resolver was given out: switched off, the resolver still forwards
-// what comes to it. Once true it stays true.
+// NodeResolverStandby says this node is marked: a subscription may carry the address of its resolver, so switched off the
+// resolver still forwards what comes to it. Once true it stays true.
 func (a *Agent) NodeResolverStandby() bool { return a.resolverGiven.Load() }
 
 // keepResolverGiven latches NodeSettings.node_resolver_standby. Every settings message goes through it before it is used or

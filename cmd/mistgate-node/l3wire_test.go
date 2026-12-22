@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"reflect"
 	"time"
 
 	"errors"
@@ -17,6 +18,7 @@ import (
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/dnsdefaults"
+	"github.com/mistgate/mistgate/internal/node/agent"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
@@ -422,7 +424,7 @@ func TestWireEgressLimitsAPersonsUDPSessions(t *testing.T) {
 	}
 }
 
-// Switched off on a node whose resolver address was given out: the session is still the resolver's.
+// Switched off on a marked node: the session is still the resolver's.
 func TestWireResolverOnStandby(t *testing.T) {
 	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverStandby: func() bool { return true }})
 	if err != nil {
@@ -439,5 +441,17 @@ func TestWireResolverOnStandby(t *testing.T) {
 	defer u.Close()
 	if kind := fmt.Sprintf("%T", u); !strings.Contains(kind, "resolver.") {
 		t.Errorf("not a session of the resolver: %s", kind)
+	}
+}
+
+// A hook left empty is a switch the engines never see.
+func TestHooksAreAllFilled(t *testing.T) {
+	hooks := &agentHooks{}
+	hooks.fill(&agent.Agent{})
+	v := reflect.ValueOf(hooks).Elem()
+	for i := range v.NumField() {
+		if v.Field(i).IsNil() {
+			t.Errorf("hook %s is not filled", v.Type().Field(i).Name)
+		}
 	}
 }

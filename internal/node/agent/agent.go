@@ -1850,7 +1850,7 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 		// inbound hashes match, and the sweep is up to 30 s away. The tunnel firewall follows the switch at once.
 		changed := ack.Settings.GetClientIpv6Disabled() != a.settings.Load().GetClientIpv6Disabled() ||
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
-		a.keepResolverGiven(ack.Settings)
+		a.keepResolverGiven(ack.Settings) // latched before the store: a switch-off that marks the node leaves no moment without DNS
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
 		a.mirror.setKey(ack.Settings.SubMirrorKey)

@@ -44,7 +44,8 @@ const (
 	fileMeta       = "agent.json"             // panel address, agent SNI, node id
 	fileState      = "state.json"             // last applied desired state
 	fileApplyMark  = "applying-inbounds.json" // inbounds whose apply did not return before the last process exit
-	// fileResolverGiven is there once the node resolver's address was given out (NodeSettings.node_resolver_standby). A file of
+	// fileResolverGiven is there once the node is marked as one whose resolver address a subscription may carry
+	// (NodeSettings.node_resolver_standby). A file of
 	// its own: an older agent drops the field when it rewrites state.json, and leaves this alone.
 	fileResolverGiven = "resolver-given"
 )
@@ -255,6 +256,9 @@ func Enroll(ctx context.Context, cfg EnrollConfig) (Meta, error) {
 	// Enrollment replaces the identity, not a running agent snapshot: never merge the old identity's link intent.
 	// Publish CA, fresh metadata and finally the identity under the same lock used by metadata writers.
 	if err := withMetaLock(cfg.StateDir, func() error {
+		if err := dropResolverGiven(cfg.StateDir, m.NodeId); err != nil { // before the new metadata names the node
+			return err
+		}
 		if err := writeFileAtomic(filepath.Join(cfg.StateDir, fileCA), []byte(m.CaCertificatePem), 0o600); err != nil {
 			return err
 		}

@@ -38,7 +38,7 @@ type Resolver struct {
 	ls         map[netip.Prefix]*listener
 	servers    func() []string
 	on         func() bool                                             // the owner's switch; asked for every session and query, nil = off
-	standby    func() bool                                             // the resolver's address was given out: switched off, it still forwards; nil = no
+	standby    func() bool                                             // the node is marked, a subscription may carry the resolver's address: switched off, it still forwards; nil = no
 	dial       func(context.Context, string, string) (net.Conn, error) // the network of the core; nil = the real one, tests replace it
 	cacheBytes int
 	idle       time.Duration // pipeIdle; tests shorten it
@@ -100,11 +100,16 @@ func options(servers, host []string, size int) core.Options {
 	}
 	return o
 }
-func (h *Resolver) current() *core.Resolver {
+func (h *Resolver) current() *core.Resolver { return h.coreFor(h.enabled()) }
+
+// coreFor is the core for the switch as the caller has read it, so that one read decides both the core and what a query
+// may block.
+func (h *Resolver) coreFor(on bool) *core.Resolver {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	servers := h.servers()
-	standby := !h.enabled()
+	// Not just "off": a query that passed serves() before a switch-off must not build a standby core on an unmarked node.
+	standby := !on && h.standby != nil && h.standby()
 	key := strings.Join(servers, " ")
 	if standby {
 		key = "standby " + key
@@ -119,6 +124,9 @@ func (h *Resolver) current() *core.Resolver {
 		}
 		if standby {
 			mode = "standby"
+			// The apps ask these two in the clear through this node today: where DoH is cut, the host's server, which may
+			// forge, must not be all that is left.
+			host = append([]string{"9.9.9.9", "1.1.1.1"}, host...)
 		}
 		o := options(servers, host, h.cacheBytes)
 		o.NoRecursion, o.Dial = standby, h.dial
@@ -164,11 +172,12 @@ func (h *Resolver) SetBlocklist(l *core.Blocklist) { h.block.Store(l) }
 // ask answers one query. Until there is a list, the blocking address answers like the other one: ads are better than no
 // internet. On standby it answers like the other one as well.
 func (h *Resolver) ask(ctx context.Context, q []byte, client string, tcp, block bool) []byte {
+	on := h.enabled()
 	var l *core.Blocklist
-	if block && h.enabled() {
+	if block && on {
 		l = h.block.Load()
 	}
-	return h.current().ExchangeBlocking(ctx, q, client, tcp, l)
+	return h.coreFor(on).ExchangeBlocking(ctx, q, client, tcp, l)
 }
 
 // isMagic reports whether addr is one of the resolver's own, and whether it is the blocking one.

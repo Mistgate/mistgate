@@ -32,8 +32,14 @@ type agentHooks struct {
 	noClientV6 func() bool
 	// resolverOn says the owner switched the node resolver on (NodeSettings.node_resolver_enabled).
 	resolverOn func() bool
-	// resolverStandby says the resolver's address was given out: switched off, it still forwards.
+	// resolverStandby says a subscription may carry the resolver's address: switched off, it still forwards.
 	resolverStandby func() bool
+}
+
+// fill points the hooks at the agent.
+func (h *agentHooks) fill(a *agent.Agent) {
+	h.dns, h.awgMode, h.awgPeers, h.warpEmit = a.DNS, a.AwgBackend, a.AwgPeers, a.WarpEvent
+	h.noClientV6, h.resolverOn, h.resolverStandby = a.ClientIPv6Disabled, a.NodeResolverEnabled, a.NodeResolverStandby
 }
 
 // wire is the one place that knows which engines and host-side services this build contains. The agent core

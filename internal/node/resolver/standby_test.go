@@ -1,9 +1,11 @@
 package resolver
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"os"
@@ -23,8 +25,9 @@ import (
 type fakeNet struct {
 	mu            sync.Mutex
 	dialled       []string
-	panics        atomic.Int32  // dials that panic
-	slow, release chan struct{} // the answer about slow.example. waits for release, and says on slow that it does
+	panics        atomic.Int32      // dials that panic
+	cut           func(string) bool // addresses that refuse, besides DoH
+	slow, release chan struct{}     // the answer about slow.example. waits for release, and says on slow that it does
 }
 
 func newFakeNet() *fakeNet {
@@ -44,7 +47,7 @@ func (n *fakeNet) dial(_ context.Context, _, addr string) (net.Conn, error) {
 	if n.panics.Add(-1) >= 0 {
 		panic("dial")
 	}
-	if strings.HasSuffix(addr, ":443") {
+	if strings.HasSuffix(addr, ":443") || n.cut != nil && n.cut(addr) {
 		return nil, errBoom
 	}
 	a, b := net.Pipe()
@@ -87,7 +90,7 @@ func answered(b []byte) bool {
 	return m.Unpack(b) == nil && m.Rcode == dns.RcodeSuccess && len(m.Answer) == 1 && strings.HasSuffix(m.Answer[0].String(), "\t203.0.113.7")
 }
 
-// switched is a resolver whose address is given out, on a fake network, with its owner's switch in the test's hands.
+// switched is the resolver of a marked node, on a fake network, with its owner's switch in the test's hands.
 func switched(n *fakeNet, servers ...string) (*Resolver, *atomic.Bool) {
 	on := new(atomic.Bool)
 	on.Store(true)
@@ -184,7 +187,8 @@ func TestStandbyBlocksNothing(t *testing.T) {
 	}
 }
 
-// On standby the node asks the servers of its settings or the fallback ones, and never does the work of recursion itself.
+// On standby the node asks the servers of its settings or the fallback ones, in their order, and never does the work of
+// recursion itself.
 func TestStandbyAsksForwardersOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "resolv.conf")
 	if err := os.WriteFile(path, []byte("nameserver 198.51.100.7\n"), 0600); err != nil {
@@ -195,11 +199,15 @@ func TestStandbyAsksForwardersOnly(t *testing.T) {
 	t.Cleanup(func() { resolvConf = old })
 	for name, tc := range map[string]struct {
 		servers, order []string
+		cut            func(string) bool
 	}{
-		"its servers":  {[]string{"192.0.2.1"}, []string{"192.0.2.1:53"}},
-		"the fallback": {nil, []string{"9.9.9.9:443", "1.1.1.1:443", "198.51.100.7:53"}},
+		"its servers": {servers: []string{"192.0.2.1"}, order: []string{"192.0.2.1:53"}},
+		"DoH silent":  {order: []string{"9.9.9.9:443", "1.1.1.1:443", "9.9.9.9:53"}},
+		"only the host's answers": {order: []string{"9.9.9.9:443", "1.1.1.1:443", "9.9.9.9:53", "1.1.1.1:53", "198.51.100.7:53"},
+			cut: func(a string) bool { return a == "9.9.9.9:53" || a == "1.1.1.1:53" }},
 	} {
 		n := newFakeNet()
+		n.cut = tc.cut
 		h, on := switched(n, tc.servers...)
 		on.Store(false)
 		if !answered(flowUDP(t, h.Wrap(new(fakeEgress)), magicAddr)(query(7))) {
@@ -215,6 +223,60 @@ func TestStandbyAsksForwardersOnly(t *testing.T) {
 		if !slices.Equal(asked, tc.order) {
 			t.Errorf("%s: asked %v, want %v", name, asked, tc.order)
 		}
+	}
+}
+
+// Switched on, the node's fallback stays DoH and the host's server: the two in the clear are for standby alone.
+func TestSwitchedOnKeepsItsFallback(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resolv.conf")
+	if err := os.WriteFile(path, []byte("nameserver 198.51.100.7\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := resolvConf
+	resolvConf = path
+	t.Cleanup(func() { resolvConf = old })
+	n := newFakeNet()
+	n.cut = func(a string) bool { return a != "198.51.100.7:53" } // recursion fails too
+	h, _ := switched(n)
+	if !answered(flowUDP(t, h.Wrap(new(fakeEgress)), magicAddr)(ask("example.com."))) {
+		t.Error("no answer")
+	}
+	for _, a := range n.addrs() {
+		if a == "9.9.9.9:53" || a == "1.1.1.1:53" {
+			t.Errorf("asked %s", a)
+		}
+	}
+}
+
+// A query that was let in before a switch-off asks for the core after it: on a node that is not marked that is the same
+// core, not one for standby.
+func TestNoStandbyCoreWithoutTheMark(t *testing.T) {
+	var logs bytes.Buffer
+	var on atomic.Bool
+	on.Store(true)
+	h := New(func() []string { return []string{"192.0.2.1"} }, on.Load, func() bool { return false }, slog.New(slog.NewTextHandler(&logs, nil)))
+	r := h.current()
+	logs.Reset()
+	on.Store(false)
+	if h.current() != r || logs.Len() != 0 {
+		t.Errorf("another core: %s", logs.String())
+	}
+}
+
+// Sessions of one person share the resolver's limits on standby too.
+func TestStandbyKeepsOnePersonsLimit(t *testing.T) {
+	h, on := switched(newFakeNet(), "192.0.2.1")
+	on.Store(false)
+	w := h.Wrap(new(fakeEgress))
+	flows := []func([]byte) []byte{flowUDP(t, engine.ForUser(w, "anna"), magicAddr), flowUDP(t, engine.ForUser(w, "anna"), magicAddr)}
+	answered := 0
+	for i := range 600 { // under 200 a session and a second of refill: only a shared bucket runs dry
+		if rcodeOf(t, flows[i%2]) == dns.RcodeSuccess {
+			answered++
+		}
+	}
+	if answered >= 400 {
+		t.Fatalf("one person got %d answers", answered)
 	}
 }
 
