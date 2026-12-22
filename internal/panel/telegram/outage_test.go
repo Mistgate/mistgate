@@ -144,6 +144,9 @@ func TestSendLoopTriesAgain(t *testing.T) {
 	e := newEnv(t, func(c *Config) {
 		c.RetryMax = 1
 		c.Wait = func(ctx context.Context, d time.Duration, _ <-chan struct{}) bool {
+			if ctx.Err() != nil { // the end of the test can cut the round that sent the message: that pause is not one of them
+				return false
+			}
 			if d >= retryFirst && d <= retryCap {
 				waits = append(waits, d) // only the send loop waits this long
 				if len(waits) == 5 {
