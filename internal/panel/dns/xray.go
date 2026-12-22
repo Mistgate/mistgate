@@ -18,6 +18,7 @@ import (
 //   - hosts: the DoH host names -> an IPv4 address, so that the name needs no lookup of its own.
 //   - tag: the inbound tag of the resolver's own traffic, so that routing rules (inboundTag) can send the main
 //     resolvers through the proxy and the split resolvers direct.
+//   - the node's resolver (Preset.NodeResolver) stands ahead of the main endpoints, which stay as its fallbacks.
 
 // XrayDNSTag is the "tag" of the dns block: routing rules match the resolvers' traffic with it.
 const XrayDNSTag = "dns-internal"
@@ -70,6 +71,9 @@ func (p Preset) XrayDNS(opts ...RoutingOption) (XrayDNS, error) {
 		return XrayDNS{}, err
 	}
 	out := XrayDNS{Notes: notes, Section: XraySection{Tag: XrayDNSTag, QueryStrategy: "UseIPv4"}}
+	if p.NodeResolver != "" {
+		out.Section.Servers = append(out.Section.Servers, XrayServer{Address: p.NodeResolver})
+	}
 	for _, e := range main {
 		out.Section.Servers = append(out.Section.Servers, out.server(e, nil, false))
 	}
@@ -96,9 +100,10 @@ func (p Preset) XrayDNS(opts ...RoutingOption) (XrayDNS, error) {
 		}
 		out.Direct = append(out.Direct, sp.Suffixes...)
 	}
-	if p.BlockAds && slices.Contains(opts, NoAdList) {
+	ads := p.appBlocksAds()
+	if ads && slices.Contains(opts, NoAdList) {
 		out.Notes = append(out.Notes, "ad list ("+adsSite+") left out: the app of an iOS, iPadOS, tvOS or unknown-OS device has a 50 MB memory limit")
-	} else if p.BlockAds {
+	} else if ads {
 		out.Block = []string{"geosite:" + adsSite}
 	}
 	if p.BlockMax {

@@ -48,6 +48,8 @@ import (
 //  5. The profile is a whole-device setting applied by Happ when the subscription is refreshed; it does not
 //     carry the preset name. Name is constant so that a changed preset overwrites the profile instead of
 //     adding another one.
+//  6. With the node's resolver (Preset.NodeResolver) it is the Remote one, and the Domestic one without a split stays the
+//     preset's server: Happ asks it outside the VPN, where the node's address answers nobody.
 //
 // A country list of a split rule (geo.go) becomes "geosite:<name>" in DirectSites and "geoip:<name>" in DirectIp, the
 // syntax of the docs' own China example; the app ships the geo files, so Geoipurl/Geositeurl are not written. Only a
@@ -128,6 +130,9 @@ func happBuild(p Preset, opts ...RoutingOption) (happProfile, []string, error) {
 		notes = append(notes, fmt.Sprintf("%d fallback resolver(s) dropped: Happ takes one resolver", n))
 	}
 	domestic := remote
+	if p.NodeResolver != "" {
+		remote = happResolver{"DoU", "", p.NodeResolver}
+	}
 	var direct, directIP []string
 	if len(p.Split) > 0 && !p.SplitDirect {
 		notes = append(notes, "split ignored (SplitDirect off)")
@@ -173,9 +178,10 @@ func happBuild(p Preset, opts ...RoutingOption) (happProfile, []string, error) {
 		notes = append(notes, "ipv4_only ignored: Happ has no such setting")
 	}
 	block := []string{}
-	if p.BlockAds && slices.Contains(opts, NoAdList) {
+	ads := p.appBlocksAds()
+	if ads && slices.Contains(opts, NoAdList) {
 		notes = append(notes, "ad list ("+adsSite+") left out: the app of an iOS, iPadOS, tvOS or unknown-OS device has a 50 MB memory limit")
-	} else if p.BlockAds {
+	} else if ads {
 		block = []string{"geosite:" + adsSite} // the app ships the geo files, like for DirectSites
 	}
 	if p.BlockMax {
@@ -253,7 +259,7 @@ func HappRulesOf(p Preset) (HappRules, error) {
 	if err != nil {
 		return HappRules{}, err
 	}
-	r := HappRules{DirectSites: len(prof.DirectSites), DirectIP: len(prof.DirectIp), BlockSites: len(prof.BlockSites), AdList: p.BlockAds}
+	r := HappRules{DirectSites: len(prof.DirectSites), DirectIP: len(prof.DirectIp), BlockSites: len(prof.BlockSites), AdList: p.appBlocksAds()}
 	for _, e := range prof.DirectSites {
 		if n, ok := strings.CutPrefix(e, "geosite:"); ok {
 			r.GeoSites = append(r.GeoSites, n)

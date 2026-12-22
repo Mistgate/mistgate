@@ -534,11 +534,16 @@ func buildClientSync(in clientSyncInput) clientSyncAnswer {
 
 // clientDNSOf is the DNS preset the person gets, in the shape the Mihomo profile derives it from (dns.Preset.ClientPlan for the
 // Mihomo client): the main resolvers with the transport actually used for each, the split rules (only when the preset sends them
-// direct), ad blocking and the IPv4-only flag. nil when no resolver can be carried.
+// direct), ad blocking and the IPv4-only flag. nil when no resolver can be carried. With the node's resolver
+// (dns.Preset.NodeResolver) it is the only main one, and ad blocking stays on: the app asks some names past the node.
 func clientDNSOf(p dns.Preset) *clientSyncDNS {
 	main, split, _, err := p.ClientPlan(dns.ClientMihomo)
 	if err != nil {
 		return nil
+	}
+	if p.NodeResolver != "" { // alone: the app sends every question to a DoH entry, and the node would never be asked
+		main = []dns.Endpoint{{Kind: dns.KindPlain, Address: p.NodeResolver}}
+		p.Transport = dns.KindPlain
 	}
 	out := &clientSyncDNS{Transport: string(p.Transport), Servers: dnsEndpoints(main), Split: []clientDNSSplitRule{},
 		SplitDirect: p.SplitDirect, BlockAds: p.BlockAds, BlockMax: p.BlockMax, IPv4Only: p.IPv4Only}
