@@ -342,7 +342,12 @@ func (h *linuxHost) applyFirewall(ctx context.Context) error {
 	}
 	empty := len(h.hops) == 0 && len(h.sshPorts) == 0
 	if err := h.nft(ctx, script, empty); err != nil {
-		return err
+		// Hopping and the SSH guard are one table: a kernel without nft fib must not lose both.
+		plain := strings.ReplaceAll(script, hopLocal, hopAnyButTunnels)
+		if plain == script || errors.Is(err, nftmissing.ErrMissing) || h.nft(ctx, plain, false) != nil {
+			return err
+		}
+		h.log.Warn("nft refused the rule for packets to this node; port hopping runs with a simpler one", "code", "hop_rule_fallback", "err", err)
 	}
 	h.fwInstalled = !empty
 	return h.applyConntrackBaseline()

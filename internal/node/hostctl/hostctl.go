@@ -206,6 +206,13 @@ func ValidateHop(h Hop, reserved []uint16) error {
 	return nil
 }
 
+// What a port-hop rule matches besides the port: packets addressed to this node (RenderRuleset). hopAnyButTunnels is for a
+// kernel that refuses the first form (no nft fib, as in some containers): it leaves out only what tunnel clients send.
+const (
+	hopLocal         = "fib daddr type local"
+	hopAnyButTunnels = `iifname != "` + TunnelIfacePrefix + `*"`
+)
+
 // RenderHops renders the agent's table with only the port-hop redirects (no SSH guard).
 func RenderHops(hops []Hop) (string, error) { return RenderRuleset(hops, nil) }
 
@@ -246,7 +253,7 @@ func RenderRuleset(hops []Hop, sshPorts []uint16) (string, error) {
 	if len(hs) > 0 {
 		b.WriteString("\tchain hop {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 		for _, h := range hs {
-			fmt.Fprintf(&b, "\t\tfib daddr type local %s dport %d-%d redirect to :%d comment \"hop:%s\"\n", h.Network, h.From, h.To, h.Port, h.InboundID)
+			fmt.Fprintf(&b, "\t\t%s %s dport %d-%d redirect to :%d comment \"hop:%s\"\n", hopLocal, h.Network, h.From, h.To, h.Port, h.InboundID)
 		}
 		b.WriteString("\t}\n")
 	}
