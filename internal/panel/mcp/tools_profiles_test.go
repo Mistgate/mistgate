@@ -188,15 +188,6 @@ func TestProfileCreatePlanApplyAndRollback(t *testing.T) {
 		}
 	})
 
-	t.Run("the plan says plain WireGuard is visible", func(t *testing.T) {
-		e := newTestEnv(t)
-		_, secret := e.token(ProfileAdmin)
-		p := planOf(t, e.session(secret), "profile_create", map[string]any{"protocol": "hysteria2", "name": "Router", "settings": map[string]any{"version": "wg"}})
-		if f := factOf(t, p, "warnings"); f.Value != "wg_visible" {
-			t.Errorf("warnings = %+v", f)
-		}
-	})
-
 	t.Run("create and place profile", func(t *testing.T) {
 		e := newTestEnv(t)
 		_, secret := e.token(ProfileAdmin)

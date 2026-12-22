@@ -377,7 +377,15 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[adminv
 		var errs []protocols.FieldError
 		if newMerged, errs, err = s.resolveSettings(proto, *m.SettingsJson, oldMerged, true); err != nil {
 			return nil, err
-		} else if len(errs) > 0 {
+		}
+		// Plain WireGuard and AmneziaWG are never turned into each other: a key a person made for themself would become a
+		// WireGuard key nobody gave them, and WireGuard keys with a neutral block would leave with the link. Before the
+		// other field errors, so that this is what the owner reads.
+		if proto.ID() == awg.ID && wireGuard(string(oldMerged)) != wireGuard(string(newMerged)) {
+			return nil, fieldErrors([]protocols.FieldError{{Pointer: "/version", Code: "wg_convert",
+				Message: "WireGuard and AmneziaWG cannot be turned into each other: make a new profile"}})
+		}
+		if len(errs) > 0 {
 			return nil, fieldErrors(errs)
 		}
 		if proto.ID() == awg.ID {
@@ -572,6 +580,9 @@ func (s *Service) PreviewProfile(ctx context.Context, req *connect.Request[admin
 	switch {
 	case protocols.IsPerDevice(proto): // an L3 protocol: Happ cannot carry it, the .conf is what Amnezia users import
 		format, resp.ClientLabel = plugin.FormatAWGConf, "AmneziaVPN · .conf"
+		if proto.ID() == awg.ID && wireGuard(string(merged)) {
+			resp.ClientLabel = "WireGuard · .conf"
+		}
 	case isTelegram(proto): // no subscription carries it: the person gets the link from their own page
 		format, resp.ClientLabel = plugin.FormatTelegramLink, "Telegram · tg://proxy link"
 	case s.mistgateConsumes(proto.ID()): // only the Mistgate app takes it: its path settings, the credential masked

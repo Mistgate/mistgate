@@ -631,7 +631,7 @@ var profileCreateProcs = procs(
 
 var profileCreate = changeSpec[profileCreateArgs]{
 	name: "profile_create", min: ProfileAdmin, danger: true, procs: profileCreateProcs,
-	desc: "Create a protocol profile, optionally deploy it on nodes and add it to groups. The plan validates settings and every selected node and reports any lossy-port override; every change needs the owner's approval. For awg, settings {\"version\":\"wg\"} make a plain WireGuard profile: no obfuscation, often blocked where VPNs are filtered, keys issued by the owner only.",
+	desc: "Create a protocol profile, optionally deploy it on nodes and add it to groups. The plan validates settings and every selected node and reports any lossy-port override; every change needs the owner's approval. For awg, settings {\"version\":\"wg\"} make a plain WireGuard profile: no obfuscation, often blocked where VPNs are filtered. Its keys are given in the panel by the owner or a helper, as AmneziaWG keys are; the person cannot make one. A profile cannot be turned from or into wg later.",
 	plan: func(c *call, a profileCreateArgs) (*planned, error) {
 		if err := checkName(a.Name); err != nil {
 			return nil, err

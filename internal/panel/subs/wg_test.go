@@ -9,7 +9,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 )
 
-// Plain WireGuard keys are given by the owner alone: the page, its calls, the link and the Mistgate app neither show nor
+// Plain WireGuard keys are given by the owner or a helper in the panel: the page, its calls, the link and the Mistgate app neither show nor
 // issue them.
 func TestWireGuardIsNotOnThePage(t *testing.T) {
 	m := newM3Rig(t)
@@ -29,7 +29,7 @@ func TestWireGuardIsNotOnThePage(t *testing.T) {
 		t.Errorf("add on the WireGuard profile: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// The owner's key: neither listed nor reachable under the person's link.
+	// A key from the panel: neither listed nor reachable under the person's link.
 	dev := must(m.svc.CreateAwgDevice(m.ctx, connect.NewRequest(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: p.Id, Platform: "linux", Label: "owners-router"}))).Msg.Device
 	if a := amneziaOf(t, h, tok); len(a["devices"].([]any)) != 0 {
 		t.Errorf("devices on the page = %v", a["devices"])
@@ -48,6 +48,21 @@ func TestWireGuardIsNotOnThePage(t *testing.T) {
 				t.Errorf("%s: the answer names %q", ua, secret)
 			}
 		}
+	}
+}
+
+// A full limit does not tell the person the name of the key the panel gave them.
+func TestWireGuardKeyNameStaysOffTheLimitMessage(t *testing.T) {
+	m := newM3Rig(t)
+	p := must(m.svc.CreateProfile(m.ctx, connect.NewRequest(&adminv1.CreateProfileRequest{Protocol: "awg", Name: "router-wg", SettingsJson: `{"version":"wg"}`}))).Msg.Profile
+	must(m.svc.CreateInbound(m.ctx, connect.NewRequest(&adminv1.CreateInboundRequest{ProfileId: p.Id, NodeId: "nod_1"})))
+	m.group2 = must(m.svc.CreateGroup(m.ctx, connect.NewRequest(&adminv1.CreateGroupRequest{Name: "g3", ProfileIds: []string{m.profile, m.awg, p.Id}}))).Msg.Group.Id
+	h, _ := m.handler(nil)
+	uid, tok := m.newUser("alice", func(c *adminv1.CreateUserRequest) { c.DeviceLimit = 1 })
+	must(m.svc.CreateAwgDevice(m.ctx, connect.NewRequest(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: p.Id, Platform: "linux", Label: "owners-router"})))
+	rec := call{h, t, tok}.post("/devices", m.addBody("third"))
+	if rec.Code != 409 || decodeAnswer(t, rec).Error != "device_limit" || strings.Contains(rec.Body.String(), "owners-router") {
+		t.Errorf("add over the limit: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

@@ -326,6 +326,7 @@ type callRec struct {
 type world struct {
 	tasks            *fakeTasks // the scheduled tasks (tools_tasks_test.go)
 	recordUserChange func(context.Context, int)
+	realProfiles     adminv1connect.ProfileServiceHandler // nil = the world's own fake; the panel's own service in wg_test.go
 	adminv1connect.UnimplementedFleetServiceHandler
 	adminv1connect.UnimplementedNodeServiceHandler
 	adminv1connect.UnimplementedHealthServiceHandler
@@ -1220,13 +1221,8 @@ func (w *world) GetProfile(_ context.Context, r *connect.Request[adminv1.GetProf
 
 func (w *world) PreviewProfile(_ context.Context, r *connect.Request[adminv1.PreviewProfileRequest]) (*connect.Response[adminv1.PreviewProfileResponse], error) {
 	settings := profileSettingsForTest(`{}`, r.Msg.GetSettingsJson(), true)
-	var warnings []*adminv1.FieldError
-	if strings.Contains(r.Msg.GetSettingsJson(), `"version":"wg"`) {
-		warnings = []*adminv1.FieldError{{Pointer: "/version", Code: "wg_visible"}}
-	}
 	return connect.NewResponse(&adminv1.PreviewProfileResponse{
-		Warnings: warnings,
-		Summary:  profileSummaryForTest(r.Msg.GetProtocol(), settings),
+		Summary: profileSummaryForTest(r.Msg.GetProtocol(), settings),
 		Formats: []*adminv1.ProfileFormat{
 			{Format: adminv1.SubFormat_SUB_FORMAT_BASE64_URIS, Ok: true},
 			{Format: adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML, Ok: true},
@@ -2099,13 +2095,17 @@ func (w *world) GetNodeJournal(_ context.Context, r *connect.Request[adminv1.Get
 // api builds the fake admin API handler: the generated services behind fakeAuth.requireSession.
 func (w *world) api(a *fakeAuth) http.Handler {
 	mux := http.NewServeMux()
+	var profiles adminv1connect.ProfileServiceHandler = w
+	if w.realProfiles != nil {
+		profiles = w.realProfiles
+	}
 	for _, h := range []func() (string, http.Handler){
 		func() (string, http.Handler) { return adminv1connect.NewFleetServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewNodeServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewHealthServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewUserServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewGroupServiceHandler(w) },
-		func() (string, http.Handler) { return adminv1connect.NewProfileServiceHandler(w) },
+		func() (string, http.Handler) { return adminv1connect.NewProfileServiceHandler(profiles) },
 		func() (string, http.Handler) { return adminv1connect.NewSubscriptionServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewDnsServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewCountryReachabilityServiceHandler(w) },
@@ -2175,9 +2175,13 @@ func (e *testEnv) audits(action string) []AuditEntry {
 }
 
 // newTestEnv serves the MCP endpoint at /mcp on a loopback listener (no firewall prompt on Windows).
-func newTestEnv(t *testing.T) *testEnv {
+// newTestEnv: setup runs on the fake world before the API is built.
+func newTestEnv(t *testing.T, setup ...func(*world)) *testEnv {
 	t.Helper()
 	e := &testEnv{t: t, w: newWorld(), clock: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC), userChanges: map[string]int{}}
+	for _, f := range setup {
+		f(e.w)
+	}
 	e.plans = &fakePlans{byID: map[string]*Plan{}, now: e.now}
 	e.auth = &fakeAuth{tokens: map[string]*fakeToken{}, plans: e.plans, w: e.w}
 	e.w.recordUserChange = func(ctx context.Context, n int) {

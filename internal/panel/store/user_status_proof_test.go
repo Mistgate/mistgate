@@ -52,6 +52,15 @@ func userStatusProof(t *testing.T, st *Store) {
 	}
 	exec(`INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, done_at, result)
 		VALUES ('n_back', 'usr_back', 'expired', 'd-back', '{}', 1, 1, ?, ?, ?, 'sent')`, n-86400, n-86400, n-86000)
+	// A stale key of each kind: the AmneziaWG one is told, the plain WireGuard one is not, the person's page does not have it.
+	for i, k := range []struct{ id, settings string }{{"a31", `{"version":"3.1"}`}, {"wg", `{"version":"wg"}`}} {
+		u, prf, dev, crd := "usr_"+k.id, "prf_"+k.id, "dev_"+k.id, "crd_"+k.id
+		user(u, "")
+		exec(`INSERT INTO profile (id, protocol, name, settings_json, critical_epoch, created_at, updated_at) VALUES (?, 'awg', ?, ?, 1, 1, ?)`, prf, k.id, k.settings, n-60)
+		exec(`INSERT INTO device (id, user_id, hwid_hash, kind, first_seen_at, last_seen_at, created_at) VALUES (?, ?, ?, 'key', 0, 0, 1)`, dev, u, []byte(dev))
+		exec(`INSERT INTO device_credential (id, device_id, user_id, protocol, profile_id, path, secret_enc, data_json, config_epoch, created_at) VALUES (?, ?, ?, 'awg', ?, '', x'01', '{}', 0, 1)`, crd, dev, u, prf)
+		exec(`INSERT INTO awg_peer (credential_id, profile_id, idx, public_key, created_at) VALUES (?, ?, ?, ?, 1)`, crd, prf, i+2, "pub_"+k.id)
+	}
 
 	plan := map[string]UserNoticeKindSettings{}
 	for _, kind := range UserStatusKinds {
@@ -61,7 +70,7 @@ func userStatusProof(t *testing.T, st *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]int64{"expiry_soon": 1, "expired": 1, "quota_warn": 1, "quota_over": 1, "restored": 1, "awg_reconfig": 0}; !reflect.DeepEqual(got, want) {
+	if want := map[string]int64{"expiry_soon": 1, "expired": 1, "quota_warn": 1, "quota_over": 1, "restored": 1, "awg_reconfig": 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("made %v, want %v", got, want)
 	}
 	period := n - 20*86400
@@ -71,6 +80,7 @@ func userStatusProof(t *testing.T, st *Store) {
 		fmt.Sprintf("quota_over:usr_over:%d", period),
 		fmt.Sprintf("quota_warn:usr_warn:%d:80", period),
 		"restored:n_back",
+		"awg_reconfig:usr_a31:prf_a31:1",
 	}
 	list := func() []string {
 		rows, err := st.R.QueryContext(ctx, `SELECT dedupe FROM user_notice WHERE dedupe NOT LIKE 'd-%' ORDER BY dedupe`)

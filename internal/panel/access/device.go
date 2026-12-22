@@ -104,9 +104,14 @@ func awgVersion(settings []byte) string {
 	return v.Version
 }
 
-// wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). For now its keys are given by the owner
-// alone: a person's own calls do not find such a profile or device.
+// wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). For now its keys are given by the owner or
+// a helper (the admin calls), never by the person: their own calls do not find such a profile or device.
 func wireGuard(settings string) bool { return awgVersion([]byte(settings)) == awg.VersionWG }
+
+// wireGuardProfile: the person's link, page and calls do not have this profile at all.
+func wireGuardProfile(p store.AccessProfile) bool {
+	return p.Protocol == awg.ID && wireGuard(p.SettingsJSON)
+}
 
 // awgIssuer makes the store callback that issues the credential of a peer index: keys and addresses from the
 // plugin, the secret sealed by the vault (AAD = the new credential's id).
@@ -313,7 +318,7 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 		if eventErr := s.st.RecordDeviceLimitReached(ctx, u.ID, limit.Used, limit.Limit, limit.Mode, true, limit.WasIdle, now); eventErr != nil {
 			s.log.Warn("access: device limit event", "code", "device_limit_event_write_failed", "user", u.ID, "err", eventErr)
 		}
-		return store.AccessAWGDevice{}, nil, failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, u.ID))
+		return store.AccessAWGDevice{}, nil, failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, u.ID, by == "user:"+userID))
 	case errors.Is(err, store.ErrAccessSubnetFull):
 		return store.AccessAWGDevice{}, nil, failed("subnet_full")
 	case errors.Is(err, store.ErrNotFound):
@@ -339,16 +344,27 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 // limitDevices says which devices fill a limit, for the message of the device_limit error: ": iPhone 15, Pixel 9, shared"
 // (the label of each device, the apps and the keys alike, "shared" for the common place; at most six, then "…"), or "" when
 // they cannot be read. It is the detail the admin's text puts in brackets, so it holds names and no words of a language.
-func (s *Service) limitDevices(ctx context.Context, userID string) string {
+// own: the person asks, and the WireGuard keys their page does not list are not named to them.
+func (s *Service) limitDevices(ctx context.Context, userID string, own bool) string {
 	devs, err := s.st.Access().Devices(ctx, userID, s.now())
 	if err != nil || len(devs) == 0 {
 		return ""
 	}
+	hidden := map[string]bool{}
+	if own {
+		keys, err := s.st.Access().AWGDevices(ctx, userID)
+		if err != nil {
+			return "" // no names rather than one the person must not see
+		}
+		for _, k := range keys {
+			hidden[k.ID] = wireGuard(k.ProfileSettingsJSON)
+		}
+	}
 	const shown = 6
 	names := make([]string, 0, shown+1)
 	for _, d := range devs {
-		if d.IsTelegramKey() {
-			continue // it fills no place
+		if d.IsTelegramKey() || hidden[d.ID] {
+			continue // a Telegram key fills no place
 		}
 		if len(names) == shown {
 			names = append(names, "…")
@@ -365,6 +381,9 @@ func (s *Service) limitDevices(ctx context.Context, userID string) string {
 			name = "?"
 		}
 		names = append(names, name)
+	}
+	if len(names) == 0 {
+		return ""
 	}
 	return ": " + strings.Join(names, ", ")
 }

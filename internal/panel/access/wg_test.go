@@ -131,9 +131,23 @@ func TestWireGuardKeysAreTheOwners(t *testing.T) {
 	must(e.s.RotateDeviceKeys(e.ctx, req(&adminv1.RotateDeviceKeysRequest{DeviceId: dev.ID})))
 	must(e.s.RevokeDevice(e.ctx, req(&adminv1.RevokeDeviceRequest{DeviceId: dev.ID})))
 
+	// The user's card: a WireGuard profile alone gives no access by the person's page.
+	card := func() bool {
+		return must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.User.AccessAmnezia
+	}
+	if card() {
+		t.Error("access_amnezia of a person with plain WireGuard alone")
+	}
+	other := e.awgProfile("phone", "")
+	e.inbound(other.Id, f.nodeID)
+	must(e.s.UpdateGroup(e.ctx, req(&adminv1.UpdateGroupRequest{GroupId: g, ProfileIds: &adminv1.ProfileIds{Values: []string{p.Id, other.Id}}})))
+	if !card() {
+		t.Error("no access_amnezia with an AmneziaWG profile beside it")
+	}
+
 	// The preview names it and says what it is instead of scoring it.
 	prev := must(e.s.PreviewProfile(e.ctx, req(&adminv1.PreviewProfileRequest{Protocol: "awg", SettingsJson: `{"version":"wg"}`}))).Msg
-	if len(prev.Errors) != 0 || prev.ObfuscationScore != nil || len(prev.Warnings) != 1 || prev.Warnings[0].Code != "wg_visible" || prev.Warnings[0].Message == "" ||
+	if len(prev.Errors) != 0 || prev.ClientLabel != "WireGuard · .conf" || prev.ObfuscationScore != nil || len(prev.Warnings) != 1 || prev.Warnings[0].Code != "wg_visible" || prev.Warnings[0].Message == "" ||
 		!strings.Contains(prev.Summary, "WireGuard") || !strings.Contains(prev.ClientPreview, "[Interface]") || strings.Contains(prev.ClientPreview, "Jc =") {
 		t.Errorf("preview = %+v", prev)
 	}
@@ -141,5 +155,142 @@ func TestWireGuardKeysAreTheOwners(t *testing.T) {
 		if format.Ok {
 			t.Errorf("format %v carries plain WireGuard", format.Format)
 		}
+	}
+}
+
+// peers are the credentials the node is to hold for a profile.
+func (e *env) peers(nodeID, profileID string) []plugin.UserCred {
+	e.t.Helper()
+	for _, in := range must(e.s.Desired(e.ctx, nodeID)) {
+		if in.Spec.ProfileID == profileID {
+			return in.Creds
+		}
+	}
+	return nil
+}
+
+// A plain WireGuard profile is never turned into AmneziaWG or made of it: a key a person made for themself would become a
+// WireGuard key nobody gave them.
+func TestWireGuardIsNeverConverted(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	wg := e.awgProfile("router", `{"version":"wg"}`)
+	refused := func(profileID, settings string) {
+		t.Helper()
+		before := e.settingsOf(profileID)
+		version := must(e.s.GetProfile(e.ctx, req(&adminv1.GetProfileRequest{ProfileId: profileID}))).Msg.Profile.Version
+		for _, dry := range []bool{true, false} {
+			_, err := e.s.UpdateProfile(e.ctx, req(&adminv1.UpdateProfileRequest{ProfileId: profileID, ExpectedVersion: version, SettingsJson: &settings, DryRun: dry}))
+			wantCode(t, err, connect.CodeInvalidArgument)
+			var ce *connect.Error
+			if !asConnect(err, &ce) || len(ce.Details()) != 1 {
+				t.Fatalf("dry %v: %v", dry, err)
+			}
+			detail := must(ce.Details()[0].Value())
+			if fe, ok := detail.(*adminv1.FieldError); !ok || fe.Pointer != "/version" || fe.Code != "wg_convert" {
+				t.Errorf("dry %v: %+v", dry, detail)
+			}
+		}
+		if !jsonEqual(before, e.settingsOf(profileID)) {
+			t.Error("a refused change was stored")
+		}
+	}
+	// A bare version, and a whole neutral block: the form sends either.
+	refused(f.profile, `{"version":"wg"}`)
+	refused(f.profile, `{"version":"wg","obfuscation":{"jc":0,"jmin":0,"jmax":0,"s1":0,"s2":0,"s3":0,"s4":0,"h1":"1","h2":"2","h3":"3","h4":"4","i1":"","i2":"","i3":"","i4":"","i5":"","content_padding_addition":"","rekey_after_time":"","rekey_timeout":"","reject_after_time":"","keepalive_timeout":"","max_handshake_attempts":"","random_trailers":false,"disable_cookies":false,"per_device_signature":false,"persistent_keepalive":"25"}}`)
+	refused(wg.Id, `{"version":"2.0"}`)
+	refused(wg.Id, `{"version":"3.1"}`)
+
+	// Between the AmneziaWG versions, and within WireGuard, settings change as before.
+	change := func(profileID, settings string) {
+		t.Helper()
+		version := must(e.s.GetProfile(e.ctx, req(&adminv1.GetProfileRequest{ProfileId: profileID}))).Msg.Profile.Version
+		must(e.s.UpdateProfile(e.ctx, req(&adminv1.UpdateProfileRequest{ProfileId: profileID, ExpectedVersion: version, SettingsJson: &settings})))
+	}
+	change(f.profile, `{"version":"2.0","obfuscation":{"content_padding_addition":"","rekey_after_time":"","rekey_timeout":"","reject_after_time":"","keepalive_timeout":"","max_handshake_attempts":"","random_trailers":false,"disable_cookies":false,"persistent_keepalive":"25"}}`)
+	change(f.profile, `{"version":"3.1"}`)
+	change(wg.Id, `{"obfuscation":{"persistent_keepalive":"20"}}`)
+}
+
+// The device_limit message names the keys that fill the limit, but not to the person the WireGuard keys their page hides.
+func TestWireGuardDeviceLimitNamesNoKeyOfThePanel(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	wg := e.awgProfile("router", `{"version":"wg"}`)
+	e.inbound(wg.Id, f.nodeID)
+	g := e.group("both", f.profile, wg.Id)
+	uid := e.user("two", g, amnOnly(func(m *adminv1.CreateUserRequest) { m.DeviceLimit = 2 })).User.Id
+	if _, _, err := e.s.AddAWGDevice(e.ctx, "admin", uid, wg.Id, "linux", "owners-router"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.s.AddAWGDevice(e.ctx, "user:"+uid, uid, f.profile, "ios", "my-phone"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := e.s.AddAWGDevice(e.ctx, "user:"+uid, uid, f.profile, "ios", "third")
+	wantCode(t, err, connect.CodeFailedPrecondition)
+	if msg := err.Error(); !strings.Contains(msg, "device_limit: 2/2") || !strings.Contains(msg, "my-phone") || strings.Contains(msg, "owners-router") {
+		t.Errorf("to the person: %q", msg)
+	}
+	_, _, err = e.s.AddAWGDevice(e.ctx, "admin", uid, f.profile, "ios", "third")
+	if err == nil || !strings.Contains(err.Error(), "owners-router") || !strings.Contains(err.Error(), "my-phone") {
+		t.Errorf("to the admin: %v", err)
+	}
+}
+
+// A WireGuard peer leaves the nodes like any other: on removal, with a switched-off person and with the group.
+func TestWireGuardPeersLeaveTheNode(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	wg := e.awgProfile("router", `{"version":"wg"}`)
+	e.inbound(wg.Id, f.nodeID)
+	g := e.group("wg", wg.Id)
+	uid := e.user("router-owner", g, amnOnly()).User.Id
+	give := func() string {
+		t.Helper()
+		d, _, err := e.s.AddAWGDevice(e.ctx, "admin", uid, wg.Id, "linux", "router")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.ID
+	}
+	want := func(when string, n int) {
+		t.Helper()
+		if got := e.peers(f.nodeID, wg.Id); len(got) != n {
+			t.Errorf("%s: %d peers, want %d", when, len(got), n)
+		}
+	}
+	id := give()
+	want("given", 1)
+	must(e.s.RevokeDevice(e.ctx, req(&adminv1.RevokeDeviceRequest{DeviceId: id})))
+	want("revoked", 0)
+	give()
+	must(e.s.SetUsersEnabled(e.ctx, req(&adminv1.SetUsersEnabledRequest{UserIds: []string{uid}, Enabled: false})))
+	want("person switched off", 0)
+	must(e.s.SetUsersEnabled(e.ctx, req(&adminv1.SetUsersEnabledRequest{UserIds: []string{uid}, Enabled: true})))
+	want("switched on", 1)
+	must(e.s.UpdateGroup(e.ctx, req(&adminv1.UpdateGroupRequest{GroupId: g, ProfileIds: &adminv1.ProfileIds{}})))
+	want("profile taken out of the group", 0)
+}
+
+// The WARP twin of a WireGuard profile is WireGuard too: neutral, and not for the link.
+func TestWireGuardTwinStaysWireGuard(t *testing.T) {
+	e := newEnv(t)
+	e.node("nod_de1", "de1", "de1.example.com", "active")
+	p := e.awgProfile("router", `{"version":"wg"}`)
+	e.inbound(p.Id, "nod_de1")
+	g := e.group("wg", p.Id)
+	uid := e.user("router-owner", g, amnOnly()).User.Id
+	tw, err := e.twin(p.Id, "warp", false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.settingsOf(tw.Profile.Id)
+	ob := got["obfuscation"].(map[string]any)
+	if got["version"] != "wg" || got["egress"] != "warp" || ob["jc"] != float64(0) || ob["s1"] != float64(0) || ob["h1"] != "1" || ob["h4"] != "4" || ob["i1"] != "" {
+		t.Errorf("twin = %v", got)
+	}
+	v := must(e.s.SubscriptionWith(e.ctx, e.tokenOf(uid), SubOptions{Format: plugin.FormatMihomo}))
+	if len(v.Lines) != 0 || len(v.AWGProfiles) != 0 || e.count(`SELECT count(*) FROM device_credential WHERE user_id = ?`, uid) != 0 {
+		t.Errorf("the link has the twin: %d lines, %+v", len(v.Lines), v.AWGProfiles)
 	}
 }

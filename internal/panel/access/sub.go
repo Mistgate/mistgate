@@ -496,7 +496,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		}
 		if ad, ok := awgByID[d.ID]; ok {
 			if wireGuard(ad.ProfileSettingsJSON) {
-				continue // the owner's key: it counts in the limit and is not on the person's page
+				continue // a key from the panel: it counts in the limit and is not on the person's page
 			}
 			sd.LastSeen = ad.LastSeenAt
 			sd.AWG = &SubAWG{
@@ -540,10 +540,8 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	}
 
 	rd := requestDevice{dev: data.Device, creds: data.DeviceCreds, hash: hash}
-	// Plain WireGuard keys are the owner's only: no format of the link, the page or the client API lists or issues them.
-	gs, full := data.Groups, slices.DeleteFunc(data.Inbounds, func(f store.AccessInboundFull) bool {
-		return f.Profile.Protocol == awg.ID && wireGuard(f.Profile.SettingsJSON)
-	})
+	// WireGuard keys are given in the panel only: no format of the link, the page or the client API lists or issues them.
+	gs, full := data.Groups, slices.DeleteFunc(data.Inbounds, func(f store.AccessInboundFull) bool { return wireGuardProfile(f.Profile) })
 	format := opt.Format
 	if format == "" {
 		format = plugin.FormatURIList
@@ -1394,12 +1392,13 @@ func liveInbound(f store.AccessInboundFull) bool {
 }
 
 // accessOf is what the user's page offers by app (User.access_happ / access_amnezia): SubView's AccessHapp and
-// AccessAmnezia, without the status.
+// AccessAmnezia, without the status. A plain WireGuard profile is not on the page, so it gives no access here, whatever
+// keys the panel has given out for it.
 func (s *Service) accessOf(u store.AccessUser, gs store.AccessGroups, full []store.AccessInboundFull) (happ, amnezia, telegram, trustTunnel bool) {
 	for _, f := range full {
 		linkUsable := s.usable(f, gs, u)
 		ttUsable := s.usableForFormat(f, gs, u, plugin.FormatTTLink)
-		if !linkUsable && !ttUsable {
+		if !linkUsable && !ttUsable || wireGuardProfile(f.Profile) {
 			continue
 		}
 		if p, ok := s.reg.Get(f.Profile.Protocol); ok {
