@@ -39,10 +39,13 @@ func (s *Service) Check(ctx context.Context, domain string) (*adminv1.CheckAdblo
 	}
 	defer s.checking.Unlock()
 	rules, err := s.cfg.Rules(ctx)
-	if err != nil {
-		return nil, err
+	var own []string
+	if err == nil {
+		own, err = s.cfg.OwnNames(ctx)
 	}
-	own, err := s.cfg.OwnNames(ctx)
+	if gone := ctx.Err(); gone != nil {
+		return nil, connect.NewError(connect.CodeCanceled, gone)
+	}
 	if err != nil {
 		return nil, err
 	}

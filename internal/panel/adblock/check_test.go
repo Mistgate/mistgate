@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -171,6 +172,12 @@ func TestCheckRefusals(t *testing.T) {
 	if _, err := f.svc.Check(gone, "secret.example"); connect.CodeOf(err) != connect.CodeCanceled {
 		t.Errorf("a caller that went away: %v", err)
 	}
+	rules := f.svc.cfg.Rules
+	f.svc.cfg.Rules = func(ctx context.Context) (Rules, error) { return Rules{}, ctx.Err() }
+	if _, err := f.svc.Check(gone, "secret.example"); connect.CodeOf(err) != connect.CodeCanceled {
+		t.Errorf("a caller that went away while the rules were read: %v", err)
+	}
+	f.svc.cfg.Rules = rules
 	if strings.Contains(f.logs.String(), "secret") {
 		t.Errorf("the checked name is in the log: %s", f.logs.String())
 	}
@@ -190,8 +197,11 @@ func TestCallsWhileTheListsAreBuilt(t *testing.T) {
 	run.Go(func() { f.svc.Run(ctx) })
 	defer run.Wait()
 	defer cancel()
+	hang := time.After(5 * time.Minute) // only against a hang
 	for built := false; !built; {
 		select {
+		case <-hang:
+			t.Fatal("nothing was built")
 		case <-published:
 			built = true
 		default:
