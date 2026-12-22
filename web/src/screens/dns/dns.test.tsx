@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
-import { DnsPresetSchema } from "@/gen/mistgate/admin/v1/dns_pb";
+import { AdblockListState, DnsPresetSchema, GetAdblockListsResponseSchema } from "@/gen/mistgate/admin/v1/dns_pb";
 import { NodeResolverState } from "@/gen/mistgate/admin/v1/node_pb";
 import { fill, setLang } from "@/i18n";
 import { en } from "@/i18n/en";
@@ -23,8 +23,8 @@ import { validateDnsSearch } from "./tabs";
 // /dns: its tabs, and "Ad blocking" with the owner's own rules. The router is the real one (in memory), so leaving with something typed is
 // what a person meets; the panel is `panel` below, which cleans, versions and refuses as SetResolverRules does (internal/panel/dns/rules.go).
 
-const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), fleet: vi.fn() }));
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), nodes: { getResolverFleet: api.fleet, listNodes: () => new Promise(() => {}) }, dns: { getResolverRules: api.get, setResolverRules: api.set, listDnsPresets: () => new Promise(() => {}) } }));
+const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), fleet: vi.fn(), lists: vi.fn() }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), nodes: { getResolverFleet: api.fleet, listNodes: () => new Promise(() => {}) }, dns: { getResolverRules: api.get, setResolverRules: api.set, getAdblockLists: api.lists, listDnsPresets: () => new Promise(() => {}) } }));
 
 type Held = { block: string[]; allow: string[]; version: string; unicodeNames: Record<string, string>; supported: boolean };
 let panel: Held;
@@ -43,6 +43,7 @@ beforeEach(() => {
   panel = { block: ["ads.example.org", "tracker.example.net"], allow: ["shop.example.com"], version: "v1", unicodeNames: {}, supported: true };
   api.get.mockReset().mockImplementation(async () => answer());
   api.fleet.mockReset().mockImplementation(() => new Promise(() => {}));
+  api.lists.mockReset().mockRejectedValue(new ConnectError("x", Code.Unimplemented)); // an older panel: the lists and the domain check are in adblock.test.tsx
   api.set.mockReset().mockImplementation(async (r: { rules: { block: string[]; allow: string[] }; version: string }) => {
     if (r.version !== panel.version) throw new ConnectError("resolver_rules_stale", Code.Aborted);
     const clean = (l: string[]) => [...new Set(l.map((x) => x.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*/, "")))].sort();
@@ -133,6 +134,17 @@ describe("the tabs", () => {
     await act(async () => void (await qc.refetchQueries({ queryKey: ["resolver-fleet"] })));
     await settle();
     expect(host.querySelector(".sb-tabs .mk")!.getAttribute("aria-label")).toBe(en["dn.tab.mark"]);
+  });
+  it("has a dot on Ad blocking when a list failed", async () => {
+    const lists = (state: AdblockListState) => create(GetAdblockListsResponseSchema, { lists: [{ id: "hagezi_normal", state: AdblockListState.READY }, { id: "adguard_dns", state }] });
+    api.lists.mockResolvedValue(lists(AdblockListState.DOWNLOADING));
+    await mount();
+    const dots = () => [...host.querySelectorAll(".sb-tabs .mk")].map((x) => x.closest('[role="tab"]')!.textContent);
+    expect(dots()).toEqual([]);
+    api.lists.mockResolvedValue(lists(AdblockListState.FAILED));
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["dns", "adblock-lists"] })));
+    await settle();
+    expect(dots()).toEqual(["Ad blocking"]);
   });
   it("a panel that does not collect it has no such tab, and a link to it opens the presets", async () => {
     api.fleet.mockRejectedValue(new ConnectError("x", Code.Unimplemented));

@@ -46,6 +46,8 @@ async function draw(state: string, lang: Lang = "en") {
 }
 const text = () => document.body.textContent ?? "";
 
+const states = () => [...document.querySelectorAll(".bl-s")].map((x) => x.textContent);
+
 const says: Record<string, () => void> = {
   "block-stale": () => expect(text()).toContain(en["dn.bk.stale"]),
   "block-idn": () => expect([...document.querySelectorAll("textarea")][0]!.value).toContain("реклама.рф"),
@@ -56,6 +58,18 @@ const says: Record<string, () => void> = {
   "block-edge": () => expect(text()).toContain(en["dn.bk.edgeT"]),
   "block-load": () => expect(text()).toContain(en["common.loading"]),
   "block-err": () => expect(text()).toContain(en["common.retry"]),
+  "block-lists": () => expect([text().includes(en["dn.ck.blocked"]), states()]).toEqual([true, ["updated 2 h ago", "updated 3 h ago"]]),
+  "block-lists-loading": () => expect([text().includes(en["dn.ck.wait"]), states()]).toEqual([true, [en["dn.ls.loading"], en["dn.ls.loading"]]]),
+  "block-lists-failed": () => expect(text()).toContain(en["dn.ls.why.unreachable"]),
+  "block-lists-none": () => expect(text()).toContain(en["dn.ls.noCopy"]),
+  "block-lists-unsaved": () => expect(text()).toContain(en["dn.ls.why.store_failed"]),
+  "block-lists-unused": () => expect(text()).toContain(en["dn.ls.unused"]),
+  "block-lists-unread": () => expect(states()).toEqual([en["dn.ls.unread"], en["dn.ls.unread"]]),
+  "block-lists-helper": () => expect([text().includes(en["dn.ls.why.shrunk"]), text().includes(en["common.retry"])]).toEqual([true, false]),
+  "block-lists-old": () => expect([text().includes(en["dn.ck.title"]), states()]).toEqual([false, []]),
+  "block-check-free": () => expect(text()).toContain(en["dn.ck.none"]),
+  "block-check-bad": () => expect(text()).toContain(en["err.adblock_domain_invalid"]),
+  "block-check-busy": () => expect(text()).toContain(en["err.adblock_check_busy"]),
 };
 
 describe("the scenes of Ad blocking", () => {
@@ -69,6 +83,10 @@ describe("the scenes of Ad blocking", () => {
       await draw("block-who", lang);
       expect(text(), lang).not.toMatch(/undefined|\bdn\.[a-z]+\./);
       expect(document.querySelectorAll("textarea"), lang).toHaveLength(2);
+      drop();
+      await draw("block-lists-failed", lang);
+      expect(text(), lang).not.toMatch(/undefined|\bdn\.[a-z]+\./);
+      expect(states(), lang).toHaveLength(2);
       drop();
     }
   });

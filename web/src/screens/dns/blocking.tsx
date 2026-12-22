@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 import { Flag } from "@/components/ui/flag";
 import { Pending, QueryError } from "@/components/ui/query-error";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { NodeResolverState, type Node } from "@/gen/mistgate/admin/v1/node_pb";
+import { adblockListsQuery } from "@/lib/adblock";
 import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
@@ -13,18 +15,24 @@ import { presetName } from "@/screens/subscriptions/model";
 import { path, Svg } from "@/screens/subscriptions/parts";
 import { dnsPresetsQuery } from "@/screens/subscriptions/queries";
 import { useTx } from "@/screens/users/t";
-import { bkPath } from "./parts";
-import { RulesCard } from "./rules";
+import { DomainCheck } from "./domain-check";
+import { ListsCard } from "./lists";
+import { RulesCard, type RulesHandle } from "./rules";
 import { resolverRulesQuery } from "./rules-model";
 import "./blocking.css";
 
-/** "Ad blocking": the two lists, the owner's own rules beside them, and who gets it all. Everybody reads it, the owner changes the rules. */
+/** "Ad blocking": the two lists with their state, the owner's own rules, the check of a domain, and who gets it all. Everybody reads it, the owner changes the rules. */
 export function BlockingTab({ onPresets }: { onPresets: () => void }) {
   const t = useTx();
   const q = useQuery(resolverRulesQuery);
   const { owner } = useDnsRole();
   const presets = useQuery(dnsPresetsQuery).data?.presets;
   const preset = presets?.find((p) => p.id === NODE_PRESET);
+  // null: the panel has neither the state of the lists nor the check of a domain. The count of errors stays while a failed read is tried again:
+  // the card must not go away with the name in it
+  const lists = useQuery(adblockListsQuery);
+  const form = useRef<RulesHandle>(null);
+  const check = lists.data !== null && (lists.data !== undefined || lists.errorUpdateCount > 0);
 
   // a later read that fails keeps what is on the screen: the form must not go away with what is typed in it
   if (!q.data) return q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending />;
@@ -33,10 +41,15 @@ export function BlockingTab({ onPresets }: { onPresets: () => void }) {
     <div className="bk-tab">
       <p className="sb-intro">{t("dn.bk.intro")}</p>
       {presets && !preset && <p className="sb-intro">{t("dn.bk.nobody")}</p>}
-      <ListsCard />
-      <div className={cx("bk-2", preset && "two")}>
-        <RulesCard rules={q.data} owner={owner} />
-        {preset && <WhoCard preset={presetName(preset, t.lang)} onPresets={onPresets} />}
+      <ListsCard owner={owner} />
+      <div className={cx("bk-2", (preset || check) && "two")}>
+        <RulesCard ref={form} rules={q.data} owner={owner} />
+        {(preset || check) && (
+          <div className="bk-2">
+            {check && <DomainCheck version={q.data.version} ready={!lists.data || lists.data.lists.some((l) => l.updatedUnix > 0)} onRule={owner ? (side, name) => form.current?.put(side, name) : undefined} />}
+            {preset && <WhoCard preset={presetName(preset, t.lang)} onPresets={onPresets} />}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -54,42 +67,6 @@ function NoBlocking() {
         <h2>{t("dn.bk.edgeT")}</h2>
         <p>{t("dn.bk.edgeS")}</p>
       </div>
-    </section>
-  );
-}
-
-// the sources of internal/panel/adblock
-const lists = [
-  { name: "HaGeZi Multi NORMAL", text: "dn.bk.hagezi", url: "https://github.com/hagezi/dns-blocklists" },
-  { name: "AdGuard DNS filter", text: "dn.bk.adguard", url: "https://github.com/AdguardTeam/AdGuardSDNSFilter" },
-] as const;
-
-/** The two lists the panel builds the blocking from. They are always on. */
-function ListsCard() {
-  const t = useTx();
-  return (
-    <section className="card" aria-labelledby="bk-lists">
-      <div className="bk-h">
-        <h3 id="bk-lists">{t("dn.bk.lists")}</h3>
-        <span className="end">{t("dn.bk.always")}</span>
-      </div>
-      <ul>
-        {lists.map((l) => (
-          <li key={l.name} className="bk-lr">
-            <b>{l.name}</b>
-            <span>
-              {t(l.text)} ·{" "}
-              <a className="an-lk" href={l.url} target="_blank" rel="noreferrer" aria-label={t("dn.bk.sourceOf", { list: l.name })}>
-                {t("dn.bk.source")}
-              </a>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="bk-ft">
-        <Svg d={bkPath.info} />
-        <span>{t("dn.bk.broken")}</span>
-      </p>
     </section>
   );
 }
