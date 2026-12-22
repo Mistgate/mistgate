@@ -543,4 +543,12 @@ func TestSetLastUpdateIfNewer(t *testing.T) {
 	if err := s.SetLastUpdateIfNewer(ctx, nodeID, LastUpdateRow{Outcome: "ok", ToBuilt: 7, AtUnix: 100}); err != nil || built() != 7 {
 		t.Fatalf("a newer outcome was not stored: %d %v", built(), err)
 	}
+	// a stored time that cannot be true (more than a day past the panel's) does not keep later outcomes out
+	stored := LastUpdateRow{Outcome: "ok", ToBuilt: 8, AtUnix: 9_000_000_000}
+	if _, err := s.W.ExecContext(ctx, `UPDATE node SET last_update_json = ? WHERE id = ?`, stored.JSON(), nodeID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetLastUpdateIfNewer(ctx, nodeID, LastUpdateRow{Outcome: "ok", ToBuilt: 9, AtUnix: 200}); err != nil || built() != 9 {
+		t.Fatalf("an impossible stored time blocked a later outcome: %d %v", built(), err)
+	}
 }

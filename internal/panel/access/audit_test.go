@@ -143,3 +143,31 @@ func TestNameListIsShort(t *testing.T) {
 		t.Errorf("nameList = %q", got)
 	}
 }
+
+// A group's profiles are access to them: the entry says which were given and taken, whichever way the request put it.
+func TestGroupProfileChangesAreAudited(t *testing.T) {
+	e := newEnv(t)
+	one, two := e.profile("one", "").Id, e.profile("two", "").Id
+	g := e.group("friends", one)
+	last := func(m *adminv1.UpdateGroupRequest) map[string]any {
+		t.Helper()
+		m.GroupId = g
+		must(e.s.UpdateGroup(e.ctx, req(m)))
+		row := must(e.st.ListAudit(e.ctx, "", 0, 1))[0]
+		var params map[string]any
+		if err := json.Unmarshal([]byte(row.Params), &params); err != nil || row.Action != "group_update" {
+			t.Fatal(row.Action, err)
+		}
+		return params
+	}
+	check := func(p map[string]any, added, addedID, removed, removedID any) {
+		t.Helper()
+		if p["profiles_added"] != added || p["profiles_added_ids"] != addedID || p["profiles_removed"] != removed || p["profiles_removed_ids"] != removedID {
+			t.Errorf("params = %v", p)
+		}
+	}
+	check(last(&adminv1.UpdateGroupRequest{AddProfileIds: []string{two}}), "two", two, nil, nil)
+	check(last(&adminv1.UpdateGroupRequest{RemoveProfileIds: []string{one}}), nil, nil, "one", one)
+	check(last(&adminv1.UpdateGroupRequest{ProfileIds: &adminv1.ProfileIds{Values: []string{one}}}), "one", one, "two", two)
+	check(last(&adminv1.UpdateGroupRequest{Name: new("renamed")}), nil, nil, nil, nil)
+}

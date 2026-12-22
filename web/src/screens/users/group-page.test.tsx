@@ -397,14 +397,14 @@ describe("the Access tab", () => {
     expect(button("Save")).toBeUndefined();
   });
 
-  it("opens the bar when a profile is added and saves the set, naming only the profiles", async () => {
+  it("opens the bar when a profile is added and saves it, naming only that profile", async () => {
     await mount();
     await click(document.querySelector('[role=switch][aria-label="AWG 3.1"]'));
     expect(text()).toContain("Changes not saved");
     expect(button("Save")).toBeTruthy();
     await click(button("Save"));
     expect(updateGroup).toHaveBeenCalledTimes(1);
-    expect(updateGroup.mock.calls[0]![0]).toEqual({ groupId: "grp_friends", profileIds: { values: ["p_hy", "p_awg"] } });
+    expect(updateGroup.mock.calls[0]![0]).toEqual({ groupId: "grp_friends", addProfileIds: ["p_awg"], removeProfileIds: [] });
     expect(text()).toContain("Saved");
   });
 
@@ -420,7 +420,7 @@ describe("the Access tab", () => {
     expect(text()).toContain("2 people lose:");
     await click(button("Take it away from 2 people"));
     expect(updateGroup).toHaveBeenCalledTimes(2);
-    expect(updateGroup.mock.calls[1]![0]).toEqual({ groupId: "grp_friends", profileIds: { values: [] } });
+    expect(updateGroup.mock.calls[1]![0]).toEqual({ groupId: "grp_friends", addProfileIds: [], removeProfileIds: ["p_hy"] });
   });
 
   it("cancel puts the switches back", async () => {
@@ -442,6 +442,25 @@ describe("the Access tab", () => {
     expect(by("checkbox", "de1")?.getAttribute("aria-checked")).toBe("false");
     await click(button("Save"));
     expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_friends", disabledNodeIds: { values: ["nod_de1"] } });
+  });
+
+  it("keeps a node switched off elsewhere meanwhile: the set is read again before the save", async () => {
+    await mount();
+    await click(document.querySelector('[role=switch][aria-label="All nodes"]'));
+    await click(by("checkbox", "de1"));
+    listGroups.mockResolvedValue({ groups: [{ ...friends(), disabledNodeIds: ["nod_other"] }, family()] });
+    await click(button("Save"));
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_friends", disabledNodeIds: { values: ["nod_other", "nod_de1"] } });
+  });
+
+  it("“All nodes” on and off again holds only the nodes it switched back on, not the whole set", async () => {
+    listGroups.mockResolvedValue({ groups: [{ ...friends(), disabledNodeIds: ["nod_de1"] }, family()] });
+    await mount();
+    await click(document.querySelector('[role=switch][aria-label="All nodes"]'));
+    await click(document.querySelector('[role=switch][aria-label="All nodes"]'));
+    listGroups.mockResolvedValue({ groups: [{ ...friends(), disabledNodeIds: ["nod_de1", "nod_other"] }, family()] });
+    await click(button("Save"));
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_friends", disabledNodeIds: { values: ["nod_other"] } });
   });
 
   it("says where to give a node the owner holds back when the panel refuses to switch it on (node_held)", async () => {

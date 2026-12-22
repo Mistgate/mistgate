@@ -229,7 +229,8 @@ func (f *Fleet) sendRecorded(ctx context.Context, nodeID, requestID string, fram
 }
 
 // lastUpdateJSON is Hello.last_update as stored on the node row ("" = none). Strings are bounded: they are stored and shown.
-func lastUpdateJSON(l *agentv1.LastUpdate) string {
+// latest is the last moment that can be true (helloInfo): a build or a time past it is left out, like a negative one.
+func lastUpdateJSON(l *agentv1.LastUpdate, latest int64) string {
 	if l == nil {
 		return ""
 	}
@@ -244,23 +245,33 @@ func lastUpdateJSON(l *agentv1.LastUpdate) string {
 	default:
 		return ""
 	}
-	b, err := json.Marshal(store.LastUpdateRow{Outcome: outcome, FromVersion: clipText(l.FromVersion, 64), FromBuilt: l.FromBuilt,
-		ToVersion: clipText(l.ToVersion, 64), ToBuilt: l.ToBuilt, Reason: clipText(l.Reason, 128), AtUnix: l.AtUnix})
+	b, err := json.Marshal(store.LastUpdateRow{Outcome: outcome, FromVersion: clipText(l.FromVersion, 64), FromBuilt: pastOrZero(l.FromBuilt, latest),
+		ToVersion: clipText(l.ToVersion, 64), ToBuilt: pastOrZero(l.ToBuilt, latest), Reason: clipText(l.Reason, 128), AtUnix: pastOrZero(l.AtUnix, latest)})
 	if err != nil {
 		return ""
 	}
 	return string(b)
 }
 
+// pastOrZero is a Unix time a node reports as past, or 0 ("not said") when it cannot be one.
+func pastOrZero(v, latest int64) int64 {
+	if v < 0 || v > latest {
+		return 0
+	}
+	return v
+}
+
 // recordCommit keeps node.last_update in step with the reliable event update_committed: the outcome travels in Hello, but
 // a commit happens minutes after the reconnect, so "ok" would reach the panel only with the next reconnect. An event
 // without to_built (an older agent) is not recorded. A newer stored outcome is kept.
 func (f *Fleet) recordCommit(ctx context.Context, nodeID string, row store.EventRow) {
+	latest := row.Time.Add(maxClockAhead).Unix() // row.Time is the panel's own for this event
 	toBuilt, _ := strconv.ParseInt(row.Params["to_built"], 10, 64)
-	if toBuilt <= 0 {
+	if toBuilt = pastOrZero(toBuilt, latest); toBuilt == 0 {
 		return
 	}
 	fromBuilt, _ := strconv.ParseInt(row.Params["from_built"], 10, 64)
+	fromBuilt = pastOrZero(fromBuilt, latest)
 	err := f.st.SetLastUpdateIfNewer(ctx, nodeID, store.LastUpdateRow{Outcome: "ok", FromVersion: clipText(row.Params["from_version"], 64), FromBuilt: fromBuilt,
 		ToVersion: clipText(row.Params["to_version"], 64), ToBuilt: toBuilt, AtUnix: row.Time.Unix()})
 	if err != nil {

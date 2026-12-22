@@ -524,7 +524,7 @@ describe("step 4 and 5, the people and the run", () => {
     await settle();
     expect(createProfile).toHaveBeenCalledWith(expect.objectContaining({ protocol: "hysteria2", name: "Hysteria2 · 443" }));
     expect(updateGroup).toHaveBeenCalledTimes(1);
-    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_f", profileIds: { values: ["prf_new"] } });
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_f", addProfileIds: ["prf_new"] });
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);

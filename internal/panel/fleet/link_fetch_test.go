@@ -172,18 +172,18 @@ func TestLinkFetchTokenNotLogged(t *testing.T) {
 // edge) never sends it a VPS update it cannot fetch. A VPS panel that serves the fetch route reads the pair as both.
 func TestLinkFetchCapabilitiesOnlyOnAVPSPanel(t *testing.T) {
 	link := &agentv1.Hello{Capabilities: []string{"ws-link/1", agentcap.UpdateLink, agentcap.LinkFetch}}
-	if caps := helloInfo(link, true).Caps; !slices.Contains(caps, agentcap.Update) || !slices.Contains(caps, agentcap.Nets) {
+	if caps := helloInfo(link, true, time.Now()).Caps; !slices.Contains(caps, agentcap.Update) || !slices.Contains(caps, agentcap.Nets) {
 		t.Fatalf("VPS panel: %v, want update/1 and nets/1", caps)
 	}
-	if caps := helloInfo(link, false).Caps; slices.Contains(caps, agentcap.Update) || slices.Contains(caps, agentcap.Nets) {
+	if caps := helloInfo(link, false, time.Now()).Caps; slices.Contains(caps, agentcap.Update) || slices.Contains(caps, agentcap.Nets) {
 		t.Fatalf("edge: %v, want neither", caps)
 	}
 	noUpdater := &agentv1.Hello{Capabilities: []string{"ws-link/1", agentcap.LinkFetch}}
-	if caps := helloInfo(noUpdater, true).Caps; slices.Contains(caps, agentcap.Update) || !slices.Contains(caps, agentcap.Nets) {
+	if caps := helloInfo(noUpdater, true, time.Now()).Caps; slices.Contains(caps, agentcap.Update) || !slices.Contains(caps, agentcap.Nets) {
 		t.Fatalf("an unsigned link agent: %v, want nets/1 only", caps)
 	}
 	old := &agentv1.Hello{Capabilities: []string{"ws-link/1", agentcap.UpdateLink}}
-	if caps := helloInfo(old, true).Caps; slices.Contains(caps, agentcap.Update) || slices.Contains(caps, agentcap.Nets) {
+	if caps := helloInfo(old, true, time.Now()).Caps; slices.Contains(caps, agentcap.Update) || slices.Contains(caps, agentcap.Nets) {
 		t.Fatalf("an older link agent: %v, want nothing added", caps)
 	}
 

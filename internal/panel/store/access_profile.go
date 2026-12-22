@@ -242,9 +242,7 @@ func scanAccessInbound(r rowScanner) (AccessInbound, error) {
 	i.PluginPublicJSON, i.AwgHealthJSON = pluginPublic.String, healthJSON.String
 	i.DNSCheckJSON = dnsCheckJSON.String
 	i.CreatedAt, i.UpdatedAt = accTimeFromUnix(created), accTimeFromUnix(updated)
-	if notAfter.Int64 != 0 {
-		i.CertNotAfter = fromUnix(notAfter.Int64)
-	}
+	i.CertNotAfter = fleetTime(notAfter.Int64)
 	if healthAt.Int64 != 0 {
 		i.AwgHealthAt = fromUnix(healthAt.Int64)
 	}
@@ -934,11 +932,12 @@ func scanAccessGroup(r rowScanner) (AccessGroup, error) {
 
 // UpdateGroup renames a group, replaces its profile set and/or its DNS preset, sets its colour (nil = unchanged, "" = none).
 func (a Access) UpdateGroup(ctx context.Context, id string, name *string, profileIDs *[]string, dnsPresetID, color *string) error {
-	return a.UpdateGroupWithDisabledNodes(ctx, id, name, profileIDs, dnsPresetID, color, nil)
+	return a.UpdateGroupWithDisabledNodes(ctx, id, name, profileIDs, dnsPresetID, color, nil, nil, nil)
 }
 
-// UpdateGroupWithDisabledNodes updates a group and optionally replaces its disabled node set.
-func (a Access) UpdateGroupWithDisabledNodes(ctx context.Context, id string, name *string, profileIDs *[]string, dnsPresetID, color *string, disabledNodeIDs *[]string) error {
+// UpdateGroupWithDisabledNodes updates a group and optionally replaces its disabled node set. addProfiles and removeProfiles
+// change the profile set by those ids alone (ErrNotFound for an added profile that does not exist).
+func (a Access) UpdateGroupWithDisabledNodes(ctx context.Context, id string, name *string, profileIDs *[]string, dnsPresetID, color *string, disabledNodeIDs *[]string, addProfiles, removeProfiles []string) error {
 	stmts := []Stmt{guard(`EXISTS (SELECT 1 FROM user_group WHERE id = ?)`, id)}
 	if name != nil {
 		stmts = append(stmts, Stmt{Query: `UPDATE user_group SET name = ? WHERE id = ?`, Args: []any{*name, id}})
@@ -951,6 +950,12 @@ func (a Access) UpdateGroupWithDisabledNodes(ctx context.Context, id string, nam
 	}
 	if profileIDs != nil {
 		stmts = append(stmts, accSetGroupProfileStmts(id, *profileIDs)...)
+	}
+	for _, pid := range removeProfiles {
+		stmts = append(stmts, Stmt{Query: `DELETE FROM user_group_profile WHERE group_id = ? AND profile_id = ?`, Args: []any{id, pid}})
+	}
+	for _, pid := range addProfiles {
+		stmts = append(stmts, Stmt{Query: `INSERT OR IGNORE INTO user_group_profile (group_id, profile_id) VALUES (?, ?)`, Args: []any{id, pid}})
 	}
 	if disabledNodeIDs != nil {
 		stmts = append(stmts, accSetGroupDisabledNodeStmts(id, *disabledNodeIDs)...)

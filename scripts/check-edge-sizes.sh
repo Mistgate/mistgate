@@ -43,6 +43,8 @@ entries=(
   # 54 MiB with a queue for admin messages that Telegram could not be given and held alerts on a failed read (53.0005 MiB
   # measured, 483 bytes over 53): the alert sender and the evaluator's sources are wireCore code that each deployed Worker
   # already carries within its own limit below; this entry is their sum and ships nowhere.
+  # The same MiB holds group profiles changed by id, their names in the audit log and the bounds on what a node reports
+  # (13.5 KiB over 53 on their own, admin and fleet code).
   "mistgate-edge:54"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):

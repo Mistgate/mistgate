@@ -523,9 +523,7 @@ func (s *Service) makeTwin(ctx context.Context, src store.AccessProfile, name st
 		inbounds = append(inbounds, r.Msg.Inbound.Id)
 	}
 	for _, g := range groups {
-		// The set is read before the loop, so an edit of the same group in the meantime is overwritten
-		ids := append(slices.Clone(g.ProfileIDs), id)
-		if _, err := s.UpdateGroup(ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: g.ID, ProfileIds: &adminv1.ProfileIds{Values: ids}})); err != nil {
+		if _, err := s.UpdateGroup(ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: g.ID, AddProfileIds: []string{id}})); err != nil {
 			return nil, undo(err)
 		}
 	}
