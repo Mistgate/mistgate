@@ -212,7 +212,7 @@ describe("Ad blocking", () => {
       `nl1${en["dn.bk.nodeNone"]}`,
       `fi1${en["dn.bk.nodeOff"]}`,
       `msk1${en["dn.bk.nodeOld"]}`,
-      `sg1${en["dn.bk.nodeDown"]}`,
+      `sg1${en["rsv.st.down"]}`,
       `est1${en["rsv.st.unknown"]}`,
       `de2${en["dn.bk.nodePart"]}`,
       `de3${en["dn.bk.nodeNone"]}`,

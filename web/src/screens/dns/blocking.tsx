@@ -131,7 +131,7 @@ function NodeRow({ node }: { node: Plain<Node> }) {
     : !node.nodeResolverEnabled
       ? t("dn.bk.nodeOff")
       : r.state === NodeResolverState.DOWN
-        ? t("dn.bk.nodeDown")
+        ? t("rsv.st.down") // whether it still blocks is not known: the list may answer while nothing else does
         : r.state === NodeResolverState.UNKNOWN
           ? t("rsv.st.unknown")
           : r.blockNames === 0
