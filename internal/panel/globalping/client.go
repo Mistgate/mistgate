@@ -102,7 +102,7 @@ func (c *client) doLimit(ctx context.Context, method, path string, body, out any
 		}
 		for _, h := range []string{"X-RateLimit-Reset", "Retry-After"} {
 			if n, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get(h))); err == nil && n > 0 {
-				ae.Reset = time.Duration(n) * time.Second
+				ae.Reset = time.Duration(min(n, 24*60*60)) * time.Second // no wait is longer than a day, and no overflow
 				break
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -28,6 +29,7 @@ type fakeCountrySource struct {
 	err     error
 	noProbe []string
 	asked   []string
+	refused []string
 	rounds  []CountryRound
 	during  func() // runs while the source is measuring
 }
@@ -45,7 +47,7 @@ func (f *fakeCountrySource) Measure(_ context.Context, r CountryRound) (CountryO
 	if f.err != nil {
 		return CountryObserved{}, f.err
 	}
-	obs := CountryObserved{Eyeball: true, NoProbe: slices.Clone(f.noProbe), Asked: f.asked}
+	obs := CountryObserved{Eyeball: true, NoProbe: slices.Clone(f.noProbe), Asked: f.asked, Refused: f.refused}
 	for i, probe := range []struct {
 		name string
 		asn  uint32
@@ -137,7 +139,7 @@ func newCountryEnv(t *testing.T) *countryEnv {
 			if a, ok := names[host]; ok {
 				return a, nil
 			}
-			return nil, errors.New("no such host")
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 		}
 	})
 	return &countryEnv{env: e, src: src, cfg: cfg, names: names, lists: lists, tspu: tspu}
@@ -178,7 +180,7 @@ func (c *countryEnv) verdicts(node string) []string {
 
 func TestCountryJudgeVerdicts(t *testing.T) {
 	probe := func(valid bool, icmp bool, tcp ...bool) ObservedProbe {
-		n := ObservedNode{Answered: true, ICMPOK: icmp}
+		n := ObservedNode{Answered: true, Complete: true, ICMPOK: icmp}
 		for i, ok := range tcp {
 			n.TCP = append(n.TCP, ObservedPort{Port: uint16(443 + i), OK: ok})
 		}

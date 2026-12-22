@@ -27,6 +27,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
@@ -155,6 +156,7 @@ func New(cfg Config) (*Service, error) {
 		}
 		cfg.HTTPClient = &http.Client{Timeout: timeout}
 	}
+	cfg.HTTPClient = httpheaders.Redirects(cfg.HTTPClient, httpheaders.SameHost) // a request carries the addresses of nodes
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
 	}
@@ -1339,6 +1341,10 @@ func makeCalls(targets []health.CountryTarget, units []string) ([]plannedCall, [
 		ip, err := netip.ParseAddr(strings.TrimSpace(target.IP))
 		if err != nil || !ip.Is4() {
 			skippedNodes = append(skippedNodes, skippedNode{NodeID: cleanText(target.Key, 64), Reason: "no_ipv4"})
+			continue
+		}
+		if !countryreach.ProbeIPv4(ip.String()) { // a private or reserved address is not sent to a probe
+			skippedNodes = append(skippedNodes, skippedNode{NodeID: cleanText(target.Key, 64), Reason: "target_refused"})
 			continue
 		}
 		port := preferredPort(target.Ports, target.PreferredPort)
