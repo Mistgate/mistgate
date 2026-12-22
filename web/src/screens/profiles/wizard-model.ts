@@ -3,9 +3,9 @@
 // works through "I'll pick the protocol myself".
 
 import type { ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
+import { dnsGlyph, mistGlyph } from "@/components/ui/protocol-glyphs";
 import type { Tx } from "@/screens/users/t";
 import { allFields, getAt, makeSecret, parseSchema, parseSettings, setAt, withGeneratedSecrets, type Field, type Settings } from "./schema";
-import { dnsGlyph } from "./dnstunnel-model";
 import { vlessEdited } from "./vless-form";
 
 export type TaskId = "fast" | "phone" | "router" | "cdn" | "tg" | "tt" | "mist" | "dns" | "own";
@@ -18,39 +18,43 @@ export const glyphs = {
   aw: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3",
   tg: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z",
   tt: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6",
-  // Mist: the two arrows of the relay (the path changes, the stream stays), the glyph the relay already wears in the tags
-  mi: "M4 8h13l-3-3M20 16H7l3 3",
+  mi: mistGlyph,
   dn: dnsGlyph,
   own: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5",
 } as const;
 
-/** The apps of a task's card, the board's letters: a round mark each, the name in its tooltip (brand names, not translated). */
-export const appNames: Record<string, string> = { H: "Happ", K: "Klick", M: "Mihomo", S: "sing-box", V: "v2rayNG", A: "AmneziaVPN", T: "Telegram", R: "TrustTunnel", G: "Mistgate" };
+/** The groups of step 1, in the board's order: for every day, for the day something is blocked, for an app or settings of one's own. */
+export const taskGroups = ["daily", "blocked", "own"] as const;
+export type TaskGroup = (typeof taskGroups)[number];
 
 export type Task = {
   id: TaskId;
-  /** The protocol the task makes ("" for "I'll pick it myself"). */
+  /** The protocol the task makes ("" for "set it up yourself"). */
   protocol: string;
   tone: Tone;
   glyph: string;
-  /** The letters of the apps that reach people with it. */
-  apps: string;
-  /** The one quiet word at the card's foot: its tone ("ok" accent, "part" warning, "" plain). */
-  mark?: { tone: "ok" | "part" | ""; key: "wiz.mark.start" | "wiz.mark.cdn" | "wiz.mark.exp" };
+  group: TaskGroup;
+  /** The apps that reach people with it, by their own names (brands, not translated); none for "set it up yourself": they depend on the protocol. */
+  apps: string[];
+  /** The quiet word after the protocol: its tone ("ok" accent, "part" warning). */
+  mark?: { tone: "ok" | "part"; key: "wiz.mark.start" | "wiz.mark.exp" };
 };
 
+const exp = { tone: "part", key: "wiz.mark.exp" } as const;
+
+// the board's order (TASKS): the cards read across the groups as one radio group
 export const tasks: Task[] = [
-  { id: "fast", protocol: "hysteria2", tone: "hy", glyph: glyphs.hy, apps: "HKMS", mark: { tone: "ok", key: "wiz.mark.start" } },
-  { id: "phone", protocol: "vless", tone: "vl", glyph: glyphs.vl, apps: "HKMSV" },
-  { id: "router", protocol: "awg", tone: "aw", glyph: glyphs.aw, apps: "AK" },
-  { id: "cdn", protocol: "vless", tone: "vl", glyph: glyphs.vl, apps: "HKMV", mark: { tone: "", key: "wiz.mark.cdn" } },
-  { id: "tg", protocol: "mtproto", tone: "tg", glyph: glyphs.tg, apps: "T", mark: { tone: "part", key: "wiz.mark.exp" } },
-  { id: "tt", protocol: "trusttunnel", tone: "tt", glyph: glyphs.tt, apps: "RG", mark: { tone: "part", key: "wiz.mark.exp" } },
-  // Mist (our own, for the Mistgate app only: no subscription link carries it) stands before the emergency channel, which comes last:
-  // it is for the day nothing else opens, and only the first-party app carries it
-  { id: "mist", protocol: "mist", tone: "mi", glyph: glyphs.mi, apps: "G", mark: { tone: "part", key: "wiz.mark.exp" } },
-  { id: "dns", protocol: "dnstunnel", tone: "dn", glyph: glyphs.dn, apps: "G", mark: { tone: "part", key: "wiz.mark.exp" } },
-  { id: "own", protocol: "", tone: "", glyph: glyphs.own, apps: "" },
+  { id: "fast", protocol: "hysteria2", tone: "hy", glyph: glyphs.hy, group: "daily", apps: ["Happ", "Klick", "Mihomo", "sing-box"], mark: { tone: "ok", key: "wiz.mark.start" } },
+  // no sing-box: VLESS starts on XHTTP, and the panel leaves such a server out of the sing-box format (render_singbox.go)
+  { id: "phone", protocol: "vless", tone: "vl", glyph: glyphs.vl, group: "daily", apps: ["Happ", "Klick", "Mihomo", "v2rayNG"] },
+  { id: "router", protocol: "awg", tone: "aw", glyph: glyphs.aw, group: "daily", apps: ["AmneziaVPN", "Klick", "Keenetic", "GL.iNet"] },
+  { id: "cdn", protocol: "vless", tone: "vl", glyph: glyphs.vl, group: "blocked", apps: ["Happ", "Klick", "Mihomo", "v2rayNG"] },
+  { id: "dns", protocol: "dnstunnel", tone: "dn", glyph: glyphs.dn, group: "blocked", apps: ["Mistgate"], mark: exp },
+  { id: "tg", protocol: "mtproto", tone: "tg", glyph: glyphs.tg, group: "blocked", apps: ["Telegram"], mark: exp },
+  { id: "tt", protocol: "trusttunnel", tone: "tt", glyph: glyphs.tt, group: "own", apps: ["TrustTunnel", "Mistgate"], mark: exp },
+  // Mist is ours, for the Mistgate app only: no subscription link carries it
+  { id: "mist", protocol: "mist", tone: "mi", glyph: glyphs.mi, group: "own", apps: ["Mistgate"], mark: exp },
+  { id: "own", protocol: "", tone: "", glyph: glyphs.own, group: "own", apps: [] },
 ];
 
 export const taskById = (id: TaskId): Task => tasks.find((x) => x.id === id) ?? tasks[0]!;

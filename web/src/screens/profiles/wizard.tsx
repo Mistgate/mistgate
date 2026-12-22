@@ -98,9 +98,10 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const { node: fromNode = "", protocol: urlProtocol = "", task: urlTask = "" } = useSearch({ strict: false }) as { node?: string; protocol?: string; task?: string };
   const known = demo ? undefined : protocols.find((p) => p.id === urlProtocol);
 
-  const shown = tasks.filter((k) => protocols.some((p) => p.id === k.protocol));
-  // VLESS is two tasks: REALITY for phones, or behind a CDN (?task=cdn)
-  const urlTaskId = (): TaskId => (known && urlTask === "cdn" && known.id === "vless" ? "cdn" : known ? taskOfProtocol(known.id) : "fast");
+  // a task is offered when the panel has its protocol; "set it up yourself" (no protocol of its own) whenever there is one to pick
+  const shown = tasks.filter((k) => (k.protocol ? protocols.some((p) => p.id === k.protocol) : protocols.length > 0));
+  // the protocol names its task, except VLESS behind a CDN (?task=cdn) and a protocol picked by hand (?task=own)
+  const urlTaskId = (): TaskId => (!known ? (shown[0] ?? tasks[0]!).id : urlTask === "own" || (urlTask === "cdn" && known.id === "vless") ? urlTask : taskOfProtocol(known.id));
   const [pick, setPick] = useState<TaskId>(demo?.task ?? urlTaskId());
   const infoOf = (task: TaskId, id?: string) => protocols.find((p) => p.id === (id ?? taskById(task).protocol)) ?? protocols[0]!;
   const begin = (task: TaskId, id?: string, cdn = ""): Cfg => {
@@ -125,6 +126,20 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const [busyOld, setBusyOld] = useState(false);
   const [cdn, setCdn] = useState(demo?.cdn ?? "");
 
+  /** Step 2 of a task. The one that is open already keeps what was typed and chosen; another starts from its own settings. */
+  const openTask = (task: TaskId, id?: string): Cfg => {
+    setStep(2);
+    if (cfg?.task === task && (!id || cfg.protocol === id)) return cfg;
+    const c = begin(task, id);
+    setCfg(c);
+    setAll(task === "own");
+    setCdn("");
+    setSaveProblems([]);
+    setPicked({});
+    setFixes({});
+    return c;
+  };
+
   // ---- what the URL says: a protocol there is step 2 of it, none is step 1 (Back from the settings lands on the tasks)
   useEffect(() => {
     if (demo || step === 5) return;
@@ -132,13 +147,15 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     else if (urlProtocol && step === 1 && known) {
       const task = urlTaskId();
       setPick(task);
-      setCfg(begin(task, known.id));
-      setAll(task === "own");
-      setStep(2);
+      openTask(task, known.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the URL changes
   }, [urlProtocol]);
-  const url = (protocol?: string, task?: TaskId) => void navigate({ to: "/profiles/new", search: { ...(fromNode && { node: fromNode }), ...(protocol && { protocol }), ...(task === "cdn" && { task }) } } as never);
+  // (a scene has no address of its own to keep; another protocol of the same step takes the place of the last one, and the page stays where it is)
+  const url = (protocol?: string, task?: TaskId, replace = false) => {
+    if (demo) return;
+    void navigate({ to: "/profiles/new", search: { ...(fromNode && { node: fromNode }), ...(protocol && { protocol }), ...((task === "cdn" || task === "own") && { task }) }, replace, resetScroll: !replace } as never);
+  };
 
   // ---- step 2
   const info = cfg ? infoOf(cfg.task, cfg.protocol) : undefined;
@@ -334,14 +351,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
 
   const next = () => {
     if (step === 1) {
-      const c = begin(pick);
-      setCfg(c);
-      setAll(pick === "own");
-      setCdn("");
-      setSaveProblems([]);
-      setPicked({});
-      setFixes({});
-      setStep(2);
+      const c = openTask(pick);
       url(c.protocol, c.task);
     } else if (step === 2) {
       if (!errs2) setStep(3);
@@ -430,13 +440,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
           onOld={(v) => void setOld(v)}
           onAll={setAll}
           onSettings={(s) => edit(s)}
-          onProtocol={(id) => {
-            const c = begin("own", id);
-            setCfg(c);
-            setSaveProblems([]);
-            setPicked({});
-            setFixes({});
-          }}
+          onProtocol={(id) => url(openTask("own", id).protocol, "own", true)}
           onChangeTask={prev}
         />
       )}
