@@ -364,7 +364,11 @@ func TestSubMirrorPassPanelAway(t *testing.T) {
 			case "slow headers":
 				s.h.pass.snapshotWait, s.h.pass.panelWait = 100*time.Millisecond, 100*time.Millisecond
 			}
+			began := time.Now()
 			wantAnswer(t, "with a snapshot", s.list(), "200 list")
+			if d := time.Since(began); d >= passLong {
+				t.Errorf("waited %v", d)
+			}
 			s.closedBreaker()
 			wantAnswer(t, "a new device", s.app(mirrorTokA, mirrorHappUA, ""), "retry 3600")
 			s.closedBreaker()
@@ -429,13 +433,14 @@ func heldAnswer() (answer http.HandlerFunc, arrived chan struct{}, release chan 
 func TestSubMirrorPassBreaker(t *testing.T) {
 	p := newPassPanel(t)
 	s := passTo(t, p)
-	silent, _, _ := heldAnswer()
-	p.set(silent)
+	p.set(func(http.ResponseWriter, *http.Request) {
+		time.Sleep(200 * time.Millisecond) // more than vain
+		panic(http.ErrAbortHandler)
+	})
 	clock := mirrorNow
 	s.h.pass.now = func() time.Time { return clock }
-	s.h.pass.vain, s.h.pass.snapshotWait = 100*time.Millisecond, passShort
+	s.h.pass.vain = 100 * time.Millisecond
 	wantAnswer(t, "waiting in vain", s.list(), "200 list")
-	s.h.pass.snapshotWait = passLong
 	wantAnswer(t, "right after", s.list(), "200 list")
 	if p.asked() != 1 {
 		t.Fatalf("the panel was asked %d times while away", p.asked())
@@ -508,15 +513,20 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 		t.Error("the panel began an answer and the requests still go one by one")
 	}
 	// One slow request says nothing while others are answered.
-	silent, arrived, _ = heldAnswer()
-	p.set(silent)
-	s.h.pass.vain, s.h.pass.snapshotWait = 50*time.Millisecond, passShort
+	arrived, release = make(chan struct{}, 1), make(chan struct{})
+	p.set(func(http.ResponseWriter, *http.Request) {
+		arrived <- struct{}{}
+		<-release
+		time.Sleep(100 * time.Millisecond) // more than vain
+		panic(http.ErrAbortHandler)
+	})
+	s.h.pass.vain = 50 * time.Millisecond
 	slow := make(chan *httptest.ResponseRecorder)
 	go func() { slow <- s.list() }()
 	<-arrived
-	s.h.pass.snapshotWait = passLong // the slow one has its own already
 	p.set(panelSays(200, "live"))
 	live(t, "beside a slow request", s.list(), 200, "live")
+	close(release)
 	wantAnswer(t, "the slow request", <-slow, "200 list")
 	if !s.h.pass.until.IsZero() {
 		t.Error("one slow request stopped the others")
@@ -784,6 +794,7 @@ func TestSubMirrorPassLargeAnswer(t *testing.T) {
 	if n := slow.Body.Len(); n != len(first)+len(rest) {
 		t.Errorf("a slow client got %d bytes of %d", n, len(first)+len(rest))
 	}
+	s.h.pass.snapshotWait = passLong
 	p.set(answer(100*time.Millisecond, true))
 	defer func() {
 		if recover() != http.ErrAbortHandler {
