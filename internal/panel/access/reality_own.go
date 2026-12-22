@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -88,6 +90,15 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 		}
 	}
 	return own, nil
+}
+
+// OwnHosts are the panel's own hosts (ownHostsOf), sorted: names and IP addresses without port or scheme.
+func (s *Service) OwnHosts(ctx context.Context) ([]string, error) {
+	own, err := s.ownHostsOf(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(own)), nil
 }
 
 // realityTargetOwnRefusal refuses a REALITY target set on a node (the inbound's override, already built into spec) whose host is one of

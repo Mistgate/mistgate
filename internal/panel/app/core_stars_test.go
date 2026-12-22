@@ -72,12 +72,14 @@ func TestRepoStarsBackgroundJobIsVPSOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			found := false
+			found, lists := false, false
 			for _, job := range p.BackgroundJobs {
-				if job.Name == "repo-stars" {
-					found = true
-					break
-				}
+				found = found || job.Name == "repo-stars"
+				lists = lists || job.Name == "adblock-lists"
+			}
+			// the ad block lists are a VPS job too
+			if lists != tc.want {
+				t.Fatalf("adblock-lists background job present = %t, want %t", lists, tc.want)
 			}
 			if found != tc.want {
 				t.Fatalf("repo-stars background job present = %t, want %t (remote set: %t)", found, tc.want, tc.remote != nil)

@@ -5626,7 +5626,7 @@ export const RollbackAgentSchema: GenMessage<RollbackAgent> = /*@__PURE__*/
  */
 export type FetchUpdateRequest = Message<"mistgate.agent.v1.FetchUpdateRequest"> & {
   /**
-   * File name exactly as in the manifest files[].name (no path).
+   * File name exactly as in the manifest files[].name (no path), or "mistgate-adblock-data-any" (the ad block list).
    *
    * @generated from field: string name = 1;
    */

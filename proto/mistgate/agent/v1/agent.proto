@@ -324,7 +324,8 @@ package mistgate.agent.v1;
 //   - FetchUpdate is a server-streaming RPC on AgentService (mTLS like Connect, same agent SNI). The panel
 //     streams the named file of its bundle directory in chunks of at most 256 KiB, from the byte offset asked
 //     for, so an interrupted download resumes. It serves only a file name listed in the panel's current
-//     manifest, to any valid node certificate, at most 4 live downloads. A same-file resume can take over its node's
+//     manifest, and "mistgate-adblock-data-any", the ad block list the panel builds itself (no manifest needed;
+//     NodeSettings.resolver_blocklist_sha256), to any valid node certificate, at most 4 live downloads. A same-file resume can take over its node's
 //     live slot while the previous handler finishes its write; RESOURCE_EXHAUSTED means retry.
 //   - LAST_UPDATE. Hello.last_update carries the outcome of the most recent self-update that this node has not
 //     reported yet (ok after a commit, rolled_back / failed after a rollback). The agent keeps it on disk and
@@ -2638,7 +2639,7 @@ message RollbackAgent {
 }
 
 message FetchUpdateRequest {
-  // File name exactly as in the manifest files[].name (no path).
+  // File name exactly as in the manifest files[].name (no path), or "mistgate-adblock-data-any" (the ad block list).
   string name = 1;
   // Byte offset to start from (resume); 0 = from the start.
   uint64 offset = 2;

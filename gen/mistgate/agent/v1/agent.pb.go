@@ -10158,7 +10158,7 @@ func (x *RollbackAgent) GetRequestId() string {
 
 type FetchUpdateRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// File name exactly as in the manifest files[].name (no path).
+	// File name exactly as in the manifest files[].name (no path), or "mistgate-adblock-data-any" (the ad block list).
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Byte offset to start from (resume); 0 = from the start.
 	Offset        uint64 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`

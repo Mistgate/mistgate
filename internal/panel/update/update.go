@@ -184,6 +184,7 @@ type Service struct {
 	zombies      map[string]int        // per node: handlers a resume replaced that have not returned yet, guarded by bmu
 	zombieTotal  int                   // the same for the whole fleet, guarded by bmu
 	nodeSlotWait time.Duration         // how long a request that cannot take the node's slot waits before it is refused
+	dataFiles    map[string][]byte     // SetDataFile, guarded by bmu
 	sendTimeout  time.Duration
 
 	networkTableMu       sync.Mutex

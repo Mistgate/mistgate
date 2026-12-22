@@ -762,6 +762,9 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	if s.NodeResolverEnabled { // off adds nothing: the signatures of every other node stay what they were
 		sig += "|node-resolver=on"
 	}
+	if s.ResolverBlocklistSha256 != "" { // absent without a list, an agent that blocks and a resolver: other signatures stay
+		sig += "|resolver-blocklist=" + s.ResolverBlocklistSha256
+	}
 	if s.Ipv6AddressesManaged { // absent for an agent without ipv6-addr/1: its signature stays what it was
 		sig += "|ipv6-addr=" + strings.Join(s.Ipv6Addresses, ",")
 	}

@@ -34,6 +34,9 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 	if n.SubMirror && store.CapabilityPresent(caps, agentcap.SubMirror) {
 		s.SubMirrorKey = slices.Clone(f.cfg.SubMirrorKey)
 	}
+	if l := f.resolverBlocklist.Load(); l != nil && n.NodeResolver && store.CapabilityPresent(caps, agentcap.ResolverBlock) {
+		s.ResolverBlocklistSha256 = *l
+	}
 	if routing := f.subHostRouting.Load(); routing != nil {
 		if store.CapabilityPresent(caps, agentcap.SubHost) {
 			if r := routing.roles[n.ID]; r != nil {
@@ -75,6 +78,14 @@ func (f *Fleet) SetSubHostSettings(roles map[string]*agentv1.SubHostRole, access
 // SetPanelLink sets the link address agents with panel-link/1 are told to move to; "" (the default) sends nothing.
 // The caller calls StateChanged so connected agents get their new settings.
 func (f *Fleet) SetPanelLink(linkURL string) { f.panelLink.Store(&linkURL) }
+
+// SetResolverBlocklist sets the digest of the ad block list the panel serves and, when it differs from the one before,
+// sends connected nodes their new settings. Until it is called (and on the edge edition, always) no node is told of a list.
+func (f *Fleet) SetResolverBlocklist(sha256 string) {
+	if old := f.resolverBlocklist.Swap(&sha256); old == nil || *old != sha256 {
+		f.StateChanged()
+	}
+}
 
 // NetworkMode returns the in-memory operator setting. The edge edition always returns zero.
 func (f *Fleet) NetworkMode() uint32 { return f.networkMode.Load() }

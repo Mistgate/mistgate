@@ -485,10 +485,22 @@ func (s *Service) OpenNodeBinary(_ context.Context, goos, goarch string) (io.Rea
 	return f, entry.Size, entry.SHA256, nil
 }
 
-// Serve is fleet.Updates.Serve: it streams one file of the current trusted bundle to an agent that already
-// authenticated with its node certificate. Only names in the trusted manifest are served. Live downloads are
-// limited to maxServes; a same-file resume can replace its node's live slot while the old handler finishes its write.
-// The descriptor is opened once, so a file replaced during a download cannot corrupt it.
+// SetDataFile serves a file that the panel made itself (the ad block list) under name, next to the bundle files but no part
+// of the release: it needs no signed bundle. The caller does not change data afterwards.
+func (s *Service) SetDataFile(name string, data []byte) {
+	s.bmu.Lock()
+	defer s.bmu.Unlock()
+	if s.dataFiles == nil {
+		s.dataFiles = map[string][]byte{}
+	}
+	s.dataFiles[name] = data
+}
+
+// Serve is fleet.Updates.Serve: it streams one file to an agent that already authenticated with its node certificate:
+// a data file (SetDataFile) or a file of the current trusted bundle. Of the directory only names in the trusted manifest
+// are served. Live downloads are limited to maxServes; a same-file resume can replace its node's live slot while the old
+// handler finishes its write. The bytes are taken once (a descriptor or the data file of the moment), so a file replaced
+// during a download cannot corrupt it.
 func (s *Service) Serve(ctx context.Context, nodeID, name string, offset uint64, send func(chunk []byte, total uint64) error) error {
 	return s.serve(ctx, nodeID, name, offset, nil, send)
 }
@@ -504,15 +516,23 @@ func (s *Service) serve(ctx context.Context, nodeID, name string, offset uint64,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	b := s.current()
-	if b == nil || !b.trusted {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("no trusted bundle"))
+	s.bmu.Lock()
+	data, isData := s.dataFiles[name]
+	s.bmu.Unlock()
+	var b *bundleState
+	var entry release.File
+	total := uint64(len(data))
+	if !isData {
+		b = s.current()
+		if b == nil || !b.trusted {
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New("no trusted bundle"))
+		}
+		var ok bool
+		if entry, ok = b.manifest.FindName(name); !ok {
+			return connect.NewError(connect.CodeNotFound, errors.New("no such file"))
+		}
+		total = uint64(entry.Size)
 	}
-	entry, ok := b.manifest.FindName(name)
-	if !ok {
-		return connect.NewError(connect.CodeNotFound, errors.New("no such file"))
-	}
-	total := uint64(entry.Size)
 	if offset > total {
 		return connect.NewError(connect.CodeNotFound, errors.New("offset beyond the end of the file"))
 	}
@@ -579,19 +599,25 @@ func (s *Service) serve(ctx context.Context, nodeID, name string, offset uint64,
 		close(slot.done)
 	}()
 
-	f, err := os.Open(filepath.Join(s.dist, entry.Name))
-	if err != nil {
-		s.log.Warn("update: bundle file unreadable", "file", entry.Name, "err", err)
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("bundle changed, retry"))
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() || fileStampOf(fi) != b.files[entry.Name] {
-		go s.rescan() // the file is not the one that was verified: look again, the agent retries
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("bundle changed, retry"))
-	}
-	if _, err := f.Seek(int64(offset), io.SeekStart); err != nil {
-		return connect.NewError(connect.CodeInternal, errors.New("internal error"))
+	var src io.Reader
+	if isData {
+		src = bytes.NewReader(data[offset:])
+	} else {
+		f, err := os.Open(filepath.Join(s.dist, entry.Name))
+		if err != nil {
+			s.log.Warn("update: bundle file unreadable", "file", entry.Name, "err", err)
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New("bundle changed, retry"))
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil || !fi.Mode().IsRegular() || fileStampOf(fi) != b.files[entry.Name] {
+			go s.rescan() // the file is not the one that was verified: look again, the agent retries
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New("bundle changed, retry"))
+		}
+		if _, err := f.Seek(int64(offset), io.SeekStart); err != nil {
+			return connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		}
+		src = f
 	}
 	buf := make([]byte, chunkSize)
 	sent := false
@@ -599,7 +625,7 @@ func (s *Service) serve(ctx context.Context, nodeID, name string, offset uint64,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, rerr := io.ReadFull(f, buf)
+		n, rerr := io.ReadFull(src, buf)
 		if n > 0 {
 			if err := s.sendBundleChunk(ctx, setWriteDeadline, send, buf[:n], total); err != nil {
 				return err

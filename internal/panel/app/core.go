@@ -490,6 +490,9 @@ func wireCore(c Config) (*core, error) {
 	k.addIntegrationsWiring(hl)
 	k.own = newOwnProbes(k)
 	k.sub = newSubHost(k)
+	if !onEdge {
+		k.addAdblock()
+	}
 	return k, nil
 }
 

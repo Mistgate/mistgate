@@ -138,6 +138,7 @@ type Fleet struct {
 	ca  *ca
 
 	panelLink            atomic.Pointer[string]         // SetPanelLink; nil or "" = agents are sent no link address
+	resolverBlocklist    atomic.Pointer[string]         // SetResolverBlocklist; nil = the panel has no list to give
 	fetchTokens          linkFetchTokens                // link_fetch.go
 	panelID              panelIdentity                  // panel_identity.go
 	subHostRouting       atomic.Pointer[subHostRouting] // SetSubHostSettings

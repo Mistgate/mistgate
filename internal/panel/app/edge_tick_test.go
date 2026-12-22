@@ -671,6 +671,10 @@ func TestEdgeBackgroundJobParity(t *testing.T) {
 	seen := make(map[string]bool, len(p.BackgroundJobs))
 	for _, job := range p.BackgroundJobs {
 		seen[job.Name] = true
+		// The ad block lists are VPS-only and have no admin surface yet, so there is nothing for Me to list as unavailable.
+		if job.Name == "adblock-lists" {
+			continue
+		}
 		if edgeTickJobs[job.Name] == "" && edgeDeferred[job.Name] == "" {
 			t.Errorf("background job %q has no edge phase", job.Name)
 		}
