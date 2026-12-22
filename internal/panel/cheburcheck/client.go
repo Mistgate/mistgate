@@ -131,6 +131,7 @@ func (c *client) probe(ctx context.Context, id string, token vault.Redacted) (pr
 		return probeRun{}, &apiError{Status: resp.StatusCode}
 	}
 	var out probeRun
+	byProbe := map[string]int{} // a probe is one voice however often it is heard: its last result stands
 	err = readSSE(resp.Body, maxBody, func(ev sseEvent) bool {
 		var fields map[string]json.RawMessage
 		if json.Unmarshal([]byte(ev.Data), &fields) != nil {
@@ -164,8 +165,14 @@ func (c *client) probe(ctx context.Context, id string, token vault.Redacted) (pr
 		if probeID == "" {
 			return true
 		}
-		out.Results = append(out.Results, probeResult{ID: clipText(probeID, 64), Region: item.Region, Provider: item.Provider,
-			ASN: jsonString(item.ASN), Verdicts: item.Verdicts, DPIHop: item.DPIHop, TargetHop: item.TargetHop})
+		result := probeResult{ID: clipText(probeID, 64), Region: item.Region, Provider: item.Provider,
+			ASN: jsonString(item.ASN), Verdicts: item.Verdicts, DPIHop: item.DPIHop, TargetHop: item.TargetHop}
+		if i, ok := byProbe[result.ID]; ok {
+			out.Results[i] = result
+			return true
+		}
+		byProbe[result.ID] = len(out.Results)
+		out.Results = append(out.Results, result)
 		return true
 	})
 	return out, err

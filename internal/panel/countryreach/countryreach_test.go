@@ -155,3 +155,15 @@ func TestParseCountry(t *testing.T) {
 		}
 	}
 }
+
+// The probe's script takes no name of digits and dots, so the panel sends none.
+func TestProbeSNIRefusesABrokenAddress(t *testing.T) {
+	for _, s := range []string{"300.1.1.1", "1.2.3.4.5", "12345"} {
+		if ProbeSNI(s) {
+			t.Errorf("%q is taken as a name", s)
+		}
+	}
+	if !ProbeSNI("1.example.com") {
+		t.Error("a name with a label of digits is refused")
+	}
+}

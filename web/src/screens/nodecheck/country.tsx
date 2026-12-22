@@ -345,7 +345,7 @@ function Reputation({ c, r }: { c: Ctx; r: Result }) {
             <div>
               <dt>{t("ck.cn.rep.black")}</dt>
               <dd className={rep.listsMatched > 0 ? "warn" : undefined}>
-                {rep.listsMatched > 0 ? rep.listsMatched : rep.anonymizer === "" ? t("ck.cn.nd") : t("ck.cn.n")}
+                {rep.listsMatched > 0 ? rep.listsMatched : rep.anonymizer === "" || rep.listsUnknown ? t("ck.cn.nd") : t("ck.cn.n")}
                 {rep.listNames.length > 0 && <em>{rep.listNames.join(", ")}</em>}
               </dd>
             </div>

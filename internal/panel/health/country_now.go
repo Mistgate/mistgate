@@ -294,7 +294,7 @@ func (s *Service) nowGlobalping(ctx context.Context, nodeID string, now time.Tim
 		return nil, "node_offline", left, 0
 	}
 	target := nodes[i]
-	if _, has := s.countryAddress(ctx, target.node); !has {
+	if ip, has := s.countryAddress(ctx, target.node); !has || !countryreach.ProbeIPv4(ip) {
 		return nil, "no_address", left, 0
 	}
 	if now.Before(s.countryHold(ctx)) {

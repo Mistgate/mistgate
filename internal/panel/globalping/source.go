@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // The Globalping implementation of health.CountrySource. When a round asks for named networks, it reads GET /v1/probes
@@ -32,6 +33,7 @@ const (
 	defaultReset = 5 * time.Minute        // a 429 on a create that does not say when
 	probesWait   = 10 * time.Second
 	minEyeball   = 2
+	maxBadReads  = 3
 )
 
 var (
@@ -84,7 +86,7 @@ func (s *source) measure(ctx context.Context, r health.CountryRound) (health.Cou
 	probes := make([]health.ObservedProbe, len(ctl.Results))
 	for i, it := range ctl.Results {
 		_, ok, _ := pingResult(it.Result)
-		probes[i] = health.ObservedProbe{Network: it.Probe.Network, ASN: it.Probe.ASN, City: it.Probe.City,
+		probes[i] = health.ObservedProbe{Network: store.Clip(it.Probe.Network, 64), ASN: it.Probe.ASN, City: store.Clip(it.Probe.City, 64),
 			Eyeball: slices.Contains(it.Probe.Tags, "eyeball-network"), Online: it.Result.Status != "offline", ControlOK: ok,
 			Nodes: map[string]health.ObservedNode{}}
 	}
@@ -113,16 +115,31 @@ func (s *source) measure(ctx context.Context, r health.CountryRound) (health.Cou
 		ids = append(ids, c.ID)
 		return nil
 	}
-	for _, t := range r.Targets {
-		expected[t.Key] = 1 + len(t.Ports)
+	measure := func(t health.CountryTarget) error {
 		if err := add(measurementRequest{Type: "ping", Target: t.IP, Locations: id, MeasurementOptions: pingOptions{Packets: pingPackets}}, job{key: t.Key, kind: "icmp"}); err != nil {
-			return obs, err
+			return err
 		}
 		for _, port := range t.Ports {
 			if err := add(measurementRequest{Type: "ping", Target: t.IP, Locations: id,
 				MeasurementOptions: pingOptions{Protocol: "TCP", Port: port, Packets: pingPackets}}, job{key: t.Key, kind: "tcp", port: port}); err != nil {
-				return obs, err
+				return err
 			}
+		}
+		return nil
+	}
+	for _, t := range r.Targets {
+		expected[t.Key] = 1 + len(t.Ports)
+		err := measure(t)
+		var ae *apiError
+		// A 400 is about this target (Globalping refuses private and listed addresses): the other nodes are still measured.
+		// Every one of several targets refused is not about the targets.
+		if errors.As(err, &ae) && ae.Status == http.StatusBadRequest && (len(r.Targets) == 1 || len(obs.Refused)+1 < len(r.Targets)) {
+			s.svc.log.Warn("globalping: a target is refused", "node", t.Key, "type", ae.Type)
+			obs.Refused = append(obs.Refused, t.Key)
+			continue
+		}
+		if err != nil {
+			return obs, err
 		}
 	}
 	done2, err := s.pollAll(ctx, ids)
@@ -293,10 +310,12 @@ func (s *source) create(ctx context.Context, r measurementRequest) (created, err
 }
 
 // pollAll waits for the measurements to leave "in-progress" and returns the finished ones. A context that ends first
-// returns what finished with the context's error.
+// returns what finished with the context's error. A read that fails is asked again, up to maxBadReads times a call: one bad
+// answer must not leave the rest of the round unread.
 func (s *source) pollAll(ctx context.Context, ids []string) (map[string]measurement, error) {
 	done := make(map[string]measurement, len(ids))
 	pending := ids
+	bad := 0
 	for len(pending) > 0 {
 		if err := sleep(ctx, s.poll); err != nil {
 			return done, err
@@ -313,7 +332,11 @@ func (s *source) pollAll(ctx context.Context, ids []string) (map[string]measurem
 				next = append(next, id)
 				continue
 			case err != nil:
-				return done, err
+				if bad++; bad > maxBadReads {
+					return done, err
+				}
+				next = append(next, id)
+				continue
 			case m.Status == "in-progress":
 				next = append(next, id)
 				continue

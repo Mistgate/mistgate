@@ -74,6 +74,8 @@ type CountryObserved struct {
 	Probes  []ObservedProbe
 	NoProbe []string // named operators without a matching online home or mobile probe
 	Asked   []string // operators pinned in the control request, whether or not their probes answered
+	// Refused are the keys of targets the source would not measure (it rejected the address): the rest of the round stands.
+	Refused []string
 }
 
 // ObservedProbe is one probe of the round.
