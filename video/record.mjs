@@ -31,7 +31,7 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
   const vp = { ...(take.viewport ?? { width: 1600, height: 1000, dpr: 2, mobile: false }), ...(process.env.DPR && { dpr: Number(process.env.DPR) }) };
   const mocks = {};
   const holds = []; // API answers kept back for a number of frames (the page shows its busy state meanwhile)
-  const track = { fps: FPS, viewport: vp, frames: [], marks: {}, clicks: [], rects: {}, cams: [], addresses: [[0, "panel.example.com"]] };
+  const track = { fps: FPS, viewport: vp, frames: [], marks: {}, clicks: [], rects: {}, cams: [], addresses: [[0, "panel.example.com"]], captions: [], dissolves: [] };
   let frame = 0;
   let cursor = take.cursorFrom ?? { x: vp.width + 40, y: vp.height * 0.7 };
   let pressed = false;
@@ -122,6 +122,12 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
         take = { ...take, pageWidth };
         await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: vp.dpr, mobile: !!vp.mobile });
       },
+      /** The line over the window from this frame on (a loop with a `frame`: hero). */
+      caption(text) { track.captions.push([frame, text]); },
+      /** The next frame dissolves out of the last one in `sec`: after an open() or a cut, so that it is soft. */
+      dissolve(sec = 0.35) { track.dissolves.push([frame, Math.round(sec * FPS)]); },
+      /** From this frame the window gives way to the mark, the name and a line under them. */
+      outro(line) { track.outro = [frame, line]; },
       /** What the window's bar says from this frame on. */
       address(text) { track.addresses.push([frame, text]); },
       /**
@@ -202,7 +208,8 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
         for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: r.x + r.w / 2, y: r.y + r.h / 2, button: "left", clickCount: 1 });
         await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cursor.x, y: cursor.y });
       },
-      async click(target, sec = 0.7, fx, fy) {
+      /** `cut`: what the click does is not filmed (a page that goes away under a dissolve). */
+      async click(target, sec = 0.7, fx, fy, cut = false) {
         if (target) await s.move(target, sec, fx, fy);
         await s.wait(0.12);
         pressed = true;
@@ -212,10 +219,11 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
         await step();
         pressed = false;
         await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cursor.x, y: cursor.y, button: "left", clickCount: 1 });
-        await step();
+        if (!cut) await step();
       },
-      /** Types like a person: `cps` characters a second with a little rhythm. */
+      /** Types like a person: `cps` characters a second with a little rhythm (0: at once, not filmed). */
       async type(text, cps = 14) {
+        if (!cps) return void (await b.send("Input.insertText", { text })); // at once and not filmed
         let i = 0;
         for (const ch of text) {
           await b.send("Input.insertText", { text: ch });
