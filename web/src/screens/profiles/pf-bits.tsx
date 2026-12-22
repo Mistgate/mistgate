@@ -17,7 +17,7 @@ export const PK: Record<Kind, { d: string; net: "udp" | "tcp" }> = {
   aw: { d: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3", net: "udp" },
   tg: { d: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z", net: "tcp" },
   tt: { d: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6", net: "tcp" },
-  mi: { d: "M4 8h13l-3-3M20 16H7l3 3", net: "tcp" },
+  mi: { d: "M3 13c2.3-2.4 4.7-2.4 7 0s5.4 2.5 8 .6a5 5 0 1 0-7.6-6M5.5 18.5c2.1-1.7 4.2-1.7 6.3 0s4.2 1.7 6.2 0", net: "tcp" },
   dn: { d: dnsGlyph, net: "udp" },
   x: { d: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4", net: "tcp" },
 };

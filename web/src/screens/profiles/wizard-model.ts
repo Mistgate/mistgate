@@ -18,8 +18,8 @@ export const glyphs = {
   aw: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3",
   tg: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z",
   tt: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6",
-  // Mist: the two arrows of the relay (the path changes, the stream stays), the glyph the relay already wears in the tags
-  mi: "M4 8h13l-3-3M20 16H7l3 3",
+  // Mist: a curl of mist over a second strand, the same glyph as in the tags
+  mi: "M3 13c2.3-2.4 4.7-2.4 7 0s5.4 2.5 8 .6a5 5 0 1 0-7.6-6M5.5 18.5c2.1-1.7 4.2-1.7 6.3 0s4.2 1.7 6.2 0",
   dn: dnsGlyph,
   own: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5",
 } as const;
