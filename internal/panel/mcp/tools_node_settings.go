@@ -57,6 +57,7 @@ type nodeUpdateArgs struct {
 	Reality     []realityTargetArg      `json:"reality_target,omitempty" jsonschema:"per-inbound site this node shows strangers at a REALITY server; the server restarts and people's apps reconnect only after they refresh the subscription"`
 	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. No DNS preset gives its address to people yet, so switching it on changes nothing for them. On needs an up-to-date agent; off is always allowed"`
 	BeforeHash  string                  `json:"before_hash,omitempty" jsonschema:"-"`
+	ResolverRU  bool                    `json:"resolver_ru,omitempty" jsonschema:"-"` // the card warned of the resolver in Russia
 }
 
 var nodeLabelPattern = regexp.MustCompile(`^[a-z0-9-]{2,24}$`)
@@ -268,13 +269,18 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 			on := *a.Resolver
 			facts = append(facts, changeFact("node_resolver", onOff(!on)+" -> "+onOff(on), strconv.FormatBool(!on), strconv.FormatBool(on)),
 				codedFact("effect", "no DNS preset gives the node resolver to people yet: nothing changes for them", "node_resolver_unused"))
-			country := node.GetCountryCode()
-			if a.CountryCode != nil {
-				country = *a.CountryCode
-			}
-			if on && country == "RU" { // the owner's approval of this line is the confirmation the panel asks for
-				facts = append(facts, codedFact("warning", "the node is in Russia: once people use its resolver, some sites may not open", "node_resolver_ru"))
-			}
+		}
+		// The owner's approval of this line is the confirmation the panel asks for: when the plan switches the resolver on for a
+		// node in Russia, or moves a node that has it on there.
+		on, country := node.GetNodeResolverEnabled(), node.GetCountryCode()
+		if a.Resolver != nil {
+			on = *a.Resolver
+		}
+		if a.CountryCode != nil {
+			country = *a.CountryCode
+		}
+		if a.ResolverRU = on && country == "RU" && (a.Resolver != nil || node.GetCountryCode() != "RU"); a.ResolverRU {
+			facts = append(facts, codedFact("warning", "the node is in Russia: once people use its resolver, some sites may not open", "node_resolver_ru"))
 		}
 		for _, item := range changed {
 			var inName, profile string
@@ -333,7 +339,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 			return done{}, failure("changed_since_plan", "node settings changed after the plan; make a new plan")
 		}
 		req := &adminv1.UpdateNodeRequest{NodeId: a.Node, Name: a.Name, CountryCode: a.CountryCode, Location: a.Location, Provider: a.Provider, Notes: a.Notes,
-			NodeResolverEnabled: a.Resolver, NodeResolverCountryConfirmed: a.Resolver != nil && *a.Resolver} // the approved plan said it, see above
+			NodeResolverEnabled: a.Resolver, NodeResolverCountryConfirmed: a.ResolverRU}
 		if a.Name != nil || a.CountryCode != nil || a.Location != nil || a.Provider != nil || a.Notes != nil || a.Resolver != nil {
 			if _, err := c.cl.Node.UpdateNode(c.ctx, connect.NewRequest(req)); err != nil {
 				return done{}, apiError(err)

@@ -1736,9 +1736,9 @@ export type UpdateNodeRequest = Message<"mistgate.admin.v1.UpdateNodeRequest"> &
   nodeResolverEnabled?: boolean | undefined;
 
   /**
-   * The owner confirmed switching the resolver on for a node in Russia. Needed with node_resolver_enabled = true when the
-   * node's country after this request is "RU" (FAILED_PRECONDITION "node_resolver_country_unconfirmed" otherwise);
-   * ignored in every other case.
+   * The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the
+   * request sets node_resolver_enabled = true, or moves a node that has the resolver on there (FAILED_PRECONDITION
+   * "node_resolver_country_unconfirmed" otherwise); ignored in every other case and from anybody but the owner.
    *
    * @generated from field: bool node_resolver_country_confirmed = 16;
    */

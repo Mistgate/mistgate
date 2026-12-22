@@ -1194,9 +1194,12 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 		p.ClientIPv6 = m.ClientIpv6
 	}
 	resolverWas := false
-	if m.NodeResolverEnabled != nil {
-		// The resolver decides where the node's DNS questions go: the owner's call.
-		if a, ok := auth.AdminFrom(ctx); !ok || a.Role != store.RoleOwner {
+	// The resolver decides where the node's DNS questions go: the owner's call. Moving a node that has it on into Russia
+	// needs the same confirmation as switching it on there.
+	if toRussia := p.CountryCode != nil && *p.CountryCode == "RU"; m.NodeResolverEnabled != nil || toRussia {
+		a, ok := auth.AdminFrom(ctx)
+		owner := ok && a.Role == store.RoleOwner
+		if m.NodeResolverEnabled != nil && !owner {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner can switch the node resolver"))
 		}
 		cur, err := f.st.Node(ctx, m.NodeId)
@@ -1207,17 +1210,19 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 			return nil, internalErr(f.log.Error, "update node", err)
 		}
 		resolverWas = cur.NodeResolver
-		if *m.NodeResolverEnabled { // switching it off is always fine
-			if !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolver) {
+		on, news := cur.NodeResolver, toRussia && cur.CountryCode != "RU"
+		if m.NodeResolverEnabled != nil {
+			on, news = *m.NodeResolverEnabled, true
+			if on && !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolver) { // switching it off is always fine
 				return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent too old"))
 			}
-			country := cur.CountryCode
-			if p.CountryCode != nil { // the country this same request sets
-				country = *p.CountryCode
-			}
-			if country == "RU" && !m.NodeResolverCountryConfirmed {
-				return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("node_resolver_country_unconfirmed"))
-			}
+		}
+		country := cur.CountryCode
+		if p.CountryCode != nil { // the country this same request sets
+			country = *p.CountryCode
+		}
+		if on && news && country == "RU" && !(owner && m.NodeResolverCountryConfirmed) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("node_resolver_country_unconfirmed"))
 		}
 		p.NodeResolver = m.NodeResolverEnabled
 	}

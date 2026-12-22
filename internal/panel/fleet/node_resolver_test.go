@@ -135,6 +135,19 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	if err := set(true); err != nil {
 		t.Fatal(err)
 	}
+	defer func() { // moving a node that has the resolver on into Russia needs the owner's confirmation too
+		for _, role := range []string{store.RoleOwner, store.RoleHelper} {
+			if err := as(role, &adminv1.UpdateNodeRequest{CountryCode: ptr("ru"), NodeResolverCountryConfirmed: role != store.RoleOwner}); code(err) != connect.CodeFailedPrecondition || node().CountryCode != "DE" {
+				t.Errorf("%s moved the node into Russia: %v (stored %q)", role, err, node().CountryCode)
+			}
+		}
+		if err := as(store.RoleOwner, &adminv1.UpdateNodeRequest{CountryCode: ptr("ru"), NodeResolverCountryConfirmed: true}); err != nil || node().CountryCode != "RU" {
+			t.Errorf("with the confirmation: %v", err)
+		}
+		if err := as(store.RoleHelper, &adminv1.UpdateNodeRequest{CountryCode: ptr("ru"), Notes: ptr("same country")}); err != nil {
+			t.Errorf("a form that sends the country it already has: %v", err)
+		}
+	}()
 	rows, err := x.st.ListAuditQuery(x.ctx, store.AuditQuery{Actions: []string{"node.update"}, Limit: 1})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("audit rows = %v, %v", rows, err)

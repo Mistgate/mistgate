@@ -2987,9 +2987,9 @@ type UpdateNodeRequest struct {
 	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
 	// when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
 	NodeResolverEnabled *bool `protobuf:"varint,15,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3,oneof" json:"node_resolver_enabled,omitempty"`
-	// The owner confirmed switching the resolver on for a node in Russia. Needed with node_resolver_enabled = true when the
-	// node's country after this request is "RU" (FAILED_PRECONDITION "node_resolver_country_unconfirmed" otherwise);
-	// ignored in every other case.
+	// The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the
+	// request sets node_resolver_enabled = true, or moves a node that has the resolver on there (FAILED_PRECONDITION
+	// "node_resolver_country_unconfirmed" otherwise); ignored in every other case and from anybody but the owner.
 	NodeResolverCountryConfirmed bool `protobuf:"varint,16,opt,name=node_resolver_country_confirmed,json=nodeResolverCountryConfirmed,proto3" json:"node_resolver_country_confirmed,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache

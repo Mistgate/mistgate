@@ -38,8 +38,12 @@ func TestNodeUpdateSwitchesTheNodeResolver(t *testing.T) {
 	}
 	approvePlan(t, e, p)
 	applyOf(t, s, "node_update", p.ConfirmToken)
-	if len(e.w.nodeUpdateReq) != 1 || !e.w.nodeUpdateReq[0].GetNodeResolverEnabled() {
-		t.Fatalf("UpdateNode requests: %+v", e.w.nodeUpdateReq)
+	if len(e.w.nodeUpdateReq) != 1 || !e.w.nodeUpdateReq[0].GetNodeResolverEnabled() || e.w.nodeUpdateReq[0].GetNodeResolverCountryConfirmed() {
+		t.Fatalf("UpdateNode requests: %+v", e.w.nodeUpdateReq) // no warning on the card: nothing was confirmed
+	}
+	moved := planOf(t, s, "node_update", map[string]any{"node": nodeA, "country_code": "ru"})
+	if !strings.Contains(codes(moved), "node_resolver_ru") {
+		t.Fatalf("no warning for a node that has the resolver on and moves into Russia: %+v", moved.Facts)
 	}
 
 	off := planOf(t, s, "node_update", map[string]any{"node": nodeA, "node_resolver": false})
