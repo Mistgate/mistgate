@@ -459,7 +459,7 @@ func newServer(cfg Config, st *store.Store, clientIP func(*http.Request) netip.A
 			return nil, fmt.Errorf("mirror prefix %q is not a public mount", cfg.MirrorPrefix)
 		}
 		s.mirrored = &s.mounts[i]
-		s.mirrorLim = cfg.Limits.limiter(cfg.Limits.Mirror, Rate{PerSecond: 50, Burst: 300})
+		s.mirrorLim = cfg.Limits.limiter(cfg.Limits.Mirror, Rate{PerSecond: 100, Burst: 600})
 	}
 	if cfg.AgentLinkHandler != nil {
 		s.agentLink = http.StripPrefix(strings.TrimSuffix(cfg.AgentLinkPrefix, "/"), s.decoy.swapErrors(cfg.AgentLinkHandler))
