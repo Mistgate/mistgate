@@ -867,29 +867,6 @@ func agentsOutdatedText(l L, version string, nodes []string, adminURL string) st
 	)
 }
 
-var backupReasons = map[string]localizedText{
-	"backup_storage_failed":        {en: "the storage did not answer", ru: "хранилище не отвечает", zh: "存储未响应"},
-	"backup_storage_delete_failed": {en: "the storage refused to delete an old backup", ru: "хранилище не дало удалить старую копию", zh: "存储拒绝删除旧备份"},
-	"backup_create_failed":         {en: "the archive could not be made", ru: "не удалось собрать архив", zh: "无法创建备份归档"},
-	"backup_settings_invalid":      {en: "the backup settings are not valid", ru: "настройки бэкапа неверны", zh: "备份设置无效"},
-}
-
-func backupFailedText(l L, code, adminURL string) string {
-	reason := data(code, 40)
-	if r, ok := backupReasons[code]; ok {
-		reason = r.forLanguage(l)
-	}
-	return join(
-		"<b>"+l.pick("The panel backup failed", "Бэкап панели не удался", "面板备份失败")+"</b>",
-		upperFirst(reason)+l.stop(),
-		link(adminURL, "settings/backups", l.pick("Open backup settings", "Открыть настройки бэкапа", "打开备份设置")),
-	)
-}
-
-func backupRecoveredText(l L) string {
-	return "<b>" + l.pick("Resolved: the panel backup works again", "Решено: бэкап панели снова работает", "已解决：面板备份已恢复正常") + "</b>"
-}
-
 // toolTitles are the plan tools of the registry (by the name of the change, without _plan), worded as the admin screen's
 // "approval.tool.*", for the message that a plan waits for the owner. TestToolTitlesCoverEveryPlanTool fails for a plan tool
 // that has none.

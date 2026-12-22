@@ -371,9 +371,10 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
   // VLESS has a name of its own to set only where it has a certificate: the node's own site behind REALITY, or TLS (the
   // server resolved one, or the admin set one, or it could not for want of a domain); REALITY with another site has none
   const named = (inbound.protocol !== "vless" || !!inbound.tlsServerName || !!inbound.tlsServerNameOverride || (!!inbound.lastError && nameFixes(inboundErrorKind(inbound.lastError)))) && !target.own;
-  const was = { port: inbound.port ? String(inbound.port) : "", sni: inbound.tlsServerName, enabled: inbound.state !== InboundState.DISABLED };
+  // as the window opened: a field not touched here is not sent, whatever changed elsewhere meanwhile
+  const [was] = useState(() => ({ port: inbound.port ? String(inbound.port) : "", sni: inbound.tlsServerName, enabled: inbound.state !== InboundState.DISABLED, publicPort: inbound.publicPort ? String(inbound.publicPort) : "" }));
   const [port, setPort] = useState(was.port);
-  const savedPublicPort = inbound.publicPort ? String(inbound.publicPort) : "";
+  const savedPublicPort = was.publicPort;
   const [publicPort, setPublicPort] = useState(savedPublicPort);
   const changePublicPort = publicPort !== savedPublicPort ? Number(publicPort) : undefined;
   const publicPortError = !portOk(publicPort) ? t("node.profiles.portError") : Number(publicPort) === 80 ? t("field.port.reserved") : undefined;

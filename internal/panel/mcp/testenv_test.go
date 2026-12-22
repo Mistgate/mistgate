@@ -1137,8 +1137,12 @@ func (w *world) UpdateGroup(_ context.Context, r *connect.Request[adminv1.Update
 	}
 	ids := slices.Clone(g.GetProfileIds())
 	var impact *adminv1.AccessImpact
-	if r.Msg.GetProfileIds() != nil {
-		ids = slices.Clone(r.Msg.GetProfileIds().GetValues())
+	if add, remove := r.Msg.GetAddProfileIds(), r.Msg.GetRemoveProfileIds(); r.Msg.GetProfileIds() != nil || len(add)+len(remove) > 0 {
+		if r.Msg.GetProfileIds() != nil {
+			ids = slices.Clone(r.Msg.GetProfileIds().GetValues())
+		} else {
+			ids = slices.DeleteFunc(append(ids, add...), func(id string) bool { return slices.Contains(remove, id) })
+		}
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
 		impact = &adminv1.AccessImpact{}
@@ -1160,7 +1164,7 @@ func (w *world) UpdateGroup(_ context.Context, r *connect.Request[adminv1.Update
 	if r.Msg.Name != nil {
 		got.Name = r.Msg.GetName()
 	}
-	if r.Msg.GetProfileIds() != nil {
+	if impact != nil {
 		got.ProfileIds = ids
 	}
 	if r.Msg.DnsPresetId != nil {

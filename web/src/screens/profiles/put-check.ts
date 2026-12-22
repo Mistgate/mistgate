@@ -1,7 +1,7 @@
 // "Put on nodes" of the profile page: what the check before the click (CreateInbound with validate_only, nothing written, no UDP run) says
 // about each node, in the board's words. The answer is either the inbound as it would be, with its warnings, or a coded refusal.
 
-import { ConnectError } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import type { Inbound, StatusReason } from "@/gen/mistgate/admin/v1/common_pb";
 import { profiles } from "@/lib/api";
 import { errorCode } from "@/lib/errors";
@@ -16,6 +16,9 @@ export type Fix = { sni?: string; port?: string; anyway?: boolean; backend?: "au
 
 export type Asked = { state: "pending" } | { state: "ok"; inbound?: Plain<Inbound>; warnings: Plain<StatusReason>[]; freePort: number } | { state: "refused"; error: unknown } | { state: "error" };
 
+// the codes of a refusal; anything else (the network, the rate limit of a big fleet, a server error) says nothing about the node
+const verdicts = [Code.InvalidArgument, Code.FailedPrecondition, Code.AlreadyExists, Code.Aborted, Code.NotFound];
+
 /** Asks the server about one node. A network failure is not a verdict: the real call reports it. */
 export async function askNode(req: { profileId: string; nodeId: string; port: string; sni: string; anyway: boolean }, signal?: AbortSignal): Promise<Asked> {
   try {
@@ -24,8 +27,7 @@ export async function askNode(req: { profileId: string; nodeId: string; port: st
     );
     return { state: "ok", inbound: r.inbound, warnings: r.warnings ?? [], freePort: r.freePort ?? 0 };
   } catch (e) {
-    const code = errorCode(ConnectError.from(e).rawMessage);
-    return code ? { state: "refused", error: e } : { state: "error" };
+    return verdicts.includes(ConnectError.from(e).code) ? { state: "refused", error: e } : { state: "error" };
   }
 }
 

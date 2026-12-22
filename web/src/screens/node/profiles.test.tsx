@@ -494,7 +494,7 @@ describe("a node with no profile and a panel with none", () => {
     await settle();
     expect(createProfile).toHaveBeenCalledWith({ protocol: "hysteria2", name: "Hysteria2 · 443 · self-signed", settingsJson: JSON.stringify({ tls_mode: "self_signed" }) });
     expect(adds()[0]?.[0]).toMatchObject({ profileId: "prf_new", nodeId: "nod_1" });
-    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_all", profileIds: { values: ["prf_new"] } });
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_all", addProfileIds: ["prf_new"] });
   });
 });
 

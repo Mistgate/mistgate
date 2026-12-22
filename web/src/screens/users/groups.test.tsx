@@ -266,7 +266,7 @@ describe("editing a group in its window", () => {
     await click(button("Save"));
     await settle();
     expect(updateGroup).toHaveBeenCalledTimes(1);
-    expect(updateGroup).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, profileIds: { values: ["p_hy"] } }));
+    expect(updateGroup).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, removeProfileIds: ["p_awg"] }));
     expect(dialog().textContent).toContain("5 people lose: “AWG 3.1” (2 AmneziaVPN keys stop working)");
     await click(button("Take it away from 5 people"));
     await settle();

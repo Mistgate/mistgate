@@ -133,7 +133,6 @@ func TestTelegramMessageTablesHaveAllLanguageTexts(t *testing.T) {
 		{"checkTitles", checkTitles},
 		{"whyVariants", whyVariants},
 		{"torrentEvidence", torrentEvidence},
-		{"backupReasons", backupReasons},
 		{"toolTitles", toolTitles},
 	}
 	for _, table := range tables {

@@ -39,12 +39,15 @@ export function TelegramSection({
   countryOf,
   onTurnOn,
   onChanged,
+  saving,
 }: {
   user: User;
   /** The country code of a node by its id, for the flag of a link. */
   countryOf: (nodeId: string) => string;
   onTurnOn: () => void;
   onChanged: () => void;
+  /** Another app switch of this person is being saved. */
+  saving?: boolean;
 }) {
   const t = useTx();
   const fmt = useFmt();
@@ -87,7 +90,7 @@ export function TelegramSection({
     <section className="up-card" data-testid="tg-section">
       <CardHead title={t("tgproxy.title")}>
         {on && issued ? <span className="up-lc up-r">{t("up.tgIssued", { date: issued })}</span> : <span className="up-r" />}
-        {!on && !readonly && <Switch aria-label={t("tgproxy.toggle")} checked={false} onCheckedChange={(v) => v && onTurnOn()} />}
+        {!on && !readonly && <Switch aria-label={t("tgproxy.toggle")} checked={false} disabled={saving} onCheckedChange={(v) => v && onTurnOn()} />}
       </CardHead>
       {!on ? (
         <p className="up-empty">{t("tgproxy.off")}</p>

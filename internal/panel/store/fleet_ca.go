@@ -25,11 +25,15 @@ const enrollReplayWindow = 10 * time.Minute
 
 // fleetTime converts Unix seconds to a time, 0 to the zero time.
 func fleetTime(s int64) time.Time {
-	if s == 0 {
+	if s == 0 || s > maxFleetUnix {
 		return time.Time{}
 	}
 	return fromUnix(s)
 }
+
+// maxFleetUnix is the end of the year 9999. A later time is no time (a row written before the node's reports were bounded):
+// it reads as absent, so nothing downstream has to format it.
+const maxFleetUnix = 253402300799
 
 // fleetUnix converts a time to Unix seconds, the zero time to 0.
 func fleetUnix(t time.Time) int64 {

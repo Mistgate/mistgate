@@ -273,3 +273,54 @@ func TestAdminListsEveryDeviceOfThePage(t *testing.T) {
 		t.Errorf("page devices %v, admin devices %+v", pageIDs, admin)
 	}
 }
+
+// Adding and removing by id: two changes made from the same old view both stay, a repeat does nothing, and the people's
+// access follows as it does for a full set.
+func TestGroupProfilesChangeByIDs(t *testing.T) {
+	f := newFixture(t)
+	e := f.e
+	second := e.profile("second", "").Id
+	third := e.profile("third", "").Id
+	u := e.user("alice", f.group, nil).User
+	update := func(m *adminv1.UpdateGroupRequest) *adminv1.UpdateGroupResponse {
+		t.Helper()
+		m.GroupId = f.group
+		return must(e.s.UpdateGroup(e.ctx, req(m))).Msg
+	}
+	holds := func(g *adminv1.Group, ids ...string) {
+		t.Helper()
+		slices.Sort(ids)
+		if !slices.Equal(g.ProfileIds, ids) {
+			t.Fatalf("group holds %v, want %v", g.ProfileIds, ids)
+		}
+	}
+
+	update(&adminv1.UpdateGroupRequest{AddProfileIds: []string{second}})
+	holds(update(&adminv1.UpdateGroupRequest{AddProfileIds: []string{third, third}}).Group, f.profile, second, third)
+	holds(update(&adminv1.UpdateGroupRequest{AddProfileIds: []string{third}, RemoveProfileIds: []string{"prf_gone"}}).Group, f.profile, second, third)
+
+	// the dry run says who loses what and writes nothing
+	e.resetNotify()
+	dry := update(&adminv1.UpdateGroupRequest{RemoveProfileIds: []string{f.profile}, DryRun: true})
+	if dry.Impact == nil || len(dry.Impact.Lost) != 1 || dry.Impact.Lost[0].Id != f.profile || e.notify.n.Load() != 0 {
+		t.Fatalf("dry run = %+v, notified %d", dry.Impact, e.notify.n.Load())
+	}
+	holds(dry.Group, f.profile, second, third)
+
+	holds(update(&adminv1.UpdateGroupRequest{RemoveProfileIds: []string{f.profile}}).Group, second, third)
+	if e.notify.n.Load() != 1 || f.desiredCreds()[u.Id] {
+		t.Fatalf("removed profile: notified %d, desired %v", e.notify.n.Load(), f.desiredCreds())
+	}
+
+	bad := func(code connect.Code, m *adminv1.UpdateGroupRequest) {
+		t.Helper()
+		m.GroupId = f.group
+		_, err := e.s.UpdateGroup(e.ctx, req(m))
+		wantCode(t, err, code)
+	}
+	bad(connect.CodeNotFound, &adminv1.UpdateGroupRequest{AddProfileIds: []string{"prf_nope"}})
+	bad(connect.CodeInvalidArgument, &adminv1.UpdateGroupRequest{AddProfileIds: []string{second}, RemoveProfileIds: []string{second}})
+	bad(connect.CodeInvalidArgument, &adminv1.UpdateGroupRequest{AddProfileIds: []string{second}, ProfileIds: &adminv1.ProfileIds{}})
+	// the full set still replaces
+	holds(update(&adminv1.UpdateGroupRequest{ProfileIds: &adminv1.ProfileIds{Values: []string{f.profile}}}).Group, f.profile)
+}

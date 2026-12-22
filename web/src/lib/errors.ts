@@ -376,6 +376,8 @@ export function errorText(e: unknown, t: T): string {
     case Code.Unavailable:
     case Code.DeadlineExceeded:
       return known(c, t) ?? t("err.network");
+    case Code.Unauthenticated:
+      return c.rawMessage === "not signed in" ? t("sess.ended") : generic(c, t);
     case Code.PermissionDenied:
       return permissionDenied(c, t);
     case Code.NotFound:
