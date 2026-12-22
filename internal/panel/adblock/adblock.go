@@ -30,6 +30,7 @@ const (
 	minBlocking = 50_000       // blocked names in one source: an error page served as the list does not get through
 	maxNames    = 1_000_000    // names in the built list, blocked and allowed
 	maxRules    = maxNames / 2 // rules kept from one source: two sources always fit, and one cannot take the memory
+	maxAllowed  = 10_000       // allowed names in one source, the real ones have about 200: more would switch the blocking off
 	maxPacked   = 16 << 20     // bytes of the built file: what a node accepts, compressed
 	maxUnpacked = 64 << 20     // and unpacked
 )
@@ -71,6 +72,9 @@ func Parse(source string, r io.Reader) (*List, error) {
 	block, allow := merge(l)
 	if len(block) < minBlocking {
 		return nil, fmt.Errorf("adblock: %d blocked names, want at least %d", len(block), minBlocking)
+	}
+	if len(allow) > maxAllowed {
+		return nil, fmt.Errorf("adblock: %d allowed names, want at most %d", len(allow), maxAllowed)
 	}
 	if err := checkCanaries(block, allow); err != nil {
 		return nil, err

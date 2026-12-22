@@ -146,8 +146,8 @@ func (s *Service) due(now time.Time) (due [len(sources)]bool) {
 			due[i] = !now.Before(retry) // however new a copy on disk looks: it did not serve
 		} else {
 			due[i] = err != nil || age[i] > refreshAfter
+			one = one || due[i] // not for a retry: a source that is down would pull the other one every 12 hours
 		}
-		one = one || due[i]
 	}
 	for i := range sources {
 		due[i] = due[i] || one && s.src[i].retry.IsZero() && age[i] > alignAfter

@@ -373,6 +373,13 @@ func TestServiceDownloadsTheSourcesTogether(t *testing.T) {
 	f.asked(f.later(23 * time.Hour))
 	f.asked(f.later(time.Hour+time.Minute), urlA, urlB)
 
+	// While one is down, its hourly tries do not take the other along.
+	down := newFixture(t)
+	down.web.set(0, "")
+	down.asked(down.check(), urlA, altA, urlB)
+	down.asked(down.later(13*time.Hour), urlA, altA)
+	down.asked(down.later(11*time.Hour+time.Minute), urlA, altA, urlB)
+
 	young := newFixture(t)
 	young.check()
 	later := young.now.Add(14 * time.Hour) // as if the second copy had come 14 hours after the first
