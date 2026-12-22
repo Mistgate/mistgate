@@ -204,5 +204,5 @@
     window.__film = { ready, render: (t) => ready.then(() => render(t)), spec: () => spec };
   }
 
-  window.Film = { run, fit, clamp, inOut, outCubic, W, H, FPS };
+  window.Film = { run, fit, cameraAt, clamp, inOut, outCubic, W, H, FPS };
 })();

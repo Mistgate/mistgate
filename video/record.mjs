@@ -19,16 +19,10 @@ export const FPS = 30;
 const ADMIN = process.env.ADMIN_ORIGIN || "http://127.0.0.1:5293";
 const SUB = process.env.SUB_ORIGIN || "http://127.0.0.1:5294";
 
-const args = process.argv.slice(2);
-const opt = (name, dflt) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : dflt);
-const takeName = args[0];
-const lang = opt("lang", "en");
-const theme = opt("theme", "dark");
-if (!takes[takeName]) throw new Error(`unknown take "${takeName}"; known: ${Object.keys(takes).join(", ")}`);
-
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2); // easeInOutCubic
 
-async function film(take) {
+/** Films a take ({ viewport, cursorFrom, settle, run(s) }) into <TAKES_OUT>/<takeName>-<lang>/ and returns that folder. */
+export async function film(takeName, take, { lang = "en", theme = "dark" } = {}) {
   const out = join(process.env.TAKES_OUT || join(here, "assets", "takes"), `${takeName}-${lang}`);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -37,10 +31,11 @@ async function film(take) {
   const vp = { ...(take.viewport ?? { width: 1600, height: 1000, dpr: 2, mobile: false }), ...(process.env.DPR && { dpr: Number(process.env.DPR) }) };
   const mocks = {};
   const holds = []; // API answers kept back for a number of frames (the page shows its busy state meanwhile)
-  const track = { fps: FPS, viewport: vp, frames: [], marks: {}, clicks: [], rects: {} };
+  const track = { fps: FPS, viewport: vp, frames: [], marks: {}, clicks: [], rects: {}, cams: [] };
   let frame = 0;
   let cursor = take.cursorFrom ?? { x: vp.width + 40, y: vp.height * 0.7 };
   let pressed = false;
+  let rate = 1; // page seconds per filmed second
 
   try {
     await b.send("Page.enable");
@@ -80,7 +75,7 @@ async function film(take) {
     const tick = async () => {
       for (const h of holds) h.left--;
       for (const h of holds.filter((x) => x.left <= 0)) holds.splice(holds.indexOf(h), 1), await h.resolve();
-      await evaluate(`__vclock.advance(${1000 / FPS})`);
+      await evaluate(`__vclock.advance(${(1000 / FPS) * rate})`);
       for (let i = 0; inFlight.size > holds.length && i < 2000; i++) await sleep(4);
       await evaluate(`new Promise((r) => __vclock.realRaf(() => __vclock.realRaf(r)))`);
     };
@@ -121,6 +116,28 @@ async function film(take) {
         for (let i = 0; i < (take.settle ?? 1.2) * FPS; i++) await tick();
       },
       async wait(sec) { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await step(); },
+      /** Page time that is not filmed: a cut (a poll, a timeout, an entry nobody needs to watch). */
+      async skip(sec) { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await tick(); },
+      /** The page runs this many times faster than the film from here on. */
+      speed(k) { rate = k; },
+      /**
+       * A camera key of a README loop (loop.html): from this frame the camera moves in `sec` to a view `w` CSS px wide with
+       * its top left at x, y; or to an element (a JS expression) with `pad` around it. It never leaves the page.
+       */
+      async cam(to, sec = 0.8, pad = 24) {
+        const aspect = take.aspect;
+        let v = to;
+        if (typeof to === "string") {
+          const r = await rect(to);
+          const w = Math.max(r.w + 2 * pad, (r.h + 2 * pad) * aspect);
+          v = { x: r.x + r.w / 2 - w / 2, y: r.y + r.h / 2 - w / aspect / 2, w };
+        }
+        const w = Math.min(v.w, take.pageWidth ?? vp.width);
+        const h = w / aspect;
+        const x = Math.min(Math.max(0, v.x), (take.pageWidth ?? vp.width) - w);
+        const y = Math.min(Math.max(0, v.y), vp.height - h);
+        track.cams.push({ f: frame, d: Math.round(sec * FPS), cx: x + w / 2, cy: y + h / 2, vw: w });
+      },
       mark(name) { track.marks[name] = frame; },
       async rectMark(name, expr) { track.rects[name] = { frame, ...(await rect(expr)) }; },
       /** Eased move to an element (or {x,y}); fx/fy pick the point inside it. */
@@ -206,9 +223,15 @@ async function film(take) {
     writeFileSync(join(out, "track.js"), `(window.__tracks ||= {})[${JSON.stringify(`${takeName}-${lang}`)}] = ${JSON.stringify(track)};
 `);
     log(`${frame} frames (${(frame / FPS).toFixed(1)} s) → ${out}`);
+    return out;
   } finally {
     b.close();
   }
 }
 
-await film(takes[takeName]);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const opt = (name, dflt) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : dflt);
+  if (!takes[args[0]]) throw new Error(`unknown take "${args[0]}"; known: ${Object.keys(takes).join(", ")}`);
+  await film(args[0], takes[args[0]], { lang: opt("lang", "en"), theme: opt("theme", "dark") });
+}

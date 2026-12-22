@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- The picture of a README loop: a still window on a still ground, the footage of a take inside it, a camera that moves
+     over the footage, a pointer drawn from the track. loops.mjs opens it, loads a take and asks for frame after frame. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="film.css" />
+    <style>
+      html, body { background: transparent; }
+      #card { position: relative; width: 1200px; height: 750px; overflow: hidden; border-radius: 28px; background: var(--card); font-family: var(--sans); --card: #3a3650; }
+      #win { position: absolute; left: 36px; top: 30px; width: 1128px; height: 685px; border-radius: 18px; overflow: hidden; background: #0c0c0e; box-shadow: 0 18px 44px -8px rgb(8 6 16 / 0.55), 0 2px 8px rgb(8 6 16 / 0.35); }
+      #bar { height: 40px; background: #1a1a1e; display: flex; align-items: center; justify-content: center; position: relative; color: #8b8b94; font-size: 19px; font-weight: 500; letter-spacing: 0.01em; box-shadow: inset 0 -1px 0 #26262c; }
+      #bar i { position: absolute; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: #3a3a42; }
+      #bar i:nth-child(1) { left: 20px; } #bar i:nth-child(2) { left: 40px; } #bar i:nth-child(3) { left: 60px; }
+      canvas { display: block; width: 1128px; height: 645px; }
+      /* the hairline sits over the footage, so the edge is the same on a dark page and under a dialog's scrim */
+      #win::after { content: ""; position: absolute; inset: 0; border-radius: 18px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.13); }
+      #ring { position: absolute; box-sizing: border-box; border-radius: 50%; border: 3px solid #f3f3f5; }
+      .cursor { width: 24px; height: 36px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45)); }
+    </style>
+  </head>
+  <body>
+    <div id="card">
+      <div id="win">
+        <div id="bar"><i></i><i></i><i></i><span></span></div>
+        <canvas width="1128" height="645"></canvas>
+        <div id="ring"></div>
+        <div class="cursor"><svg viewBox="0 0 24 36" width="24" height="36"><path d="M2 2 L2 28.5 L8.6 22.6 L13 33 L17.4 31.1 L13.1 21 L22 21 Z" fill="#0c0c0e" stroke="#fff" stroke-width="2" stroke-linejoin="round" /></svg></div>
+      </div>
+    </div>
+    <script src="film.js"></script>
+    <script>
+      const { cameraAt, clamp, outCubic } = Film;
+      const FW = 1128;
+      const FH = 645;
+      const BAR = 40;
+      const ctx = document.querySelector("canvas").getContext("2d", { alpha: false });
+      ctx.imageSmoothingQuality = "high";
+      const cursor = document.querySelector(".cursor");
+      const ring = document.getElementById("ring");
+      let track;
+      let dir;
+      const shots = new Map();
+      const shot = async (f) => {
+        if (!shots.has(f)) {
+          const img = new Image();
+          img.src = `${dir}/f${String(f).padStart(5, "0")}.png`;
+          await img.decode();
+          shots.set(f, img);
+          for (const k of shots.keys()) if (k !== 0 && k < f - 2) shots.delete(k);
+        }
+        return shots.get(f);
+      };
+      window.__loop = {
+        load(d, tr, address) {
+          dir = d;
+          track = tr;
+          track.keys = track.cams.map((c) => ({ ...c, t: c.f }));
+          document.querySelector("#bar span").textContent = address;
+        },
+        /** Frame f of the take; the last `track.loop` frames dissolve into the first one, so the end meets the start. */
+        async draw(f) {
+          const n = track.frames.length;
+          const back = clamp((f - (n - 1 - track.loop)) / track.loop);
+          const cam = cameraAt(track.keys, f);
+          const s = FW / cam.vw;
+          const dpr = track.viewport.dpr;
+          const x0 = cam.cx - cam.vw / 2;
+          const y0 = cam.cy - FH / s / 2;
+          const put = (img, alpha, c) => ((ctx.globalAlpha = alpha), ctx.drawImage(img, (c.cx - c.vw / 2) * dpr, (c.cy - (FH * c.vw) / FW / 2) * dpr, c.vw * dpr, ((FH * c.vw) / FW) * dpr, 0, 0, FW, FH));
+          // half a frame of shutter while the camera moves: the mean of the views it passes (the k-th drawn at 1/k)
+          const past = cameraAt(track.keys, f - 0.5);
+          const way = Math.max(Math.hypot(past.cx - cam.cx, past.cy - cam.cy) * s, Math.abs(past.vw / cam.vw - 1) * FW * 0.5); // px of the clip
+          const views = way < 1 ? 1 : Math.min(20, Math.ceil(way / 1.2));
+          const img = await shot(f);
+          put(img, 1, cam);
+          for (let k = 2; k <= views; k++) put(img, 1 / k, cameraAt(track.keys, f - (0.5 * (k - 1)) / (views - 1)));
+          if (back > 0) put(await shot(0), back, cameraAt(track.keys, 0));
+          // the pointer grows a little with the camera, and dips on a press
+          const [cx, cy, down] = track.frames[f];
+          const size = clamp(0.95 + 0.25 * s, 1.2, 1.5) * (down ? 0.88 : 1);
+          cursor.style.transform = `translate(${(cx - x0) * s - 2 * size}px, ${BAR + (cy - y0) * s - 2 * size}px) scale(${size})`;
+          const c = track.clicks.filter((k) => k <= f).at(-1);
+          const age = c === undefined ? 1 : (f - c) / 12;
+          ring.style.display = age < 1 ? "" : "none";
+          if (age < 1) {
+            const [rx, ry] = track.frames[c];
+            const r = 10 + 24 * outCubic(age);
+            Object.assign(ring.style, { left: `${(rx - x0) * s - r}px`, top: `${BAR + (ry - y0) * s - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, opacity: String(0.7 * (1 - age)) });
+          }
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        },
+      };
+    </script>
+  </body>
+</html>
