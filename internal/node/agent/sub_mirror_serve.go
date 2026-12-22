@@ -1,8 +1,9 @@
 package agent
 
-// What a subscription mirror answers when the panel cannot be asked (design/adr/0020-subscription-mirrors.md): the last
-// snapshot of the asking device; for a link the node knows but cannot answer, "try later"; for everything else, the node's
-// decoy, so that a mirror looks like any other site. Nothing here is logged: every request carries a token.
+// The handler of a subscription mirror (design/adr/0020-subscription-mirrors.md). A request under the prefix goes to the
+// panel first (sub_mirror_pass.go). When it cannot be asked, the answer is the last snapshot of the asking device; for a link
+// the node knows but cannot answer, "try later"; for everything else, the node's decoy, so that a mirror looks like any other
+// site. Nothing here logs a request: every one carries a token or a key.
 
 import (
 	"bytes"
@@ -11,12 +12,15 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
+	"io"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/reqlimit"
@@ -25,12 +29,22 @@ import (
 )
 
 const (
-	mirrorOpenAtOnce  = 4 // a record is up to 1 MiB and unpacks to 8 MiB, on a small VPS
+	mirrorOpenAtOnce  = 4  // a record is up to 1 MiB and unpacks to 8 MiB, on a small VPS
+	mirrorOpenEach    = 2  // of one source
+	mirrorBodyAtOnce  = 64 // requests whose body is in memory, up to mirrorPassBody each
+	mirrorBodyEach    = 8
+	mirrorSendAtOnce  = 64 // answers of up to mirrorSendBody that are ready and wait for their clients
+	mirrorSendEach    = 8
+	mirrorSendBody    = 512 << 10
+	mirrorSendSmall   = 4 << 10          // the server's own buffers take as much
+	mirrorBodyWait    = 10 * time.Second // for a body
 	mirrorWait        = 5 * time.Second
 	mirrorRetryPanel  = "60"   // seconds: the panel may be back
 	mirrorRetryDevice = "3600" // seconds: only the panel can make the snapshot that is missing
-	// Requests a second of one source and its burst, and how many sources are remembered.
-	mirrorRate, mirrorBurst, mirrorSources = 5, 30, 4096
+	// Requests a second of one source and its burst, as the panel has them for one address, and how many sources are
+	// remembered. A whole IPv6 /48 has a budget too: it holds 65536 sources.
+	mirrorRate, mirrorBurst, mirrorSources = 10, 60, 4096
+	mirrorNetRate, mirrorNetBurst          = 20, 100
 )
 
 // mirrorRule is one of the owner's format rules, as the node holds it.
@@ -48,26 +62,35 @@ type subMirrorHandler struct {
 	rules  []mirrorRule
 	decoy  http.Handler
 	now    func() time.Time
-	open   chan struct{} // a place per request that has records in memory
-	wait   time.Duration // for a place, at most: slow readers may hold them all
-	limit  *reqlimit.Limiter
+	open   *mirrorPlaces // of the requests that have records in memory
+	bodies *mirrorPlaces // of those that have a body there
+	// sending are the places of ready answers: who reads slowly waits here and not where the others need to pass.
+	sending  *mirrorPlaces
+	netLimit *reqlimit.Limiter
+	wait     time.Duration // for a place, at most: slow readers may hold them all
+	bodyWait time.Duration
+	limit    *reqlimit.Limiter
+	name     string      // the mirror's own, as in the Origin of its page
+	pass     *mirrorPass // to the panel; nil = the records only
 }
 
 // newSubMirrorHandler answers from the records of m. decoy gets, untouched, every request that is not ours.
 func newSubMirrorHandler(m *subMirror, prefix string, rules []mirrorRule, decoy http.Handler, now func() time.Time) *subMirrorHandler {
 	return &subMirrorHandler{m: m, prefix: strings.TrimRight(prefix, "/"), rules: rules, decoy: decoy, now: now,
-		open: make(chan struct{}, mirrorOpenAtOnce), wait: mirrorWait, limit: reqlimit.New(mirrorRate, mirrorBurst, mirrorSources)}
+		open: newMirrorPlaces(mirrorOpenAtOnce, mirrorOpenEach), bodies: newMirrorPlaces(mirrorBodyAtOnce, mirrorBodyEach),
+		sending: newMirrorPlaces(mirrorSendAtOnce, mirrorSendEach), wait: mirrorWait, bodyWait: mirrorBodyWait, netLimit: reqlimit.New(mirrorNetRate, mirrorNetBurst, mirrorSources), limit: reqlimit.New(mirrorRate, mirrorBurst, mirrorSources)}
 }
 
-// mirrorSource is what one client counts as: its IPv4 address, or its IPv6 /64.
-func mirrorSource(remote string) string {
+// mirrorSource is what one client counts as: its IPv4 address, or its IPv6 network of so many bits. A subscriber line has a
+// /64, a rented server often a whole /48.
+func mirrorSource(remote string, bits int) string {
 	ap, err := netip.ParseAddrPort(remote)
 	if err != nil {
 		return remote
 	}
 	a := ap.Addr().Unmap()
 	if a.Is6() {
-		p, _ := a.WithZone("").Prefix(64)
+		p, _ := a.WithZone("").Prefix(bits)
 		return p.String()
 	}
 	return a.String()
@@ -95,62 +118,190 @@ func mirrorFormat(k subclient.Kind) submirror.Format {
 	return submirror.FormatList
 }
 
+// mirrorOutcome is what became of a request.
+type mirrorOutcome int
+
+const (
+	mirrorNoAnswer mirrorOutcome = iota // the panel gave none: the records are asked
+	mirrorAnswered
+	mirrorShowDecoy // ServeHTTP shows it after the places are given back: who does not read it holds none
+)
+
 func (h *subMirrorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := h.m.servingKey()
-	token, sub, ok := subclient.RouteOf(r, h.prefix)
-	// RouteOf takes a path with or without the prefix, for the panel's mux; a node's site gets every path.
-	if key == nil || !ok || !strings.HasPrefix(r.URL.Path, h.prefix+"/") || subclient.IsLinkPreview(r.UserAgent()) {
+	rest, under := strings.CutPrefix(r.URL.Path, h.prefix)
+	// A path the panel would not route gets no marked answer from it and must not look like the panel being away; the methods
+	// are the ones it knows here (over HTTP/2 any text may arrive as one). A request with a mirror's pass was passed on by one:
+	// passing it again could go round for ever.
+	method := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodPost
+	if key == nil || !method || !under || !strings.HasPrefix(rest, "/") || !subclient.CanonicalPath(r) ||
+		len(r.Header.Values(subclient.MirrorHeader)) != 0 || subclient.IsLinkPreview(r.UserAgent()) {
 		h.decoy.ServeHTTP(w, r)
 		return
 	}
-	// Only requests for the subscription count. Over the limit a link looks like any other path.
-	if ok, _ := h.limit.Allow(mirrorSource(r.RemoteAddr)); !ok {
-		h.decoy.ServeHTTP(w, r)
+	// Only requests under the prefix count.
+	if !h.allow(r) {
+		h.overLimit(w, r)
 		return
+	}
+	// client/debug sends up to 1 MiB over minutes: it does not go through a mirror.
+	outcome := mirrorNoAnswer
+	if h.pass != nil && rest != "/client/debug" {
+		outcome = h.live(w, r, key)
+	}
+	if outcome == mirrorNoAnswer {
+		outcome = h.offline(w, r, key, rest)
+	}
+	if outcome == mirrorShowDecoy {
+		h.decoy.ServeHTTP(w, r)
+	}
+}
+
+// allow spends one request of r's source, and of its /48 when it has one.
+func (h *subMirrorHandler) allow(r *http.Request) bool {
+	source, network := mirrorSource(r.RemoteAddr, 64), mirrorSource(r.RemoteAddr, 48)
+	ok, _ := h.limit.Allow(source)
+	if ok && network != source {
+		ok, _ = h.netLimit.Allow(network)
+	}
+	return ok
+}
+
+// overLimit says "later" to a link the node knows: behind a carrier's address the one who asks may not be the one who asked
+// too much, and an app must not take the decoy for its subscription. Anyone else gets the decoy, as for any other path.
+func (h *subMirrorHandler) overLimit(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, h.prefix+"/client/") && hasDeviceKey(r) {
+		writePanelUnavailable(w, r)
+		return
+	}
+	if token, _, ok := subclient.RouteOf(r, h.prefix); ok {
+		if _, err := os.Stat(h.m.recordDir(submirror.IDOf(token))); err == nil {
+			mirrorRefuse(w, r, mirrorRetryPanel)
+			return
+		}
+	}
+	h.decoy.ServeHTTP(w, r)
+}
+
+// live reads the body, if there is one, and passes r on.
+func (h *subMirrorHandler) live(w http.ResponseWriter, r *http.Request, key ed25519.PublicKey) mirrorOutcome {
+	var body []byte
+	sent := func() {}
+	if r.ContentLength != 0 {
+		source := mirrorSource(r.RemoteAddr, 48)
+		if ok, _ := h.bodies.try(source); !ok {
+			mirrorRefuse(w, r, mirrorRetryPanel)
+			return mirrorAnswered
+		}
+		sent = sync.OnceFunc(func() { h.bodies.give(source) })
+		defer sent()
+		// Read whole before the pass, so that a slow client holds none of its places, and not for long: a few of them must not
+		// keep the others from sending theirs.
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(h.bodyWait))
+		var err error
+		if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, mirrorPassBody)); err != nil {
+			var tooBig *http.MaxBytesError
+			status := http.StatusBadRequest
+			if errors.As(err, &tooBig) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			mirrorWrite(w, r, status, nil)
+			return mirrorAnswered
+		}
+	}
+	return h.serveLive(w, r, key, body, sent)
+}
+
+// hasDeviceKey reports the shape of a device's key (subs/clientenrol.go, bearerKey): a node cannot tell whose it is.
+func hasDeviceKey(r *http.Request) bool {
+	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	key, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(value))
+	return strings.EqualFold(scheme, "Bearer") && err == nil && len(key) == 32
+}
+
+// wanted reads the kept record of the device and format r asks for; known says the file holds a record of the token, ours
+// that it is that very one: the signature says the panel made the record, not that it is the one of this file name.
+func (h *subMirrorHandler) wanted(key ed25519.PublicKey, token string, kind subclient.Kind, r *http.Request) (rec submirror.Record, known, ours bool) {
+	id := submirror.IDOf(token)
+	device := submirror.DeviceOf(token, subclient.CanonHWID(r.Header.Get("X-HWID")))
+	format := mirrorFormat(kind)
+	rec, known = h.record(key, filepath.Join(h.m.recordDir(id), recordName(device, format)), id)
+	return rec, known, known && rec.Device == device && rec.Format == format
+}
+
+// holds says whether a snapshot would answer r.
+func (h *subMirrorHandler) holds(key ed25519.PublicKey, r *http.Request) bool {
+	token, sub, ok := subclient.RouteOf(r, h.prefix)
+	if !ok || sub != "" {
+		return false
+	}
+	kind := h.kind(r)
+	if kind == subclient.Page || kind == subclient.Decoy {
+		return false
+	}
+	_, _, ours := h.wanted(key, token, kind, r)
+	return ours
+}
+
+// offline answers from the records.
+func (h *subMirrorHandler) offline(w http.ResponseWriter, r *http.Request, key ed25519.PublicKey, rest string) mirrorOutcome {
+	switch rest {
+	case "/client/sync", "/client/leave", "/client/debug", "/client/debug/decline":
+		if !hasDeviceKey(r) {
+			return mirrorShowDecoy
+		}
+		writePanelUnavailable(w, r)
+		return mirrorAnswered
+	}
+	token, sub, ok := subclient.RouteOf(r, h.prefix)
+	if !ok {
+		return mirrorShowDecoy
 	}
 	var kind subclient.Kind // of the subscription itself; the calls of the page have none
 	if sub == "" {
 		if kind = h.kind(r); kind == subclient.Decoy {
-			h.decoy.ServeHTTP(w, r)
-			return
+			return mirrorShowDecoy
 		}
 	}
 	id := submirror.IDOf(token)
 	dir := h.m.recordDir(id)
 	// A stranger's token has no directory: it gets the decoy without waiting for a place, as any other path does.
 	if _, err := os.Stat(dir); err != nil {
-		h.decoy.ServeHTTP(w, r)
-		return
+		return mirrorShowDecoy
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.wait)
 	defer cancel()
-	select {
-	case h.open <- struct{}{}:
-		defer func() { <-h.open }() // held while the answer is written: it is in memory until then
-	case <-ctx.Done():
+	source := mirrorSource(r.RemoteAddr, 48)
+	if !h.open.take(ctx, source) {
 		mirrorRefuse(w, r, mirrorRetryPanel)
-		return
+		return mirrorAnswered
 	}
+	done := func() { h.open.give(source) }
+	defer func() { done() }()
 
 	// The wanted file first; the others only when it does not serve.
 	known := false
 	if sub == "" && kind != subclient.Page {
-		device := submirror.DeviceOf(token, subclient.CanonHWID(r.Header.Get("X-HWID")))
-		format := mirrorFormat(kind)
 		var rec submirror.Record
-		rec, known = h.record(key, filepath.Join(dir, recordName(device, format)), id)
-		// The signature says the panel made the record, not that it is the one of this file name.
-		if known && rec.Device == device && rec.Format == format {
+		var ours bool
+		if rec, known, ours = h.wanted(key, token, kind, r); ours {
 			if a, err := rec.Open(token); err == nil {
+				body := packSnapshot(w, r, a)
+				if done, ok = h.sendFrom(h.open, source, len(body)); !ok {
+					clear(w.Header())
+					mirrorRefuse(w, r, mirrorRetryPanel)
+					return mirrorAnswered
+				}
 				h.m.snapshotsServed.Add(1)
-				writeSnapshot(w, r, a)
-				return
+				mirrorWrite(w, r, http.StatusOK, body)
+				return mirrorAnswered
 			}
 		}
 	}
 	switch {
 	case !known && !h.anyRecord(key, dir, id):
-		h.decoy.ServeHTTP(w, r)
+		return mirrorShowDecoy
 	case sub != "":
 		writePanelUnavailable(w, r)
 	case kind == subclient.Page:
@@ -159,6 +310,7 @@ func (h *subMirrorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.m.devicesRefused.Add(1)
 		mirrorRefuse(w, r, mirrorRetryDevice)
 	}
+	return mirrorAnswered
 }
 
 // record reads one kept file: a snapshot of the token with this id that the panel signed and that has not expired. A file
@@ -190,8 +342,8 @@ var mirrorDropped = map[string]bool{
 	"Server": true, "Set-Cookie": true, "Strict-Transport-Security": true, "Trailer": true, "Transfer-Encoding": true, "Upgrade": true,
 }
 
-// writeSnapshot repeats the answer the panel gave this device.
-func writeSnapshot(w http.ResponseWriter, r *http.Request, a submirror.Answer) {
+// packSnapshot sets the headers of the answer the panel gave this device and returns its body as it is sent.
+func packSnapshot(w http.ResponseWriter, r *http.Request, a submirror.Answer) []byte {
 	hd := w.Header()
 	for name, values := range a.Header {
 		if name = http.CanonicalHeaderKey(name); !mirrorDropped[name] {
@@ -208,7 +360,7 @@ func writeSnapshot(w http.ResponseWriter, r *http.Request, a submirror.Answer) {
 		hd.Set("Content-Encoding", "gzip")
 	}
 	hd.Set("Vary", "Accept-Encoding")
-	mirrorWrite(w, r, http.StatusOK, body)
+	return body
 }
 
 // mirrorWrite ends an answer of the node's own; a HEAD gets the headers of the GET.

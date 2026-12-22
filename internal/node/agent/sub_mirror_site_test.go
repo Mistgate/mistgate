@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -100,8 +101,9 @@ func newMirrorNode(t *testing.T) *mirrorNode {
 	return n
 }
 
+// The panel of these roles refuses every connection: the site answers from its records (sub_mirror_pass_test.go passes).
 func mirrorPB(name string) *pb.SubMirrorRole {
-	return &pb.SubMirrorRole{Name: name, BaseUrl: "https://sub.example.com" + mirrorPrefix, PassSecret: "pass-secret-of-the-node"}
+	return &pb.SubMirrorRole{Name: name, BaseUrl: "https://127.0.0.1:1" + mirrorPrefix, PassSecret: "pass-secret-of-the-node"}
 }
 
 // role gives the node the role, or takes it away (nil), as the settings of a desired state do before it is applied.
@@ -217,7 +219,7 @@ func TestSubMirrorSiteBesideAnInbound(t *testing.T) {
 
 	st := n.status()
 	if st == nil || st.Error != "" || st.CertPublic || st.HaveSeq != 1 || st.Snapshots != 1 || st.Bytes != subMirrorBlock ||
-		st.Served != 2 || st.RefusedDevices != 0 || st.LastSyncUnix == 0 || st.CertError != "unauthorized" {
+		st.Served != 2 || st.RefusedDevices != 0 || st.PassFailed == 0 || st.LastPassUnix != 0 || st.LastSyncUnix == 0 || st.CertError != "unauthorized" {
 		t.Fatalf("status %+v", st)
 	}
 	req, _ := http.NewRequest("GET", "https://"+mirrorName+mirrorPrefix+"/"+mirrorTokA, nil)
@@ -299,14 +301,32 @@ func TestSubMirrorSiteAloneAndChanges(t *testing.T) {
 	if code, _ := n.ask(mirrorName, mirrorPrefix+"/"+mirrorTokA, true); code != 404 || n.a.sm.site.server != site {
 		t.Fatalf("new rules: %d, the site replaced: %v", code, n.a.sm.site.server != site)
 	}
+	if h := n.a.sm.handler.Load(); h.pass != first.pass {
+		t.Fatal("new rules forgot what was known of the panel")
+	}
+	// What the node knows of the panel stays with the way there: new rules keep it, a new secret does not.
+	pass := n.a.sm.handler.Load().pass
+	if pass != first.pass || pass.dialAt == nil || n.a.sm.handler.Load().name != mirrorName {
+		t.Fatalf("the pass after new rules: the same %v", pass == first.pass)
+	}
+	changed.PassSecret = "rotated"
+	n.role(changed)
+	n.apply()
+	if got := n.a.sm.handler.Load().pass; got == pass || got.auth == pass.auth {
+		t.Fatal("a new secret kept the old pass")
+	}
 	changed = mirrorPB(mirrorName)
-	changed.BaseUrl, changed.PassSecret = "https://sub.example.com/other", "another"
+	changed.BaseUrl, changed.PassSecret = "https://127.0.0.1:1/other", "another"
 	n.role(changed)
 	n.apply()
 	if code, body := n.ask(mirrorName, "/other/"+mirrorTokA, true); code != 200 || body != "snapshot" || n.a.sm.site.server != site {
 		t.Fatalf("new prefix: %d %q", code, body)
 	}
-	if h := n.a.sm.handler.Load(); h.limit != first.limit || h.open != first.open {
+	if h := n.a.sm.handler.Load(); h.pass == first.pass || h.pass.auth == first.pass.auth || h.pass.base.Path != "/other" {
+		t.Fatal("another address and secret kept the old way to the panel")
+	}
+	if h := n.a.sm.handler.Load(); h.limit != first.limit || h.open != first.open || h.bodies != first.bodies || h.sending != first.sending ||
+		h.netLimit != first.netLimit {
 		t.Fatal("a new role gave every source a new budget")
 	}
 
@@ -548,6 +568,7 @@ func TestSubMirrorRateLimit(t *testing.T) {
 	s.apply(1, s.record(mirrorTokA, "", submirror.FormatList, 1, submirror.Answer{Body: []byte("list")}))
 	now := mirrorNow
 	s.h.limit.Now = func() time.Time { return now }
+	s.h.netLimit.Now = s.h.limit.Now
 	ask := func(from, path string) int {
 		req := mirrorRequest("GET", path, "User-Agent", mirrorHappUA)
 		req.RemoteAddr = from
@@ -555,7 +576,7 @@ func TestSubMirrorRateLimit(t *testing.T) {
 		s.h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	link := mirrorPrefix + "/" + mirrorTokA
+	link, unknown := mirrorPrefix+"/"+mirrorTokA, mirrorPrefix+"/"+mirrorTokB
 	for range 100 { // what is not a request of the subscription does not count
 		ask("192.0.2.1:1000", "/favicon.ico")
 	}
@@ -564,16 +585,37 @@ func TestSubMirrorRateLimit(t *testing.T) {
 			t.Fatalf("request %d of the burst: %d", i, code)
 		}
 	}
-	for from, want := range map[string]int{"[2001:db8::2]:2000": 404, "[2001:db8:0:1::1]:1000": 200, "192.0.2.1:1000": 200} {
+	// Over it a link the node knows is told to come later: the one who asks may share the address with the one who asked too
+	// much. Anyone else gets the decoy.
+	for from, want := range map[string]int{"[2001:db8::2]:2000": 503, "[2001:db8:0:1::1]:1000": 200, "192.0.2.1:1000": 200} {
 		if code := ask(from, link); code != want {
 			t.Errorf("%s: %d, want %d", from, code, want)
 		}
 	}
+	if code := ask("[2001:db8::2]:2000", unknown); code != 404 {
+		t.Errorf("an unknown link over the limit: %d", code)
+	}
+	sync := mirrorRequest("GET", mirrorPrefix+"/client/sync", "Authorization", mirrorKey)
+	sync.RemoteAddr = "[2001:db8::2]:2000"
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, sync)
+	wantAnswer(t, "a sync over the limit", rec, "json")
 	now = now.Add(time.Second)
 	for i := range mirrorRate + 1 {
 		if code := ask("[2001:db8::1]:1000", link); (code == 200) != (i < mirrorRate) {
 			t.Errorf("request %d after a second: %d", i, code)
 		}
+	}
+
+	// A /48 has a budget of its own, however many of its networks ask.
+	served := 0
+	for i := range mirrorNetBurst + 50 {
+		if ask("[2001:db8:7:"+strconv.FormatInt(int64(i), 16)+"::1]:1000", link) == 200 {
+			served++
+		}
+	}
+	if served != mirrorNetBurst {
+		t.Errorf("a /48 got %d answers at once, want %d", served, mirrorNetBurst)
 	}
 }
 
@@ -629,7 +671,7 @@ func TestSubMirrorSendIsBounded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		held := func() int { return len(n.a.sm.handler.Load().open) }
+		held := func() int { return n.a.sm.handler.Load().open.inUse() }
 		eventually(t, func() bool { return held() == 1 }, proto+": the answer is being written")
 		eventually(t, func() bool { return held() == 0 }, proto+": the place is given back")
 	}

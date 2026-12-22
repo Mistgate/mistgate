@@ -98,8 +98,15 @@ func (a *Agent) syncMirror(ctx context.Context, fronts map[uint16]plugin.TCPPort
 	}
 	if old := a.sm.handler.Load(); old == nil || a.sm.role != role {
 		next := newSubMirrorHandler(a.mirror, role.prefix(), role.Rules, a.decoySite.Handler(), a.now)
+		next.name = role.Name
 		if old != nil { // the places and the sources' buckets outlive a change of the role
-			next.open, next.limit = old.open, old.limit
+			next.open, next.bodies, next.sending = old.open, old.bodies, old.sending
+			next.limit, next.netLimit = old.limit, old.netLimit
+		}
+		if old != nil && a.sm.role.BaseURL == role.BaseURL && a.sm.role.PassSecret == role.PassSecret {
+			next.pass = old.pass // and what it knows of the panel, while the way there is the same
+		} else if next.pass = newMirrorPass(a.meta.NodeID, role, a.now); next.pass != nil {
+			next.pass.roots, next.pass.dialAt = a.mirrorRoots, a.ownHostAddr
 		}
 		a.sm.handler.Store(next)
 		a.sm.role = role
@@ -148,7 +155,8 @@ func (m *subMirror) statusNow() *pb.SubMirrorStatus {
 		return nil
 	}
 	st := &pb.SubMirrorStatus{HaveSeq: m.seq, Snapshots: uint32(m.count), Bytes: uint64(m.size),
-		Served: m.snapshotsServed.Load(), RefusedDevices: m.devicesRefused.Load()}
+		Served: m.snapshotsServed.Load(), RefusedDevices: m.devicesRefused.Load(),
+		LastPassUnix: m.lastPass.Load(), PassFailed: m.passFailed.Load()}
 	if !m.synced.IsZero() {
 		st.LastSyncUnix = m.synced.Unix()
 	}

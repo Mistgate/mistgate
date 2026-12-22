@@ -19,15 +19,15 @@ subscription subdomain of [0018](0018-panel-behind-nat.md), whose key stays in t
 choice for mobile networks, a node abroad the second. File storage comes later and only for the Mistgate client.
 Cloudflare waits for measurements.
 
-**Live first, a snapshot second.** While the node has its link to the panel, the mirror passes the request on and the
-answer is fresh. Without the link it repeats the last snapshot for that device.
+**Live first, a snapshot second.** The mirror passes the request on to the panel's public subscription address and the
+answer is fresh. When the panel cannot be asked it repeats the last snapshot for that device.
 
 **A mirror proves itself with a pass.** A request it passes on carries the node's id and an HMAC of that id and the time the
 node was chosen, under a key from the vault master key, and the address of its client. For a trusted pass the panel limits by
 that address, under keys of that mirror, and marks its answers; anywhere but the subscriptions the pass is worth nothing. So a
 hostile mirror can claim any client address: it can lock out only the people behind itself and fill the audit and the count of
 networks with what it likes, and it cannot reach the admin or the agents. Whether "the panel is away" is decided by the outcome
-of the request, not by the agent's session: this refines "While the node has its link to the panel".
+of the request, not by the agent's session.
 
 **A snapshot is encrypted with the subscription token and signed by the panel.** The format is `internal/submirror`:
 
@@ -60,13 +60,16 @@ that of the last device instead, for the panel or for a group.
 ## Consequences
 
 - Without the panel a mirror repeats only what it holds: the snapshot of that device and format. For a link it knows,
-  another device or format, a browser (a static page without data) and the calls of the user page get 503. Everything
-  else, a link whose snapshots have all expired or been revoked included, gets the node's decoy.
+  another device or format, a browser (a static page without data) and the calls of the user page get 503, and so do the
+  sync and leave of the Mistgate client with a key of the right shape. Everything else, a link whose snapshots have all
+  expired or been revoked included, gets the node's decoy.
 - An app with one URL does not switch by itself: the person adds the mirror's address. The Mistgate client will switch
   on its own once it learns the mirrors.
 - A mirror node sees the token and the answer of each request it serves, because it ends the TLS. The no-logging rule
   for tokens, addresses and answers applies there too. Whoever controls a running mirror can read what passes through it
   and, for apps that check no signature, change it.
+- The person's page works through a mirror, so the mirror's operator sees the page password typed there. The owner
+  accepted that on 2026-12-22.
 - A rotated token is gone from the panel's database, so the panel keeps the mirror id and device tags of what it sent:
   without them it could not write a tombstone for the old link.
 - The panel finds what to revoke by comparing the snapshots it made with the people and devices it has, every few minutes,

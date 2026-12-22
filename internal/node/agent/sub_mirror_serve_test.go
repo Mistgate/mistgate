@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -376,18 +377,37 @@ func (w heldWriter) Write(p []byte) (int, error) {
 	return w.ResponseRecorder.Write(p)
 }
 
+// Four snapshots are open at once and two of one source, so a source whose requests do not read leaves places to the others.
+// These are too large to wait for their clients elsewhere (TestSubMirrorSlowReadersWaitApart).
 func TestSubMirrorOpensFourAtOnce(t *testing.T) {
+	large := strings.Repeat("x", mirrorSendBody+1)
 	s := newMirrorSite(t)
-	s.apply(1, s.record(mirrorTokA, "", submirror.FormatList, 1, submirror.Answer{Body: []byte("list")}))
+	s.apply(1, s.record(mirrorTokA, "", submirror.FormatList, 1, submirror.Answer{Body: []byte(large)}))
 	link := mirrorPrefix + "/" + mirrorTokA
 	in, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	for range mirrorOpenAtOnce {
+	from := func(source string) *http.Request {
+		r := mirrorRequest("GET", link, "User-Agent", mirrorHappUA)
+		r.RemoteAddr = source + ":1"
+		return r
+	}
+	s.h.wait = 10 * time.Millisecond
+	// One network of a rented server, whatever address of it asks.
+	for i, source := range []string{"[2001:db8:1:1::1]", "[2001:db8:1:2::1]", "203.0.113.1", "203.0.113.1"} {
 		go func() {
-			s.h.ServeHTTP(heldWriter{httptest.NewRecorder(), in, release}, mirrorRequest("GET", link, "User-Agent", mirrorHappUA))
+			s.h.ServeHTTP(heldWriter{httptest.NewRecorder(), in, release}, from(source))
 			done <- struct{}{}
 		}()
 		<-in
+		if i == 1 {
+			rec := httptest.NewRecorder()
+			s.h.ServeHTTP(rec, from("[2001:db8:1:3::1]"))
+			wantAnswer(t, "a third of one source", rec, "retry 60")
+			rec = httptest.NewRecorder()
+			s.h.ServeHTTP(rec, from("203.0.113.9"))
+			wantAnswer(t, "another source", rec, "200 "+large)
+		}
 	}
+	s.h.wait = mirrorWait
 
 	// A stranger does not wait: there is nothing to open for them.
 	wantAnswer(t, "a stranger", s.app(mirrorTokB, mirrorHappUA, ""), "decoy")
@@ -410,14 +430,86 @@ func TestSubMirrorOpensFourAtOnce(t *testing.T) {
 	wantAnswer(t, "no place in time", s.app(mirrorTokA, mirrorHappUA, ""), "retry 60")
 	s.h.wait = mirrorWait
 
+	// Who waits gets the next place that is given back.
+	go func() { fifth <- s.app(mirrorTokA, mirrorHappUA, "") }()
+	time.Sleep(20 * time.Millisecond)
 	close(release)
 	for range mirrorOpenAtOnce {
 		<-done
 	}
-	if len(s.h.open) != 0 {
-		t.Fatalf("%d places not given back", len(s.h.open))
+	wantAnswer(t, "a request that waited", <-fifth, "200 "+large)
+	if n := s.h.open.inUse(); n != 0 || len(s.h.open.held) != 0 {
+		t.Fatalf("%d places not given back", n)
 	}
-	wantAnswer(t, "after", s.app(mirrorTokA, mirrorHappUA, ""), "200 list")
+	wantAnswer(t, "after", s.app(mirrorTokA, mirrorHappUA, ""), "200 "+large)
+}
+
+// An answer that is ready waits for its client apart from the places the others need: slow readers keep neither a snapshot
+// nor the panel from anyone. They have places of their own, so many of one source; one more of that source is told to come
+// later. A small answer holds nothing.
+func TestSubMirrorSlowReadersWaitApart(t *testing.T) {
+	big := strings.Repeat("x", mirrorSendSmall+1)
+	p := newPassPanel(t)
+	p.set(panelSays(200, big))
+	s := passTo(t, p)
+	s.apply(2, s.record(mirrorTokA, mirrorHWID, submirror.FormatList, 2, submirror.Answer{Body: []byte(big), Header: http.Header{"Profile-Title": {"t"}}}))
+	from := func(source string) *http.Request {
+		r := mirrorRequest("GET", mirrorPrefix+"/"+mirrorTokA, "User-Agent", mirrorHappUA, "X-HWID", mirrorHWID)
+		r.RemoteAddr = source + ":1"
+		return r
+	}
+	in, release := make(chan struct{}), make(chan struct{})
+	var wg sync.WaitGroup
+	hold := func(source string) {
+		wg.Go(func() { s.h.ServeHTTP(heldWriter{httptest.NewRecorder(), in, release}, from(source)) })
+		<-in
+	}
+	refused := func(source string) {
+		t.Helper()
+		rec := s.send(from(source))
+		wantAnswer(t, "one more than the share of "+source, rec, "retry 60")
+		if rec.Header().Get("Profile-Title") != "" {
+			t.Errorf("a refusal with the headers of an answer: %v", rec.Header())
+		}
+	}
+	check := func(what string, places *mirrorPlaces, waiting int) {
+		t.Helper()
+		if n, used := s.h.sending.inUse(), places.inUse(); n != waiting || used != 0 {
+			t.Fatalf("%s: %d answers wait, want %d; %d places are held", what, n, waiting, used)
+		}
+	}
+	for range mirrorSendEach {
+		hold("203.0.113.1")
+		hold("203.0.113.2")
+	}
+	refused("203.0.113.1")
+	refused("203.0.113.2")
+	check("passes", s.h.pass.places, 2*mirrorSendEach)
+	live(t, "someone else", s.list(), 200, big)
+
+	pass := s.h.pass
+	s.h.pass = nil
+	for range mirrorSendEach {
+		hold("203.0.113.3")
+		hold("203.0.113.4")
+	}
+	refused("203.0.113.3")
+	refused("203.0.113.4")
+	check("snapshots", s.h.open, 4*mirrorSendEach)
+	wantAnswer(t, "someone else's snapshot", s.list(), "200 "+big)
+
+	s.h.pass = pass
+	p.set(panelSays(200, "small"))
+	hold("203.0.113.1")
+	check("a small answer", pass.places, 4*mirrorSendEach)
+
+	close(release)
+	wg.Wait()
+	for name, places := range map[string]*mirrorPlaces{"sending": s.h.sending, "open": s.h.open, "pass": pass.places} {
+		if n := places.inUse(); n != 0 || len(places.held) != 0 {
+			t.Errorf("%s: %d places not given back", name, n)
+		}
+	}
 }
 
 // A node chooses the format as the panel does, so that it looks for the snapshot the panel made.

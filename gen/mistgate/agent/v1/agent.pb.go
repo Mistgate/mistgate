@@ -2841,7 +2841,7 @@ type SubMirrorStatus struct {
 	Served uint64 `protobuf:"varint,8,opt,name=served,proto3" json:"served,omitempty"`
 	// Requests of a known link for which the node holds no snapshot (a new device or format).
 	RefusedDevices uint64 `protobuf:"varint,9,opt,name=refused_devices,json=refusedDevices,proto3" json:"refused_devices,omitempty"`
-	// When a request was last passed to the panel, and the passes that failed. Not filled yet.
+	// When the panel last answered a passed request (0 = never since it started), and the passes it did not answer.
 	LastPassUnix  int64  `protobuf:"varint,10,opt,name=last_pass_unix,json=lastPassUnix,proto3" json:"last_pass_unix,omitempty"`
 	PassFailed    uint64 `protobuf:"varint,11,opt,name=pass_failed,json=passFailed,proto3" json:"pass_failed,omitempty"`
 	unknownFields protoimpl.UnknownFields
