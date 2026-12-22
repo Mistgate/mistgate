@@ -3,6 +3,7 @@ package access
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -135,6 +136,14 @@ func TestTrustTunnelSwitchedOnBeforeARenewal(t *testing.T) {
 	must(r.e.s.ExtendUsers(r.e.ctx, req(&adminv1.ExtendUsersRequest{UserIds: []string{r.userID}, Days: 30})))
 	if creds() != 1 {
 		t.Error("no key on the node after the renewal")
+	}
+
+	// an update that has nothing to do with the switch makes no key for an inactive person, so it cannot fail on the device limit
+	must(r.e.st.Access().RevokeTrustTunnelKey(r.e.ctx, r.userID, r.e.clock))
+	r.e.sql(`UPDATE user SET app_trusttunnel = 1, expires_at = ?, status = 'expired' WHERE id = ?`, r.e.clock.Add(-time.Hour).Unix(), r.userID)
+	must(r.e.s.UpdateUser(r.e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.userID, Name: new("renamed")})))
+	if _, _, err := r.e.st.Access().TrustTunnelKey(r.e.ctx, r.userID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("renaming an inactive person made a key: %v", err)
 	}
 }
 
