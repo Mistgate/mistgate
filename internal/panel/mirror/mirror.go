@@ -85,6 +85,7 @@ type View struct {
 	Token   string
 	UserID  string
 	HWID    string
+	Shared  bool // the app reported a HWID, but its answer holds the credentials of the shared device
 	Format  submirror.Format
 	Expires time.Time
 	Answer  submirror.Answer
@@ -152,7 +153,7 @@ func (s *Service) Save(ctx context.Context, v View) error {
 	id, device := submirror.IDOf(v.Token), submirror.DeviceOf(v.Token, v.HWID)
 	tokenHash := sha256.Sum256([]byte(v.Token))
 	var hwidHash []byte // nil: the shared device
-	if v.HWID != "" {
+	if v.HWID != "" && !v.Shared {
 		hwidHash = store.HWIDHash(v.UserID, v.HWID)
 	}
 	return s.write(ctx, id, device, v.Format, func(st store.SubMirrorState, seq uint64, now time.Time) (bool, error) {
@@ -164,7 +165,8 @@ func (s *Service) Save(ctx context.Context, v View) error {
 		if !v.Expires.IsZero() && v.Expires.Before(expires) {
 			expires = v.Expires
 		}
-		if expires.Unix() <= now.Unix() || bytes.Equal(st.ContentHash, hash) && now.Before(st.Issued.Add(refreshAfter)) {
+		if expires.Unix() <= now.Unix() || bytes.Equal(st.ContentHash, hash) &&
+			now.Before(st.Issued.Add(refreshAfter)) && !st.Issued.After(now) { // a clock that ran ahead must not stop the refresh
 			return true, nil
 		}
 		raw, err := submirror.NewSnapshot(s.key, v.Token, v.HWID, v.Format, seq, now, expires, v.Answer)
@@ -182,7 +184,8 @@ func (s *Service) Save(ctx context.Context, v View) error {
 }
 
 // Sweep removes expired records and revokes, with a tombstone, the snapshots whose person, link or device is gone. It compares the
-// tables instead of being told, so no way of taking access away can forget the mirrors.
+// tables instead of being told, so no way of taking access away can forget the mirrors. An expired record needs no tombstone: a
+// mirror does not serve it.
 func (s *Service) Sweep(ctx context.Context) error {
 	if err := s.store.PruneSubMirror(ctx, s.now()); err != nil {
 		return fmt.Errorf("mirror: prune: %w", err)
@@ -192,6 +195,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("mirror: find what to revoke: %w", err)
 		}
+		var failed error // one scope that cannot be written does not keep the others alive
 		for _, d := range dead {
 			err := s.write(ctx, d.MirrorID, d.Device, submirror.AnyFormat, func(_ store.SubMirrorState, seq uint64, now time.Time) (bool, error) {
 				raw, err := submirror.NewTombstone(s.key, d.MirrorID, d.Device, seq, now)
@@ -202,12 +206,10 @@ func (s *Service) Sweep(ctx context.Context) error {
 					MirrorID: d.MirrorID, Device: d.Device, Seq: seq, Issued: now, Expires: now.Add(submirror.MaxLifetime), Record: raw,
 				})
 			})
-			if err != nil {
-				return err
-			}
+			failed = errors.Join(failed, err)
 		}
-		if len(dead) < sweepBatchSize {
-			return nil
+		if failed != nil || len(dead) < sweepBatchSize {
+			return failed
 		}
 	}
 	return nil

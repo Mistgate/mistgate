@@ -35,14 +35,14 @@ func backgroundJobs(c Config, s jobServices) []BackgroundJob {
 		{Name: "mirrors", Run: func(ctx context.Context) {
 			t := time.NewTicker(10 * time.Minute)
 			defer t.Stop()
-			for {
+			for { // the first sweep is at the start: access may have ended while the panel was down
+				if err := s.mirror.Sweep(ctx); err != nil && ctx.Err() == nil {
+					s.log.Warn("subscription mirror sweep", "code", "subscription_mirror_sweep_failed", "err", err)
+				}
 				select {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-				}
-				if err := s.mirror.Sweep(ctx); err != nil && ctx.Err() == nil {
-					s.log.Warn("subscription mirror sweep", "code", "subscription_mirror_sweep_failed", "err", err)
 				}
 			}
 		}},

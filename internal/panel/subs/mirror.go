@@ -2,13 +2,12 @@ package subs
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
-	"io"
 	"net/http"
 	"slices"
 	"time"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/mirror"
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
@@ -30,68 +29,43 @@ var mirrorFormats = map[plugin.ClientFormat]submirror.Format{
 	plugin.FormatSingbox:  submirror.FormatSingBox,
 }
 
-// mirrored returns the writer to answer an app through and what to call once the answer is written: it hands a copy of the answer
-// to the mirrors, off the request. Only an answer with servers is kept: a snapshot of "your term ended" would outlive the reason.
-// The headers already on w are the listener's, not the subscription's, so they are left out.
-func (h *handler) mirrored(w http.ResponseWriter, r *http.Request, token string, v access.SubView, hint access.DeviceHint, format plugin.ClientFormat, app bool) (http.ResponseWriter, func()) {
-	if !app || r.Method != http.MethodGet || h.cfg.Mirror == nil || v.Status != access.StatusActive || v.Refusal != "" || !h.cfg.Mirror.Wanted() {
-		return w, func() {}
+// keepForMirrors hands the mirrors the answer an app just got, off the request. It is rendered again, for them: without the load of
+// the nodes, which would make every fetch of Happ a new snapshot and is stale by the time a mirror serves it, not compressed, and
+// without the headers that are the listener's or say something about this one request. Only the answer to a person with
+// access is kept: a snapshot of "your term ended" would outlive the reason.
+func (h *handler) keepForMirrors(r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings, sf adminv1.SubFormat, format plugin.ClientFormat, hint access.DeviceHint) {
+	if r.Method != http.MethodGet || h.cfg.Mirror == nil || v.Status != access.StatusActive || v.Refusal != "" || !h.cfg.Mirror.Wanted() {
+		return
 	}
-	before := w.Header().Clone()
-	c := &answerCopy{ResponseWriter: w, status: http.StatusOK}
-	return c, func() {
-		if c.status != http.StatusOK {
-			return
-		}
-		header := w.Header().Clone()
-		for name, values := range before {
-			if slices.Equal(header[name], values) {
-				delete(header, name)
-			}
-		}
-		packed := header.Get(subhdr.ContentEncoding) == "gzip"
-		header.Del(subhdr.ContentEncoding) // the mirror decides on compression for the app that asks it
-		header.Del(subhdr.Vary)
-		h.after(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			body, err := c.body.Bytes(), error(nil)
-			if packed {
-				body, err = gunzipped(body)
-			}
-			if err == nil {
-				err = h.cfg.Mirror.Save(ctx, mirror.View{Token: token, UserID: v.UserID, HWID: hint.HWID, Format: mirrorFormats[format], Expires: v.Expires,
-					Answer: submirror.Answer{Header: header, Body: body}})
-			}
-			if err != nil {
-				h.cfg.Log.Warn("keep a subscription answer for the mirrors", "code", "subscription_mirror_save_failed", "err", err)
-			}
-		})
+	r = r.Clone(context.WithoutCancel(r.Context()))
+	r.Header.Del("Accept-Encoding")
+	v.Servers = slices.Clone(v.Servers) // the view is cached and shared
+	for i := range v.Servers {
+		v.Servers[i].LoadPercent = nil
 	}
+	h.after(func() {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		rec := &answerRecord{header: http.Header{}, status: http.StatusOK}
+		h.respond(rec, r.WithContext(ctx), token, v, set, sf, format)
+		if rec.status != http.StatusOK {
+			return // the renderer logged why
+		}
+		rec.header.Del(subhdr.Vary) // the mirror decides on compression for the app that asks it
+		if err := h.cfg.Mirror.Save(ctx, mirror.View{Token: token, UserID: v.UserID, HWID: hint.HWID, Shared: v.SharedPlace, Format: mirrorFormats[format],
+			Expires: v.Expires, Answer: submirror.Answer{Header: rec.header, Body: rec.body.Bytes()}}); err != nil {
+			h.cfg.Log.Warn("keep a subscription answer for the mirrors", "code", "subscription_mirror_save_failed", "err", err)
+		}
+	})
 }
 
-// answerCopy keeps a copy of the answer that goes through it.
-type answerCopy struct {
-	http.ResponseWriter
+// answerRecord is a ResponseWriter that keeps the answer.
+type answerRecord struct {
+	header http.Header
 	status int
 	body   bytes.Buffer
 }
 
-func (c *answerCopy) WriteHeader(status int) {
-	c.status = status
-	c.ResponseWriter.WriteHeader(status)
-}
-
-func (c *answerCopy) Write(p []byte) (int, error) {
-	c.body.Write(p)
-	return c.ResponseWriter.Write(p)
-}
-
-// gunzipped undoes gzipped; the input is the panel's own answer, so its size needs no limit.
-func gunzipped(p []byte) ([]byte, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(p))
-	if err != nil {
-		return nil, err
-	}
-	return io.ReadAll(zr)
-}
+func (a *answerRecord) Header() http.Header         { return a.header }
+func (a *answerRecord) WriteHeader(status int)      { a.status = status }
+func (a *answerRecord) Write(p []byte) (int, error) { return a.body.Write(p) }

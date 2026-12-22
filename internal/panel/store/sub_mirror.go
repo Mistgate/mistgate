@@ -36,10 +36,12 @@ type SubMirrorDead struct {
 	Device   [16]byte
 }
 
-// Both predicates use the alias r so writes and revocation scans agree on what is live.
+// Both predicates use the alias r so writes and revocation scans agree on what is live. A person whose term ended or whose quota
+// ran out is not, nor is a snapshot that would outlive a term made shorter since.
 const subMirrorPersonLive = `EXISTS (
 	SELECT 1 FROM user u
-	WHERE u.id = r.user_id AND u.sub_token_hash = r.token_hash AND u.disabled = 0
+	WHERE u.id = r.user_id AND u.sub_token_hash = r.token_hash AND u.disabled = 0 AND u.status = 'active'
+		AND (u.expires_at IS NULL OR u.expires_at >= r.expires_at)
 )`
 
 const subMirrorDeviceLive = `EXISTS (
@@ -108,7 +110,7 @@ func (s *Store) PutSubMirrorSnapshot(ctx context.Context, r SubMirrorRecord) (bo
 
 	result, err := s.W.ExecContext(ctx, query,
 		r.MirrorID[:], r.Device[:], int64(r.Format), int64(r.Seq),
-		unix(r.Issued), unix(r.Expires), r.UserID, r.TokenHash, r.HWIDHash, r.ContentHash, r.Record,
+		unix(r.Issued), unix(r.Expires), r.UserID, r.TokenHash, hwidArg(r.HWIDHash), r.ContentHash, r.Record,
 	)
 	if err != nil {
 		return false, err
@@ -155,22 +157,25 @@ func (s *Store) DeadSubMirrorSnapshots(ctx context.Context, limit int) ([]SubMir
 	return out, rows.Err()
 }
 
-// PutSubMirrorTombstone atomically replaces every covered row with one signed tombstone.
+// PutSubMirrorTombstone atomically replaces every covered row with one signed tombstone. It writes nothing when the scope is live
+// again: a person switched back on since the scan may already have a new snapshot.
 func (s *Store) PutSubMirrorTombstone(ctx context.Context, r SubMirrorRecord) (bool, error) {
 	if r.Seq == 0 || r.Seq > math.MaxInt64 || r.Format != 0 {
 		return false, errors.New("store: invalid mirror tombstone")
 	}
 
-	deleteQuery := `DELETE FROM sub_mirror_record WHERE mirror_id = ?`
-	deleteArgs := []any{r.MirrorID[:]}
+	scope, dead := `r.mirror_id = ?`, `NOT `+subMirrorPersonLive
+	args := []any{r.MirrorID[:]}
 	if r.Device != ([16]byte{}) {
-		deleteQuery += ` AND device = ?`
-		deleteArgs = append(deleteArgs, r.Device[:])
+		scope += ` AND r.device = ?`
+		dead = `(` + dead + ` OR NOT ` + subMirrorDeviceLive + `)`
+		args = append(args, r.Device[:])
 	}
 
 	_, err := s.batch(ctx,
 		guard(`NOT EXISTS (SELECT 1 FROM sub_mirror_record WHERE seq >= ?)`, int64(r.Seq)),
-		Stmt{Query: deleteQuery, Args: deleteArgs},
+		guard(`EXISTS (SELECT 1 FROM sub_mirror_record r WHERE `+scope+` AND r.format <> 0 AND `+dead+`)`, args...),
+		Stmt{Query: `DELETE FROM sub_mirror_record AS r WHERE ` + scope, Args: args},
 		Stmt{
 			Query: `INSERT INTO sub_mirror_record
 				(mirror_id, device, format, seq, issued_at, expires_at,

@@ -515,10 +515,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.remember(v, key, now, app, h.cfg.MinInterval)
-	w, keep := h.mirrored(w, r, token, v, hint, format, app)
 	h.notSupported(w, r, hint, app)
 	h.respondMeasured(w, r, token, v, set, sf, format, st, app, now)
-	keep()
+	if app {
+		h.keepForMirrors(r, token, v, set, sf, format, hint)
+	}
 }
 
 // notSupported tells an app that sent an X-HWID header the panel cannot use (not [A-Za-z0-9=-]{10,64}) that it was taken for

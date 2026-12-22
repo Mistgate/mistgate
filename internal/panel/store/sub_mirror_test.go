@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -42,7 +43,7 @@ func subMirrorStoreProof(t *testing.T, st *Store) {
 		user := fmt.Sprintf("usr_sm_%d", i)
 		exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at)
 			VALUES (?, ?, 'grp_sm', 1, ?, x'01', 1)`, user, user, tokenHashes[i][:])
-		var hwidHash []byte
+		var hwidHash any // NULL for the shared device: a nil []byte is an empty blob on D1
 		if i != 5 {
 			hwidHash = HWIDHash(user, fmt.Sprintf("hwid-%d", i))
 		}
@@ -153,6 +154,10 @@ func subMirrorStoreProof(t *testing.T, st *Store) {
 	other := record(5, 11)
 	other.Device, other.HWIDHash = otherDevice, otherHash
 	put(other, true)
+	tombstone(ids[5], devices[5], 12, false) // live: nothing to revoke
+	tombstone(ids[5], [16]byte{}, 12, false)
+	exec(`UPDATE device SET revoked_at = 1 WHERE id = 'dev_sm_5'`)
+	tombstone(ids[5], [16]byte{}, 12, false) // the person is live, only the device is gone
 	tombstone(ids[5], devices[5], 12, true)
 	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE mirror_id = ? AND device = ? AND format = 1`,
 		ids[5][:], otherDevice[:]); n != 1 {
@@ -163,13 +168,39 @@ func subMirrorStoreProof(t *testing.T, st *Store) {
 		t.Fatal("device tombstone left its snapshot")
 	}
 
+	// Every way a person's access ends, and a term made shorter than the snapshot, on the one device that is still live.
+	for i, c := range []struct{ off, on string }{
+		{`status = 'limited'`, `status = 'active'`},
+		{`status = 'expired'`, `status = 'active'`},
+		{`expires_at = 199`, `expires_at = 200`},
+	} {
+		seq := uint64(13 + 2*i)
+		other.Seq = seq
+		put(other, true)
+		exec(`UPDATE user SET ` + c.off + ` WHERE id = 'usr_sm_5'`)
+		other.Seq = seq + 1
+		put(other, false)
+		if dead, err = st.DeadSubMirrorSnapshots(ctx, 100); err != nil || !slices.Contains(dead, SubMirrorDead{MirrorID: ids[5]}) {
+			t.Fatalf("%s: dead scopes %#v, %v", c.off, dead, err)
+		}
+		exec(`UPDATE user SET ` + c.on + ` WHERE id = 'usr_sm_5'`)
+		tombstone(ids[5], [16]byte{}, seq+1, false) // back since the scan
+		exec(`UPDATE user SET ` + c.off + ` WHERE id = 'usr_sm_5'`)
+		tombstone(ids[5], [16]byte{}, seq+1, true)
+		exec(`UPDATE user SET ` + c.on + ` WHERE id = 'usr_sm_5'`)
+	}
+	// A key of the person is no device of the link.
+	exec(`UPDATE device SET kind = 'key' WHERE id = 'dev_sm_second'`)
+	other.Seq = 19
+	put(other, false)
+
 	if err := st.PruneSubMirror(ctx, time.Unix(200, 0)); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(`SELECT count(*) FROM sub_mirror_record`); n != 1 {
 		t.Fatalf("prune left %d rows, want the newest", n)
 	}
-	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE seq = 12`); n != 1 {
+	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE seq = 18`); n != 1 {
 		t.Fatal("prune did not keep the highest sequence")
 	}
 }

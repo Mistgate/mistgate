@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -292,6 +293,109 @@ func TestNoMirror(t *testing.T) {
 	*clock = clock.Add(time.Second)
 	if !svc.Wanted() {
 		t.Fatal("not wanted after one minute")
+	}
+}
+
+// A snapshot is written again when the term or a header changes, and when a clock that ran ahead signed the last one.
+func TestWhatMakesANewSnapshot(t *testing.T) {
+	ctx := context.Background()
+	st, svc, clock := mirrorFixture(t, true)
+	addMirrorDevice(t, st, "")
+	v := mirrorView("")
+	var last []byte
+	save := func(what string, want bool) {
+		t.Helper()
+		if err := svc.Save(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+		row := mirrorRows(t, st)[0]
+		if !bytes.Equal(row, last) != want {
+			t.Fatalf("%s: written %v, want %v", what, !want, want)
+		}
+		last = row
+	}
+	save("the first", true)
+	save("the same", false)
+	v.Expires = clock.Add(30 * 24 * time.Hour)
+	save("a term past the greatest age", true)
+	v.Answer.Header.Set("Announce", "hello")
+	save("a header", true)
+	*clock = clock.Add(-time.Hour)
+	save("a clock set back", true)
+}
+
+// An app that got the credentials of the shared device has a snapshot under its own HWID, which lives as long as that device.
+func TestSharedPlace(t *testing.T) {
+	ctx := context.Background()
+	st, svc, clock := mirrorFixture(t, true)
+	addMirrorDevice(t, st, "")
+	v := mirrorView("one-too-many")
+	if err := svc.Save(ctx, v); err != nil || len(mirrorRows(t, st)) != 0 { // and an app without a device is no error
+		t.Fatalf("a device nobody knows: %v, %d records", err, len(mirrorRows(t, st)))
+	}
+	v.Shared = true
+	if err := svc.Save(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	r := verified(t, svc, mirrorRows(t, st)[0], *clock)
+	if r.Device != submirror.DeviceOf(v.Token, v.HWID) {
+		t.Fatal("the snapshot is not under the HWID the app sends")
+	}
+	if err := svc.Sweep(ctx); err != nil || verified(t, svc, mirrorRows(t, st)[0], *clock).Tombstone {
+		t.Fatalf("a live snapshot was revoked, %v", err)
+	}
+	if _, err := st.W.ExecContext(ctx, `UPDATE device SET revoked_at = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Sweep(ctx); err != nil || !verified(t, svc, mirrorRows(t, st)[0], *clock).Tombstone {
+		t.Fatalf("the snapshot outlived the shared device, %v", err)
+	}
+}
+
+// failingStore refuses the first tombstone it is given.
+type failingStore struct {
+	Store
+	calls int
+}
+
+func (f *failingStore) PutSubMirrorTombstone(ctx context.Context, r store.SubMirrorRecord) (bool, error) {
+	if f.calls++; f.calls == 1 {
+		return false, errors.New("no")
+	}
+	return f.Store.PutSubMirrorTombstone(ctx, r)
+}
+
+// More than one batch is revoked in one sweep, and a scope that fails is reported and does not stop the others.
+func TestSweepOfManyDevices(t *testing.T) {
+	ctx := context.Background()
+	st, svc, _ := mirrorFixture(t, true)
+	const count = sweepBatchSize + 5
+	for i := range count {
+		hwid := fmt.Sprintf("hardware-%d", i)
+		addMirrorDevice(t, st, hwid)
+		if err := svc.Save(ctx, mirrorView(hwid)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := func() (n int) {
+		if err := st.R.QueryRowContext(ctx, `SELECT count(*) FROM sub_mirror_record WHERE format <> 0`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := st.W.ExecContext(ctx, `UPDATE device SET revoked_at = 1 WHERE id IN ('dev_hardware-1', 'dev_hardware-2')`); err != nil {
+		t.Fatal(err)
+	}
+	svc.store = &failingStore{Store: st}
+	if err := svc.Sweep(ctx); err == nil || left() != count-1 {
+		t.Fatalf("a failing scope: %v, %d snapshots left", err, left())
+	}
+	svc.store = st
+	if _, err := st.W.ExecContext(ctx, `UPDATE device SET revoked_at = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Sweep(ctx); err != nil || left() != 0 {
+		t.Fatalf("sweep: %v, %d snapshots left", err, left())
 	}
 }
 
