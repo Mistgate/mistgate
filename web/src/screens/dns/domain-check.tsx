@@ -16,14 +16,15 @@ import { rulesDemo } from "./demo";
 import type { Side } from "./rules-model";
 import "./adblock.css";
 
-// other: the field of the owner's rules that turns the answer round. "Never block" is above everything, and a protected name is never blocked
-const verdicts: Partial<Record<AdblockVerdict, { blocked: boolean; why: MessageKey; other?: Side }>> = {
-  [AdblockVerdict.NOT_BLOCKED]: { blocked: false, why: "dn.ck.none", other: "block" },
+// other: the field of the owner's rules that turns the answer round. "Never block" is above everything, and a protected name is never blocked.
+// cname: a node still looks where the name leads; it does not for a name that an exception covers
+const verdicts: Partial<Record<AdblockVerdict, { blocked: boolean; why: MessageKey; other?: Side; cname?: true }>> = {
+  [AdblockVerdict.NOT_BLOCKED]: { blocked: false, why: "dn.ck.none", other: "block", cname: true },
   [AdblockVerdict.BLOCKED_BY_LIST]: { blocked: true, why: "dn.ck.byList", other: "allow" },
   [AdblockVerdict.BLOCKED_BY_OWN_RULE]: { blocked: true, why: "dn.ck.byRule", other: "allow" },
   [AdblockVerdict.ALLOWED_BY_LIST]: { blocked: false, why: "dn.ck.listLets", other: "block" },
   [AdblockVerdict.ALLOWED_BY_OWN_RULE]: { blocked: false, why: "dn.ck.ruleLets" },
-  [AdblockVerdict.PROTECTED]: { blocked: false, why: "dn.ck.safe" },
+  [AdblockVerdict.PROTECTED]: { blocked: false, why: "dn.ck.safe", cname: true },
 };
 
 /**
@@ -38,15 +39,16 @@ export function DomainCheck({ ready, version, onRule }: { ready: boolean; versio
   const [last, setLast] = useState<{ version: string; result: DomainCheckResult } | null>(() => (rulesDemo.check?.result ? { version, result: rulesDemo.check.result } : null));
   const result = last?.version === version ? last.result : null;
   const check = useMutation({
-    mutationFn: async (domain: string) => plain(await dns.checkAdblockDomain({ domain })),
-    onSuccess: (answer, typed) => setLast({ version, result: { typed, answer } }),
-    onError: (error) => setLast({ version, result: { error } }),
+    // the answer is about the rules at the time of the question
+    mutationFn: async ({ typed }: { typed: string; version: string }) => plain(await dns.checkAdblockDomain({ domain: typed })),
+    onSuccess: (answer, asked) => setLast({ version: asked.version, result: { typed: asked.typed, answer } }),
+    onError: (error, asked) => setLast({ version: asked.version, result: { error } }),
   });
   const domain = name.trim();
   const ask = () => {
     if (!domain || !ready || check.isPending) return;
     setLast(null);
-    check.mutate(domain);
+    check.mutate({ typed: domain, version });
   };
   const error = result && "error" in result ? result.error : null;
   const wrongName = error !== null && ConnectError.from(error).code === Code.InvalidArgument;
@@ -136,7 +138,7 @@ function Answer({ typed, answer, onRule }: Extract<DomainCheckResult, { typed: s
           )}
         </div>
       </div>
-      {!verdict.blocked && <p className="bl-w">{t("dn.ck.cname")}</p>}
+      {verdict.cname && <p className="bl-w">{t("dn.ck.cname")}</p>}
       {other && onRule && (
         <button type="button" className="an-lk bl-nb" onClick={() => onRule(other, checked)}>
           {t(`dn.bk.${other}`)}

@@ -111,9 +111,9 @@ export function RulesCard({ rules, owner, ref }: { rules: Rules; owner: boolean;
       if (!owner || !box) return;
       const lines = linesOf(text(side));
       if (!locked && !lines.includes(name)) flushSync(() => type(side, [...lines, name].join("\n"))); // the caret goes to it below
-      box.focus();
       const range = rangeOf(box.value, name);
-      if (range) box.setSelectionRange(...range);
+      if (range) box.setSelectionRange(...range); // before the focus, as after a refusal
+      box.focus();
     },
   }));
 

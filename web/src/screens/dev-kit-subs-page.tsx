@@ -9,6 +9,7 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { HappPing, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { isLang, setLang, useLang } from "@/i18n";
+import { adblockListsQuery } from "@/lib/adblock";
 import { accessQuery } from "@/lib/assistant";
 import { setEffectsEnabled } from "@/lib/effects";
 import { readPref, writePref } from "@/lib/storage";
@@ -168,6 +169,7 @@ export function sceneOf(state: string, tab?: string) {
   c.setQueryData(settingsQuery.queryKey, { settings: w.settings, ...w.extra });
   if (!has(nodesQuery.queryKey)) c.setQueryData(nodesQuery.queryKey, { nodes: demoNodes.map(nodeRow), expectedAgentVersion: "0.1.71" } as never);
   if (!has(resolverFleetQuery.queryKey)) c.setQueryData(resolverFleetQuery.queryKey, null); // no Resolver tab: it has scenes of its own (?only=resolver)
+  if (!has(adblockListsQuery.queryKey)) c.setQueryData(adblockListsQuery.queryKey, null); // the page asks for the dot of its tab
   if (!has(clientsQuery.queryKey)) c.setQueryData(clientsQuery.queryKey, clients as never);
   if (!has(protocolsQuery.queryKey)) c.setQueryData(protocolsQuery.queryKey, protocols as never);
   if (!has(groupsQuery.queryKey)) c.setQueryData(groupsQuery.queryKey, demoGroups as never);

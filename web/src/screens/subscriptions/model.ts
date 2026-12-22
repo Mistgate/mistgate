@@ -510,7 +510,7 @@ export function describePreset(text: string, lang: string): string {
 }
 
 const punyBase = 36;
-/** RFC 3492 decoding of one label without its "xn--" prefix; the input comes back unchanged when it is not valid. */
+/** RFC 3492 decoding of one label without its "xn--" prefix; "" when it is not valid. */
 function punyDecode(input: string): string {
   const out: number[] = [];
   const basic = input.lastIndexOf("-");
@@ -521,10 +521,10 @@ function punyDecode(input: string): string {
   for (let idx = basic > 0 ? basic + 1 : 0; idx < input.length; ) {
     const oldi = i;
     for (let w = 1, k = punyBase; ; k += punyBase) {
-      if (idx >= input.length) return input;
+      if (idx >= input.length) return "";
       const c = input.charCodeAt(idx++);
       const digit = c - 48 < 10 ? c - 22 : c - 65 < 26 ? c - 65 : c - 97 < 26 ? c - 97 : punyBase;
-      if (digit >= punyBase) return input;
+      if (digit >= punyBase) return "";
       i += digit * w;
       const t = k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias;
       if (digit < t) break;
@@ -540,6 +540,7 @@ function punyDecode(input: string): string {
     }
     bias = k + Math.floor((36 * delta) / (delta + 38));
     n += Math.floor(i / len);
+    if (n > 0x10ffff) return "";
     i %= len;
     out.splice(i++, 0, n);
   }

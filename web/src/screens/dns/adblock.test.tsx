@@ -276,8 +276,8 @@ describe("the domain check", () => {
     expect(result()!.querySelector("code")?.textContent).toBe(rule);
     expect(result()!.querySelector("bdi")).toBeNull();
     expect(result()!.closest("[role=status]")).not.toBeNull();
-    // only a name that is not blocked may still be blocked by what it points to
-    expect(text().includes(en["dn.ck.cname"])).toBe(title === "Not blocked");
+    // a node looks where a name leads, unless it is blocked anyway or an exception covers it
+    expect(text().includes(en["dn.ck.cname"])).toBe(r.verdict === V.NOT_BLOCKED || r.verdict === V.PROTECTED);
   });
   it.each([
     ["blocked by a list", { verdict: V.BLOCKED_BY_LIST, listId: "hagezi_normal" }, "allow", ["", "ads.example.com"]],
@@ -338,6 +338,18 @@ describe("the domain check", () => {
     expect(result()).toBeNull();
     expect(field().value).toBe("ads.example.com");
   });
+  it("an answer that comes after the rules have changed is not shown: it was about the old ones", async () => {
+    let arrive = () => {};
+    api.check.mockReturnValue(new Promise((done) => (arrive = () => done(create(CheckAdblockDomainResponseSchema, { domain: "ads.example.com", verdict: V.NOT_BLOCKED })))));
+    await mount();
+    await ask("ads.example.com");
+    api.rules.mockResolvedValue(create(GetResolverRulesResponseSchema, { rules: { block: ["example.com"], allow: [] }, version: "v2", supported: true }));
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["dns", "rules"] })));
+    await act(async () => arrive());
+    await settle();
+    expect(result()).toBeNull();
+    expect(off(button(en["dn.ck.go"]))).toBe(false);
+  });
   it("not a name: said at the field", async () => {
     api.check.mockRejectedValue(new ConnectError("adblock_domain_invalid", Code.InvalidArgument));
     await mount();
@@ -397,7 +409,7 @@ describe("a panel that does not answer these calls", () => {
     expect(text()).toContain(en["dn.bk.always"]);
     await write(rules(), "mine.example");
     await write(field(), "ads.example.com");
-    let arrive = (_: unknown) => {};
+    let arrive: (a: unknown) => void = () => {};
     api.lists.mockImplementation(() => new Promise((done) => (arrive = done)));
     await click(again);
     expect(field().value).toBe("ads.example.com");
