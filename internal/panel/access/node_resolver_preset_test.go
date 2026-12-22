@@ -161,7 +161,9 @@ func TestTrustTunnelWithTheNodeResolver(t *testing.T) {
 	card := func() []string { t.Helper(); return dnsOf(must(e.s.trustTunnelKeyLinks(e.ctx, r.user())).Links) }
 	page := func() []string {
 		t.Helper()
-		return dnsOf(must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{IncludeTrustTunnel: true, NoTouch: true})).TrustTunnel)
+		v := must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{IncludeTrustTunnel: true, NoTouch: true}))
+		v.OnNodes(e.ctx, dns.Preset{ID: dns.NodeResolverPresetID}) // the servers of the subscription are still only looked at
+		return dnsOf(v.TrustTunnel)
 	}
 	preview := func() []string {
 		t.Helper()
@@ -182,12 +184,12 @@ func TestTrustTunnelWithTheNodeResolver(t *testing.T) {
 	e.resolverState("nod_de1", true, resolverCaps, selfReport)
 	e.sql(`UPDATE user SET dns_preset_id = 'dns_builtin_quad9' WHERE id = ?`, r.userID)
 	for name, open := range map[string]func() []string{"card": card, "page": page} {
-		if got := open(); slices.Equal(got, node) || len(*calls) != 0 {
-			t.Errorf("another preset, the %s: %v, marks %v", name, got, *calls)
-		}
+		want("another preset, the "+name, open(), []string{"9.9.9.9", "149.112.112.112"}, 0)
 	}
 	e.sql(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, r.userID)
 	want("the admin's preview of the page", preview(), servers, 0)
+	must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{NoTouch: true}))
+	want("a call of the page, which shows no links", preview(), servers, 0)
 	e.resolverState("nod_de1", false, resolverCaps, "")
 	want("switched off", page(), servers, 0)
 

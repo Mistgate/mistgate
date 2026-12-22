@@ -62,8 +62,8 @@ func trustTunnelLinksProto(result TrustTunnelKeyLinks) *trusttunnelv1.GetTrustTu
 	return resp
 }
 
-// GetTrustTunnelLinks returns the user's key links. It makes no device and emits no fetch event; like
-// every view of the links it may mark their nodes (SubOptions.ttLinks).
+// GetTrustTunnelLinks returns the user's key links. It makes no device and emits no fetch event, but
+// it may mark the nodes of the links (SubOptions.ttLinks).
 func (r trustTunnelRPC) GetTrustTunnelLinks(ctx context.Context, req *connect.Request[trusttunnelv1.GetTrustTunnelLinksRequest]) (*connect.Response[trusttunnelv1.GetTrustTunnelLinksResponse], error) {
 	s := r.s
 	u, err := s.userForTrustTunnel(ctx, req.Msg.UserId)

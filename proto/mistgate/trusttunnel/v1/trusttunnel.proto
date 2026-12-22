@@ -8,7 +8,8 @@ package mistgate.trusttunnel.v1;
 // The procedures are the admin's write level, closed to API tokens and the MCP: a tt:// link carries the key's secret
 // (internal/panel/auth policy_trusttunnel.go; a test compares its names with the generated ones).
 service TrustTunnelService {
-  // The official TrustTunnel apps' tt:// links for one person. A read: it makes no device or key and records no fetch.
+  // The official TrustTunnel apps' tt:// links for one person. It makes no device or key and records no fetch; the first read
+  // may mark a node, which then always answers at its resolver's address (NodeResolver.address_given).
   // Links are returned only when TrustTunnel is on, the person is active, a key exists and a usable inbound runs.
   rpc GetTrustTunnelLinks(GetTrustTunnelLinksRequest) returns (GetTrustTunnelLinksResponse);
   // Makes the person's TrustTunnel key if they have none. TrustTunnel has to be on and the person active. The key is kind KEY

@@ -200,7 +200,8 @@ export const RevokeTrustTunnelKeyResponseSchema: GenMessage<RevokeTrustTunnelKey
  */
 export const TrustTunnelService: GenService<{
   /**
-   * The official TrustTunnel apps' tt:// links for one person. A read: it makes no device or key and records no fetch.
+   * The official TrustTunnel apps' tt:// links for one person. It makes no device or key and records no fetch; the first read
+   * may mark a node, which then always answers at its resolver's address (NodeResolver.address_given).
    * Links are returned only when TrustTunnel is on, the person is active, a key exists and a usable inbound runs.
    *
    * @generated from rpc mistgate.trusttunnel.v1.TrustTunnelService.GetTrustTunnelLinks

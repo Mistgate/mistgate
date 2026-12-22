@@ -446,7 +446,7 @@ func sortSubscriptionInbounds(inbounds []store.AccessInboundFull, nodeOrder, pro
 }
 
 // subView builds the view of one user; touch is an app's fetch: it makes the request's device and its credentials and
-// records the fetch on the device. The page and the preview (touch false) write nothing.
+// records the fetch on the device. The page and the preview (touch false) write nothing, except the mark of SubOptions.ttLinks.
 func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, opt SubOptions) (SubView, error) {
 	a := s.st.Access()
 	now := s.now()

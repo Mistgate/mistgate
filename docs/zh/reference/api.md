@@ -198,7 +198,7 @@ func main() {
 
 - TrustTunnel 的 `ProtocolInfo.experimental` 为 true，与 MTProto 相同。
 - `CreateUser` 和 `UpdateUser` 中的 `AppToggles.trust_tunnel` 是用户的 TrustTunnel 开关。用户处于活动状态时，开启会生成用户的密钥，关闭会吊销它。`happ` 和 `amnezia` 中至少要保留一个开启。
-- `GetTrustTunnelLinks` 读取用户的链接：`has_key`、`key_device_id`、`key_issued_unix` 以及 `tt://` 链接，每个节点和协议配置一条，其中 `ipv6`、`relay` 和 `via` 标出副本。无法生成的链接（自签名服务器）`url` 为空并带有 `note`。它不写入任何内容。
+- `GetTrustTunnelLinks` 读取用户的链接：`has_key`、`key_device_id`、`key_issued_unix` 以及 `tt://` 链接，每个节点和协议配置一条，其中 `ipv6`、`relay` 和 `via` 标出副本。无法生成的链接（自签名服务器）`url` 为空并带有 `note`。它不会创建设备或密钥，也不会记录订阅更新。首次读取可能会标记节点，此后该节点始终在其解析器地址上应答。
 - `IssueTrustTunnelKey` 在用户没有密钥时生成密钥（开关必须开启且用户处于活动状态；密钥占用设备上限中的一个名额，达到上限时调用会以 `device_limit` 失败），`RevokeTrustTunnelKey` 吊销密钥并保持开关开启。两者的应答与 `GetTrustTunnelLinks` 相同。
 
 `tt://` 链接带有用户的密钥，所以这三个调用都是管理员写入级别，对 API 令牌和 MCP 关闭，与其他返回凭据的调用一样。在 Cloudflare 版本中它们返回 `unavailable_in_edition`。

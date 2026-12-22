@@ -532,7 +532,8 @@ func (h *handler) notSupported(w http.ResponseWriter, r *http.Request, hint acce
 }
 
 // fetch builds the view of a token in a format; a Source that cannot render formats gets the URI list. touch: an app
-// asked, so its device is made and marked as having received the subscription (the page view and its calls write nothing).
+// asked, so its device is made and marked as having received the subscription (the page view and its calls write nothing,
+// except that the TrustTunnel links of the page mark their nodes for the resolver).
 // device is what the app says about itself. page: the view carries the data only the page shows (the DNS of each server);
 // an app's fetch and the checks of a call do without it.
 func (h *handler) fetch(ctx context.Context, token string, format plugin.ClientFormat, device access.DeviceHint, touch, page, noLinkAWG bool) (access.SubView, error) {

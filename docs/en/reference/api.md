@@ -220,7 +220,7 @@ The [TrustTunnel](../guide/trusttunnel.md) profiles and a person's key use `Prof
 
 - `ProtocolInfo.experimental` is true for TrustTunnel, as for MTProto.
 - `AppToggles.trust_tunnel`, in `CreateUser` and `UpdateUser`, is the person's TrustTunnel switch. Turning it on makes the person's key when the person is active, and turning it off revokes it. At least one of `happ` and `amnezia` must stay on.
-- `GetTrustTunnelLinks` reads a person's links: `has_key`, `key_device_id`, `key_issued_unix` and the `tt://` links, one per node and profile, with `ipv6`, `relay` and `via` marking twins. A link that cannot be made (a self-signed server) has an empty `url` and a `note`. It writes nothing.
+- `GetTrustTunnelLinks` reads a person's links: `has_key`, `key_device_id`, `key_issued_unix` and the `tt://` links, one per node and profile, with `ipv6`, `relay` and `via` marking twins. A link that cannot be made (a self-signed server) has an empty `url` and a `note`. It makes no device or key and records no fetch. The first read may mark a node, which then always answers at its resolver's address.
 - `IssueTrustTunnelKey` makes the key when the person has none (the switch must be on and the person active; the key takes a place in the device limit, and at the limit the call fails with `device_limit`), and `RevokeTrustTunnelKey` revokes it and leaves the switch on. Each answers as `GetTrustTunnelLinks` does.
 
 A `tt://` link carries the person's secret, so all three calls are the admin's write level and closed to API tokens and MCP, like the other calls that return a credential. In the Cloudflare edition they answer `unavailable_in_edition`.

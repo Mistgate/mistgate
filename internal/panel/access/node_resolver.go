@@ -40,7 +40,7 @@ func (s *Service) giveResolver(ctx context.Context, nodeIDs []string) error {
 	return err
 }
 
-// viewMark is the dns.Mark of a view (subView): touch = an app's fetch.
+// viewMark is the dns.Mark of a view (subView): touch = an app's fetch, or TrustTunnel links that are shown.
 func (s *Service) viewMark(touch bool, opt SubOptions) dns.Mark {
 	switch {
 	case touch:
