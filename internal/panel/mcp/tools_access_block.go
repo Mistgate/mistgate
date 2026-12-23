@@ -1048,7 +1048,7 @@ func classNext(c blockClassV) []nextStepV {
 			{"new_node_or_ip", "node_install_plan", "a new node or a new address; changing ports does not help"},
 		}
 	case clsPortBlocked:
-		return []nextStepV{{"move_port", "profile_update_plan", "move the server to port 443 or another port the TSPU probe sees open"}}
+		return []nextStepV{{"move_port", "node_update_plan", "move the server to port 443 or another port the TSPU probe sees open"}}
 	case clsTCPThrottled:
 		return []nextStepV{
 			{"prefer_protocol", "group_update_plan", "prefer UDP protocols (Hysteria2, AWG) for the affected groups"},

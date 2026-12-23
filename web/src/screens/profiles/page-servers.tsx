@@ -14,6 +14,7 @@ import { useFmt } from "@/lib/format";
 import { countryLook } from "@/lib/health";
 import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-error";
 import { agentLinked } from "@/lib/node-status";
+import { portNotes, withNotes } from "@/lib/port-check";
 import { nodesQuery } from "@/lib/queries";
 import { relayState, relaysQuery, statePill } from "@/lib/relay";
 import { useT } from "@/i18n";
@@ -476,8 +477,9 @@ function RowMenu({ row, owner, canRestart, node, ask, setAsk, open, onEdit, onRe
   const hidden = !i.directInSubscriptions;
   const update = useMutation({
     mutationFn: (p: { enabled?: boolean; directInSubscriptions?: boolean }) => profilesApi.updateInbound({ inboundId: i.id, ...p }),
-    onSuccess: () => {
-      toast(t("common.saved"));
+    onSuccess: (r) => {
+      const notes = portNotes(tt, r?.warnings);
+      toast(withNotes(t("common.saved"), notes), notes.length > 0 ? { ms: 8000 } : undefined);
       refresh();
     },
     onError: (e) => toast.error(errorText(e, tt)),

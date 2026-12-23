@@ -29,6 +29,7 @@ const fix = (code: Parameters<typeof ShareFix>[0]["code"], vars: string, n = nod
 
 const shared = (restarts = true) => ({ code: "tcp_port_shared", params: { node: "de1", port: "443", profiles: "Reality main, Telegram", default: "Reality main", ...(restarts && { restarts: "Reality main" }) } });
 const faces = { code: "share_two_faces", params: { node: "de1", port: "443", profile: "Other site", default: "Reality main" } };
+const lost = { code: "share_default_lost", params: { node: "de1", port: "443", profiles: "Other site, Telegram" } };
 const okCheck = (name: string, ...warnings: object[]) => ({ state: "ok", inbound: { port: 443, tlsServerName: name }, warnings, freePort: 0 }) as never;
 
 // ---- the calls behind the dialogs ----------------------------------------------------------------------------------------
@@ -154,12 +155,13 @@ export function ShareKit() {
         </div>
       </Demo>
 
-      <Demo shot="share-notes" title="A check that passes, before the click: who restarts and the name's DNS record / a third service (nobody restarts) / one shows another site / the name is the node's own (no record to make)">
+      <Demo shot="share-notes" title="A check that passes, before the click: who restarts and the name's DNS record / a third service (nobody restarts) / one shows another site / the name is the node's own (no record to make) / the server leaves the port and the others can share it no more">
         <div className="flex flex-wrap items-start gap-4">
           {frame(<ShareNotes check={okCheck(`cdn.${node.address}`, shared())} node={node} />)}
           {frame(<ShareNotes check={okCheck(`static.${node.address}`, shared(false))} node={node} />)}
           {frame(<ShareNotes check={okCheck(node.address, shared(false), faces)} node={node} />)}
           {frame(<ShareNotes check={okCheck("tt.example.com", shared())} node={ipNode} />)}
+          {frame(<ShareNotes check={okCheck("tt.example.com", lost)} node={node} />)}
         </div>
       </Demo>
 

@@ -675,6 +675,18 @@ func TestProfileDeployFailureNamesStepAndPanelCode(t *testing.T) {
 	}
 }
 
+// A port refused after the first node is done: the owner's words are of the half-done deployment, not of the port alone.
+func TestProfileDeployPortRefusedMidwayIsPartial(t *testing.T) {
+	for _, code := range []string{"port_lossy", "port_taken"} {
+		for done, want := range map[int]string{0: code, 1: "profile_deploy_failed"} {
+			err := profileDeployFailure("add_node", failure(code, code+": port=443"), profileDeployProgress{AddedNodes: done})
+			if out := outcomeOfError(err); out.Code != want || !strings.Contains(err.Error(), "panel code "+code) {
+				t.Errorf("%s, %d nodes done: %+v, %v", code, done, out, err)
+			}
+		}
+	}
+}
+
 func TestProfileDeployTimeoutKeepsCompletedStepCount(t *testing.T) {
 	e := newTestEnv(t)
 	seedProfile(e, "prf_test")

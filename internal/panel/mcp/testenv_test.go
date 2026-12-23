@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -454,6 +455,16 @@ type world struct {
 	linkPick      *adminv1.UserDnsChoice // the pick of the link apps GetUserDnsChoices reports
 	nodePatches   map[string]*adminv1.UpdateNodeRequest
 	inboundDirect map[string]bool
+	inboundPorts  map[string]uint32 // the port override UpdateInbound stored, by inbound (tools_node_port_test.go)
+	inboundOff    map[string]bool   // the inbound is switched off
+	nodeUpdateErr error             // UpdateNode answers with it
+	onPortSaved   func(id string)   // called when a port is saved, under the lock
+	sharedTCP     bool              // a TrustTunnel server shares TCP 443 with inb_vl
+	inboundCDN    bool              // inb_1 is behind a CDN
+	inboundPublic uint32            // its public port
+	profilePort   uint32            // the port of its profile, when it is not 443
+	// portRefusals is what UpdateInbound answers to a port: at once, or only when it is saved (the UDP check runs then)
+	portRefusals, portSaveRefusals map[uint32]error
 
 	// the resolver's own rules (tools_resolver_rules_test.go); noBlocking is a panel that cannot save them
 	ruleBlock, ruleAllow []string
@@ -531,7 +542,7 @@ const (
 
 func newWorld() *world {
 	w := &world{subs: subsettings.Defaults(), users: map[string]*adminv1.GetUserResponse{}, profiles: map[string]*worldProfile{}, groups: map[string]*adminv1.Group{},
-		dnsPresets: map[string]*adminv1.DnsPreset{}, nodePatches: map[string]*adminv1.UpdateNodeRequest{}, inboundDirect: map[string]bool{}, warp: map[string]*adminv1.GetWarpResponse{},
+		dnsPresets: map[string]*adminv1.DnsPreset{}, nodePatches: map[string]*adminv1.UpdateNodeRequest{}, inboundDirect: map[string]bool{}, inboundPorts: map[string]uint32{}, inboundOff: map[string]bool{}, warp: map[string]*adminv1.GetWarpResponse{},
 		nodeStatuses: map[string]adminv1.NodeStatus{nodeA: adminv1.NodeStatus_NODE_STATUS_ONLINE, nodeB: adminv1.NodeStatus_NODE_STATUS_DOWN},
 		rolloutStat:  adminv1.RolloutStatus_ROLLOUT_STATUS_DONE, bundleStat: adminv1.BundleStatus_BUNDLE_STATUS_TRUSTED, scheduleTimezoneOffset: 180, downloadTimeoutSeconds: 1800, scheduledUnix: 1700009000}
 	osStatus := &agentv1.OsStatus{MeasuredUnix: 1700000000, DistroId: "ubuntu", DistroVersion: "24.04", Pending: 3, Security: 1,
@@ -732,7 +743,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 	}
 	inbounds := []*adminv1.Inbound{{
 		Id: "inb_1", ProfileName: "Main", Protocol: "hysteria2", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
-		CertPinSha256: canaryPin, LastError: "listen failed\nsee " + canaryVless, DirectInSubscriptions: direct, Cdn: true,
+		CertPinSha256: canaryPin, LastError: "listen failed\nsee " + canaryVless, DirectInSubscriptions: direct, Cdn: w.inboundCDN,
 	}}
 	if w.reality {
 		w.mu.Lock()
@@ -741,14 +752,30 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
 			Enabled: true, RealityTarget: realityShown(over, w.realityBroken), RealityTargetOverride: over})
 	}
+	if w.sharedTCP {
+		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_tt", ProfileName: "Tunnel", Protocol: "trusttunnel", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true})
+	}
+	inbounds[0].Enabled = true
 	if w.dnsTunnel != nil {
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_dns", ProfileName: "DNS", Protocol: "dnstunnel", NodeId: r.Msg.GetNodeId(), Port: 53,
 			State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true})
 	}
 	if awgStatus != nil {
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_awg", ProfileName: "Home", Protocol: "awg", NodeId: r.Msg.GetNodeId(), Port: 51842,
-			State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Awg: awgStatus})
+			State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true, Awg: awgStatus})
 	}
+	w.mu.Lock()
+	for _, in := range inbounds {
+		if in.GetId() == "inb_1" {
+			in.PublicPort = w.inboundPublic
+			in.Port = cmp.Or(w.profilePort, in.Port)
+		}
+		in.Enabled = in.Enabled && !w.inboundOff[in.GetId()]
+		if over := w.inboundPorts[in.GetId()]; over != 0 {
+			in.Port, in.PortOverride = over, over
+		}
+	}
+	w.mu.Unlock()
 	return connect.NewResponse(&adminv1.GetNodeResponse{
 		Node: &adminv1.Node{
 			AwgBackend: awgMode,
@@ -778,6 +805,9 @@ func (w *world) UpdateNode(_ context.Context, r *connect.Request[adminv1.UpdateN
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.nodeUpdateReq = append(w.nodeUpdateReq, proto.Clone(r.Msg).(*adminv1.UpdateNodeRequest))
+	if w.nodeUpdateErr != nil {
+		return nil, w.nodeUpdateErr
+	}
 	prev := w.nodePatches[r.Msg.GetNodeId()]
 	if prev == nil {
 		prev = &adminv1.UpdateNodeRequest{NodeId: r.Msg.GetNodeId()}
@@ -819,6 +849,26 @@ func (w *world) UpdateInbound(_ context.Context, r *connect.Request[adminv1.Upda
 	if w.inboundStale && !r.Msg.GetValidateOnly() {
 		return nil, connect.NewError(connect.CodeAborted, errors.New("stale_inbound"))
 	}
+	over := w.inboundPorts[r.Msg.GetInboundId()]
+	if r.Msg.PortOverride != nil {
+		over = r.Msg.GetPortOverride()
+		if err := w.portRefusals[over]; err != nil {
+			return nil, err
+		}
+		if err := w.portSaveRefusals[over]; err != nil && !r.Msg.GetValidateOnly() && !r.Msg.GetAllowLossyPort() {
+			return nil, err
+		}
+		if !r.Msg.GetValidateOnly() {
+			w.inboundPorts[r.Msg.GetInboundId()] = over
+			if w.onPortSaved != nil {
+				w.onPortSaved(r.Msg.GetInboundId())
+			}
+		}
+	}
+	port := over
+	if port == 0 {
+		port = map[string]uint32{"inb_1": 443, "inb_vl": 443, "inb_awg": 51842}[r.Msg.GetInboundId()]
+	}
 	direct := w.inboundDirect[r.Msg.GetInboundId()]
 	if r.Msg.DirectInSubscriptions != nil {
 		direct = r.Msg.GetDirectInSubscriptions()
@@ -838,10 +888,10 @@ func (w *world) UpdateInbound(_ context.Context, r *connect.Request[adminv1.Upda
 				w.realityOverride = over
 			}
 		}
-		return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", DirectInSubscriptions: direct,
+		return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", DirectInSubscriptions: direct, Port: port, PortOverride: w.inboundPorts["inb_vl"],
 			RealityTarget: realityShown(over, false), RealityTargetOverride: over}, Warnings: warnings}), nil
 	}
-	return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: &adminv1.Inbound{Id: r.Msg.GetInboundId(), ProfileName: "Main", Protocol: "hysteria2", DirectInSubscriptions: direct}, Warnings: warnings}), nil
+	return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: &adminv1.Inbound{Id: r.Msg.GetInboundId(), ProfileName: "Main", Protocol: "hysteria2", DirectInSubscriptions: direct, Port: port, PortOverride: over}, Warnings: warnings}), nil
 }
 
 // realityShown is what the node shows strangers at the REALITY server of the test world: its own site until a target is set.

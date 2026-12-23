@@ -1544,6 +1544,15 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 			warnings = append(warnings, w)
 		}
 	}
+	if oldEnabled && oldErr == nil && (!in.Enabled || oldSpec.Listen.Port != spec.Listen.Port) {
+		n, err := s.st.Node(ctx, f.Node.ID)
+		if err != nil {
+			return nil, s.internal("get node", err)
+		}
+		if w := shareLeft(f.Node.Name, oldSpec, others, s.nodeRoutes(n)); w != nil {
+			warnings = append(warnings, w)
+		}
+	}
 	if m.ValidateOnly {
 		return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings,
 			FreePort: uint32(freePortFor(spec, others, portChecks[f.Node.ID], s.now()))}), nil

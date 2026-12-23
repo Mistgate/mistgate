@@ -53,6 +53,22 @@ func (s *Service) roleOn443(n store.NodeRow) string {
 	return ""
 }
 
+// nodeRoutes are the routes a subscription host or a mirror adds on TCP 443 beside the given inbounds, as the agent plans them: none
+// when the inbounds leave no place for the role.
+func (s *Service) nodeRoutes(n store.NodeRow) func([]plugin.InboundSpec) []plugin.TCPExtraRoute {
+	return func(specs []plugin.InboundSpec) []plugin.TCPExtraRoute {
+		var routes []plugin.TCPExtraRoute
+		if role, ok := s.hostRole(n.ID); ok {
+			routes, _ = plugin.SubHostRoutes(role, specs)
+		}
+		if n.SubMirrorName != "" {
+			mirror, _ := plugin.SubMirrorRoutesOn(plugin.SubHostPort, n.SubMirrorName, specs, routes)
+			routes = append(routes, mirror...)
+		}
+		return routes
+	}
+}
+
 // relayPortRefusal refuses the entry port of l that belongs to the node's own role.
 func (s *Service) relayPortRefusal(ctx context.Context, l store.RelayLink, port uint16) error {
 	code, err := s.reservedRelayPort(ctx, l.ViaNodeID, l.Network, port)

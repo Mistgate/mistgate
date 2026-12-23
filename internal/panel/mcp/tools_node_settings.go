@@ -55,6 +55,8 @@ type nodeUpdateArgs struct {
 	Notes       *string                 `json:"notes,omitempty" jsonschema:"operator notes, up to 500 characters"`
 	Direct      []directSubscriptionArg `json:"direct_in_subscriptions,omitempty" jsonschema:"per-inbound switch for whether the node's own address is in subscriptions"`
 	Reality     []realityTargetArg      `json:"reality_target,omitempty" jsonschema:"per-inbound site this node shows strangers at a REALITY server; the server restarts and people's apps reconnect only after they refresh the subscription"`
+	Port        []nodePortArg           `json:"port,omitempty" jsonschema:"per-inbound port of a profile that is on this node already; the server restarts and people's apps reconnect only after they refresh the subscription"`
+	AllowLossy  bool                    `json:"allow_lossy_port,omitempty" jsonschema:"save a port despite a lossy UDP delivery check; only with port"`
 	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. Its address reaches only the people whose DNS preset is the built-in Mistgate resolver (dns_builtin_node). On needs an up-to-date agent; off is always allowed"`
 	BeforeHash  string                  `json:"before_hash,omitempty" jsonschema:"-"`
 	ResolverRU  bool                    `json:"resolver_ru,omitempty" jsonschema:"-"` // the card warned of the resolver in Russia
@@ -189,6 +191,12 @@ func prepareNodeUpdate(a nodeUpdateArgs, node *adminv1.Node, notes string, inbou
 	if a.Reality, err = prepareRealityTargets(a.Reality, inbounds); err != nil {
 		return a, nil, err
 	}
+	if a.AllowLossy && len(a.Port) == 0 {
+		return a, nil, errors.New("allow_lossy_port requires port")
+	}
+	if a.Port, err = prepareNodePorts(a.Port, inbounds); err != nil {
+		return a, nil, err
+	}
 	if a.Resolver != nil && *a.Resolver == node.GetNodeResolverEnabled() {
 		a.Resolver = nil
 	}
@@ -197,7 +205,7 @@ func prepareNodeUpdate(a nodeUpdateArgs, node *adminv1.Node, notes string, inbou
 	}
 	metadataChanged := (a.Name != nil && *a.Name != node.GetName()) || (a.CountryCode != nil && *a.CountryCode != node.GetCountryCode()) ||
 		(a.Location != nil && *a.Location != node.GetLocation()) || (a.Provider != nil && *a.Provider != node.GetProvider()) || (a.Notes != nil && *a.Notes != notes)
-	if !metadataChanged && len(changed) == 0 && len(a.Reality) == 0 && a.Resolver == nil {
+	if !metadataChanged && len(changed) == 0 && len(a.Reality) == 0 && len(a.Port) == 0 && a.Resolver == nil {
 		return a, nil, errors.New("nothing to change: node settings already look like this")
 	}
 	return a, changed, nil
@@ -206,7 +214,8 @@ func prepareNodeUpdate(a nodeUpdateArgs, node *adminv1.Node, notes string, inbou
 func nodeSettingsHash(node *adminv1.Node, notes string, inbounds []*adminv1.Inbound) string {
 	var parts []string
 	for _, in := range inbounds {
-		parts = append(parts, in.GetId()+":"+fmt.Sprint(in.GetDirectInSubscriptions())+":"+in.GetRealityTargetOverride())
+		parts = append(parts, in.GetId()+":"+fmt.Sprint(in.GetDirectInSubscriptions())+":"+in.GetRealityTargetOverride()+
+			":"+inboundReach(in))
 	}
 	slices.Sort(parts)
 	return hashText(node.GetId() + "\x00" + node.GetName() + "\x00" + node.GetCountryCode() + "\x00" + node.GetLocation() + "\x00" + node.GetProvider() + "\x00" + notes + "\x00" + strings.Join(parts, ",") + "\x00" + fmt.Sprint(node.GetNodeResolverEnabled()))
@@ -214,8 +223,9 @@ func nodeSettingsHash(node *adminv1.Node, notes string, inbounds []*adminv1.Inbo
 
 var nodeUpdate = changeSpec[nodeUpdateArgs]{
 	name: "node_update", min: ProfileAdmin, danger: true,
-	procs: procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.NodeServiceUpdateNodeProcedure, adminv1connect.ProfileServiceUpdateInboundProcedure),
-	desc:  "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; its address reaches only the people whose DNS preset is the built-in Mistgate resolver), set per-inbound direct-in-subscriptions switches, and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver and that target. Name, country, subscription switches and the REALITY target affect what users receive; those changes wait for owner approval. A new target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says what strangers see now and after.",
+	procs: procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.NodeServiceUpdateNodeProcedure, adminv1connect.ProfileServiceUpdateInboundProcedure,
+		adminv1connect.RelayServiceListRelaysProcedure),
+	desc: "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; its address reaches only the people whose DNS preset is the built-in Mistgate resolver), set per-inbound direct-in-subscriptions switches, change the port of a profile that is on the node already (port: inbound_id and port, 0 = the profile's own; allow_lossy_port saves a port that loses UDP packets), and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver, the port and that target. Name, country, subscription switches, the port and the REALITY target affect what users receive; those changes wait for owner approval. A new port or target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says the port, and what strangers see, now and after. A new port of an AmneziaWG profile makes all its keys outdated, on every node. A port that is taken or loses packets is refused, with a free one when there is one; the UDP check may run only when the plan is applied. A server that is switched off, has a public port or stands behind a CDN keeps its port here: the owner changes it in the panel.",
 	plan: func(c *call, a nodeUpdateArgs) (*planned, error) {
 		id, name, err := c.nodeRef(a.Node)
 		if err != nil {
@@ -319,15 +329,20 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 		if len(a.Reality) > 0 {
 			facts = append(facts, codedFact("reality_effect", "the server restarts; people's apps connect again once they refresh the subscription, until then they cannot connect through this server", "reality_target_effect"))
 		}
+		portFacts, err := planNodePorts(c, id, a.Port, a.AllowLossy, r.Msg.GetInbounds())
+		if err != nil {
+			return nil, err
+		}
+		facts = append(facts, portFacts...)
 		facts = append(facts, warningFacts...)
 		// NodeService.UpdateNode also accepts runtime-changing fields at the API boundary. The MCP tool keeps its
 		// arguments to metadata, but still requires the owner grant for this exact procedure.
 		danger := []string{dangerPage}
-		if len(a.Reality) > 0 {
+		if len(a.Reality)+len(a.Port) > 0 {
 			danger = append(danger, dangerFleet)
 		}
 		a.BeforeHash = nodeSettingsHash(node, r.Msg.GetNotes(), r.Msg.GetInbounds())
-		summary := "Update node metadata, the node resolver or subscription-facing inbound settings. The owner must approve this change."
+		summary := "Update node metadata, the node resolver, ports or subscription-facing inbound settings. The owner must approve this change."
 		return &planned{Summary: summary, Facts: facts, Danger: danger, Params: a}, nil
 	},
 	apply: func(c *call, a nodeUpdateArgs, _ Plan) (done, error) {
@@ -338,26 +353,38 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 		if r.Msg.GetNode() == nil || nodeSettingsHash(r.Msg.GetNode(), r.Msg.GetNotes(), r.Msg.GetInbounds()) != a.BeforeHash {
 			return done{}, failure("changed_since_plan", "node settings changed after the plan; make a new plan")
 		}
+		// first, while nothing is written: the panel may refuse a port only now
+		ports, warned, err := applyNodePorts(c, a.Node, a.Port, a.AllowLossy, r.Msg.GetInbounds())
+		if err != nil {
+			return done{}, afterSavedPorts(err, ports)
+		}
 		req := &adminv1.UpdateNodeRequest{NodeId: a.Node, Name: a.Name, CountryCode: a.CountryCode, Location: a.Location, Provider: a.Provider, Notes: a.Notes,
 			NodeResolverEnabled: a.Resolver, NodeResolverCountryConfirmed: a.ResolverRU}
 		if a.Name != nil || a.CountryCode != nil || a.Location != nil || a.Provider != nil || a.Notes != nil || a.Resolver != nil {
 			if _, err := c.cl.Node.UpdateNode(c.ctx, connect.NewRequest(req)); err != nil {
-				return done{}, apiError(err)
+				return done{}, afterSavedPorts(apiError(err), ports)
 			}
 		}
 		for _, item := range a.Direct {
 			value := item.Included
 			if _, err := c.cl.Profile.UpdateInbound(c.ctx, connect.NewRequest(&adminv1.UpdateInboundRequest{InboundId: item.InboundID, DirectInSubscriptions: &value})); err != nil {
-				return done{}, inboundApplyError(err)
+				return done{}, afterSavedPorts(inboundApplyError(err), ports)
 			}
 		}
 		for _, item := range a.Reality {
 			target := item.Target
 			if _, err := c.cl.Profile.UpdateInbound(c.ctx, connect.NewRequest(&adminv1.UpdateInboundRequest{InboundId: item.InboundID, RealityTargetOverride: &target})); err != nil {
-				return done{}, inboundApplyError(err)
+				return done{}, afterSavedPorts(inboundApplyError(err), ports)
 			}
 		}
-		return doneWith("node_updated", "Node settings updated."), nil
+		text := "Node settings updated."
+		if len(warned) > 0 {
+			text += " The panel warns about the port: " + warningText(warned) + "."
+		}
+		if slices.ContainsFunc(warned, func(w profileWarningV) bool { return w.Code == "port_unchecked" }) {
+			return doneWith("node_updated_port_unchecked", text), nil
+		}
+		return doneWith("node_updated", text), nil
 	},
 }
 

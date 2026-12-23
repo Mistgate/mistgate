@@ -1279,7 +1279,7 @@ func (a *accessCtx) recommendations(findings []accessFindingV) []accessRecV {
 					r.Target["from_port"] = u32(c.port)
 					r.Target["to_port"] = u32(to)
 					r.Target["open_ports"] = u32(to)
-					r.PlanTool = "profile_update_plan"
+					r.PlanTool = "node_update_plan"
 					r.Effect = "The server listens on a port the TSPU probe sees open on the same address; people reconnect after their next subscription refresh."
 					add(r)
 				}

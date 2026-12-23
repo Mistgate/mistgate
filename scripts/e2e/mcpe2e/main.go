@@ -1180,6 +1180,8 @@ func (e *env) scenario() {
 	np := e.call3(ad, "node_fix_plan", map[string]any{"node": "de1", "fix_id": "ntp_sync"})
 	e.check("node_fix_plan reaches the doctor (dry run) without an approval error", !strings.Contains(np, "not allowed") && !strings.Contains(np, "step-up"), "%.100s", np)
 
+	e.nodePort(ad)
+
 	// -- the API with a Bearer token: allowed, audited as token:<id>, rate limited
 	st, b = e.rpc("", opSecret, "UserService", "ListUsers", nil)
 	e.check("operator token over /api: ListUsers works", st == 200, "status %d", st)
@@ -1274,6 +1276,58 @@ func (e *env) scenario() {
 	e.leakScan.WriteString("\n#approvals(owner)\n" + mustJSON(ab))
 	_, ab = e.owner("ApiTokenService", "ListApiTokens", nil, false)
 	e.leakScan.WriteString("\n#tokens(owner)\n" + mustJSON(ab))
+}
+
+// nodePort moves a profile that is on the node to another port through node_update: a taken port is refused with a free one, the new one
+// waits for the owner and is what the panel has for the node then (no agent runs here).
+func (e *env) nodePort(ad *sdk.ClientSession) {
+	defaults := ""
+	_, b := e.owner("ProfileService", "ListProtocols", map[string]any{}, false)
+	protocols, _ := b["protocols"].([]any)
+	for _, p := range protocols {
+		if m, _ := p.(map[string]any); str(m, "id") == "hysteria2" {
+			defaults = str(m, "defaultSettingsJson")
+		}
+	}
+	var inbounds []string
+	for i, port := range []int{4433, 4434} {
+		settings := map[string]any{}
+		if err := json.Unmarshal([]byte(defaults), &settings); err != nil {
+			e.check("the default Hysteria2 settings", false, "%v", err)
+			return
+		}
+		settings["tls_mode"], settings["port"], settings["hop"], settings["obfs"] = "self_signed", port, map[string]any{"from": 0, "to": 0}, map[string]any{"password": "$generate"}
+		st, b := e.owner("ProfileService", "CreateProfile", map[string]any{"protocol": "hysteria2", "name": "e2e-hy2-" + strconv.Itoa(i), "settingsJson": mustJSON(settings)}, true)
+		profile, _ := b["profile"].(map[string]any)
+		e.check("a Hysteria2 profile on "+strconv.Itoa(port), st == 200, "status %d %v", st, str(b, "message"))
+		st, b = e.owner("NodeService", "ListNodes", map[string]any{}, false)
+		nodes, _ := b["nodes"].([]any)
+		if st != 200 || len(nodes) == 0 {
+			e.check("the fixture node is listed", false, "status %d", st)
+			return
+		}
+		node, _ := nodes[0].(map[string]any)
+		st, b = e.owner("ProfileService", "CreateInbound", map[string]any{"profileId": str(profile, "id"), "nodeId": str(node, "id")}, true)
+		inbound, _ := b["inbound"].(map[string]any)
+		e.check("the profile is put on de1", st == 200 && str(inbound, "id") != "", "status %d %v", st, str(b, "message"))
+		inbounds = append(inbounds, str(inbound, "id"))
+	}
+	args := func(port int) map[string]any {
+		return map[string]any{"node": "de1", "port": []any{map[string]any{"inbound_id": inbounds[0], "port": port}}}
+	}
+	tx, isErr, _ := e.call(ad, "node_update_plan", args(4434))
+	e.check("node_update_plan refuses a taken port and names a free one", isErr && strings.Contains(tx, "port_taken") && strings.Contains(tx, "is free here"), "%.160s", tx)
+	// there, and back to the profile's own port: 0 is told from "no change" by the override node_update reads
+	for _, step := range []struct{ port, want int }{{2053, 2053}, {0, 4433}} {
+		what := fmt.Sprintf("port %d", step.port)
+		pl := decode[mcp.PlanOut](e.mustCall(ad, "node_update_plan", args(step.port)))
+		e.check("node_update_plan of "+what+" waits for the owner", pl.NeedsApproval && slices.Contains(pl.Danger, "fleet"), "%+v", pl.Danger)
+		st, b := e.owner("ApprovalService", "Approve", map[string]any{"id": pl.PlanID}, true)
+		e.check("owner approves "+what, st == 200, "status %d %v", st, str(b, "message"))
+		ap := decode[mcp.ApplyOut](e.mustCall(ad, "node_update_apply", map[string]any{"confirm_token": pl.ConfirmToken}))
+		tx = e.mustCall(ad, "node_get", map[string]any{"node": "de1"})
+		e.check("node_update_apply of "+what+" moves the server", ap.Status == "applied" && strings.Contains(tx, fmt.Sprintf(`"port":%d`, step.want)), "%s %s", ap.Status, ap.Result)
+	}
 }
 
 func (e *env) call3(s *sdk.ClientSession, n string, a map[string]any) string {

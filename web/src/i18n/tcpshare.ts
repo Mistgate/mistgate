@@ -24,6 +24,9 @@ export const en = {
     "On TCP {port} of {node}, “{profile}” shows another site. A visitor who asks for its name sees that site, one with no name or another name sees the site of “{default}”; someone who tries many names can tell the two apart.",
   "approval.value.warn.tcp_port_shared": "the TCP port is shared with other services",
   "approval.value.warn.share_two_faces": "a service of the shared port shows another site",
+  "node.check.shareLost":
+    "Without this server no service on TCP {port} of {node} shows the node’s own site, so the port cannot be shared: only one of {profiles} runs. Move the others to other ports, or keep a service with the node’s own site on this one.",
+  "approval.value.warn.share_default_lost": "the services left on the old port can no longer share it: only one of them will run",
   "approval.fact.sni": "Domain (SNI) on the node",
   // the dialogs and the card of a shared TCP port (S5)
   "share.dns.title":
@@ -145,6 +148,9 @@ export const ru: typeof en = {
     "На TCP {port} ноды {node} «{profile}» показывает чужой сайт. Кто спросит его имя, увидит этот сайт; кто придёт без имени или с другим, увидит сайт «{default}». Тот, кто переберёт много имён, сможет отличить эти два сайта.",
   "approval.value.warn.tcp_port_shared": "TCP-порт делят с другими сервисами",
   "approval.value.warn.share_two_faces": "один из сервисов общего порта показывает чужой сайт",
+  "node.check.shareLost":
+    "Без этого сервера на TCP {port} ноды {node} нет сервиса с собственным сайтом ноды, и делить порт нельзя: из {profiles} работает только один. Переведи остальные на другие порты или оставь на этом сервис с сайтом ноды.",
+  "approval.value.warn.share_default_lost": "сервисы, которые останутся на прежнем порту, больше не смогут его делить: заработает только один из них",
   "approval.fact.sni": "Домен (SNI) на ноде",
   // the dialogs and the card of a shared TCP port (S5)
   "share.dns.title":
@@ -263,6 +269,9 @@ export const zh: typeof en = {
   "node.check.twoFaces": "在 {node} 的 TCP {port} 上，“{profile}”展示的是别人的站点。请求它名称的访问者会看到那个站点，未带名称或名称不同的访问者会看到“{default}”的站点；尝试大量名称的人可以分辨出这两个站点。",
   "approval.value.warn.tcp_port_shared": "该 TCP 端口与其他服务共用",
   "approval.value.warn.share_two_faces": "共用端口上的一个服务展示的是别人的站点",
+  "node.check.shareLost":
+    "没有这台服务器，{node} 的 TCP {port} 上就没有展示节点自己站点的服务，该端口无法共用：{profiles} 中只有一个能运行。请把其余的移到其他端口，或在此端口保留一个展示节点站点的服务。",
+  "approval.value.warn.share_default_lost": "留在原端口上的服务无法再共用该端口：其中只有一个能运行",
   "approval.fact.sni": "节点上的域名 (SNI)",
   // the dialogs and the card of a shared TCP port (S5)
   "share.dns.title":
@@ -382,6 +391,9 @@ export const fa: typeof en = {
     "روی TCP {port} نود {node}، «{profile}» سایت دیگری را نشان می‌دهد. هر که نام آن را بپرسد همان سایت را می‌بیند و هر که بدون نام یا با نامی دیگر بیاید سایت «{default}» را؛ کسی که نام‌های زیادی را امتحان کند می‌تواند این دو سایت را از هم تشخیص دهد.",
   "approval.value.warn.tcp_port_shared": "پورت TCP با سرویس‌های دیگر تقسیم می‌شود",
   "approval.value.warn.share_two_faces": "یکی از سرویس‌های پورت مشترک سایت دیگری را نشان می‌دهد",
+  "node.check.shareLost":
+    "بدون این سرور، روی TCP {port} نود {node} سرویسی با سایت خود نود نیست و پورت را نمی‌شود تقسیم کرد: از {profiles} فقط یکی کار می‌کند. بقیه را به پورت‌های دیگر ببر یا سرویسی با سایت نود را روی این پورت نگه دار.",
+  "approval.value.warn.share_default_lost": "سرویس‌هایی که روی پورت قبلی می‌مانند دیگر نمی‌توانند آن را تقسیم کنند: فقط یکی از آن‌ها کار می‌کند",
   "approval.fact.sni": "دامنه (SNI) روی نود",
   // the dialogs and the card of a shared TCP port (S5)
   "share.dns.title":
@@ -502,6 +514,9 @@ export const tr: typeof en = {
     "{node} düğümünün TCP {port} portunda “{profile}” başka bir siteyi gösteriyor. Onun adını isteyen ziyaretçi o siteyi, adsız ya da başka adlı ziyaretçi “{default}” sitesini görür; çok sayıda ad deneyen biri bu iki siteyi ayırt edebilir.",
   "approval.value.warn.tcp_port_shared": "TCP portu başka hizmetlerle paylaşılıyor",
   "approval.value.warn.share_two_faces": "paylaşılan porttaki bir hizmet başka bir siteyi gösteriyor",
+  "node.check.shareLost":
+    "Bu sunucu olmadan {node} düğümünün TCP {port} portunda düğümün kendi sitesini gösteren hizmet kalmaz ve port paylaşılamaz: {profiles} içinden yalnızca biri çalışır. Diğerlerini başka portlara taşı ya da bu portta düğümün sitesini gösteren bir hizmet bırak.",
+  "approval.value.warn.share_default_lost": "eski portta kalan hizmetler artık onu paylaşamaz: yalnızca biri çalışır",
   "approval.fact.sni": "Düğümdeki alan adı (SNI)",
   // the dialogs and the card of a shared TCP port (S5)
   "share.dns.title":

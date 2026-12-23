@@ -1175,7 +1175,7 @@ type profileDeployArgs struct {
 	ReasonField
 	ProfileID      string            `json:"profile_id" jsonschema:"profile id from profiles_list"`
 	AddNodeIDs     []string          `json:"add_node_ids,omitempty" jsonschema:"nodes to add the profile to"`
-	PortOverrides  map[string]uint32 `json:"port_overrides,omitempty" jsonschema:"node id to port override for added nodes"`
+	PortOverrides  map[string]uint32 `json:"port_overrides,omitempty" jsonschema:"node id to port override for added nodes; for a node that has the profile already use node_update"`
 	SNIOverrides   map[string]string `json:"sni_overrides,omitempty" jsonschema:"node id to the node's own Domain (SNI) of the added inbound; services that share a TCP port (443) are told apart by it, so each needs a name no other has, and a DNS A record for it"`
 	AllowLossyPort bool              `json:"allow_lossy_port,omitempty" jsonschema:"accept a lossy UDP port check for added nodes; this requires owner approval"`
 	RemoveNodeIDs  []string          `json:"remove_node_ids,omitempty" jsonschema:"nodes to remove the profile from"`
@@ -1195,7 +1195,7 @@ var profileDeployProcs = procs(adminv1connect.ProfileServiceGetProfileProcedure,
 
 var profileDeploy = changeSpec[profileDeployArgs]{
 	name: "profile_deploy", min: ProfileAdmin, danger: true, procs: profileDeployProcs,
-	desc: "Add or remove a profile on nodes and in groups. The plan checks additions and counts users affected by removals; every change needs the owner's approval.",
+	desc: "Add or remove a profile on nodes and in groups; to change the port of a profile on a node that has it already use node_update. The plan checks additions and counts users affected by removals; every change needs the owner's approval.",
 	plan: func(c *call, a profileDeployArgs) (*planned, error) {
 		if err := validID("profile_id", a.ProfileID); err != nil {
 			return nil, err
@@ -1278,7 +1278,7 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 				return nil, errors.New("node not found")
 			}
 			if byNode[id] != nil {
-				return nil, errors.New("profile is already on a selected node")
+				return nil, errors.New("profile is already on a selected node; node_update changes its port there (port)")
 			}
 		}
 		for _, id := range removes {
@@ -1434,8 +1434,12 @@ func profileDeployFailure(step string, err error, completed profileDeployProgres
 	if out.Code == "" {
 		out.Code = "profile_deploy_failed"
 	}
+	code := out.Code
+	if (code == "port_lossy" || code == "port_taken") && completed.completed() > 0 {
+		out.Code = "profile_deploy_failed" // the words of the port alone would hide from the owner that a part is applied
+	}
 	out.Params = map[string]string{"step": step, "completed_steps": strconv.Itoa(completed.completed())}
-	msg := "Profile deployment failed during " + step + " (panel code " + out.Code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
+	msg := "Profile deployment failed during " + step + " (panel code " + code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
 	if out.Code == "changed_since_plan" {
 		msg = "Profile deployment stopped during " + step + " (panel code " + out.Code + ") because a planned target changed or disappeared after " + strconv.Itoa(completed.completed()) + " completed steps."
 	}

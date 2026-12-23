@@ -162,7 +162,7 @@ func TestAccessVlessPortBlockedWhileHY2Works(t *testing.T) {
 		t.Fatalf("protocol_blocked_on_node: %+v", pb)
 	}
 	mv := rec(r, "move_port")
-	if mv == nil || mv.Target["to_port"] != "443" || mv.PlanTool != "profile_update_plan" || mv.Target["from_port"] != "8443" {
+	if mv == nil || mv.Target["to_port"] != "443" || mv.PlanTool != "node_update_plan" || mv.Target["from_port"] != "8443" {
 		t.Fatalf("move_port: %+v", mv)
 	}
 	if accFinding(r, "group_without_working_way", "") != nil {
