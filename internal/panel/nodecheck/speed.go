@@ -213,8 +213,10 @@ func (s *Service) runSpeed(ctx context.Context, n, target store.NodeRow, trigger
 		row.PingUS, row.JitterUS = int64(math.Round(res.PingMS*1000)), int64(math.Round(res.JitterMS*1000))
 		row.Bytes = int64(res.DownBytes + res.UpBytes)
 	}
-	// the result is kept even when the request that started it is gone (a restart is the one case that loses it)
-	if err := s.st.AddNodeSpeed(context.WithoutCancel(ctx), row); err != nil {
+	// the result is kept even when the service is ending; the panel waits for this write, so it has a bound
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.st.AddNodeSpeed(saveCtx, row); err != nil {
 		s.warn(ctx, "store node speed", "node_check_store_failed", err)
 	}
 }

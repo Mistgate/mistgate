@@ -3,24 +3,31 @@ title: 状态和路线图
 description: 了解 Mistgate 已发布版本的功能、当前测试内容、后续计划、1.0 发布条件，以及当前版本的已知限制。
 meta:
   阶段: 测试版
-  当前版本: v0.2.2
+  当前版本: v0.2.3
   1.0 之前: API 和节点协议可能变化
 ---
 
-Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。它已用于生产环境，但在 1.0 之前，API、存储设置和节点协议仍可能发生变化。本文档的其他部分仅描述当前代码的实际行为；计划集中在本页。计划没有日期：「下一步」和「以后」表示顺序，不代表时间安排。
+Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.3`。它已用于生产环境，但在 1.0 之前，API、存储设置和节点协议仍可能发生变化。本文档的其他部分仅描述当前代码的实际行为；计划集中在本页。计划没有日期：「下一步」和「以后」表示顺序，不代表时间安排。
 
 ```roadmap
 - status: released
   title: 已发布
-  meta: v0.1.0 – v0.2.2
+  meta: v0.1.0 – v0.2.3
   lead: 以下功能已包含在发布版本和文档中。先介绍当前版本带来的内容，再按管理后台的分区介绍其他内容。
   cards:
     - title: 当前版本的新内容
       icon: tag
-      release: v0.2.2
+      release: v0.2.3
       tag: 0.2.x
       current: true
       points:
+        - "**v0.2.3 新增：节点检查。** 每个节点都有**检查**标签页：节点地址的国家和信誉，以及从该地址能获得什么；哪些网站能打开、在哪一步被拦；俄罗斯能否看到节点端口；延迟地图和丢包；每周测一次到你在俄罗斯的节点的速度。**节点 → 检查**比较整个节点群。每个节点每天访问约二十个外部服务。参见[节点检测工具](../reference/mcp/checks.md)。"
+        - "**Mist 和 DNS 隧道（均为实验性）。** Mist 是 Mistgate 自有协议：切换网络或中转时，进行中的下载不会中断；它的协议配置用普通向导创建，只有 Mistgate 应用能用它连接。DNS 隧道是藏在 DNS 查询里的应急通道，现在可以在管理后台中设置并检查记录。参见[协议配置](../guide/profiles.md)和 [DNS 隧道](../guide/dns-tunnel.md)。"
+        - "**新的订阅页面。** 公告、“更新内容”、五种语言的常见问题；每台服务器显示能打开什么、从俄罗斯连接的情况；还可以按 YouTube、Discord 等服务挑选服务器；页面不再显示节点地址。参见[用户页面](../guide/user-page.md)。"
+        - "**面板防火墙与集成。** **服务器**标签页上的**防护**卡片用 UFW 关闭服务器的多余端口；如果 SSH 失去响应，更改会回滚。所有集成列在一处，状态统一显示，并有**需要关注**区块；新增五种告警。参见[服务器](../guide/nodes/server.md#服务器)。"
+        - "**通知，以及一次修改多人。** 用户的 AmneziaWG 密钥所在服务器不可用时会收到通知，恢复后也会收到（默认每条消息先由你批准）；通过 API、助手和 MCP 可以一步修改多个用户的节点；OpenCode Go 成为助手的内置提供商。参见[面向用户的通知](../guide/notifications.md)。"
+        - "**从 v0.2.2 升级。** 先备份，先更新面板，再更新节点。面板启动时执行数据库迁移 00173 至 00179；迁移 00173 会删除已退役节点留下的入站，不可撤销。订阅链接和设备密钥不变。面板防火墙、节点检查、Mist、DNS 隧道和测速需要新 Agent；请用本版本重新部署监视器 Worker。"
+        - "**v0.2.3 中的修复。** iOS 上的 Happ 不再因隧道内存上限而停止；留在已退役节点上的协议配置现在可以删除；公告开关重新能隐藏公告；节点群表格显示到俄罗斯的速度；节点向导能识别已经在运行节点的服务器。"
         - "**v0.2.2 新增：给用户的通知。** 面板通过自己的 Telegram 机器人和 Mistgate 应用给用户发消息：期限或流量即将用完、发放了新链接、删除了设备；某人的所有服务器都不可用时发一条消息；还可以从 **用户 → 群发** 发送群发消息。参见[通知](../guide/notifications.md)。"
         - "**放在家里 NAT 后面的面板。** 一个节点可以作为订阅主机：在子域名上提供订阅地址和代理连接。参见[订阅主机](../guide/subscription-host.md)。"
         - "**通过 IPv6 的中转和自定义服务器顺序。** 中转入口与出口之间的链路可以走 IPv6，Auto 模式的中转会自行在 IPv4 和 IPv6 之间切换；**节点** 页的 **排序** 和 **配置 → 编辑顺序** 决定所有订阅格式中的顺序。参见[中转](../guide/relays.md)。"
@@ -41,6 +48,9 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
         - "[VLESS](../guide/vless.md) 使用 xray-core：REALITY 可通过 XHTTP 或 TCP（RAW + Vision）运行，目标可以是节点自己的站点或其他站点；TLS 可通过 XHTTP 或 WebSocket 运行，支持直连或通过 CDN。"
         - "[同一节点上运行 VLESS 和 Hysteria2](../guide/vless-and-hysteria2.md)，包括 TCP 443。"
         - "[MTProto](../guide/mtproto.md)，实验性：带 Fake TLS 的 Telegram 应用代理，每人一个密钥。"
+        - "[TrustTunnel](../guide/trusttunnel.md)（实验性）：在普通 HTTPS 内运行的 VPN，使用真实证书，按用户单独开启。"
+        - "Mist（实验性）：Mistgate 自有协议，供 Mistgate 应用使用。参见[协议配置](../guide/profiles.md)。"
+        - "[DNS 隧道](../guide/dns-tunnel.md)（实验性）：用于只有 DNS 能出去的网络的应急通道。"
     - title: 节点
       section: nodes
       points:
@@ -54,6 +64,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
         - "[通过入口节点中转](../guide/relays.md)：启用前检查，每 5 分钟监测一次，订阅中提供该服务器的副本；AmneziaWG 服务器也可以，经入口的路径使用单独的密钥。"
         - "[IPv6 入口](../guide/nodes/entries.md#ipv6-入口)：节点的服务器使用其某个 IPv6 地址，开启前从外部检测。"
         - "[资源与负载](../guide/nodes/list.md#负载)：节点和 Mistgate 自身占用多少服务器资源、显示还能容纳多少人的**负载**视图、单个节点的[调试抓取](../operations/troubleshooting.md#单个节点的调试抓取)，以及集群地图和图形化的入口。"
+        - "[节点检查](../reference/mcp/checks.md)（**检查**标签页和节点群视图），以及从面板用防火墙关闭服务器的多余端口（v0.2.3）。"
     - title: 用户
       section: users
       points:
@@ -65,7 +76,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
       points:
         - "每人一个[订阅链接](../guide/subscriptions.md)：为 Happ 等应用提供链接列表，为使用 mihomo 内核的应用提供 Mihomo YAML，为使用 Xray 和 sing-box 内核的应用提供 [Xray JSON 与 sing-box JSON](../guide/subscriptions/link.md#xray-json-与-sing-box-json)。"
         - "[订阅类应用的设备上限](../guide/subscriptions/apps.md#订阅类应用的设备上限)有三种模式：**仅计数**、**限制**和**严格**。"
-        - "[用户页面](../guide/user-page.md)：按平台提供说明、二维码、供 AmneziaVPN 使用的 `vpn://` 密钥，以及用户自己的设备；用户可以[重命名和删除](../guide/user-page.md#自助管理设备)这些设备，页面上还有复制链接的按钮。"
+        - "[用户页面](../guide/user-page.md)：按平台提供说明、公告、“更新内容”和常见问题、二维码、供 AmneziaVPN 使用的 `vpn://` 密钥，以及用户自己的设备；用户可以[重命名和删除](../guide/user-page.md#自助管理设备)这些设备，页面上还有复制链接的按钮。"
         - "提供 [DNS 预设](../guide/dns.md)，可用国家列表设置「直连」（中国：国内网站直连），以及[在应用中拦截广告](../guide/dns.md#广告和跟踪器)；用户可以在用户页面中为订阅类应用选择 DNS，并为密钥按服务器选择 DNS。"
         - "[自动选择服务器](../guide/subscriptions/link.md#自动选择服务器)：Mihomo 和 sing-box 配置中的 **Auto** 组以及 Xray JSON 中的 `Auto` 配置，让应用自动切换到可用的服务器。"
     - title: 运行状况
@@ -79,7 +90,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
         - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health/checks.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health/checks.md#面板服务器丢失-udp-时)。"
         - "在管理后台和 Telegram 中接收[告警](../operations/health/alerts.md)。"
         - "[面板监视器](../operations/panel-watcher.md)：Cloudflare Worker 每分钟检查一次面板，并在其无响应时向 Telegram 发送消息。"
-        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [26 项检查](../operations/health/doctor.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
+        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [25 项检查](../operations/health/doctor.md#检查项目)（试用版本 v0.2.4-dev.3 为 26 项），其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
     - title: 更新
       section: updates
       points:
@@ -98,6 +109,8 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
         - "[MCP 服务器](../reference/mcp.md)支持计划 / 执行和所有者审批，现已包含日常更改、一次调用的读取、节点之间的探测、诊断和计划任务；[AI 智能体指南](../getting-started/ai-agents.md)提供可直接使用的提示词。"
         - "[Telegram 告警](../operations/telegram-alerts.md)会发送给关联聊天的管理员：包括运行状况、发布版本、备份失败、等待审批的计划和登录安全事件。"
         - "[助手](../guide/assistant.md)：与云端模型聊天并以卡片形式准备更改，含[定时回访](../guide/assistant.md#定时回访)和[计划任务](../guide/assistant.md#计划任务)。"
+        - "[面向用户的通知](../guide/notifications.md)（Telegram 和 Mistgate 应用）以及所有者群发（v0.2.2）。"
+        - "所有集成列在一处，状态统一显示，并有**需要关注**区块（v0.2.3）。"
     - title: 设置
       section: settings
       points:
@@ -109,9 +122,46 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
         - "所有者可用的[面板日志、保留时间、导出和指标](../operations/troubleshooting.md#面板日志保留时间导出和指标)，以及出现动画（默认开启，可在**设置 → 界面**中针对本设备关闭）。"
 - status: now
   title: 进行中
-  meta: v0.1.34 – v0.2.0
-  lead: "已经发布、但仍在生产环境中验证的内容：先是 v0.2.0 的实验性部分和 Windows 应用（一个独立项目），然后是更早的发布新增的内容。"
+  meta: v0.1.34 – v0.2.4-dev.3
+  lead: "已经发布、但仍在验证中的内容：先是面板的试用版本（不用于生产面板）和 Windows 应用的试用版本，然后是 v0.2.3 的新增内容、v0.2.0 的实验性部分以及 Windows 应用（一个独立项目），最后是更早的发布新增的内容。"
   cards:
+    - title: 面板的试用版本
+      section: updates
+      release: v0.2.4-dev.3
+      tag: 试用版本
+      text: "不用于生产面板。先更新面板，再更新节点，并且更新前请先备份：数据库迁移只能向前，旧面板可能无法使用新数据库。以下是试用版本在 v0.2.3 之上增加的内容。更新前请阅读 [v0.2.4-dev.2](https://github.com/Mistgate/mistgate/releases/tag/v0.2.4-dev.2) 的发布说明：其中写明了要在面板服务器上检查哪个文件。"
+      points:
+        - "**协议配置。** 列表显示每个协议配置的节点运行哪个版本的 Hysteria、Xray 或 Mist；**需要处理**区块集中列出需要注意的事项；新建协议配置的向导会询问它的用途。参见[协议配置](../guide/profiles.md)。"
+        - "**一个入口，多个出口。** 入口节点的页面一步创建中转（**转发更多节点…**）：你选出口，应用里的 Auto 分组照常选择最快的路径。来自 [#47](https://github.com/Mistgate/mistgate/issues/47)。参见[中转](../guide/relays.md)。"
+        - "**伪造的 DNS 回答。** 节点收到“没有这个网站”时会用 TCP 再问一次；Mihomo 和 sing-box 订阅通过 TCP 或预设的 DoH 查询节点自己的地址。"
+        - "**节点自己的 DNS 解析器。** 默认在所有节点上关闭。目前正在一个真实节点上测试，因此暂时不要提供给用户。参见 [DNS](../guide/dns.md#mistgate-解析器)。"
+        - "**用户页面与订阅。** 设备按密钥类型分组，TrustTunnel 密钥有单独的窗口，所有者可以显示节点的名称和地址（默认关闭）；链接列表会为支持压缩的应用压缩。参见[用户页面](../guide/user-page.md)。"
+        - "**AmneziaWG 的“俄罗斯服务直连”密钥**保持使用你选择的 DNS。已经持有这种密钥的人需要重新下载并导入。"
+        - "**API 令牌看不到节点地址**，除非所有者允许；助手有单独的开关。节点检查的外部来源可以逐个关闭。参见 [API](../reference/api.md)。"
+        - "**节点与可靠性。** 节点上的修复；告警能挺过 Telegram 故障；超过 2 GiB 的数据库也能备份；应用请求时，Mist 每台设备最多支持 256 个连接（Windows 应用自 0.1.14 起）。"
+        - "**订阅主机**在 80 端口关闭时也能获得证书。参见[订阅主机](../guide/subscription-host.md)。"
+        - "**Keenetic 路由器**在用户设备中有了单独的卡片。Keenetic 客户端仍在试用，尚未发布。"
+    - title: Windows 应用的试用版本
+      section: settings
+      release: "0.1.14"
+      tag: 试用版本
+      text: "Mistgate 应用的 0.1.13 和 0.1.14 作为试用版本发布；稳定版本是 0.1.12。"
+      points:
+        - "**0.1.13：对付 DNS 伪造。** **绕过**模式不接受伪造的“没有这个网站”；当系统 DNS 找不到订阅或服务器地址时，应用会通过 DoH 和基于 TCP 的 DNS 查询；网络检查会显示伪造迹象和没有生效的防火墙规则。还没有在真正伪造 DNS 的网络上验证过。"
+        - "**0.1.14。** 连接前应用会刷新订阅；Mist 会话在 v0.2.4-dev.2 节点上最多支持 64 个连接（原来是 16 个），在 v0.2.4-dev.3 节点上最多 256 个；使用稳定版 v0.2.3 节点时仍是 16 个；**绕过**模式对 Discord 和 QUIC 支持更好；断开没有响应的 Hysteria2 服务器不再卡住。"
+        - "**0.1.14 的已知问题。** 订阅续期后请自己按“连接”：应用目前还不会自动重新连接；本版本没有修复 Discord 语音；**绕过**模式的改动还没有在封锁这些服务的网络上验证。"
+    - title: 在生产环境中使用 Mist
+      section: profiles
+      text: "v0.2.3 新增，实验性。只有 Mistgate 应用能用它连接：先给一两个人使用，确认它在他们的网络中可用。参见[协议配置](../guide/profiles.md)。"
+    - title: 在生产环境中使用 DNS 隧道
+      section: profiles
+      text: "实验性，v0.2.3 起可在管理后台设置。需要你自己的域名、每个节点两条 DNS 记录和空闲的 53 端口。尚未在俄罗斯测量过，应用也还没有在真实服务器上试过。参见 [DNS 隧道](../guide/dns-tunnel.md)。"
+    - title: 在生产环境中测试节点检查
+      section: health
+      text: "v0.2.3 新增。先看一两个节点的结果，并与用户实际遇到的情况对比，再根据它们下结论。参见[节点检测工具](../reference/mcp/checks.md)。"
+    - title: 在生产环境中使用面板防火墙
+      section: nodes
+      text: "v0.2.3 新增。先在一个节点上关闭多余端口，确认用户仍能连接，再处理其他节点。参见[服务器](../guide/nodes/server.md#服务器)。"
     - title: 在生产环境中使用 TrustTunnel
       section: profiles
       text: "v0.2.0 新增，实验性。先把密钥给一两个人，确认官方应用能从他们的网络连上，再大范围分发。参见 [TrustTunnel](../guide/trusttunnel.md)。"
@@ -126,7 +176,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
       text: "v0.2.0 新增。放到节点上之前，请先看预览，并在浏览器中打开保存好的站点。照片来自 Pexels 或 Pixabay，一个来源拒绝请求时，面板不会自动切换到另一个。参见[从模板创建站点](../guide/decoy-site.md#从模板创建站点)。"
     - title: "适用于 Windows 的 Mistgate 应用"
       section: settings
-      text: "一个独立项目 [mistgate-client](https://github.com/Mistgate/mistgate-client)：把 Hysteria2、AmneziaWG 和 VLESS 放在一个应用里，按站点和按程序路由，带 kill switch。它可配合这些面板（通过所有者在**订阅 → 下发规则**中的开关）使用，也可用于普通订阅链接。"
+      text: "一个独立项目 [mistgate-client](https://github.com/Mistgate/mistgate-client)，稳定版本 0.1.12：把 Hysteria2、AmneziaWG、VLESS 和 TrustTunnel 放在一个应用里，另有实验性的 Mist 和经由 DNS 隧道的备用路径；按站点和按程序路由，带**绕过**模式和 kill switch。在 0.1.12 中，应用会提醒已开启的其他 VPN，在网络检查中测量能到达服务器的最大数据包，并说明 Auto 为什么换了路径。它可配合这些面板（通过所有者在**订阅 → 下发规则**中的开关）使用，也可用于普通订阅链接。macOS 版本正在准备中。"
     - title: 在生产环境中测试 VLESS
       section: profiles
       text: "v0.1.34 起支持 REALITY，v0.1.35 起支持以节点自己的站点为目标，v0.1.36 起支持 TLS 和 CDN。尚未通过真实 CDN 测试 VLESS：端到端测试中由节点自身模拟 CDN。参见 [VLESS 通过 CDN 接入](../guide/vless.md#vless-经-cdn-连接)。"
@@ -150,7 +200,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
       text: "v0.1.66 新增，管理后台中的卡片自 v0.1.67 起提供。只适用于主机商那边 IPv6 正常的节点。境内用户能否经由它连接，会最先体现在 kl!ck 报告中。参见 [IPv6 入口](../guide/nodes/entries.md#ipv6-入口)。"
     - title: 在生产环境中使用设备端广告拦截
       section: subscriptions
-      text: "v0.1.67 新增。Happ 使用它自带 geo 文件中的列表，默认来自 Loyalsoldier，其中约有 195,000 个域名：在 iPhone 上确认 Happ 使用该预设能正常运行后，再把它给更多人。参见 [广告和跟踪器](../guide/dns.md#广告和跟踪器)。"
+      text: "v0.1.67 新增。Happ 使用它自带 geo 文件中的列表，默认来自 Loyalsoldier，其中约有 195,000 个域名，所以那里拦得更多，也更常误拦。自 v0.2.3 起，面板在 iPhone 和 iPad 上不再把该列表放进 Happ：它超出了 VPN 的内存。参见 [广告和跟踪器](../guide/dns.md#广告和跟踪器)。"
     - title: 在生产环境中使用安全更新修复
       section: health
       text: "v0.1.67 新增。它会在服务器上安装软件包：先在一个节点上使用，查看那里的诊断结果，再用于其他节点。参见 [修复](../operations/health/doctor.md#修复)。"
@@ -168,10 +218,10 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
       text: "v0.1.81 新增。`block_diagnosis` 和 `access_report` 对节点的计数和国家视角检测应用固定规则；两种原因看起来一样时，它们会如实说明，并标明低置信度。每次发布涉及诊断的版本之前，模拟封锁实验环境都会检验其中七类（地址、端口、UDP、TCP 冻结、白名单、单一运营商、节点故障）；协议识别和地区只在人为构造的计数上测试过。握手计数需要 Agent v0.1.81。迁移用户之前，请先读一遍它列出的依据。参见[助手](../guide/assistant.md#排查哪些连不上)。"
     - title: 在家中 NAT 后运行面板
       section: settings
-      text: "新功能，尚未在生产环境中试用：一个节点作为订阅主机，在子域名上承载订阅地址和 agent 链接，面板主动向节点自有站点建立桥接，因此面板无需公网地址。仅限 VPS 版；所有 agent 都需要 `ws-link/1` 和 `panel-link/1`，要从这样的面板更新还需要 `link-fetch/1`。请先用一个备用节点试用。见[在家中 NAT 后运行面板](../guide/subscription-host.md)。"
+      text: "v0.2.2 新增，尚未在生产环境中试用：一个节点作为订阅主机，在子域名上承载订阅地址和 agent 链接，面板主动向节点自有站点建立桥接，因此面板无需公网地址。仅限 VPS 版；所有 agent 都需要 `ws-link/1` 和 `panel-link/1`，要从这样的面板更新还需要 `link-fetch/1`。请先用一个备用节点试用。见[在家中 NAT 后运行面板](../guide/subscription-host.md)。"
     - title: 面向用户的通知
       section: integrations
-      text: "自 v0.2.2 系列起已在代码中，已包含在开发版中，尚未进入正式版本，也尚未在生产环境中试用。专用的 Telegram 机器人会通知用户有效期、流量、访问变更和故障；所有者在管理员机器人里批准草稿，当某个用户的所有服务器都无法使用时，他会收到一条消息，之后被编辑为“已恢复”。管理后台有机器人与通知类型、用户通知以及所有者群发的页面；Mistgate 应用也会收到通知。请先用几个人试用。见[面向用户的通知](../guide/notifications.md)。"
+      text: "v0.2.2 新增，尚未在生产环境中试用；AmneziaWG 密钥所在服务器不可用的消息自 v0.2.3 起提供。专用的 Telegram 机器人会通知用户有效期、流量、访问变更和故障；所有者在管理员机器人里批准草稿，当某个用户的所有服务器都无法使用时，他会收到一条消息，之后被编辑为“已恢复”。管理后台有机器人与通知类型、用户通知以及所有者群发的页面；Mistgate 应用也会收到通知。请先用几个人试用。见[面向用户的通知](../guide/notifications.md)。"
 - status: next
   title: 下一步
   lead: 队列中的下一批计划。
@@ -185,9 +235,6 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
     - title: 一键更换 IPv6 地址
       section: nodes
       text: "IPv6 入口和通过 IPv6 的可达性检测自 v0.1.65 起已在发布版本中。节点 Agent 已能在服务器的出口网卡上保留一个额外地址；缺少的是面板这一半：一键用服务器自己 /64 网段中的新地址替换入口地址。参见 [IPv6 入口](../guide/nodes/entries.md#ipv6-入口)。"
-    - title: 一个入口，多个出口
-      section: nodes
-      text: "目前一个中转只转发到一台出口服务器，由应用通过 Auto 分组在整条路径（直连或经由各个中转）之间选择。从同一个入口到不同出口的多个中转现在就是这样工作的，每个中转占用入口的一个端口。已完成，将随下一个版本发布：入口页面可以一步创建它们（**转发更多节点…**）：选好出口，应用里的 Auto 分组照常选择最快的路径，面板离线时也一样。面板自己不会切换中转的出口：经由中转的路径带着其出口的密钥，切换后应用要等到下次更新订阅才能再用这条路径。参见[中转](../guide/relays.md)。来自 [#47](https://github.com/Mistgate/mistgate/issues/47)。"
     - title: 你的用户在哪里
       section: settings
       text: "首次设置和设置中的地区：DNS 预设、直连列表、推荐应用和可达性检测都跟随你选择的国家。与中国相关的部分已经有了（v0.1.64 起「国内网站直连」；v0.1.78 起节点诊断中的 AliDNS、DNSPod 和百度检查）；地区设置本身还没有。"
@@ -247,6 +294,8 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
 
 ## 已知限制
 
+- Mist 和 DNS 隧道是实验性功能；只有 Windows 版 Mistgate 应用能用它们连接（Mist 自 0.1.11 起，DNS 隧道自 0.1.12 起）。DNS 隧道尚未在俄罗斯测量过，应用也还没有在真实服务器上试过。
+- Mistgate 应用目前只有 Windows 版；macOS 版本正在准备中。
 - 如果节点 Agent 没有报告所需能力，客户端视角检测会跳过 VLESS。v0.1.34 之前的 Agent 没有 VLESS 引擎；TLS 协议配置还需要 `vless-tls/1`（v0.1.36 或更高版本）。
 - **检测端口**只从一个位置检测：集群中的另一节点或面板主机。对于 VLESS 端口，它会使用预期名称执行 TLS 握手，不会执行 REALITY 握手。
 - SSH 安装使用面板自己的密钥、密码，或一次性使用所有者自己的私钥登录，节点卡片可以管理 `authorized_keys`。在 sshd 中关闭密码登录和轮换面板密钥，目前尚未提供。见[通过 SSH 安装节点](../getting-started/ssh-install.md)。
@@ -260,6 +309,6 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
 - 国家视角检测只从少数探测点观察，而不是从每个网络观察，封锁名单也只覆盖俄罗斯。`listed`（在名录中）表示地址在名录里，不表示它的流量被丢弃。
 - 部分默认值因国家而异（俄罗斯使用 Yandex DNS，中国使用 AliDNS 和 DNSPod，诊断使用各国对应的检测域名，DNS 分流预设）；这些都可以在设置中修改。
 - 助手会把对话、它的指令、你的备注和工具读取的内容发给你连接的云端提供商，因此适用该提供商的数据政策。你填写的价格只是估算，月度预算按它计算。参见[提供商与数据去向](../guide/assistant.md#提供商与数据去向)。
-- 助手、MCP、计划任务、探测、测速、调试抓取、面板日志、面板资源和负载视图仅在 VPS 版中提供。参见[清单](../getting-started/install-edge.md#此版本中尚不可用的功能)。
+- 助手、MCP、计划任务、探测、测速、调试抓取、面板日志、面板资源和负载视图仅在 VPS 版中提供；节点检查、TrustTunnel、Mist、DNS 隧道、订阅主机、服务器系统更新、自有探测点和查找邻近网站也只在 VPS 版中提供。参见[清单](../getting-started/install-edge.md#此版本中尚不可用的功能)。
 - 诊断的好坏取决于计数。VLESS 没有尝试次数的计数，内核版 AmneziaWG 后端分不清握手的发起和应答；两种原因看起来一样时，`block_diagnosis` 会如实说明并标明低置信度。早于 v0.1.81 的 Agent 不会统计握手为什么失败，也不统计节点机器缺什么：面板会显示「未知」。
 - 计划任务遵循面板固定的 UTC 偏移，不会自动跟随夏令时：本地时间改变时请重新设置偏移。

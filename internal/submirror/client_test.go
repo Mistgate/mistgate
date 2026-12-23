@@ -63,7 +63,7 @@ func readClientVectors(t *testing.T) clientVectors {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.Info != clientInfo || v.ExportContext != clientExport || len(v.Answers) != 11 {
+	if v.Info != clientInfo || v.ExportContext != clientExport || len(v.Answers) != 12 {
 		t.Fatalf("vectors of another format: %q %q, %d answers", v.Info, v.ExportContext, len(v.Answers))
 	}
 	return v

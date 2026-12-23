@@ -219,7 +219,7 @@ Mistgate yapay zekâ kodlama ajanlarıyla yazılıyor. Yazdıklarını ben gözd
 | Rolleri olan birden çok yönetici | ❌ tek yönetici | ? | ❌ | ✅ | ✅ | ? |
 | Sağlık kontrolleri ve uyarılar | ✅ istemci gözüyle kontroller, düğüm teşhisi, bir ülkenin içinden erişilebilirlik | ✅ tünel izleme (isteğe bağlı) | ✅ durum, Prometheus | 🟡 kısmen | 🟡 kısmen | 🟡 yalnızca durum |
 | Telegram botu | 🟡 yöneticiye uyarılar, kişilere bildirimler | ✅ | 🟡 kısmen | ✅ | ✅ | 🟡 yalnızca üçüncü taraf botu |
-| Yapay zekâ ajanları için yerleşik MCP sunucusu | ✅ | ❌ | ❌ | ? | ? | ? |
+| Yapay zekâ ajanları için yerleşik MCP sunucusu | ✅ | ✅ | ❌ | ? | ? | ? |
 
 ¹ Tüm panel süreç grubunun özel belleği; boşta, 0 ile 200 arası kullanıcı, bağlı düğüm yok, 1 vCPU / 1 GB'lık bir test sunucusunda (3x-ui'de Xray çekirdeği ve fail2ban dahil). Yöntem, sürümler ve sınırlar: [Performans testleri](docs/en/reference/benchmarks.md). “?”, projenin kendi README'sinin ve belgelerinin bu konuda bir şey söylemediği anlamına gelir. Başka bir proje için “❌”, projenin bunu kendisinin söylediği ya da kaynak kodunun bu özellikten söz etmediği anlamına gelir (2026-11-24 tarihli kod araması). "yerel", düğümde protokolün kendi çekirdeğinin çalıştığı anlamına gelir; Xray veya sing-box içindeki yeniden gerçekleştirimi değil.
 

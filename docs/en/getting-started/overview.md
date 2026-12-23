@@ -24,7 +24,7 @@ Mistgate is a self-hosted panel for a small VPN fleet that you run on your own s
 - **Two programs, no Docker.** `mistgate` is the panel. `mistgate-node` is the agent that runs on every VPN server. Both are single Go binaries for Linux (amd64 and arm64).
 - **One admin for the whole fleet.** The panel keeps people, protocol setups and servers in one SQLite database and shows them in a web admin in English, Russian, Simplified Chinese, Persian and Turkish.
 - **Agents do the work on the servers.** The agent runs the protocols and keeps the host in the state the panel asks for. It dials the panel, so the panel needs no management port on your servers. The panel logs in to a server over SSH only to install a node (from the admin, or for an AI agent with your approval) and, while that SSH access stays saved, to change or check the server's password at your request.
-- **Protocols.** Hysteria2 (the official core, built into the agent), VLESS REALITY over XHTTP or TCP (xray-core, built into the agent) and AmneziaWG 2.0 and 3.1 (userspace by default, the kernel module per node on request). Cloudflare WARP can be the exit for all three.
+- **Protocols.** Hysteria2 (the official core, built into the agent), VLESS REALITY over XHTTP or TCP (xray-core, built into the agent) and AmneziaWG 2.0 and 3.1 (userspace by default, the kernel module per node on request). Cloudflare WARP can be the exit for all three. Besides these three there are experimental TrustTunnel, MTProto (for the Telegram app), Mist and a DNS tunnel.
 - **One link per person.** A subscription app that opens the link gets the server list in a format it reads (a list of `hysteria2://` and `vless://` links or a Mihomo YAML profile, chosen by User-Agent rules). A browser gets the person's own page with instructions. AmneziaVPN users get a key per device.
 - **Hidden by default.** A stranger who opens the panel's address sees a decoy site. The admin lives behind a secret path, a secret host name or a separate listener, and an unknown subscription link gets the same decoy.
 - **Health and updates.** The panel checks every server as a real client would, each node runs a doctor of host checks with a few safe fixes, and alerts say what is wrong in plain words. Node agents and the panel update only to releases signed with the release key built into the panel: the project's key for the official GitHub releases, your own for your own builds.
@@ -58,15 +58,15 @@ Mistgate is for a person or a small team that runs a few VPN servers for themsel
 | Agent | The `mistgate-node` service on a node. It holds a client certificate from the panel CA, keeps one connection to the panel, applies what the panel wants on this node and reports traffic, sessions, health and events. |
 | Profile | A reusable protocol setup: a protocol plus its settings (port, certificate, obfuscation and so on). A profile does nothing until you put it on a node. |
 | Server on a node | A profile put on a node. It is what really listens on the node, and what a person sees as one server in their app. Its port and Domain (SNI) can differ per node. The API calls it an inbound. |
-| Group | A set of profiles. Every user is in one group and gets the profiles of that group. A new panel starts with an empty group named "Everyone". |
-| User | A person with access: a group, the apps they use (the subscription link, AmneziaVPN or both), the nodes they get (all or some), a traffic quota, a term and a device limit. Status: Active, Disabled, Expired or Over quota. |
+| Group | A set of profiles. A user has a main group and, if needed, extra groups, and gets what they give. A new panel starts with an empty group named "Everyone". |
+| User | A person with access: their groups, the apps they use (the subscription link, AmneziaVPN or both), the nodes they get (all or some), a traffic quota, a term and a device limit. Status: Active, Disabled, Expired or Over quota. |
 | Device | A device of a user that holds credentials. For subscription apps a device appears by itself when an app fetches the link, one per device ID, and has keys of its own; apps that send no device ID share one place. For AmneziaWG a device is one key bound to one profile. The device limit counts devices. |
 | Subscription link | One secret URL per user. An app that fetches it gets the user's servers; a browser gets the user page. A new link replaces the old one at once. |
 | User page | What the link shows in a browser: instructions for the person's platform, a QR code, traffic and term, and, if you allow it, AmneziaWG keys the person makes for their own devices. It can ask for a page password. |
 
 How they relate:
 
-- A **user** gets a **server on a node** when the profile is in the user's **group**, the node is one of the user's nodes, the server is enabled, the user is Active, and one of the user's apps can use the protocol (Hysteria2 and VLESS for the subscription apps; AmneziaWG for AmneziaVPN, and for apps on the mihomo core when the user has AmneziaVPN switched on).
+- A **user** gets a **server on a node** when one of the user's **groups** holds the profile and gets that node, the node is one of the user's nodes, the server is enabled, the user is Active, and one of the user's apps can use the protocol (Hysteria2 and VLESS for the subscription apps; AmneziaWG for AmneziaVPN, and for apps on the mihomo core when the user has AmneziaVPN switched on).
 - Every change to any of these is pushed to the affected nodes at once. Nobody has to restart anything.
 
 *Who talks to whom*

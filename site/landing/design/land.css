@@ -86,10 +86,10 @@
 
 /* шапка */
 .lp .top{position:relative;z-index:5;display:flex;align-items:center;gap:8px;height:72px}
-.lp .brand{display:inline-flex;align-items:center;gap:12px;font-size:18px;line-height:1;font-weight:600;letter-spacing:-.02em;margin-right:auto}
+.lp .brand{display:inline-flex;align-items:center;gap:12px;font-size:18px;line-height:1;font-weight:600;letter-spacing:-.02em;margin-inline-end:auto}
 .lp .brand img{width:30px;height:30px;display:block}
 .lp .brand b{font-weight:600;color:var(--acc)}
-.lp .top nav{display:flex;gap:4px;margin-right:12px}
+.lp .top nav{display:flex;gap:4px;margin-inline-end:12px}
 .lp .top nav a{height:36px;padding:0 12px;display:inline-flex;align-items:center;border-radius:10px;font-size:14px;color:var(--sec);transition:background-color .15s var(--e),color .15s var(--e)}
 .lp .top nav a:hover{background:var(--step);color:var(--text)}
 
@@ -174,14 +174,15 @@
 .lp .dlg .btn{width:100%}
 
 /* бегущая строка */
-.lp .marq{position:relative;overflow:hidden;padding:20px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.lp .marq{position:relative;direction:ltr;overflow:hidden;padding:20px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
 .lp .marq-t{display:flex;gap:8px;width:max-content;animation:lp-marq 48s linear infinite}
 .lp .marq:hover .marq-t{animation-play-state:paused}
+.lp[dir="rtl"] .marq .tag{direction:rtl}
 .lp .marq .tag{height:32px;padding:0 12px;border-radius:8px;font-size:13px;background:var(--step);color:var(--sec)}
 
 /* шаги */
 .lp .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.lp .stp{display:flex;flex-direction:column;gap:12px;padding:20px;text-align:left;min-height:300px;overflow:hidden;transition:border-color .3s var(--e),background-color .3s var(--e)}
+.lp .stp{display:flex;flex-direction:column;gap:12px;padding:20px;text-align:start;min-height:300px;overflow:hidden;transition:border-color .3s var(--e),background-color .3s var(--e)}
 .lp .stp .num{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--step);font-family:var(--mono);font-size:12px;color:var(--sec);transition:background-color .3s var(--e),color .3s var(--e)}
 .lp .stp h3{font-size:18px;line-height:24px;font-weight:500}
 .lp .stp p{font-size:14px;line-height:20px;color:var(--sec)}
@@ -193,8 +194,8 @@
 .lp .stp.on .bar2{animation:lp-grow 3.2s linear both}
 .lp .fr .mono{font-size:11px;overflow-wrap:anywhere}
 .lp .fr .p{color:var(--acc)}
-.lp .fr .ln2{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden}
-.lp .fr .ln2 .tag{margin-left:auto}
+.lp .fr .ln2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;white-space:nowrap;overflow:hidden}
+.lp .fr .ln2 .tag{margin-inline-start:auto}
 
 /* бенто */
 .lp .bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
@@ -324,7 +325,7 @@
 /* протоколы */
 .lp .pr-b{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:start}
 .lp .tabs{display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:16px;border:1px solid var(--hair);background:var(--surface)}
-.lp .tab{display:flex;flex-direction:column;justify-content:center;text-align:left;height:52px;padding:0 12px;border-radius:12px;transition:background-color .2s var(--e)}
+.lp .tab{display:flex;flex-direction:column;justify-content:center;text-align:start;height:52px;padding:0 12px;border-radius:12px;transition:background-color .2s var(--e)}
 .lp .tab b{font-size:14px;line-height:20px;font-weight:500}
 .lp .tab small{font-size:12px;line-height:16px;color:var(--muted)}
 .lp .tab:hover{background:var(--step)}
@@ -480,7 +481,7 @@
 .lp .cmp-t{min-width:1080px;font-size:14px;line-height:20px}
 .lp .cr{display:grid;grid-template-columns:minmax(0,1.9fr) repeat(7,minmax(0,1fr));border-top:1px solid var(--hair);transition:background-color .15s var(--e)}
 .lp .cr>span{padding:16px 16px;min-width:0}
-.lp .cr>span:first-child{padding-left:24px}
+.lp .cr>span:first-child{padding-inline-start:24px}
 .lp .cr.hd{border-top:0;font-size:13px;color:var(--muted)}
 .lp .cr.hd>span{padding-top:16px;padding-bottom:12px}
 .lp .cr.hd .mine{color:var(--acc);font-weight:500}
@@ -567,7 +568,7 @@
 .lp .rc .n{background:var(--rose-bg);color:var(--rose)}
 .lp .rch .hint{margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
 .lp .seg.sm2{align-self:flex-start;background:var(--surface);border:1px solid var(--hair)}
-.lp .seg.sm2 button{padding:0 12px}
+.lp .seg.sm2 button{height:auto;min-height:32px;padding:6px 8px;line-height:18px}
 .lp .seg.sm2 button[aria-pressed="true"]{background:var(--raise)}
 .lp .pg{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:12px;background:var(--surface);border:1px solid var(--hair);animation:lp-up .4s var(--e) both}
 .lp .pg .url{align-self:stretch;height:32px;background:var(--bg);font-size:12px}
@@ -588,7 +589,7 @@
 .lp .ask .row2{margin-top:4px}
 
 /* v7: компактная навигация, сравнение без прокрутки, новый подвал */
-.lp .top nav{gap:0;margin-right:8px}
+.lp .top nav{gap:0;margin-inline-end:8px}
 .lp .top nav a{padding:0 10px}
 .lp .btn.gh .st{padding-left:0;border-left:0}
 .lp .apph .btn.gh .st{display:none}
@@ -601,7 +602,7 @@
 @keyframes lp-rowA{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes lp-rowB{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .lp .cr>span{padding:12px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-.lp .cr>span:first-child{align-items:flex-start;text-align:left;padding-left:24px}
+.lp .cr>span:first-child{align-items:flex-start;text-align:start;padding-inline-start:24px}
 .lp .cr.hd>span{flex-direction:row;gap:8px;padding-top:16px;padding-bottom:16px;color:var(--sec)}
 .lp .cr.hd .mine{color:var(--text)}
 .lp .cr.hd img{width:20px;height:20px}
@@ -651,7 +652,7 @@
 .lpe .emb .tcur{position:absolute;z-index:60}
 .lpe .emb.sub{height:860px}
 .lpe .lp{background:none;overflow:visible}
-.lp .top nav a .i{width:12px;height:12px;margin-left:4px;color:var(--muted)}
+.lp .top nav a .i{width:12px;height:12px;margin-inline-start:4px;color:var(--muted)}
 /* панель в деле */
 .lp #tour .sh{margin-bottom:24px}
 .lp .lx-tabs{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
@@ -750,8 +751,8 @@ html[data-lg="ZH"] .lp h1,html[data-lg="ZH"] .lp h2{letter-spacing:0;line-height
 .lp[dir="rtl"] .mono,.lp[dir="rtl"] .term,.lp[dir="rtl"] .url,.lp[dir="rtl"] .inp{direction:ltr;unicode-bidi:isolate}
 .lp[dir="rtl"] .term,.lp[dir="rtl"] .inp{text-align:left}
 .lp[dir="rtl"] .rel,.lp[dir="rtl"] .tk,.lp[dir="rtl"] .hbs,.lp[dir="rtl"] .langs{direction:ltr}
-.lp[dir="rtl"] .lx-more .i,.lp[dir="rtl"] .lx-go .i,.lp[dir="rtl"] .lx-ab .i,.lp[dir="rtl"] .lx-pa .i,.lp[dir="rtl"] .top nav a .i{transform:scaleX(-1)}
-.lp[dir="rtl"] .lx-more:hover .i,.lp[dir="rtl"] .lx-nc:hover .lx-go .i{transform:scaleX(-1) translateX(3px)}
+.lp[dir="rtl"] .lx-more .i,.lp[dir="rtl"] .lx-go .i,.lp[dir="rtl"] .lx-ab .i,.lp[dir="rtl"] .lx-pa .i,.lp[dir="rtl"] .lx-aib>.i,.lp[dir="rtl"] .top nav a .i{transform:scaleX(-1)}
+.lp[dir="rtl"] .lx-more:hover .i,.lp[dir="rtl"] .lx-aib:hover>.i,.lp[dir="rtl"] .lx-nc:hover .lx-go .i{transform:scaleX(-1) translateX(3px)}
 .lp[dir="rtl"] .lx-wr i{left:auto;right:0;margin:-2.5px -3px 0 0;animation-name:lx-go-r}
 @keyframes lx-go-r{0%{transform:translateX(0);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translateX(-100cqw);opacity:0}}
 .lpe[dir="rtl"] .lx-shot::after{background:linear-gradient(270deg,transparent calc(100% - 56px),#0c0c0e),linear-gradient(180deg,transparent calc(100% - 72px),#0c0c0e)}
@@ -877,7 +878,7 @@ html[data-pn] .lx-go .lpe.hero-e .emb.pwin{animation:lx-win 1.3s cubic-bezier(.2
 @container lpr (max-width:900px){
 .lpe{padding:0 16px 48px}
 .lpe .lx-h .stg .rel{transform:scale(.64)}
-.lp .top .brand{margin-right:auto}
+.lp .top .brand{margin-inline-end:auto}
 .lp .lx-bg{display:inline-flex}
 .lp .steps{grid-template-columns:1fr 1fr}
 .lpe .lx-shw{grid-template-columns:1fr;gap:24px;margin-top:24px}
@@ -1050,8 +1051,6 @@ html[data-pn] .lx-go .lpe.hero-e .emb.pwin{animation:lx-win 1.3s cubic-bezier(.2
 .lp .lx-tabs .lx-tab{flex:none;white-space:nowrap}
 .lp .lx-atabs{justify-content:safe center;flex-wrap:nowrap;max-width:100%}
 .lp .lx-atabs .lx-tab{flex:none;white-space:nowrap}
-.lp .lx-soon{font-style:normal;height:20px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;font:500 11px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.02em;background:color-mix(in srgb,var(--text) 9%,transparent);color:var(--sec)}
-.lp .lx-tab[aria-selected="true"] .lx-soon{background:color-mix(in srgb,var(--ink) 14%,transparent);color:var(--ink)}
 .lp .lx-acap{max-width:600px;min-height:56px;margin:12px 0 4px;text-align:center;font-size:18px;line-height:28px;letter-spacing:-.01em;color:color-mix(in srgb,var(--text) 90%,var(--bg));text-wrap:balance}
 .lp .apf{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lp .lx-plat{display:flex;flex-direction:column;gap:24px;margin-top:56px;padding:32px;border:1px solid var(--hair);border-radius:24px;background:var(--surface)}
@@ -1126,12 +1125,13 @@ html[data-pn] .lx-go .lpe.hero-e .emb.pwin{animation:lx-win 1.3s cubic-bezier(.2
 .lp .lx-ptr+.lx-ptr{border-top:1px solid var(--hair)}
 .lp .lx-ptr.hd{padding-top:10px;padding-bottom:10px;font-size:13px;line-height:20px;color:var(--muted)}
 .lp .lx-ptr b{font-size:16px;font-weight:500;color:var(--text)}
+.lp[dir="rtl"] .lx-ptr b{text-align:right}
 .lp .lx-ptr span:nth-child(2){color:var(--text)}
 .lp .lx-ptn{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:20px auto 0;font-size:14px;line-height:20px;color:var(--sec);text-align:center}
 .lp .lx-st3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lp .lx-st3{gap:12px}
 .lp .lx-sc{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:20px;background:var(--surface);overflow:hidden;text-align:start}
-.lp .lx-sv{position:relative;display:grid;place-items:center;height:136px;padding:0 24px;border-bottom:1px solid var(--hair);background:radial-gradient(circle,color-mix(in srgb,var(--text) 14%,transparent) 1px,transparent 1.5px) 0 0/12px 12px,var(--bg)}
+.lp .lx-sv{position:relative;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;height:136px;padding:0 24px;border-bottom:1px solid var(--hair);background:radial-gradient(circle,color-mix(in srgb,var(--text) 14%,transparent) 1px,transparent 1.5px) 0 0/12px 12px,var(--bg)}
 .lp .lx-sv::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,var(--bg) 35%,transparent 80%);pointer-events:none}
 .lp .lx-sr{position:relative;z-index:1;display:flex;align-items:center;gap:10px;width:100%;max-width:320px;height:48px;padding:0 8px 0 14px;border:1px solid var(--hair);border-radius:12px;background:var(--surface);color:var(--muted);font-size:14px;line-height:20px}
 .lp .lx-sr>svg{flex:none}
@@ -1469,9 +1469,9 @@ html[data-pn] .lx-go .lpe.hero-e .emb.pwin{animation:lx-win 1.3s cubic-bezier(.2
 @container lpr (max-width:1100px){.lp .dx-tocm{display:flex}.lp .dx-ns,.lp .dx-nav{display:none}.lp.dx-side{padding:8px 24px}}
 @container lpr (max-width:700px){.lp.dx-side{padding:8px 16px}.lp .dx-stg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .lx-docp>.lp>.wrap{max-width:1392px}
-@container lpr (min-width:1280px){.lx-docp .lp .top nav{position:absolute;left:50%;transform:translateX(-50%);margin:0}.lx-docp .lp .top .brand{margin-right:0}.lx-docp .lp .top .dx-badge{margin-right:auto}}
-.lx-docp .lp .top .brand{margin-right:0}
-.lx-docp .lp .top .dx-badge{margin-right:auto}
+@container lpr (min-width:1280px){.lx-docp .lp .top nav{position:absolute;left:50%;transform:translateX(-50%);margin:0}.lx-docp .lp .top .brand{margin-inline-end:0}.lx-docp .lp .top .dx-badge{margin-inline-end:auto}}
+.lx-docp .lp .top .brand{margin-inline-end:0}
+.lx-docp .lp .top .dx-badge{margin-inline-end:auto}
 .lp .dx-badge{display:inline-flex;align-items:center;height:24px;margin-inline-start:4px;padding:0 9px;border-radius:8px;background:var(--step);font-size:13px;line-height:18px;font-weight:500;color:var(--sec)}
 .lp .dx-hero h1{max-width:none}
 .lp .dx-s.dx-s0{padding-top:24px}
