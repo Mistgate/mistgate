@@ -182,7 +182,7 @@ Nobody has the preset until you give it out, and the resolver is off on every no
 4. Get the AmneziaWG key and the TrustTunnel link again, as described below.
 5. If everything opens, switch the resolver on at the other nodes and give the preset to the other people.
 
-Switch the resolver on at a node in Russia after the first good check abroad. The node finds the addresses itself, so intercepted queries to well-known DNS servers do not affect it, and it checks a suspicious answer with Quad9 and Cloudflare over encrypted DNS. Leave **DNS resolvers for this node** at the server's own resolver: with its own list the node asks only that. The resolver cannot recognise a forgery that looks exactly like a real answer. It does not open sites blocked by name or IP.
+Switch the resolver on at a node in Russia after the first good check abroad. Normally the node finds the addresses itself, and then intercepted queries to well-known DNS servers do not affect it. It checks a suspicious answer with Quad9 and Cloudflare over encrypted DNS. Leave **DNS resolvers for this node** at the server's own resolver: with its own list the node asks only that. The resolver cannot recognise a forgery that looks exactly like a real answer. It does not open sites blocked by name or IP.
 
 In the app and in the `.conf` file the node's address looks like `192.0.2.53`, and with ad blocking like `192.0.2.54`. It is the same on all nodes and answers only inside the VPN.
 
