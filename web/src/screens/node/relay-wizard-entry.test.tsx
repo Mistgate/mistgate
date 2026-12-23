@@ -425,6 +425,29 @@ describe("the run", () => {
     expect(bar.getAttribute("aria-valuenow")).toBe("100");
   });
 
+  it.each([
+    ["plain WireGuard alone", false, false],
+    ["plain WireGuard and VLESS", true, true],
+    ["plain WireGuard is on, VLESS is not", true, false],
+  ])("the end promises the next subscription update only when it brings something: %s", async (_name, vless, says) => {
+    serversGo();
+    const wg = cand("de1", { inboundId: "inb_de1_wg", profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp", port: 51842 });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [...(vless ? [cand("de1", {})] : []), wg] });
+    if (vless && !says) {
+      const { ConnectError, Code } = await import("@connectrpc/connect");
+      createRelay.mockRejectedValueOnce(new ConnectError("timeout", Code.Unavailable)); // VLESS goes first
+    }
+    await mount(msk1());
+    await pickNodes("de1");
+    await next();
+    await click(buttonIn(dialog(), "Check and turn on"));
+    await settle();
+    const rows = [...dialog().querySelectorAll("[role=group][aria-label=de1] [data-state]")].map((r) => r.getAttribute("data-state"));
+    expect(rows).toEqual(vless ? [says ? "ok" : "bad", "ok"] : ["ok"]);
+    expect(dialog().textContent).toContain("msk1 now carries 1 more node");
+    expect([...dialog().querySelectorAll(".wy-lead")].map((p) => p.textContent)).toEqual(says ? ["People get the new ways with the next subscription update"] : []);
+  });
+
   it("a node that did not come up is said in its own line, and the end counts the nodes that are on", async () => {
     serversGo();
     const { ConnectError, Code } = await import("@connectrpc/connect");

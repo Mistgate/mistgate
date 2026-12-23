@@ -18,7 +18,7 @@ import { bridgeNote } from "@/lib/relay-bridge";
 import { shownAs } from "@/lib/series";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
-import { dismissJob, isWatched, jobOf, retryItem, startJob, stopJob, useJob, watch, type Job } from "./relay-job";
+import { dismissJob, isWatched, jobOf, reachesPeople, retryItem, startJob, stopJob, useJob, watch, type Job } from "./relay-job";
 import type { Entry } from "./relay-run";
 import { Cb, glyph, info, link, serverRows, tick, type Row } from "./relay-servers";
 import { waysDemo } from "./ways-demo";
@@ -460,7 +460,7 @@ function Run({ job, stopped, onOther, onTake }: { job: Job; stopped: boolean; on
       {over && job.state === "finished" && (
         <>
           <p className="wy-res">{job.on === n ? t("wy.wz.res.ok", { exit, entry }) : job.on > 0 ? t("wy.wz.res.part", { exit, k: job.on, n }) : t("wy.wz.res.bad", { exit })}</p>
-          {job.on > 0 && <p className="wy-lead">{t("wy.wz.res.next")}</p>}
+          {reachesPeople(job) && <p className="wy-lead">{t("wy.wz.res.next")}</p>}
           {job.on < n && (
             <div>
               <Button size="md" onClick={onOther}>

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Candidate, RelayMsg } from "@/lib/relay";
+import { shownAs } from "@/lib/series";
 import { runOne, type Entry, type Run, type RunCtx } from "./relay-run";
 
 // The run of "Make reachable from…" (relay-wizard.tsx) outlives its window: the relays of a run are made and turned on one after another, and the owner may
@@ -41,6 +42,9 @@ const put = (job: Job) => {
 };
 /** The slot of one exit of the queue of an entry: the same exit in the queue of another entry, or in its own wizard, is another run. */
 export const batchKey = (entryId: string, exitId: string) => `${entryId}>${exitId}`;
+
+/** The run turned on a server that comes to people with the subscription: plain WireGuard does not, its files are handed out by hand. */
+export const reachesPeople = (job?: Job) => !!job?.items.some((i) => job.runs[i.c.inboundId]?.tone === "ok" && shownAs(i.c) !== "wg");
 
 export const jobOf = (exitId: string): Job | undefined => jobs.get(exitId);
 

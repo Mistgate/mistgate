@@ -354,6 +354,28 @@ describe("the wizard Make reachable", () => {
     expect(got()).toBeNull();
   });
 
+  it.each([
+    ["plain WireGuard alone", [], false],
+    ["plain WireGuard and VLESS", ["inb_x"], true],
+    ["plain WireGuard is on, VLESS is not", ["inb_x"], false],
+  ])("the end promises the next subscription update only when it brings something: %s", async (name, more, says) => {
+    listRelays.mockResolvedValue({ relays: [] });
+    const wg = cand({ inboundId: "inb_wg", profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp" });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [...more.map(() => cand({})), wg] });
+    search = { tab: "ways", add: "via:nod_msk1" };
+    await mount(de1());
+    finishOk();
+    const { ConnectError, Code } = await import("@connectrpc/connect");
+    if (name.endsWith("is not")) createRelay.mockRejectedValueOnce(new ConnectError("timeout", Code.Unavailable)); // VLESS goes first
+    await click(buttonIn(dialog(), "Check and turn on"));
+    await settle();
+    expect(step()).toBe("4");
+    expect(createRelay).toHaveBeenCalledTimes(more.length + 1);
+    expect([...dialog().querySelectorAll("[data-testid=wizard-run-row]")].at(-1)!.getAttribute("data-state")).toBe("ok");
+    expect([...dialog().querySelectorAll(".wy-lead")].map((p) => p.textContent).includes("People get the new servers with the next subscription update")).toBe(says);
+    expect([...dialog().querySelectorAll(".wy-lead")].every((p) => p.textContent)).toBe(true);
+  });
+
   it("a server can be taken out of the run: the count and the call follow", async () => {
     listRelays.mockResolvedValue({ relays: [] });
     listRelayCandidates.mockResolvedValue({
