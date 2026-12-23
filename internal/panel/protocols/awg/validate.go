@@ -264,7 +264,7 @@ func validate(s Settings) []protocols.FieldError {
 			add("/obfuscation/persistent_keepalive", "invalid", err.Error())
 		case s.Version == Version20 && r.lo != r.hi:
 			add("/obfuscation/persistent_keepalive", "not_in_version", "AmneziaWG 2.0 takes a single number of seconds")
-		case s.Version == VersionWG && r.lo != r.hi:
+		case s.Version == VersionWG && strings.Contains(o.PersistentKeepalive, "-"): // "25-25" too: the .conf gets it as written
 			add("/obfuscation/persistent_keepalive", "not_in_wg", "WireGuard takes one number of seconds, not a range")
 		}
 	}
