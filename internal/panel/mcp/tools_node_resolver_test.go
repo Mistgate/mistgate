@@ -90,4 +90,7 @@ func TestNodeUpdateRussiaOldAgentApply(t *testing.T) {
 	if got := applyError(t, s, "node_update", p.ConfirmToken); !strings.Contains(got, "agent too old") {
 		t.Fatalf("old agent: %q", got)
 	}
+	if out := storedPlan(t, e, p.PlanID).OutcomeCode; out != "agent_too_old" {
+		t.Fatalf("outcome of the plan: %q", out)
+	}
 }
