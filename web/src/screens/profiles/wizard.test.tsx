@@ -38,6 +38,8 @@ const mtSchema = JSON.stringify({ type: "object", properties: { port: { type: "i
 // test has it only where a test asks for it (a Cloudflare panel has none)
 const mistSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10 }, sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20 } } });
 let withMist = false;
+let profileList: Record<string, unknown>[] = [];
+let previewWarnings: Record<string, unknown>[] = [];
 let withCustom = false; // a protocol this wizard has no task for
 let onlyProtocols: string[] | null = null;
 vi.mock("@/lib/api", async (orig) => ({
@@ -56,8 +58,8 @@ vi.mock("@/lib/api", async (orig) => ({
           ...(withCustom ? [{ id: "custom", displayName: "Custom", settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 444 }), apps: [] }] : []),
         ].filter((p) => !onlyProtocols || onlyProtocols.includes(p.id)),
       }),
-    listProfiles: () => Promise.resolve({ profiles: [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }] }),
-    previewProfile: () => Promise.resolve({ errors: previewErrors, warnings: [], clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
+    listProfiles: () => Promise.resolve({ profiles: profileList }),
+    previewProfile: () => Promise.resolve({ errors: previewErrors, warnings: previewWarnings, clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
     createProfile: (...a: unknown[]) => createProfile(...a),
     createInbound: (...a: unknown[]) => createInbound(...a),
     getProfile: (...a: unknown[]) => getProfile(...a),
@@ -87,8 +89,8 @@ vi.mock("@tanstack/react-router", () => ({
     } else away(o);
     return Promise.resolve();
   },
-  Link: ({ children, to, className, onClick }: { children?: ReactNode; to: string; className?: string; onClick?: (e: unknown) => void }) => (
-    <a href={to} className={className} onClick={onClick}>
+  Link: ({ children, to, className, onClick, search: next }: { children?: ReactNode; to: string; className?: string; onClick?: (e: unknown) => void; search?: unknown }) => (
+    <a href={to} data-search={JSON.stringify(typeof next === "function" ? next(search) : next)} className={className} onClick={onClick}>
       {children}
     </a>
   ),
@@ -106,6 +108,8 @@ let host: HTMLDivElement | null = null;
 beforeEach(() => {
   search = {};
   previewErrors = [];
+  previewWarnings = [];
+  profileList = [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }];
   withMist = false;
   onlyProtocols = null;
   withCustom = false;
@@ -863,6 +867,73 @@ describe("plain WireGuard", () => {
     expect(JSON.stringify([createProfile.mock.calls, createInbound.mock.calls, search]) + document.body.innerHTML).not.toContain(secret);
   });
 
+  it("sends what is typed: the MTU as a number, the keepalive on its own, and neither an emptied network nor an emptied keepalive", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await type(field("MTU"), "1300");
+    await type(field("Persistent keepalive"), "40");
+    await type(field("IPv4 network"), "10.66.8.0/22");
+    await type(field("IPv4 network"), "");
+    await type(field("IPv6 network"), "fd66::/64");
+    await make();
+    const settings = JSON.parse(sent().settingsJson);
+    expect(settings).toEqual({ version: "wg", port: settings.port, mtu: 1300, subnet6: "fd66::/64", obfuscation: { persistent_keepalive: "40" } });
+    createProfile.mockClear();
+    act(() => root!.unmount());
+    host!.remove();
+    await mount();
+    await click(button("Advanced"));
+    await type(field("Persistent keepalive"), "");
+    expect(field("Persistent keepalive")!.value).toBe("");
+    await make();
+    expect(JSON.parse(sent().settingsJson).obfuscation).toEqual({});
+  });
+
+  it("says what the server warns of, and shows a refusal of a field it does not have", async () => {
+    previewWarnings = [
+      { pointer: "/mtu", code: "mtu_ipv6_min", message: "", params: { mtu: "1200" } },
+      { pointer: "/obfuscation/persistent_keepalive", code: "keepalive_over_nat", message: "", params: { max: "40" } },
+    ];
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await settle();
+    expect(text()).toContain("MTU 1200 is below 1280: a config with an IPv6 route will not come up in the app.");
+    expect(text()).toContain("Keepalive 40 s is longer than the UDP timeout of many NATs");
+    act(() => root!.unmount());
+    host!.remove();
+    previewErrors = [
+      { pointer: "/obfuscation/persistent_keepalive", code: "invalid", message: "", params: {} },
+      { pointer: "/engine/other", code: "", message: "something else is wrong", params: {} },
+    ];
+    await mount();
+    await settle();
+    expect(text()).toContain("something else is wrong");
+    await type(field("Persistent keepalive"), "70000");
+    await settle();
+    expect(text()).toContain("up to 65535"); // one number already: it is too big, not a range
+    await type(field("Persistent keepalive"), "20-30");
+    await settle();
+    expect(text()).toContain("WireGuard takes one number of seconds, not a range");
+  });
+
+  it("a group with AmneziaWG only still lacks WireGuard, and no one is promised a key of their own", async () => {
+    profileList = [
+      { id: "prf_awg", name: "AWG 3.1", protocol: "awg", awgVersion: "3.1" },
+      { id: "prf_wg", name: "NAS", protocol: "awg", awgVersion: "wg" },
+    ];
+    groupList = [group("grp_f", "friends", 14, ["prf_awg"]), group("grp_h", "family", 9, ["prf_wg"])];
+    search = { protocol: "wg" };
+    await mount();
+    await next();
+    await next();
+    const ticked = (name: string) => [...document.querySelectorAll("[role=checkbox]")].find((x) => x.textContent?.includes(name))?.getAttribute("aria-checked");
+    expect([ticked("friends"), ticked("family")]).toEqual(["true", "false"]);
+    expect(text()).toContain("People cannot get this key themselves");
+    expect(text()).not.toContain("get nothing");
+  });
+
   it("an AmneziaWG .conf is not for this form, a WireGuard one is not for AmneziaWG's: each says so and takes nothing", async () => {
     search = { protocol: "wg" };
     await mount();
@@ -873,13 +944,16 @@ describe("plain WireGuard", () => {
     expect(button("Fill in")).toBeUndefined();
     act(() => root!.unmount());
     host!.remove();
-    search = { protocol: "awg" };
+    search = { protocol: "awg", node: "nod_1" };
     await mount();
     await click(button("All settings"));
     await click(button("Paste .conf"));
     await paste(wgConf);
     expect(document.querySelector(".wg-n")?.textContent).toContain("This is plain WireGuard");
-    expect(button("Make a WireGuard profile")).toBeDefined();
+    expect(button("Make a WireGuard profile")?.dataset.search).toBe('{"node":"nod_1","protocol":"wg"}'); // still that node's
+    await click(button("Paste .conf"));
+    await click(button("Paste .conf"));
+    expect(area()!.value).toBe(""); // closed, the box forgets the text and the keys in it
     expect(generateObfuscation).not.toHaveBeenCalled();
   });
 });

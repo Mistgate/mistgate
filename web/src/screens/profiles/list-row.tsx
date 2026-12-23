@@ -248,7 +248,7 @@ function Opened({ id, p, info, servers, nodes, owner, t }: { id: string; p: Prof
         </ul>
       )}
       <div className="pq-da">
-        <p>{[settingsLine(p, info, t), ...(shownAs(p) === "wg" && detail.data?.awgKeys ? [t.n("pf.d.keys", detail.data.awgKeys)] : [])].join(" · ")}</p>
+        <p>{[settingsLine(p, info, t), ...(detail.data?.awgKeys ? [t.n("pf.d.keys", detail.data.awgKeys)] : [])].join(" · ")}</p>
         <span>
           {owner && nodes.size > p.nodeCount && (
             <Lnk className={buttonClass("secondary", "md")} to="/profiles/$id" params={{ id: p.id }} search={{ tab: "servers", put: true }}>

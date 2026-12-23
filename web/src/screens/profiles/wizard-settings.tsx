@@ -221,14 +221,14 @@ export function SettingsStep(p: SettingsProps) {
             {wg && (
               <div className="pw-row">
                 <div className="pw-lb">
-                  <b>{t("wiz.wg.egress")}</b>
+                  <b>{t("node.profiles.egress")}</b>
                   <span>{t("profiles.f.awg.egress.hint")}</span>
                 </div>
                 <div className="pw-ct">
-                  <div className="pw-seg" role="radiogroup" aria-label={t("wiz.wg.egress")}>
+                  <div className="pw-seg" role="radiogroup" aria-label={t("node.profiles.egress")}>
                     {["direct", "warp"].map((v) => (
                       <button key={v} type="button" role="radio" aria-checked={p.settings.egress === v} onClick={() => p.onSettings({ ...p.settings, egress: v })}>
-                        {v === "warp" ? "WARP" : t("wiz.wg.direct")}
+                        {v === "warp" ? "WARP" : t("node.profiles.egress.direct")}
                       </button>
                     ))}
                   </div>
@@ -257,10 +257,10 @@ export function SettingsStep(p: SettingsProps) {
           <div className={cx("pw-adv", open && "open", changed > 0 && !wg && "has ch", errors > 0 && "has err")}>
             <button type="button" className="pw-advh pw-all" aria-expanded={open} onClick={() => p.onAll(!p.all)}>
               <Gl d={P.next} />
-              <span className="t">{t(wg ? "wiz.wg.more" : "wiz.all")}</span>
+              <span className="t">{t(wg ? "pf.st.advanced" : "wiz.all")}</span>
               <em>{errors > 0 ? t.n("profiles.errors", errors) : changed > 0 && !wg ? t("profiles.changed", { n: changed }) : ""}</em>
             </button>
-            {open && wg && <WgAdvanced settings={p.settings} problems={p.problems} onChange={p.onSettings} />}
+            {open && wg && <WgAdvanced settings={p.settings} problems={p.problems} warnings={p.advice?.warnings ?? []} onChange={p.onSettings} />}
             {open && !wg && (
               <div className="pw-advb pw-def">
                 <p className="pw-q1">{t(own ? "wiz.allLeadOwn" : "wiz.allLead")}</p>

@@ -50,11 +50,11 @@ export const asVersion = (v: unknown): AwgVersion => (v === "2.0" || v === "wg" 
 
 // ---- plain WireGuard ----
 
-/** The keepalive of a WireGuard profile's settings: 25 seconds when they hold no block, as the server fills it in. */
-export const wgKeepalive = (settings: Json): string => String((isObj(settings.obfuscation) ? settings.obfuscation.persistent_keepalive : undefined) ?? "25");
+/** The keepalive of a WireGuard profile's settings as its field shows it: 25 when they never had one, "" while the field is empty. */
+export const wgKeepalive = (settings: Json): string => (isObj(settings.obfuscation) && "persistent_keepalive" in settings.obfuscation ? String(settings.obfuscation.persistent_keepalive ?? "") : "25");
 
-/** WireGuard settings with this keepalive: it lives in the obfuscation block, whose other fields the server keeps neutral. */
-export const withWgKeepalive = (settings: Json, seconds: string): Json => ({ ...settings, obfuscation: { ...(isObj(settings.obfuscation) && settings.obfuscation), persistent_keepalive: seconds } });
+/** WireGuard settings with this keepalive: it lives in the obfuscation block, whose other fields the server keeps neutral. An empty one is not sent: the server puts 25. */
+export const withWgKeepalive = (settings: Json, seconds: string): Json => ({ ...settings, obfuscation: { ...(isObj(settings.obfuscation) && settings.obfuscation), persistent_keepalive: seconds || undefined } });
 
 /** Platforms the "add a device" dialogs offer (device.proto: CreateAwgDeviceRequest.platform). */
 export const platforms = ["ios", "android", "windows", "macos", "linux", "other"] as const;
@@ -174,7 +174,9 @@ export function parseAwgConf(text: string): ConfImport {
       continue;
     }
     if (!k) {
-      out.unknown.push(line.slice(0, eq).trim().slice(0, 40));
+      // only what looks like a parameter's name is named: a key broken over two lines must not be shown
+      const name = line.slice(0, eq).trim();
+      if (/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(name)) out.unknown.push(name);
       continue;
     }
     seen.add(key);
@@ -199,7 +201,7 @@ export function parseAwgConf(text: string): ConfImport {
   if (out.kind === "wg") {
     const { persistent_keepalive: k } = out.obfuscation;
     const ka = typeof k === "string" && /^\d+$/.test(k) ? { persistent_keepalive: k } : {};
-    return { ...out, version: "wg", obfuscation: ka, filled: [...(out.mtu ? ["MTU"] : []), ...("persistent_keepalive" in ka ? ["PersistentKeepalive"] : [])] };
+    return { ...out, version: "wg", ...(k !== undefined && !("persistent_keepalive" in ka) && { ignored: [...out.ignored, "PersistentKeepalive"] }), obfuscation: ka, filled: [...(out.mtu ? ["MTU"] : []), ...("persistent_keepalive" in ka ? ["PersistentKeepalive"] : [])] };
   }
   out.version = out.kind === "3.1" ? "3.1" : "2.0";
   // our own render omits RandomTrailers when it is off, so a 3.x file without the line means off, not "keep the form's value"
