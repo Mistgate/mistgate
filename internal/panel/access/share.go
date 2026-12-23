@@ -131,14 +131,16 @@ func suggestShareName(address string, specs []plugin.InboundSpec) string {
 
 // shareLeft is what the admin should know when old leaves its TCP port (it moves or is switched off): the services left there could
 // share the port only with its site, which strangers were shown, and now one of them alone gets the port. nil when they still can,
-// when at most one is left, and when they could not share it before either.
-func shareLeft(node string, old plugin.InboundSpec, others []nodeListen) *adminv1.StatusReason {
+// when at most one is left, and when they could not share it before either. extra are the routes the node adds to these inbounds
+// itself (nodeRoutes): a site of its own keeps the port shared.
+func shareLeft(node string, old plugin.InboundSpec, others []nodeListen, extra func([]plugin.InboundSpec) []plugin.TCPExtraRoute) *adminv1.StatusReason {
 	left := enabledSpecs(others, old.ID)
 	port := old.Listen.Port
-	if !plugin.TCPSharePlan(append(slices.Clone(left), old))[port].Front() {
+	before := append(slices.Clone(left), old)
+	if !plugin.TCPSharePlan(before, extra(before)...)[port].Front() {
 		return nil
 	}
-	share := plugin.TCPSharePlan(left)[port]
+	share := plugin.TCPSharePlan(left, extra(left)...)[port]
 	if len(share.Routes) < 2 || share.Front() {
 		return nil
 	}

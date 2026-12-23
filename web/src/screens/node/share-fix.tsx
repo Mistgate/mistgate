@@ -6,7 +6,7 @@ import { Notice } from "@/components/ui/notice";
 import { TextField } from "@/components/ui/text-field";
 import { useT } from "@/i18n";
 import { shareRefusalText } from "@/lib/errors";
-import { sharedNote } from "@/lib/port-check";
+import { portNotes, sharedNote } from "@/lib/port-check";
 import { dnsLine, dnsRecord, shareFreePort, shareName, shareOffer, validShareName, type ShareCode } from "@/lib/tcpshare";
 import type { InboundCheck } from "./inbound-check";
 
@@ -120,7 +120,8 @@ export function ShareFix({
 
 /**
  * What a check that passed has to say about the port the profile stands on before the click: it shares the port (who restarts, the
- * name it answers to and the DNS record that name needs) or one of the services shows another site. Nothing when the port is its own.
+ * name it answers to and the DNS record that name needs), one of the services shows another site, or the services left on the port it
+ * leaves can share it no more. Nothing when the port is its own.
  * `foreign`: the profile shows a site of somebody else's (a target set on the node), so its name is nothing to point a DNS record at.
  */
 export function ShareNotes({ check, node, foreign = false }: { check: InboundCheck; node: { name: string; address: string }; foreign?: boolean }) {
@@ -128,7 +129,8 @@ export function ShareNotes({ check, node, foreign = false }: { check: InboundChe
   if (check.state !== "ok") return null;
   const shared = check.warnings.find((w) => w.code === "tcp_port_shared");
   const faces = check.warnings.filter((w) => w.code === "share_two_faces");
-  if (!shared && faces.length === 0) return null;
+  const lost = portNotes(t, check.warnings.filter((w) => w.code === "share_default_lost"));
+  if (!shared && faces.length === 0 && lost.length === 0) return null;
   const name = check.inbound?.tlsServerName ?? "";
   const own = foreign || !name || shareName(name) === shareName(node.address);
   return (
@@ -144,6 +146,11 @@ export function ShareNotes({ check, node, foreign = false }: { check: InboundChe
       {faces.map((w) => (
         <Notice key={w.params.profile} className="items-start">
           {sharedNote(t, w)}
+        </Notice>
+      ))}
+      {lost.map((text) => (
+        <Notice key={text} tone="warn" className="items-start">
+          {text}
         </Notice>
       ))}
       {shared && !own && <DnsHint name={name} nodeAddress={node.address} />}

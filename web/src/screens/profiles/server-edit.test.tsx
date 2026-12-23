@@ -82,4 +82,16 @@ describe("the edit row of a server on the Profiles screen", () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({ inboundId: "inb_v", tlsServerNameOverride: "vpn.example.com", portOverride: undefined });
   });
+
+  it("says before the save that the services left on the port can share it no more", async () => {
+    await mount(vless);
+    updateInbound.mockResolvedValue({ inbound: { port: 8443 }, warnings: [{ code: "share_default_lost", params: { node: "de1", port: "443", profiles: "Other site, Telegram" } }], freePort: 0 });
+    const input = document.querySelector("input") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "8443");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(document.querySelector("[data-testid=share-notes]")?.textContent).toContain("only one of Other site, Telegram runs"));
+    expect(updateInbound.mock.calls.every(([r]) => (r as { validateOnly?: boolean }).validateOnly)).toBe(true);
+  });
 });

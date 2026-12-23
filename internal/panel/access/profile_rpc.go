@@ -1545,12 +1545,11 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 		}
 	}
 	if oldEnabled && oldErr == nil && (!in.Enabled || oldSpec.Listen.Port != spec.Listen.Port) {
-		// a subscription host or a mirror brings a site of its own to its port
-		role, err := s.reservedRelayPort(ctx, f.Node.ID, oldSpec.Listen.Network, oldSpec.Listen.Port)
+		n, err := s.st.Node(ctx, f.Node.ID)
 		if err != nil {
-			return nil, err
+			return nil, s.internal("get node", err)
 		}
-		if w := shareLeft(f.Node.Name, oldSpec, others); w != nil && role == "" {
+		if w := shareLeft(f.Node.Name, oldSpec, others, s.nodeRoutes(n)); w != nil {
 			warnings = append(warnings, w)
 		}
 	}

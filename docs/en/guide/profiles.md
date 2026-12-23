@@ -262,6 +262,7 @@ A warning does not stop the button. These are the ones:
 - `hy2_decoy_paused`, when a VLESS profile on a TCP port is added next to a Hysteria2 profile whose site uses that port (TCP 443 by default), or the other way round. The dialog names both profiles and says that the Hysteria2 site is off while VLESS holds the port. See [VLESS and Hysteria2 on one node](vless-and-hysteria2.md).
 - `hy2_site_taken` and `hy2_site_taken_mtproto`, when TrustTunnel or MTProto on a TCP port is added next to a Hysteria2 profile whose site uses that port, or the other way round. The Hysteria2 site gives the port up to them.
 - `tcp_port_shared` and `share_two_faces`, when the profile stands on a TCP port that other services share by name, and when one of them shows another site. See [One 443 for everyone](shared-port.md).
+- `share_default_lost`, when a server moves off a shared TCP port or is switched off and was the only one there with the node's own site: the services left cannot share the port, and only one of them runs.
 
 The same codes come back from the API and the MCP server, as "code: key=value&key=value", so scripts can read them too. See [API](../reference/api.md).
 

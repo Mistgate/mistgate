@@ -300,6 +300,13 @@ describe("the servers", () => {
     expect(update).toBeDefined();
     act(() => root?.unmount());
     host?.remove();
+    // what the panel warns of is said, not only "Saved"
+    await draw("hy1.servers.menu");
+    vi.spyOn(profiles, "updateInbound").mockResolvedValue({ warnings: [{ code: "share_default_lost", params: { node: "fi1", port: "443", profiles: "Other site, Telegram" } }] } as never);
+    await click(qa("[role=menuitem]").find((i) => i.textContent === "Turn off"));
+    expect(document.body.textContent).toContain("only one of Other site, Telegram runs");
+    act(() => root?.unmount());
+    host?.remove();
     await draw("hy1.servers.menu");
     const upd2 = spy(profiles, "updateInbound");
     await click(qa("[role=menuitem]").find((i) => i.textContent?.startsWith("Remove the node")));

@@ -45,7 +45,7 @@ describe("the share scenes", () => {
     expect(host.querySelectorAll("[data-testid=share-offer]")).toHaveLength(2);
     expect(host.querySelectorAll("[data-testid=share-refusal]")).toHaveLength(4);
     expect(host.querySelectorAll("[data-testid^=shared-port-]").length).toBeGreaterThanOrEqual(7);
-    expect(host.querySelectorAll("[data-testid=share-notes]")).toHaveLength(4);
+    expect(host.querySelectorAll("[data-testid=share-notes]")).toHaveLength(5);
     expect(host.textContent).not.toMatch(/\{\w+\}/);
   });
 });

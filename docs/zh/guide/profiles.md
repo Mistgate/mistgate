@@ -262,6 +262,7 @@ AmneziaWG 不需要证书，VLESS REALITY 也不需要，它会使用目标站�
 - `hy2_decoy_paused`：将 TCP 端口上的 VLESS 协议配置与使用此端口的 Hysteria2 站点一起部署（默认使用 TCP 443），或反向操作。对话框会列出两个协议配置，并说明 VLESS 占用端口时 Hysteria2 站点会关闭。请参阅[在同一节点上运行 VLESS 和 Hysteria2](vless-and-hysteria2.md)。
 - `hy2_site_taken` 和 `hy2_site_taken_mtproto`：将 TCP 端口上的 TrustTunnel 或 MTProto 与使用此端口的 Hysteria2 站点一起部署，或反向操作。Hysteria2 站点会把端口让给它们。
 - `tcp_port_shared` 和 `share_two_faces`：协议配置所在的 TCP 端口由多个服务按名称共用，以及其中一个服务展示的是别人的站点。见[一个 443，多个服务共用](shared-port.md)。
+- `share_default_lost`：从共用的 TCP 端口移走或关闭的服务器，是该端口上唯一展示节点自己站点的服务：剩下的服务无法共用端口，只有一个能运行。
 
 API 和 MCP 服务器也会返回相同代码，格式为「code: key=value&key=value」，因此脚本也可以读取。请参阅 [API](../reference/api.md)。
 
