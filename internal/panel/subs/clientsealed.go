@@ -99,10 +99,12 @@ func (h *handler) serveClientSealed(w http.ResponseWriter, r *http.Request, clie
 		h.decoy.ServeHTTP(w, r)
 		return
 	}
+	base := h.clientBase()
+	call.header.Set(submirror.BaseHeader, base)
 	sealed, err := q.Seal(call.status, call.header, call.body.Bytes())
 	if err != nil { // an answer too large
 		h.cfg.Log.Error("client API request failed", "code", "client_api_seal_failed", "err", err)
-		if sealed, err = q.Seal(http.StatusInternalServerError, nil, []byte(`{"error":"internal"}`)); err != nil {
+		if sealed, err = q.Seal(http.StatusInternalServerError, http.Header{submirror.BaseHeader: {base}}, []byte(`{"error":"internal"}`)); err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}

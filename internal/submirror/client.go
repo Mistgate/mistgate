@@ -29,6 +29,9 @@ const (
 	// ClientKeyLabel is the label of vault.Derive for the key the client seals its requests for. The apps keep the public half,
 	// and another label cuts off everyone whose panel is blocked; 1 is the generation of the key.
 	ClientKeyLabel = "mistgate client sealed/1"
+	// BaseHeader is the inner header of every sealed answer with the base that enrol gave. The key and the mirrors are only the word
+	// of the panel that named them, and a hostile one can name those of another panel; this says which one answered.
+	BaseHeader = "Mistgate-Base"
 	// ClientVersion is what a client says in "mirrors" of X-Mistgate-Caps when it knows this format.
 	ClientVersion = "2"
 	// MaxClientRequest is the largest sealed request.
@@ -115,7 +118,7 @@ func (q *ClientRequest) Seal(status int, header http.Header, body []byte) ([]byt
 		Status  int               `json:"status"`
 		Headers map[string]string `json:"headers"`
 	}{status, map[string]string{}}
-	for _, name := range []string{"Etag", "Retry-After"} {
+	for _, name := range []string{"Etag", "Retry-After", BaseHeader} {
 		if v := header.Get(name); v != "" {
 			head.Headers[name] = v
 		}
