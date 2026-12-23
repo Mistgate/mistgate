@@ -258,7 +258,10 @@ func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e: e
 
 // ForUser makes all sessions of one person share the resolver's limits (see engine.ForUser).
 func (w *egressWrap) ForUser(id string) engine.Egress {
-	return &egressWrap{engine.ForUser(w.e, id), w.h, "u:" + id} // also while off: it may be switched on during a session
+	if !w.h.serves() {
+		return engine.ForUser(w.e, id) // nothing of ours, but it may be switched on during the session, and names count per person
+	}
+	return &egressWrap{engine.ForUser(w.e, id), w.h, "u:" + id}
 }
 
 // client is the name a new session has in the resolver's limits.

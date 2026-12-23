@@ -227,7 +227,7 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 	}
 	out := engine.ForUser(in.out, cs.userID())
 	if on := in.e.env.NodeResolver; on != nil && on() {
-		// SERVFAIL and REFUSED are its failures; every other answer is about the name. The core gives a query 4 s in all.
+		// SERVFAIL and REFUSED are its failures; every other answer is about the name. The tunnel gives a query 4 s in all.
 		own, cancel := context.WithTimeout(ctx, 2*time.Second)
 		answer, err := exchange(own, out, net.JoinHostPort(dnsdefaults.NodeResolver, "53"), query)
 		cancel()
