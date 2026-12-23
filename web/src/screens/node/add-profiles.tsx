@@ -11,6 +11,7 @@ import { cx } from "@/lib/cx";
 import { agentLinked } from "@/lib/node-status";
 import type { Plain } from "@/lib/plain";
 import { portNotes, withNotes } from "@/lib/port-check";
+import { shownAs } from "@/lib/series";
 import { useTx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { refusalOf } from "@/screens/profiles/deploy";
@@ -140,7 +141,7 @@ export function AddProfilesList({ data, available, onClose, onForm }: { data: Pl
                           <G d={TICK} size={14} stroke={2.5} />
                         </i>
                       </span>
-                      <Mark k={kindOf(p.protocol)} />
+                      <Mark k={kindOf(shownAs(p))} />
                       <b title={profileLine(t, p)}>{p.name}</b>
                       <span className="pt-ct" />
                       {v.pending ? <em>{t("ps.pt.check")}</em> : <span className="mono nd-pap">{v.port}</span>}

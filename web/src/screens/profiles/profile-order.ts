@@ -3,17 +3,20 @@ import type { ListProfilesResponse, ProfileSummary } from "@/gen/mistgate/admin/
 import { useT } from "@/i18n";
 import { profiles } from "@/lib/api";
 import { useIsPhone } from "@/lib/media";
+import { shownAs } from "@/lib/series";
 import { useInlineOrder } from "../inline-order";
 import { profileSnapshotQuery } from "./profiles-data";
 import { byProtocol } from "./protocol-meta";
 
+const byShown = (a: ProfileSummary, b: ProfileSummary) => byProtocol(shownAs(a), shownAs(b));
+
 /** Use protocol order, preserving the server's name order within each protocol, for unranked profiles. */
 export function sortProfiles(rows: ProfileSummary[], saved: readonly string[] = []): ProfileSummary[] {
-  if (!saved.length) return rows.sort((a, b) => byProtocol(a.protocol, b.protocol));
+  if (!saved.length) return rows.sort(byShown);
   const ranks = new Map<string, number>();
   for (const [i, id] of saved.entries()) ranks.set(id, i);
   return rows.sort((a, b) =>
-    (ranks.get(a.id) ?? saved.length) - (ranks.get(b.id) ?? saved.length) || byProtocol(a.protocol, b.protocol),
+    (ranks.get(a.id) ?? saved.length) - (ranks.get(b.id) ?? saved.length) || byShown(a, b),
   );
 }
 

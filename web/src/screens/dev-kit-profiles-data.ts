@@ -4,7 +4,7 @@ import { SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 
 // Development only. The made-up fleet and the profiles of the redesign boards (PnProfiles, PnProfile), shared by the scenes of the list
 // and of the profile page: twelve nodes (de1, de2, de3, nl1, nl2, nl3, fi1, fi2, fi3, msk1, msk2, spb1; documentation addresses),
-// eleven profiles of six protocols (the board's twelfth, the DNS tunnel, has scenes of its own in dev-kit-dnstunnel.tsx), two groups
+// twelve profiles of seven protocols, plain WireGuard counted apart from AmneziaWG (the DNS tunnel has scenes of its own in dev-kit-dnstunnel.tsx), two groups
 // (family, friends), and what each node runs them with. What the panel would answer to GetChecks, GetFleetConnections and ListRelays for them, in the state a scene asks for.
 
 export const NOW = Math.floor(Date.now() / 1000);
@@ -32,6 +32,10 @@ type ProfileSpec = {
   id: string;
   name: string;
   protocol: string;
+  /** What the server says of a profile of the awg plugin: "3.1" | "2.0" | "wg". */
+  awgVersion?: string;
+  /** Its live keys, as GetProfile counts them. */
+  keys?: number;
   summary: string;
   port: number;
   sv: Record<string, Sv>;
@@ -55,8 +59,9 @@ export const PROFILES: ProfileSpec[] = [
   { id: "prf_vl1", name: "VLESS · 443", protocol: "vless", summary: "XHTTP 443 · REALITY", port: 443, sv: { de1: "ok", nl1: "ok", fi1: "ok", fi2: "ok" }, groups: ["friends"], people: 18, drops: [[3, "xhttp"]], relay: { de1: "msk1" } },
   { id: "prf_vl2", name: "VLESS · TCP", protocol: "vless", summary: "TCP 8443 · Vision · REALITY", port: 8443, sv: { de1: "ok", de3: "ok", nl1: "ok", nl2: "start", fi1: "ok" }, rounds: { nl1: 2 }, groups: ["family", "friends"], people: 23 },
   { id: "prf_vl3", name: "VLESS · CDN", protocol: "vless", summary: "WebSocket 2083 · TLS", port: 2083, sv: { nl1: "ok" }, groups: [], people: 0 },
-  { id: "prf_aw1", name: "AWG 3.1", protocol: "awg", summary: "UDP 47213 · AWG 3.1 · DNS", port: 47213, sv: { de1: "ok", nl1: "ok" }, groups: ["family"], people: 9, warnings: [{ code: "udp_blocked_on_node", params: { node: "nl1" } }], drops: [[0, "awg"], [2, "awg"], [3, "awg"]], relay: { de1: "msk1" } },
-  { id: "prf_aw2", name: "AWG 2.0", protocol: "awg", summary: "UDP 33183 · AWG 2.0 · QUIC", port: 33183, sv: { de1: "ok", nl3: "off" }, groups: ["family"], people: 3, drops: [[0, "awg"], [2, "awg"], [3, "awg"]] },
+  { id: "prf_aw1", name: "AWG 3.1", protocol: "awg", awgVersion: "3.1", summary: "UDP 47213 · AWG 3.1 · DNS", port: 47213, sv: { de1: "ok", nl1: "ok" }, groups: ["family"], people: 9, warnings: [{ code: "udp_blocked_on_node", params: { node: "nl1" } }], drops: [[0, "awg"], [2, "awg"], [3, "awg"]], relay: { de1: "msk1" } },
+  { id: "prf_aw2", name: "AWG 2.0", protocol: "awg", awgVersion: "2.0", summary: "UDP 33183 · AWG 2.0 · QUIC", port: 33183, sv: { de1: "ok", nl3: "off" }, groups: ["family"], people: 3, drops: [[0, "awg"], [2, "awg"], [3, "awg"]] },
+  { id: "prf_wg1", name: "Routers and NAS", protocol: "awg", awgVersion: "wg", keys: 3, summary: "UDP 51842 · WireGuard", port: 51842, sv: { de1: "ok", fi1: "ok" }, groups: ["family"], people: 9, drops: [[0, "awg"], [2, "awg"], [3, "awg"]], relay: { de1: "nl1" } },
   { id: "prf_tt1", name: "TrustTunnel · 443", protocol: "trusttunnel", summary: "TCP 443 · HTTP/2 · Let's Encrypt", port: 443, sv: { de1: "ok", nl1: "ok" }, groups: ["friends"], people: 4, drops: [[0, "unsupported"], [1, "unsupported"], [2, "unsupported"], [3, "unsupported"]] },
   { id: "prf_mi1", name: "Mist · 9443", protocol: "mist", summary: "TCP 9443 · HTTP/2 · Let's Encrypt", port: 9443, sv: { de1: "ok", nl1: "ok" }, groups: ["friends"], people: 2, drops: [[0, "unsupported"], [1, "unsupported"], [2, "unsupported"], [3, "unsupported"]] },
   { id: "prf_tg1", name: "Telegram · 8443", protocol: "mtproto", summary: "TCP 8443 · Fake TLS", port: 8443, sv: {}, groups: [], people: 0, drops: [[0, "unsupported"], [1, "unsupported"], [2, "unsupported"], [3, "unsupported"]] },
@@ -122,6 +127,7 @@ export const summaries = (versions: Versions = "") =>
     id: p.id,
     name: p.name,
     protocol: p.protocol,
+    awgVersion: p.awgVersion ?? "",
     summary: p.summary,
     nodeCount: Object.keys(p.sv).length,
     userCount: p.people,

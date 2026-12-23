@@ -11,7 +11,8 @@ import { App, InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb
 import { CountryVerdict } from "@/gen/mistgate/admin/v1/health_pb";
 import { BundleStatus } from "@/gen/mistgate/admin/v1/update_pb";
 import { isLang, setLang, useLang } from "@/i18n";
-import { awg as awgApi, groups as groupsApi, profiles as profilesApi } from "@/lib/api";
+import { awg as awgApi, groups as groupsApi, nodes as nodesApi, profiles as profilesApi, users as usersApi } from "@/lib/api";
+import { wgKeepalive, withWgKeepalive } from "@/lib/awg";
 import { setEffectsEnabled } from "@/lib/effects";
 import { checksQuery } from "@/lib/health";
 import { awaitingQuery } from "@/lib/integrations";
@@ -24,6 +25,7 @@ import { ENGINE } from "@/screens/dev-kit-profiles-data";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { ProfileNewScreen, type WizardDemo } from "@/screens/profiles/wizard";
 import { dnstunnel, hy2, trusttunnel, vless } from "@/screens/profiles/schema.fixtures";
+import type { TaskId } from "@/screens/profiles/wizard-model";
 import { emptyRun, type RunState } from "@/screens/profiles/wizard-run";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { groupsQuery, profileListQuery, protocolsQuery } from "@/screens/users/rpc";
@@ -38,7 +40,10 @@ import { ShellLayout } from "./shell";
 //   s2-awg-all (and AmneziaWG's own cards) | s2-port-bad | s2-name-empty | s2-name-taken | s2-loading (the preview not here yet)
 //   s3-fast | s3-phone | s3-router | s3-tt | s3-fixed (a domain written under fi3) | s3-self (the other way out taken) | s3-pick (two nodes ticked by hand) |
 //   s3-loading (the check not answered) | s3-none (no node) | s4 | s4-two (a group ticked off) | s4-none (nobody gets it) | s4-nogroup (no group in the panel)
-//   s5-run (the run half way) | s5-ok | s5-fail (de3 did not start) | s5-mend (a node refused: its port field) | s5-bad (the profile refused) | s5-nonodes
+//   t-wg | s2-wg | s2-wg-all (Advanced open) | s2-wg-bad (the server refused the keepalive and the networks) | s3-wg | s4-wg | s5-wg: plain WireGuard
+//   s5-run (the run half way) | s5-ok | s5-fail (fi1 did not start) | s5-mend (nodes refused: a port, a domain, only another try; a note of one that runs) |
+//   s5-bad (the profile refused) | s5-badgroups | s5-nonodes | s5-nogroups | s5-awg | s5-dns | s5-tt
+//   s5-wg-run | s5-wg-fail | s5-wg-full (a person with no place left, one with no limit) | s5-wg-long (long names): plain WireGuard, whose keys are given out by hand
 //   loading (the protocols not here yet) | noschema | helper | readonly (only the owner makes a profile)
 // Made-up data of the board: the nodes de1 … spb1 (twelve), the groups family and friends, example.com, documentation addresses.
 
@@ -61,6 +66,9 @@ const fleet: Spec[] = [
   { n: "msk2", cc: "RU", addr: "msk2.example.com", has: ["vless"], reach: "ok" },
   { n: "spb1", cc: "RU", addr: "spb1.example.com", has: ["vless"], reach: "part", dark: "Operator A" },
 ];
+
+/** The nodes of the last step's scenes. */
+const runFleet: Spec[] = [...fleet.filter((s) => ["de1", "nl1", "fi1", "msk1"].includes(s.n)), { n: "est1", cc: "EE", addr: "est1.example.com", has: [], reach: "ok" }, { n: "sg1", cc: "SG", addr: "sg1.example.com", has: [], reach: "ok" }];
 
 const nodeRow = (s: Spec) => ({
   id: nid(s.n),
@@ -96,7 +104,7 @@ const relay = (via: string, exit: string) => ({ id: `r_${via}_${exit}`, viaNodeI
 const awgSchema = JSON.stringify({
   type: "object",
   properties: {
-    version: { type: "string", enum: ["3.1", "2.0"], "x-widget": "segmented", title: "Protocol version", "x-group": "basics", "x-order": 10, "x-critical": true },
+    version: { type: "string", enum: ["3.1", "2.0", "wg"], "x-widget": "segmented", title: "Protocol version", "x-group": "basics", "x-order": 10, "x-critical": true },
     port: { type: "integer", title: "UDP port", "x-group": "basics", "x-order": 20, "x-critical": true },
     mtu: { type: "integer", title: "MTU", "x-unit": "bytes", "x-group": "basics", "x-order": 30 },
     obfuscation: { type: "object", title: "Obfuscation", "x-group": "obfuscation", properties: { preset: { type: "string", title: "Look" }, per_device_signature: { type: "boolean", title: "Own signature for each device" } } },
@@ -136,8 +144,9 @@ const group = (gid: string, name: string, color: string, userCount: number, prof
 const groupRows = [group("friends", "friends", "sky", 14, []), group("family", "family", "sand", 9, ["prf_main"])];
 
 const preview = (protocol: string, settingsJson: string) => {
-  const s = JSON.parse(settingsJson) as { port?: number; security?: string; cdn?: { host?: string } };
+  const s = JSON.parse(settingsJson) as { port?: number; security?: string; cdn?: { host?: string }; version?: string; mtu?: number };
   const port = s.port ?? 443;
+  if (s.version === "wg") return `[Interface]\nPrivateKey = ••••\nAddress = 10.66.8.x/32,\n  fd66:66:0:2::x/128\nDNS = 1.1.1.1, 8.8.8.8\nMTU = ${s.mtu}\n\n[Peer]\nPublicKey = ••••\nPresharedKey = ••••\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = node.example.com:${port}\nPersistentKeepalive = ${wgKeepalive(s as Record<string, unknown>)}`;
   if (protocol === "awg") return `[Interface]\nPrivateKey = ••••\nAddress = 10.66.x.x/32\n\n[Peer]\nEndpoint = node.example.org:${port}`;
   if (protocol === "vless") return `vless://••••@${s.security === "tls" ? (s.cdn?.host || "cdn.example.org") : "node.example.org"}:${port}\n?security=${s.security === "tls" ? "tls" : "reality&sid=••••"}&type=xhttp`;
   if (protocol === "mtproto") return `tg://proxy?server=node.example.org\n&port=${port}&secret=••••`;
@@ -146,15 +155,23 @@ const preview = (protocol: string, settingsJson: string) => {
   return `hysteria2://••••@node.example.org:${port}/\n?obfs=salamander&obfs-password=••••`;
 };
 
+const wgErrors = [{ pointer: "/obfuscation/persistent_keepalive", code: "not_in_wg", message: "" }, { pointer: "/subnet4", code: "invalid", message: "" }];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const never = () => new Promise<never>(() => {});
+
+// who is in the groups: the last step of plain WireGuard offers them a key
+const person = (name: string, devicesUsed: number, deviceLimit: number, status = 1) => ({ id: `usr_${name}`, name, devicesUsed, deviceLimit, status, apps: { amnezia: true } });
+const peopleOf = (state: string) =>
+  state === "s5-wg-full"
+    ? [person("alice", 3, 3), person("bob", 2, 3), person("carol", 4, 0)]
+    : [person("alice", 4, 5), person("bob", 2, 3), person("carol", 1, 3), ...Array.from({ length: 11 }, (_, i) => person(`carol-${i + 2}`, i % 3, 3))];
 
 /** The panel's calls of this screen, answered here (the scene is its own page, so patching the shared client is safe). */
 function fakeCalls(state: string) {
   const p = profilesApi as unknown as Record<string, unknown>;
   p.previewProfile = async (r: { protocol: string; settingsJson: string }) => {
     if (state === "s2-loading") return never();
-    return { errors: [], warnings: [], clientPreview: preview(r.protocol, r.settingsJson), clientLabel: "", obfuscationScore: undefined, formats: formatsOf(r.protocol, r.settingsJson) };
+    return { errors: state === "s2-wg-bad" ? wgErrors : [], warnings: [], clientPreview: preview(r.protocol, r.settingsJson), clientLabel: "", obfuscationScore: undefined, formats: formatsOf(r.protocol, r.settingsJson) };
   };
   p.createInbound = async (r: { nodeId: string; protocol: string; settingsJson: string; portOverride: number; tlsServerNameOverride: string; validateOnly?: boolean }) => {
     if (state === "s3-loading") return never();
@@ -179,6 +196,7 @@ function fakeCalls(state: string) {
   p.updateInbound = async () => ({ inbound: {}, warnings: [] });
   (groupsApi as unknown as Record<string, unknown>).updateGroup = async () => ({});
   (groupsApi as unknown as Record<string, unknown>).createGroup = async () => ({ group: group("everyone", "everyone", "sky", 0, []) });
+  (usersApi as unknown as Record<string, unknown>).listUsers = async () => ({ users: peopleOf(state), counts: { all: peopleOf(state).length }, nextPageToken: "" });
   (awgApi as unknown as Record<string, unknown>).generateObfuscation = async () => ({ obfuscationJson: JSON.stringify({ preset: "dns", per_device_signature: true }) });
   (awgApi as unknown as Record<string, unknown>).listMimicryPresets = async () => ({ presets: [], domains: [] });
 }
@@ -198,10 +216,13 @@ function formatsOf(protocol: string, settingsJson: string) {
 export function seeded(state: string, role: Role) {
   fakeCalls(state);
   const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchInterval: false } } });
-  const rows = state === "s3-none" ? [] : state === "t-few" ? fleet.slice(0, 4) : fleet;
+  const rows = state === "s3-none" ? [] : state.startsWith("s5-") ? runFleet : state === "t-few" ? fleet.slice(0, 4) : fleet;
   const list = state === "loading" ? undefined : state === "noschema" ? [] : state === "t-few" ? protocols.slice(0, 2) : protocols;
   c.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role }, version: "0.1.71", sourceUrl: "https://github.com/example/mistgate", sourceStars: 298, stepUpUntilUnix: 0 } as never);
-  c.setQueryData(nodesQuery.queryKey, { nodes: rows.map(nodeRow), expectedAgentVersion: "0.1.71" } as never);
+  const fleetNow = { nodes: rows.map(nodeRow), expectedAgentVersion: "0.1.71" };
+  c.setQueryData(nodesQuery.queryKey, fleetNow as never);
+  // the list is polled, and another scene's module has put its own answer on the shared client
+  (nodesApi as unknown as Record<string, unknown>).listNodes = async () => fleetNow;
   c.setQueryData(overviewQuery().queryKey, { nodesTotal: rows.length, nodes: rows.map((s) => ({ id: nid(s.n), name: s.n, countryCode: s.cc, location: "", status: s.up === false ? NodeStatus.DOWN : NodeStatus.ONLINE, online: [], sparkBytes: [] })), alertsActive: 0, alertsCritical: 0 } as never);
   c.setQueryData(userCountQuery.queryKey, { counts: { all: 23, online: 4, devicesUsed: 40, devicesOnline: 6 } } as never);
   c.setQueryData(awaitingQuery.queryKey, { awaiting: 0 } as never);
@@ -217,18 +238,27 @@ export function seeded(state: string, role: Role) {
 }
 
 // ---- the last step as it stands at some moment
-const node = (n: string, over: Partial<RunState["nodes"][number]>) => ({ id: nid(n), name: n, phase: "ok" as const, text: "", fix: {}, mend: "" as const, since: 0, ...over });
+const ru = new URLSearchParams(location.search).get("lang") === "ru"; // what the panel would have worded itself
+const node = (n: string, over: Partial<RunState["nodes"][number]> = {}) => ({ id: nid(n), name: n, phase: "ok" as const, text: "", fix: {}, mend: "" as const, since: now, ...over });
 const ids = ["de1", "de2", "de3", "nl2", "fi1", "fi2"];
-const runBase = (): RunState => ({ ...emptyRun(ids.map((n) => ({ id: nid(n), name: n })), ["friends"]), profile: { phase: "ok", text: "", id: "prf_new" }, groups: { phase: "ok", names: ["friends"], text: "" } });
+const runIds = ["de1", "nl1", "fi1", "est1", "msk1", "sg1"];
+const friends = { id: "grp_friends", name: "friends", color: "sky" };
+const family = { id: "grp_family", name: "family", color: "sand" };
+const runOf = (over: Record<string, Partial<RunState["nodes"][number]>> = {}, groups = [friends]): RunState => ({ profile: { phase: "ok", text: "", id: "prf_new" }, groups: { phase: groups.length > 0 ? "ok" : "none", list: groups, text: "" }, nodes: runIds.map((n) => node(n, over[n])) });
+const offline = { phase: "off" as const, text: ru ? "Не на связи — запустит, когда вернётся" : "Offline — starts when it’s back" };
+const longName = "WireGuard-for-the-routers-of-every-summer-house-and-the-old-television-box";
 const runs: Record<string, RunState> = {
-  "s5-run": { ...runBase(), nodes: [node("de1", {}), node("de2", { phase: "apply" }), node("de3", { phase: "put" }), node("nl2", { phase: "wait" }), node("fi1", { phase: "wait" }), node("fi2", { phase: "wait" })] },
-  "s5-ok": { ...runBase(), nodes: ids.map((n) => node(n, {})) },
-  "s5-fail": { ...runBase(), nodes: ids.map((n) => (n === "de3" ? node(n, { phase: "bad", text: "Did not start: port udp/443 is held by another program (caddy)", mend: "port" as const, free: "8443" }) : node(n, {}))) },
-  "s5-mend": { ...runBase(), nodes: ids.map((n) => (n === "nl2" ? node(n, { phase: "bad", text: "Port 443 on nl2 loses UDP packets. 2053 is free.", mend: "port" as const, free: "2053", lossy: "443", fix: { port: "2053" } }) : node(n, {}))) },
-  "s5-bad": { ...emptyRun(), profile: { phase: "bad", text: "The name is taken", id: "", fields: true }, groups: { phase: "none", names: [], text: "" } },
-  "s5-nonodes": { ...emptyRun([], []), profile: { phase: "ok", text: "", id: "prf_new" }, groups: { phase: "ok", names: ["friends"], text: "" } },
+  "s5-run": runOf({ fi1: { phase: "apply" }, est1: { phase: "put" }, msk1: { phase: "wait" }, sg1: { phase: "wait" } }),
+  "s5-ok": runOf(),
+  "s5-off": runOf({ sg1: offline }),
+  "s5-fail": runOf({ fi1: { phase: "bad", text: ru ? "Не запустился: порт udp/51842 занят другой программой (caddy)" : "Failed to start: port udp/51842 is held by another program (caddy)", mend: "port", free: "8443" }, sg1: offline }),
+  "s5-mend": runOf({ nl1: { phase: "bad", text: "Port 443 on nl1 loses UDP packets. 2053 is free.", mend: "port", free: "2053", lossy: "443", fix: { port: "2053" } }, fi1: { phase: "bad", text: "fi1 has no domain, and the certificate needs one", mend: "domain" }, est1: { phase: "bad", text: "The panel did not answer" }, de1: { notes: ["TCP 443 of the Hysteria2 site gave way to this profile"] } }),
+  "s5-bad": { ...emptyRun(), profile: { phase: "bad", text: ru ? "Это имя уже занято" : "The name is taken", id: "", fields: true } },
+  "s5-badgroups": { ...runOf(), groups: { phase: "bad", list: [friends], text: "The panel did not answer" } },
+  "s5-nonodes": { ...runOf(), nodes: [] },
+  "s5-nogroups": runOf({}, []),
+  "s5-long": { ...runOf({}, [friends, { ...family, name: "family-and-everyone-who-ever-asked-for-a-key" }]), nodes: runIds.map((n) => node(n, { name: `${n}-with-a-very-long-name-given-by-its-owner`, ...(n === "sg1" ? offline : {}) })) },
 };
-runs["s5-run"]!.nodes[1]!.since = now;
 
 const own = (id: string): WizardDemo => ({ step: 2, task: "own", protocol: id });
 /** What a scene starts the wizard with (exported for its smoke test). */
@@ -240,6 +270,12 @@ export const demoOf: Record<string, WizardDemo> = {
   "s2-phone": { step: 2, task: "phone" },
   "s2-router": { step: 2, task: "router" },
   "s2-router-old": { step: 2, task: "router", settings: (s) => ({ ...s, version: "2.0" }) },
+  "t-wg": { task: "wg" },
+  "s2-wg": { step: 2, task: "wg" },
+  "s2-wg-all": { step: 2, task: "wg", all: true },
+  "s2-wg-bad": { step: 2, task: "wg", all: true, settings: (s) => ({ ...withWgKeepalive(s, "20-30"), subnet4: "10.66" }) },
+  "s3-wg": { step: 3, task: "wg" },
+  "s4-wg": { step: 4, task: "wg" },
   "s2-cdn": { step: 2, task: "cdn", cdn: "cdn.example.org" },
   "s2-cdn-empty": { step: 2, task: "cdn" },
   "s2-tg": { step: 2, task: "tg" },
@@ -267,6 +303,17 @@ export const demoOf: Record<string, WizardDemo> = {
   "s4-nogroup": { step: 4, task: "fast" },
 };
 for (const k of Object.keys(runs)) demoOf[k] = { step: 5, task: "fast", run: runs[k] };
+const done = (task: TaskId, run: string, over: Partial<WizardDemo> = {}): WizardDemo => ({ step: 5, task, run: runs[run], ...(task === "wg" && { port: "51842" }), ...over });
+Object.assign(demoOf, {
+  "s5-wg-run": done("wg", "s5-run"),
+  "s5-wg": done("wg", "s5-off"),
+  "s5-wg-fail": done("wg", "s5-fail"),
+  "s5-wg-full": done("wg", "s5-ok"),
+  "s5-wg-long": done("wg", "s5-long", { name: longName }),
+  "s5-awg": done("router", "s5-ok"),
+  "s5-dns": done("dns", "s5-ok"),
+  "s5-tt": done("tt", "s5-ok"),
+});
 // the nodes the profile is put on, in the scenes of the people step: the ones the run shows
 for (const k of Object.keys(demoOf)) if (k.startsWith("s4")) demoOf[k] = { ...demoOf[k], picked: Object.fromEntries(fleet.map((s) => [nid(s.n), ids.includes(s.n)])) };
 
@@ -313,6 +360,25 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "s2-phone", state: "s2-phone", title: "Step 2: VLESS REALITY", w: 1440, h: 900 },
   { id: "s2-router", state: "s2-router", title: "Step 2: AmneziaWG (the question of old routers)", w: 1440, h: 900 },
   { id: "s2-router-old", state: "s2-router-old", title: "Step 2: AmneziaWG 2.0", w: 1440, h: 900 },
+  { id: "t-wg", state: "t-wg", title: "Step 1: plain WireGuard chosen", w: 1440, h: 900 },
+  { id: "t-wg-phone", state: "t-wg", title: "The same on a phone, 390 wide", w: 390, h: 1800 },
+  { id: "s2-wg", state: "s2-wg", title: "Step 2: plain WireGuard, the port and the exit", w: 1440, h: 900 },
+  { id: "s2-wg-all", state: "s2-wg-all", title: "Step 2: plain WireGuard, Advanced open", w: 1440, h: 1100 },
+  { id: "s2-wg-all-light", state: "s2-wg-all", title: "The same, light", w: 1440, h: 1100, params: "&theme=light" },
+  { id: "s2-wg-all-fa", state: "s2-wg-all", title: "The same, right to left", w: 1440, h: 1100, params: "&lang=fa" },
+  { id: "s2-wg-all-360", state: "s2-wg-all", title: "The same on a phone, 360 wide", w: 360, h: 1700 },
+  { id: "s2-wg-bad", state: "s2-wg-bad", title: "Step 2: plain WireGuard, what the server refused", w: 1440, h: 1100 },
+  { id: "s3-wg", state: "s3-wg", title: "Step 3: plain WireGuard", w: 1440, h: 900 },
+  { id: "s4-wg", state: "s4-wg", title: "Step 4: plain WireGuard, how people get it", w: 1440, h: 800 },
+  { id: "s5-wg", state: "s5-wg", title: "Step 5: plain WireGuard, whom to give its key", w: 1440, h: 1000 },
+  { id: "s5-wg-light", state: "s5-wg", title: "The same, light", w: 1440, h: 1000, params: "&theme=light" },
+  { id: "s5-wg-phone", state: "s5-wg", title: "The same on a phone, 390 wide", w: 390, h: 1500 },
+  { id: "s5-wg-fa", state: "s5-wg", title: "The same, right to left", w: 1440, h: 1000, params: "&lang=fa" },
+  { id: "s5-wg-run", state: "s5-wg-run", title: "Step 5: plain WireGuard, half way", w: 1440, h: 700 },
+  { id: "s5-wg-fail", state: "s5-wg-fail", title: "Step 5: plain WireGuard, fi1 did not start", w: 1440, h: 1000 },
+  { id: "s5-wg-full", state: "s5-wg-full", title: "Step 5: a person with no place left (no button), one with no limit", w: 1440, h: 900 },
+  { id: "s5-wg-long", state: "s5-wg-long", title: "Step 5: long names", w: 1440, h: 1100 },
+  { id: "s5-wg-long-phone", state: "s5-wg-long", title: "Long names on a phone", w: 390, h: 1900 },
   { id: "s2-cdn", state: "s2-cdn", title: "Step 2: through a CDN, the host written", w: 1440, h: 900 },
   { id: "s2-cdn-empty", state: "s2-cdn-empty", title: "Step 2: through a CDN, the host missing (the bar is off)", w: 1440, h: 900 },
   { id: "s2-tg", state: "s2-tg", title: "Step 2: Telegram", w: 1440, h: 900 },
@@ -349,11 +415,17 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "s5-ok", state: "s5-ok", title: "Step 5: all runs", w: 1440, h: 900 },
   { id: "s5-ok-light", state: "s5-ok", title: "Step 5, light", w: 1440, h: 900, params: "&theme=light" },
   { id: "s5-ok-fa", state: "s5-ok", title: "Step 5, right to left", w: 1440, h: 900, params: "&lang=fa" },
-  { id: "s5-fail", state: "s5-fail", title: "Step 5: de3 did not start", w: 1440, h: 900 },
-  { id: "s5-fail-phone", state: "s5-fail", title: "Step 5: de3 did not start, a phone", w: 400, h: 1300 },
-  { id: "s5-mend", state: "s5-mend", title: "Step 5: nl2 refused: its port to try again", w: 1440, h: 900 },
+  { id: "s5-fail", state: "s5-fail", title: "Step 5: fi1 did not start, sg1 is not on line", w: 1440, h: 900 },
+  { id: "s5-fail-phone", state: "s5-fail", title: "The same on a phone", w: 400, h: 1300 },
+  { id: "s5-mend", state: "s5-mend", title: "Step 5: nodes that refused: a port, a domain, another try; a note of de1, which runs", w: 1440, h: 900 },
+  { id: "s5-mend-phone", state: "s5-mend", title: "The same on a phone", w: 390, h: 1400 },
   { id: "s5-bad", state: "s5-bad", title: "Step 5: the profile itself was refused", w: 1440, h: 600 },
+  { id: "s5-badgroups", state: "s5-badgroups", title: "Step 5: the groups were not updated", w: 1440, h: 800 },
   { id: "s5-nonodes", state: "s5-nonodes", title: "Step 5: made with no node to put it on", w: 1440, h: 600 },
+  { id: "s5-nogroups", state: "s5-nogroups", title: "Step 5: no group chosen", w: 1440, h: 700 },
+  { id: "s5-awg", state: "s5-awg", title: "Step 5: AmneziaWG", w: 1440, h: 800 },
+  { id: "s5-dns", state: "s5-dns", title: "Step 5: the DNS tunnel", w: 1440, h: 800 },
+  { id: "s5-tt", state: "s5-tt", title: "Step 5: TrustTunnel", w: 1440, h: 800 },
   { id: "loading", state: "loading", title: "The protocols are not here yet", w: 1440, h: 400 },
   { id: "noschema", state: "noschema", title: "A panel with no protocol", w: 1440, h: 400 },
   { id: "helper", state: "helper", title: "A helper: only the owner makes a profile", w: 1440, h: 500, params: "&role=helper" },

@@ -10,6 +10,7 @@ import type { ProfileSummary } from "@/gen/mistgate/admin/v1/profile_pb";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
 import { nodesQuery } from "@/lib/queries";
+import { shownAs } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 import { useIsOwner } from "@/lib/updates";
 import { groupsQuery, isCode, protocolsQuery } from "@/screens/users/rpc";
@@ -252,7 +253,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
   const inGroups = groups.filter((g) => g.profileIds.includes(profile.id));
   const st = stateOf(servers, inGroups.length, servers.length);
   const bad = servers.filter((s) => s.kind === "bad");
-  const kind = kindOf(info.id);
+  const kind = kindOf(shownAs(profile));
   const egress = egressOf(data.initial.settingsJson, form.fields.some((f) => f.id === "egress"));
   const cert = certOfSettings(info.id, form.base);
   const nodeCount = new Set(servers.map((s) => s.nodeId)).size;

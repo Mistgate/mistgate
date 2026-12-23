@@ -25,6 +25,7 @@ const createInbound = vi.fn();
 const updateGroup = vi.fn();
 const createGroup = vi.fn();
 const getProfile = vi.fn();
+const listUsers = vi.fn();
 let role = Role.OWNER;
 let adminId = "adm_1"; // "" = the session is over
 let nodeList: unknown[] = [];
@@ -38,6 +39,8 @@ const mtSchema = JSON.stringify({ type: "object", properties: { port: { type: "i
 // test has it only where a test asks for it (a Cloudflare panel has none)
 const mistSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10 }, sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20 } } });
 let withMist = false;
+let profileList: Record<string, unknown>[] = [];
+let previewWarnings: Record<string, unknown>[] = [];
 let withCustom = false; // a protocol this wizard has no task for
 let onlyProtocols: string[] | null = null;
 vi.mock("@/lib/api", async (orig) => ({
@@ -56,14 +59,15 @@ vi.mock("@/lib/api", async (orig) => ({
           ...(withCustom ? [{ id: "custom", displayName: "Custom", settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 444 }), apps: [] }] : []),
         ].filter((p) => !onlyProtocols || onlyProtocols.includes(p.id)),
       }),
-    listProfiles: () => Promise.resolve({ profiles: [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }] }),
-    previewProfile: () => Promise.resolve({ errors: previewErrors, warnings: [], clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
+    listProfiles: () => Promise.resolve({ profiles: profileList }),
+    previewProfile: () => Promise.resolve({ errors: previewErrors, warnings: previewWarnings, clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
     createProfile: (...a: unknown[]) => createProfile(...a),
     createInbound: (...a: unknown[]) => createInbound(...a),
     getProfile: (...a: unknown[]) => getProfile(...a),
     updateInbound: () => Promise.resolve({}),
   },
   groups: { listGroups: () => Promise.resolve({ groups: groupList }), updateGroup: (...a: unknown[]) => updateGroup(...a), createGroup: (...a: unknown[]) => createGroup(...a) },
+  users: { listUsers: (...a: unknown[]) => listUsers(...a) },
   nodes: { listNodes: () => Promise.resolve({ nodes: nodeList }) },
   relays: { listRelays: () => Promise.resolve({ relays: [] }) },
   health: { getChecks: () => Promise.resolve({ nowUnix: 0, intervalS: 300, columns: [], rows: [], countryChecks: [] }) },
@@ -87,8 +91,8 @@ vi.mock("@tanstack/react-router", () => ({
     } else away(o);
     return Promise.resolve();
   },
-  Link: ({ children, to, className, onClick }: { children?: ReactNode; to: string; className?: string; onClick?: (e: unknown) => void }) => (
-    <a href={to} className={className} onClick={onClick}>
+  Link: ({ children, to, className, onClick, search: next }: { children?: ReactNode; to: string; className?: string; onClick?: (e: unknown) => void; search?: unknown }) => (
+    <a href={to} data-search={JSON.stringify(typeof next === "function" ? next(search) : next)} className={className} onClick={onClick}>
       {children}
     </a>
   ),
@@ -106,6 +110,8 @@ let host: HTMLDivElement | null = null;
 beforeEach(() => {
   search = {};
   previewErrors = [];
+  previewWarnings = [];
+  profileList = [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }];
   withMist = false;
   onlyProtocols = null;
   withCustom = false;
@@ -116,14 +122,15 @@ beforeEach(() => {
   createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Hysteria2 · 443", protocol: "hysteria2" } });
   createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean; portOverride?: number }) => Promise.resolve({ inbound: { id: `inb_${r.nodeId}`, port: r.portOverride || 443 }, warnings: [], freePort: 0 }));
   updateGroup.mockResolvedValue({});
-  createGroup.mockResolvedValue({});
+  createGroup.mockResolvedValue({ group: group("grp_all", "Everyone", 23, ["prf_new"]) });
+  listUsers.mockResolvedValue({ users: [{ id: "usr_alice", name: "alice", devicesUsed: 1, deviceLimit: 3 }], counts: { all: 1 }, nextPageToken: "" });
   getProfile.mockResolvedValue({ profile: { id: "prf_new" }, settingsJson: "{}", inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.ACTIVE, port: 443 }] });
 });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [createProfile, createInbound, updateGroup, createGroup, getProfile, generateObfuscation, away]) m.mockReset();
+  for (const m of [createProfile, createInbound, updateGroup, createGroup, getProfile, listUsers, generateObfuscation, away]) m.mockReset();
 });
 
 const settle = async () => {
@@ -174,7 +181,8 @@ describe("the tasks", () => {
   it("each has a group, its apps and what it needs, in every language", () => {
     for (const k of tasks.filter((x) => x.protocol)) {
       expect(taskGroups).toContain(k.group);
-      expect(k.apps.length).toBeGreaterThan(0);
+      // what plain WireGuard suits is a sentence of its own (wiz.wg.apps), not a list of apps
+      expect(k.apps.length > 0).toBe(k.id !== "wg");
       for (const lang of langs) {
         const d = dictionaries[lang] as Record<string, string>;
         for (const key of [`wiz.t.${k.id}.t`, `wiz.t.${k.id}.p`, `wiz.t.${k.id}.w`, `wiz.t.${k.id}.need`, `wiz.grp.${k.group}`, "wiz.app", "wiz.apps", "wiz.need"]) expect(d[key], `${lang} ${key}`).toBeTruthy();
@@ -211,7 +219,7 @@ describe("step 1, the task", () => {
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
     // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), in the board's order; a protocol is never picked by hand, so there is no card for it
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open"]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", "A device with plain WireGuard"]);
     expect(text()).not.toContain("TrustTunnel");
     expect(cards().some((c) => c.textContent!.includes("The Mistgate app"))).toBe(false);
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
@@ -227,8 +235,8 @@ describe("step 1, the task", () => {
     // what this release ships says the number; AmneziaWG's is a choice of the next step
     await click(card("Routers and AmneziaVPN"));
     expect(about()[2]).toBe("Version3.1 or 2.0, you choose in the settings");
-    // titled groups, one radio group; the group of one app is not drawn here (this panel has neither TrustTunnel nor Mist)
-    expect([...document.querySelectorAll(".wz-l h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked"]);
+    // titled groups, one radio group; of the last one only plain WireGuard is here (this panel has neither TrustTunnel nor Mist)
+    expect([...document.querySelectorAll(".wz-l h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked", "For a specific app"]);
     expect(document.querySelectorAll("[role=radiogroup]")).toHaveLength(1);
     await click(card("Telegram won’t open"));
     expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
@@ -303,7 +311,7 @@ describe("step 1, the task", () => {
     await click(button("Change"));
     await settle();
     expect(search).toEqual({});
-    expect(cards()).toHaveLength(6);
+    expect(cards()).toHaveLength(7);
     expect(card("Mobile network or office").getAttribute("aria-checked")).toBe("true");
   });
 
@@ -323,7 +331,7 @@ describe("step 1, the task", () => {
   it("opens on the tasks when the URL names a protocol there is none of", async () => {
     search = { protocol: "nope" };
     await mount();
-    expect(cards()).toHaveLength(6);
+    expect(cards()).toHaveLength(7);
   });
 
   it("is the owner's: the others get the reason and the way back", async () => {
@@ -534,8 +542,11 @@ describe("step 4 and 5, the people and the run", () => {
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
     expect(text()).toContain("Runs on 2 nodes of 2");
-    expect(document.querySelectorAll(".pw-apr.done")).toHaveLength(4);
-    expect(document.querySelector(".pw-bar span")?.textContent).toContain("The profile already exists");
+    expect([...document.querySelectorAll(".pw-dn-n b")].map((x) => x.textContent)).toEqual(["de1", "de2"]);
+    // the port once, not again in the name
+    expect(document.querySelector(".pw-dn-t p")?.textContent).toBe("Hysteria2UDP 443friends");
+    expect(document.querySelector(".pw-bar")).toBeNull();
+    expect(listUsers).not.toHaveBeenCalled();
     expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(5);
     expect((button("Open profile") as HTMLAnchorElement).getAttribute("href")).toBe("/profiles/$id");
     await click(button("Done"));
@@ -567,13 +578,14 @@ describe("step 4 and 5, the people and the run", () => {
     await toPeople();
     await click(button("Create and put on 2 nodes"));
     await settle();
-    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
-    expect(document.querySelector(".pw-apr.bad")?.textContent).toContain("Did not start");
-    const port = document.querySelector<HTMLInputElement>(".pw-apf input")!;
+    expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
+    expect(document.querySelector(".pw-dn-b .bad")?.textContent).toContain("Failed to start");
+    const port = document.querySelector<HTMLInputElement>(".pw-dn-f input")!;
     await type(port, "8443");
-    await click(button("Repeat for de2"));
+    await click(button("Retry: de2"));
     await settle();
     expect(text()).toContain("Runs on 2 nodes of 2");
+    expect(document.querySelector(".pw-dn-b")).toBeNull();
   });
 
   it("says that the profile itself was refused, and 'Fix' goes back to the settings", async () => {
@@ -603,7 +615,7 @@ it("follows the address on step 2 too: another task or protocol opens its own se
   await go({ protocol: "mtproto" });
   expect(text()).toContain("Telegram won’t open · MTProto");
   await go({ protocol: "nope" });
-  expect(cards()).toHaveLength(6);
+  expect(cards()).toHaveLength(7);
   expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
 });
 
@@ -717,7 +729,7 @@ describe("Mist", () => {
 
   it("is a card when the panel has the protocol: experimental, the Mistgate app only, in the last group", async () => {
     await mount();
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title, "A device with plain WireGuard"]);
     const mist = card(title);
     expect(mist.textContent).toContain("Experimental");
     await click(mist);
@@ -800,6 +812,184 @@ describe("Mist", () => {
   });
 });
 
+describe("plain WireGuard", () => {
+  const area = () => document.querySelector("textarea");
+  const paste = (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
+      area()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const field = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+  const secret = "c2VjcmV0LWZvci10ZXN0LW9ubHk=";
+  const wgConf = `[Interface]\nPrivateKey = ${secret}\nAddress = 10.66.8.2/32\nMTU = 1380\n[Peer]\nPublicKey = ${secret}\nPersistentKeepalive = 30`;
+  const awgConf = `[Interface]\nPrivateKey = ${secret}\nJc = 5\nJmin = 30\nJmax = 80\nS1 = 20\nS2 = 21\nS3 = 22\nS4 = 23\nH1 = 10-20\nH2 = 30-40\nH3 = 50-60\nH4 = 70-80`;
+  const sent = () => createProfile.mock.calls[0]![0] as { protocol: string; name: string; settingsJson: string };
+  const make = async () => {
+    await next();
+    await next();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+  };
+
+  it("is the last card of the last group, says what it does not do, and opens settings with nothing of AmneziaWG in them", async () => {
+    await mount();
+    expect(cards().at(-1)?.textContent).toContain("A device with plain WireGuard");
+    await click(card("A device with plain WireGuard"));
+    expect(about()).toEqual(["Works withWireGuard, routers, NAS", "Needsany UDP port"]);
+    await next();
+    expect(search).toMatchObject({ protocol: "wg" });
+    expect(nameBox()!.value).toBe("WireGuard");
+    await click(button("Advanced"));
+    expect(field("MTU")!.value).toBe("1280");
+    expect(field("Persistent keepalive")!.value).toBe("25");
+    expect(text()).not.toMatch(/version 2\.0|AmneziaWG|Obfuscation|New values|domain/i);
+    expect(generateObfuscation).not.toHaveBeenCalled();
+  });
+
+  it("sends version wg, the port, the MTU and the exit, with no block and no networks; the keys are then given out by hand", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await type(portBox(), "51842");
+    await click([...document.querySelectorAll("[role=radio]")].find((r) => r.textContent === "WARP"));
+    await make();
+    expect(sent()).toMatchObject({ protocol: "awg", name: "WireGuard" });
+    expect(JSON.parse(sent().settingsJson)).toEqual({ version: "wg", port: 51842, mtu: 1280, egress: "warp" });
+    expect(document.querySelector(".pw-dk header > div")?.textContent).toBe("One step left: issue a key" + dictionaries.en["wiz.wg.leftSub"]);
+    expect(listUsers.mock.calls.map((c) => (c[0] as { groupId: string }).groupId)).toEqual(["grp_f", "grp_h"]);
+    expect(button("Issue key")).toBeTruthy();
+    expect(button("To users")?.getAttribute("href")).toBe("/users");
+    expect(button("Done")).toBeUndefined();
+  });
+
+  it("a try again that fails brings the people back, each group asked for once: the run's refresh of the users does not ask again", async () => {
+    const usual = createInbound.getMockImplementation()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("no", Code.Internal)) : usual(r)));
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }] });
+    search = { protocol: "wg" };
+    await mount();
+    await make();
+    listUsers.mockClear();
+    getProfile.mockImplementation(() => new Promise((r) => setTimeout(() => r({ profile: { id: "prf_new" }, inbounds: [] }), 20))); // the network takes its time
+    await click(button("Retry: de2"));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect(button("Issue key")).toBeTruthy();
+    expect(listUsers.mock.calls.map((c) => (c[0] as { groupId: string }).groupId)).toEqual(["grp_f", "grp_h"]);
+  });
+
+  it("asks for the people of 'Everyone' by the id the new group got", async () => {
+    groupList = [];
+    search = { protocol: "wg" };
+    await mount();
+    await make();
+    expect(listUsers.mock.calls.map((c) => (c[0] as { groupId: string }).groupId)).toEqual(["grp_all"]);
+  });
+
+  it("takes the MTU and the keepalive of a pasted .conf, and its keys go nowhere", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await click(button("Fill from .conf"));
+    await paste(wgConf);
+    await click(button("Fill in"));
+    expect([field("MTU")!.value, field("Persistent keepalive")!.value, area()!.value]).toEqual(["1380", "30", ""]);
+    await make();
+    const settings = JSON.parse(sent().settingsJson);
+    expect(settings).toMatchObject({ version: "wg", mtu: 1380 });
+    expect(settings.obfuscation).toEqual({ persistent_keepalive: "30" }); // the server keeps the rest neutral
+    expect(JSON.stringify([createProfile.mock.calls, createInbound.mock.calls, search]) + document.body.innerHTML).not.toContain(secret);
+  });
+
+  it("sends what is typed: the MTU as a number, the keepalive on its own, and neither an emptied network nor an emptied keepalive", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await type(field("MTU"), "1300");
+    await type(field("Persistent keepalive"), "40");
+    await type(field("IPv4 network"), "10.66.8.0/22");
+    await type(field("IPv4 network"), "");
+    await type(field("IPv6 network"), "fd66::/64");
+    await make();
+    const settings = JSON.parse(sent().settingsJson);
+    expect(settings).toEqual({ version: "wg", port: settings.port, mtu: 1300, subnet6: "fd66::/64", obfuscation: { persistent_keepalive: "40" } });
+    createProfile.mockClear();
+    act(() => root!.unmount());
+    host!.remove();
+    await mount();
+    await click(button("Advanced"));
+    await type(field("Persistent keepalive"), "");
+    expect(field("Persistent keepalive")!.value).toBe("");
+    await make();
+    expect(JSON.parse(sent().settingsJson).obfuscation).toEqual({});
+  });
+
+  it("says what the server warns of, and shows a refusal of a field it does not have", async () => {
+    previewWarnings = [
+      { pointer: "/mtu", code: "mtu_ipv6_min", message: "", params: { mtu: "1200" } },
+      { pointer: "/obfuscation/persistent_keepalive", code: "keepalive_over_nat", message: "", params: { max: "40" } },
+    ];
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await settle();
+    expect(text()).toContain("MTU 1200 is below 1280: a config with an IPv6 route will not come up in the app.");
+    expect(text()).toContain("Keepalive 40 s is longer than the UDP timeout of many NATs");
+    act(() => root!.unmount());
+    host!.remove();
+    previewErrors = [
+      { pointer: "/obfuscation/persistent_keepalive", code: "invalid", message: "", params: {} },
+      { pointer: "/engine/other", code: "", message: "something else is wrong", params: {} },
+    ];
+    await mount();
+    await settle();
+    expect(text()).toContain("something else is wrong");
+    await type(field("Persistent keepalive"), "70000");
+    await settle();
+    expect(text()).toContain("up to 65535"); // one number already: it is too big, not a range
+    await type(field("Persistent keepalive"), "20-30");
+    await settle();
+    expect(text()).toContain("WireGuard takes one number of seconds, not a range");
+  });
+
+  it("a group with AmneziaWG only still lacks WireGuard, and no one is promised a key of their own", async () => {
+    profileList = [
+      { id: "prf_awg", name: "AWG 3.1", protocol: "awg", awgVersion: "3.1" },
+      { id: "prf_wg", name: "NAS", protocol: "awg", awgVersion: "wg" },
+    ];
+    groupList = [group("grp_f", "friends", 14, ["prf_awg"]), group("grp_h", "family", 9, ["prf_wg"])];
+    search = { protocol: "wg" };
+    await mount();
+    await next();
+    await next();
+    const ticked = (name: string) => [...document.querySelectorAll("[role=checkbox]")].find((x) => x.textContent?.includes(name))?.getAttribute("aria-checked");
+    expect([ticked("friends"), ticked("family")]).toEqual(["true", "false"]);
+    expect(text()).toContain("People can’t get this key themselves");
+    expect(text()).not.toContain("get nothing");
+  });
+
+  it("an AmneziaWG .conf is not for this form, a WireGuard one is not for AmneziaWG's: each says so and takes nothing", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await click(button("Fill from .conf"));
+    await paste(awgConf);
+    expect(document.querySelector(".wg-n")?.textContent).toBe("This is AmneziaWGWireGuard and AmneziaWG cannot be turned into each otherMake an AmneziaWG profile");
+    expect(button("Fill in")).toBeUndefined();
+    act(() => root!.unmount());
+    host!.remove();
+    search = { protocol: "awg", node: "nod_1" };
+    await mount();
+    await click(button("All settings"));
+    await click(button("Paste .conf"));
+    await paste(wgConf);
+    expect(document.querySelector(".wg-n")?.textContent).toContain("This is plain WireGuard");
+    expect(button("Make a WireGuard profile")?.dataset.search).toBe('{"node":"nod_1","protocol":"wg"}'); // still that node's
+    await click(button("Paste .conf"));
+    await click(button("Paste .conf"));
+    expect(area()!.value).toBe(""); // closed, the box forgets the text and the keys in it
+    expect(generateObfuscation).not.toHaveBeenCalled();
+  });
+});
+
 describe("leaving", () => {
   it("asks before leaving with something typed, and leaves at once with nothing", async () => {
     search = { protocol: "hysteria2" };
@@ -869,7 +1059,7 @@ describe("the run of the last step", () => {
     const usual = check()!;
     createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
     await create();
-    expect(document.querySelector(".pw-bar span")?.textContent).toBe("Installing…");
+    expect(document.querySelector(".pw-dn-t p")?.textContent).toBe("Installing…");
     expect(asks()).toBe(true);
     act(() => root!.unmount());
     root = null;
@@ -891,7 +1081,7 @@ describe("the run of the last step", () => {
     createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("already_on_node", Code.AlreadyExists)) : usual(r)));
     getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" }] });
     await create();
-    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
+    expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
   });
 
   it.each([

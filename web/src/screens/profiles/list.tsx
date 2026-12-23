@@ -10,6 +10,7 @@ import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
 import { nodesQuery } from "@/lib/queries";
 import { useMove } from "@/lib/paging";
+import { shownAs } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 import { useIsOwner } from "@/lib/updates";
 import { G } from "@/screens/users/user-bits";
@@ -113,15 +114,15 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
     warp: (p) => viaWarp(p.summary),
   };
   const needle = q.trim().toLocaleLowerCase();
-  const found = (p: ProfileSummary) => !needle || [p.name, protoName(p.protocol)].some((x) => x.toLocaleLowerCase().includes(needle)) || servers.cells(p.id).some((c) => c.nodeName.toLocaleLowerCase().startsWith(needle));
-  const fits = (p: ProfileSummary, proto: string, st: FacetId | undefined) => found(p) && (!proto || p.protocol === proto) && (!st || has[st](p));
+  const found = (p: ProfileSummary) => !needle || [p.name, protoName(shownAs(p))].some((x) => x.toLocaleLowerCase().includes(needle)) || servers.cells(p.id).some((c) => c.nodeName.toLocaleLowerCase().startsWith(needle));
+  const fits = (p: ProfileSummary, proto: string, st: FacetId | undefined) => found(p) && (!proto || shownAs(p) === proto) && (!st || has[st](p));
   const countOf = (proto: string, st: FacetId | undefined) => all.filter((p) => fits(p, proto, st)).length;
   // the matrix has no states of its own to filter by
   const st = view === "list" ? state : undefined;
   const shown = orderEdit?.rows ?? sortProfiles(all.filter((p) => fits(p, protocol, st)), snapshot?.savedProfileOrder);
 
   // only the protocols there are profiles of (and the one in the URL, so it can be left); a state only when something is in it
-  const present = [...new Set([...all.map((p) => p.protocol), ...(protocol ? [protocol] : [])])].sort(byProtocol);
+  const present = [...new Set([...all.map(shownAs), ...(protocol ? [protocol] : [])])].sort(byProtocol);
   const states = facetIds.filter((f) => f === state || all.some(has[f]));
   const reset = () => {
     setQ("");

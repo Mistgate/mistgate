@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedCount, configKey, guessPlatform, leaves, minClientLabel, minClients, parseAwgConf, randomKey32, randomPort } from "./awg";
+import { asVersion, changedCount, configKey, guessPlatform, leaves, minClientLabel, minClients, parseAwgConf, randomKey32, randomPort, versions, wgKeepalive, withWgKeepalive } from "./awg";
 import { codedError } from "./coded-error";
 import { errorCode } from "./errors";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -47,10 +47,16 @@ describe("parseAwgConf", () => {
     expect(r.obfuscation).toMatchObject({ jc: 4, s3: 0, s4: 0 });
     expect(r.notes).toEqual(["legacy"]);
   });
-  it("plain WireGuard has nothing to take but the MTU", () => {
-    const r = parseAwgConf(iface("MTU = 1380"));
-    expect([r.kind, r.version, r.mtu, r.obfuscation]).toEqual(["wg", null, 1380, {}]);
-    expect(r.filled).toEqual(["MTU"]);
+  it("plain WireGuard gives its MTU and keepalive and nothing else, least of all its keys", () => {
+    const r = parseAwgConf(`[Interface]\nPrivateKey = c2VjcmV0LWE=\nAddress = 10.66.8.2/32\nMTU = 1380\n[Peer]\nPublicKey = c2VjcmV0LWI=\nPresharedKey = c2VjcmV0LWM=\nEndpoint = 203.0.113.7:51820\nPersistentKeepalive = 30\n`);
+    expect([r.kind, r.version, r.mtu, r.obfuscation, r.filled]).toEqual(["wg", "wg", 1380, { persistent_keepalive: "30" }, ["MTU", "PersistentKeepalive"]]);
+    expect(JSON.stringify(r)).not.toMatch(/c2VjcmV0|203\.0\.113/);
+    // a range is not a WireGuard keepalive: nothing is taken
+    expect(parseAwgConf("[Peer]\nPersistentKeepalive = 20-30")).toMatchObject({ kind: "wg", obfuscation: {}, filled: [], ignored: ["PersistentKeepalive"] });
+  });
+  it("never names a line that may be a piece of a key", () => {
+    const key = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8";
+    expect(JSON.stringify(parseAwgConf(iface("Jc = 4", "PrivateKey =", `${key}=`, `PrivateKey: ${key}=`)))).not.toContain(key.slice(0, 8));
   });
   it("garbage gives nothing", () => {
     const r = parseAwgConf("hello world\nthis = not a config\n");
@@ -83,6 +89,22 @@ describe("parseAwgConf", () => {
     expect(parseAwgConf(conf20).obfuscation).not.toHaveProperty("random_trailers");
   });
 });
+describe("plain WireGuard's settings", () => {
+  it("the version is its own, and never a choice next to 3.1 and 2.0", () => {
+    expect(["wg", "2.0", "3.1", undefined].map(asVersion)).toEqual(["wg", "2.0", "3.1", "3.1"]);
+    expect(versions).toEqual(["3.1", "2.0"]);
+  });
+  it("the keepalive is laid into the obfuscation block, 25 when there is none, and an empty one is not sent", () => {
+    const s = { version: "wg", port: 51842 };
+    expect(wgKeepalive(s)).toBe("25");
+    const other = withWgKeepalive({ ...s, obfuscation: { h1: "1" } }, "30");
+    expect(wgKeepalive(other)).toBe("30");
+    expect(other).toEqual({ ...s, obfuscation: { h1: "1", persistent_keepalive: "30" } }); // the rest of the block stays
+    const none = withWgKeepalive(s, "");
+    expect([wgKeepalive(none), JSON.stringify(none.obfuscation)]).toEqual(["", "{}"]);
+  });
+});
+
 describe("changedCount", () => {
   it("counts the leaves that differ, including added and removed ones", () => {
     expect(changedCount({ jc: 1, s1: 2 }, { jc: 1, s1: 3 })).toBe(1);

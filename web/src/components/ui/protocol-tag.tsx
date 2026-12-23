@@ -2,16 +2,18 @@ import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { protocolName } from "@/lib/series";
 import { toneTagClass } from "./bits";
-import { dnsGlyph, mistGlyph } from "./protocol-glyphs";
+import { awgGlyph, dnsGlyph, mistGlyph, wgGlyph } from "./protocol-glyphs";
 import type { Tone } from "./icons";
 
 // One tone and one 24-grid glyph per protocol, so a protocol reads the same in every list: Hysteria2 mint, VLESS sky,
-// AmneziaWG lavender (the older generation a quiet grey), the relay, the DNS tunnel and the Telegram proxy sand, TrustTunnel sage.
+// AmneziaWG lavender (the older generation a quiet grey), plain WireGuard no tone at all, the relay, the DNS tunnel and the Telegram proxy sand, TrustTunnel sage.
 const kinds = {
   hysteria2: { tone: "mint", d: "M13 3L5 14h6l-1 7 8-11h-6z" },
   vless: { tone: "sky", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18" },
-  awg: { tone: "lavender", d: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" },
-  "awg-old": { tone: "lavender", quiet: true, d: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" },
+  awg: { tone: "lavender", d: awgGlyph },
+  "awg-old": { tone: "lavender", quiet: true, d: awgGlyph },
+  // plain WireGuard (lib/series.ts: shownAs)
+  wg: { d: wgGlyph },
   relay: { tone: "sand", d: "M4 8h13l-3-3M20 16H7l3 3" },
   trusttunnel: { tone: "sage", d: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6" },
   // Mist: its own glyph, in the lavender of its card in the wizard (the two arrows are the relay's)
@@ -19,11 +21,11 @@ const kinds = {
   dns: { tone: "sand", d: dnsGlyph },
   // the Telegram proxy: the paper plane, sand as the board's .tag.tg
   mtproto: { tone: "sand", d: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z" },
-} as const satisfies Record<string, { tone: Tone; quiet?: boolean; d: string }>;
+} as const satisfies Record<string, { tone?: Tone; quiet?: boolean; d: string }>;
 
 export type ProtocolKind = keyof typeof kinds;
 
-type Look = { tone: Tone; quiet?: boolean; d: string };
+type Look = { tone?: Tone; quiet?: boolean; d: string };
 
 // the ids a profile carries, and the short ones that are written by hand
 const alias: Record<string, ProtocolKind> = { hy2: "hysteria2", amneziawg: "awg", awg2: "awg", dnstunnel: "dns" };
@@ -48,7 +50,7 @@ export function ProtocolTag({ protocol, label, compact, expanded, className }: {
       className={cx(
         "group/pt inline-flex flex-none items-center text-xs leading-4 whitespace-nowrap",
         compact ? "h-7 rounded-ctl px-[7px] font-medium transition-colors duration-150 ease-out focus-visible:outline-offset-1" : "h-6 gap-1 rounded-chip px-2",
-        !look ? "bg-step text-sec" : look.quiet ? "bg-step text-tone-lavender" : toneTagClass[look.tone],
+        !look?.tone ? "bg-step text-sec" : look.quiet ? "bg-step text-tone-lavender" : toneTagClass[look.tone],
         className,
       )}
     >

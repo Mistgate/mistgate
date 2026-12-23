@@ -2,7 +2,9 @@
 // The tables mirror Go (internal/panel/protocols/awg): keep them in step when those change. (Warnings and the score are not
 // mirrored: the server hands them out with every preview.)
 
-export type AwgVersion = "3.1" | "2.0";
+/** "wg" is plain WireGuard: the same server without any obfuscation, a protocol of its own for people (lib/series.ts: shownAs). */
+export type AwgVersion = "3.1" | "2.0" | "wg";
+/** The versions a form chooses between. "wg" is not one of them: WireGuard and AmneziaWG cannot be turned into each other. */
 export const versions: AwgVersion[] = ["3.1", "2.0"];
 
 /** Minimum client releases per protocol version (minclient.go: repository tags, not store versions). */
@@ -29,6 +31,8 @@ export const minClients: Record<AwgVersion, { app: string; min: string }[]> = {
     { app: "Hiddify", min: "2.0 only" },
     { app: "Mihomo", min: "v1.19.14" },
   ],
+  // any WireGuard will do
+  wg: [],
 };
 
 /** A protocol limitation, not a client-version threshold. */
@@ -42,7 +46,15 @@ export function minClientLabel(app: string, min: string, only20 = "2.0 only"): s
  */
 export const configKey = (c: { nodeId: string; viaNodeId: string; ipv6?: boolean }) => (c.viaNodeId ? `${c.nodeId}|${c.viaNodeId}` : c.ipv6 ? `${c.nodeId}|ipv6` : c.nodeId);
 
-export const asVersion =(v: unknown): AwgVersion => (v === "2.0" ? "2.0" : "3.1");
+export const asVersion = (v: unknown): AwgVersion => (v === "2.0" || v === "wg" ? v : "3.1");
+
+// ---- plain WireGuard ----
+
+/** The keepalive of a WireGuard profile's settings as its field shows it: 25 when they never had one, "" while the field is empty. */
+export const wgKeepalive = (settings: Json): string => (isObj(settings.obfuscation) && "persistent_keepalive" in settings.obfuscation ? String(settings.obfuscation.persistent_keepalive ?? "") : "25");
+
+/** WireGuard settings with this keepalive: it lives in the obfuscation block, whose other fields the server keeps neutral. An empty one is not sent: the server puts 25. */
+export const withWgKeepalive = (settings: Json, seconds: string): Json => ({ ...settings, obfuscation: { ...(isObj(settings.obfuscation) && settings.obfuscation), persistent_keepalive: seconds || undefined } });
 
 /** Platforms the "add a device" dialogs offer (device.proto: CreateAwgDeviceRequest.platform). */
 export const platforms = ["ios", "android", "windows", "macos", "linux", "other"] as const;
@@ -89,7 +101,7 @@ export type ConfKind = "3.1" | "2.0" | "1.5" | "1.0" | "wg" | "none";
 
 export type ConfImport = {
   kind: ConfKind;
-  /** The profile version the form switches to; null when the text holds nothing of AmneziaWG. */
+  /** The profile version the text is for ("wg": plain WireGuard); null when it is no config at all. */
   version: AwgVersion | null;
   mtu?: number;
   /** Keys of the profile's `obfuscation` block (not the whole block: the rest of the form stays). */
@@ -127,7 +139,8 @@ const canon = (k: string) => confKeys[k] as (ConfKey & { name: string }) | undef
 
 /**
  * Reads an AmneziaWG client .conf (AmneziaVPN, awg-multi-script, ...) the way the editor needs it: the version by the keys
- * present (3.x keys > S3/S4 or an H range > I1-I5 > the old five > plain WireGuard), the MTU and the obfuscation keys.
+ * present (3.x keys > S3/S4 or an H range > I1-I5 > the old five > plain WireGuard), the MTU and the obfuscation keys. Of a plain
+ * WireGuard one only the MTU and the keepalive are taken.
  * Nothing leaves the browser, and the key material of the file (PrivateKey, PresharedKey) is skipped, not copied.
  */
 export function parseAwgConf(text: string): ConfImport {
@@ -161,7 +174,9 @@ export function parseAwgConf(text: string): ConfImport {
       continue;
     }
     if (!k) {
-      out.unknown.push(line.slice(0, eq).trim().slice(0, 40));
+      // only what looks like a parameter's name is named: a key broken over two lines must not be shown
+      const name = line.slice(0, eq).trim();
+      if (/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(name)) out.unknown.push(name);
       continue;
     }
     seen.add(key);
@@ -183,7 +198,11 @@ export function parseAwgConf(text: string): ConfImport {
   else if (has("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")) out.kind = "1.0";
   else if (wgish) out.kind = "wg";
   if (out.kind === "none") return { ...out, mtu: undefined, obfuscation: {}, filled: [], ignored: [] };
-  if (out.kind === "wg") return { ...out, obfuscation: {}, filled: out.mtu ? ["MTU"] : [] };
+  if (out.kind === "wg") {
+    const { persistent_keepalive: k } = out.obfuscation;
+    const ka = typeof k === "string" && /^\d+$/.test(k) ? { persistent_keepalive: k } : {};
+    return { ...out, version: "wg", ...(k !== undefined && !("persistent_keepalive" in ka) && { ignored: [...out.ignored, "PersistentKeepalive"] }), obfuscation: ka, filled: [...(out.mtu ? ["MTU"] : []), ...("persistent_keepalive" in ka ? ["PersistentKeepalive"] : [])] };
+  }
   out.version = out.kind === "3.1" ? "3.1" : "2.0";
   // our own render omits RandomTrailers when it is off, so a 3.x file without the line means off, not "keep the form's value"
   // (the server would then send trailers the imported clients do not expect: no handshake). 2.0 has no such key and

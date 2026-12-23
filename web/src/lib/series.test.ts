@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldDays, niceCeil, protocolName, protocolShort, sortProtocols, tail, toSeries } from "./series";
+import { foldDays, niceCeil, protocolName, protocolShort, shownAs, sortProtocols, tail, toSeries } from "./series";
 
 describe("protocolShort", () => {
   it("writes the tags the owner uses, never a cut word", () => {
@@ -7,6 +7,16 @@ describe("protocolShort", () => {
     expect(protocolShort("awg")).toBe("AWG");
     expect(protocolShort("amneziawg")).toBe("AWG");
     expect(protocolShort("vless")).toBe("VLESS");
+  });
+});
+
+describe("shownAs", () => {
+  it("shows plain WireGuard as a protocol of its own, and every other profile as what it is", () => {
+    expect(shownAs({ protocol: "awg", awgVersion: "wg" })).toBe("wg");
+    expect(protocolName("wg")).toBe("WireGuard");
+    for (const awgVersion of ["3.1", "2.0", "", undefined]) expect(shownAs({ protocol: "awg", awgVersion })).toBe("awg");
+    expect(shownAs({ protocol: "vless", awgVersion: "" })).toBe("vless");
+    expect(sortProtocols(["mtproto", "wg", "awg", "hysteria2"])).toEqual(["hysteria2", "awg", "wg", "mtproto"]);
   });
 });
 

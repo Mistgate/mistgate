@@ -1,7 +1,7 @@
 /*
  * The new-profile wizard of the redesign (screens/profiles/wizard*.tsx): what utilities cannot say, in the board's own numbers (PnProfileNew
  * + pn.css: the pw-, pp-, pv-, rw-, fz-/us-cb, nx-rad, an-i and btn rules; the last rule of a selector wins). The board's classes are
- * renamed under one root (.pw) so nothing here reaches another screen: pw-sec = card.pp-sec, pw-sh = pp-sh, pw-pnh = pp-pnh, pw-apr = pp-apr,
+ * renamed under one root (.pw) so nothing here reaches another screen: pw-sec = card.pp-sec, pw-sh = pp-sh, pw-pnh = pp-pnh, pw-dn = pdn, pw-dk = pdk,
  * pw-gl = rw-gl, pw-chip = rw-chip, pw-g = pv-g, pw-rad = nx-rad, pw-cb = fz-cb.us-cb, pw-i-field = an-i, pw-lk = an-lk. A container query of
  * the board (the whole panel is its container) is a media query here. Entrance motion (the opening of "All settings", the tick of a step
  * that is done) only runs under .pw-fx (the effects switch); what answers a hand (hover, press, a spinner) always does.
@@ -443,9 +443,16 @@
   background: var(--tone-lavender-bg);
   color: var(--tone-lavender);
 }
+.pw-g.wr {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
 .pw-g.tg {
   background: var(--tone-rose-bg);
   color: var(--tone-rose);
+}
+.pw-g.dn {
+  background: var(--tone-sand-bg);
+  color: var(--tone-sand);
 }
 .pw-g.tt {
   background: var(--tone-sage-bg);
@@ -651,6 +658,11 @@
 .pw-short > .pw-i-field {
   flex: 0 1 140px;
 }
+.pw-ib > em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--sec);
+}
 .pw-quick {
   display: inline-flex;
   gap: 4px;
@@ -801,6 +813,13 @@
 }
 .pw-fx .pw-advb {
   animation: mg-up 0.2s var(--e) both;
+}
+/* the advanced rows of plain WireGuard end with a button, not a field */
+.pw-wg {
+  padding-bottom: 16px;
+}
+.pw-wg > .pw-row:nth-child(3) {
+  padding-bottom: 24px;
 }
 .pw-chg {
   display: grid;
@@ -1064,76 +1083,309 @@
   border-top: 1px solid var(--pw-hair);
 }
 
-/* ---- step 5: the run ---- */
-.pw-apply {
-  padding: 12px 20px;
-}
-.pw-run {
+/* ---- step 5: how the making goes and ends (pdn), then what is left to do (pdk) ---- */
+.pw-dn {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 24px;
+  margin-top: 24px;
+  padding: 24px;
+  overflow: hidden;
+}
+.pw-dn > * {
+  position: relative;
+}
+/* the rings that go out from the protocol's mark: quiet while it runs or when something failed, the accent when all is well */
+.pw .pw-dn-w {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask: linear-gradient(90deg, #000, transparent 64%);
+}
+[dir="rtl"] .pw-dn-w,
+[dir="rtl"] .pw-pg {
+  transform: scaleX(-1);
+}
+.pw-dn-w i {
+  position: absolute;
+  left: 52px;
+  top: 52px;
+  width: calc(var(--d) * 1px);
+  height: calc(var(--d) * 1px);
+  margin: calc(var(--d) * -0.5px) 0 0 calc(var(--d) * -0.5px);
+  border: 1px solid var(--text);
+  border-radius: 50%;
+  opacity: calc(var(--o) * 0.4);
+}
+.pw-dn-w i:nth-child(1) {
+  --d: 112;
+  --o: 0.3;
+}
+.pw-dn-w i:nth-child(2) {
+  --d: 208;
+  --o: 0.2;
+  animation-delay: 0.08s;
+}
+.pw-dn-w i:nth-child(3) {
+  --d: 336;
+  --o: 0.13;
+  animation-delay: 0.16s;
+}
+.pw-dn-w i:nth-child(4) {
+  --d: 496;
+  --o: 0.08;
+  animation-delay: 0.24s;
+}
+.pw-dn.ok .pw-dn-w i {
+  border-color: var(--accent-mark);
+  opacity: var(--o);
+}
+.pw-fx .pw-dn.ok .pw-dn-w i {
+  animation-name: pw-ring;
+  animation-duration: 0.9s;
+  animation-timing-function: var(--e);
+  animation-fill-mode: both;
+}
+@keyframes pw-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.pw-dn-h {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.pw-dn-h .pw-g {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+}
+.pw-dn-h .pw-g .pw-i {
+  width: 28px;
+  height: 28px;
+}
+.pw-dn-t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw-dn-t h2 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.pw .pw-dn-t p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+  color: var(--sec);
+}
+.pw .pw-dn-t p.bad {
+  color: var(--danger-text);
+}
+.pw-dn-t p > span {
+  min-width: 0;
+}
+.pw-dn-t p > span:has(> .ug-d) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pw-dn-t .ug-d {
+  flex: none;
+  margin: 0;
+}
+.pw-dn-a {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 .pw-pg {
   display: block;
   height: 4px;
-  margin-bottom: 8px;
   border-radius: 2px;
   background: linear-gradient(90deg, var(--accent-mark) var(--w), var(--step) 0);
   transition: background 0.3s;
 }
-.pw-apr {
+.pw-dn-n {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  font-size: 14px;
-  color: var(--muted);
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.pw-apr.done {
+.pw-dn-n li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding-inline: 10px 12px;
+  border: 1px solid var(--pw-hair);
+  border-radius: 10px;
+  background: var(--step);
+}
+.pw-dn-n b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-dn-n .pw-i {
+  color: var(--accent-text);
+}
+.pw-dn-n .wait {
+  opacity: 0.5;
+}
+.pw-dn .pw-fl,
+.pw-dn :is(.pw-dn-n, .pw-dn-b) svg:not(.pw-i) {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 14px;
+  border-radius: 3px;
+}
+.pw-dn .pw-fl {
+  background: var(--surface-2);
+}
+.pw-dn-b {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -24px -24px;
+  border-top: 1px solid var(--pw-hair);
+  background: var(--surface);
+}
+.pw-dn-b li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 8px 24px;
+  color: var(--sec);
+}
+.pw-dn-b li + li {
+  border-top: 1px solid var(--pw-hair);
+}
+.pw-dn-b b {
+  min-width: 0;
+  /* a long name stays on the flag's line */
+  max-width: calc(100% - 32px);
+  overflow-wrap: anywhere;
   color: var(--text);
 }
-.pw-apr.bad {
+.pw-dn-b li > span:not([aria-hidden]) {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw-dn-b .bad > span {
   color: var(--danger-text);
 }
-.pw-apr > i {
-  flex: 0 0 10px;
-}
-.pw-apr > .mono {
-  flex: 0 0 48px;
-}
-.pw-apr > span:not(.mono) {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.pw-apr .pw-note {
+.pw-dn-b small {
   display: block;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--warning-text);
 }
-.pw-apr > button {
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-  color: var(--text);
-}
-.pw-apf {
+.pw-dn-f {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 0 0 8px;
-  padding-inline-start: 68px;
 }
-.pw-apf .pw-i-field {
-  height: 36px;
-  flex: 0 1 240px;
+.pw-dn-f .pw-i-field {
+  flex: 0 1 auto;
+  width: 240px;
+  min-width: 0;
+  height: 32px;
+}
+.pw-dn-f .pw-pt {
+  flex: none;
+  width: 96px;
+}
+.pw-dk {
+  overflow: hidden;
+}
+.pw-dk > header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px 24px;
+}
+.pw-dk > header > div {
+  flex: 1;
   min-width: 0;
 }
-.pw-apf .pw-pt {
-  flex: 0 0 96px;
+.pw-dk h3 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
 }
-.pw-next {
-  margin-top: 16px;
+.pw .pw-dk header p {
+  margin-top: 4px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.pw-dk-l {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--pw-hair);
+}
+/* with nobody more to name, the card's own edge is the line under the last row */
+.pw-dk-l:last-child {
+  margin-bottom: -1px;
+}
+.pw-dk-l li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--pw-hair);
+}
+.pw-dk-l li:nth-child(odd):not(:last-child) {
+  border-inline-end: 1px solid var(--pw-hair);
+}
+.pw-dk-l p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.pw-dk-l b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-dk-l p > span {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.pw-dk-l p > .full {
+  color: var(--warning-text);
+}
+.pw-dk-m {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  color: var(--sec);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.pw-dk-m:hover {
+  background: var(--step);
+  color: var(--text);
+}
+.pw .pw-dk-m:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ---- the bar of the buttons ---- */
@@ -1243,19 +1495,62 @@
   .pw-nodes .pw-pnf {
     padding: 0 16px 12px;
   }
-  .pw-apr {
+  .pw-dn {
+    gap: 20px;
+    padding: 20px 16px;
+  }
+  .pw-dn-w i {
+    left: 44px;
+    top: 48px;
+  }
+  .pw-dn-h {
     flex-wrap: wrap;
-    padding: 4px 0;
+    gap: 16px;
   }
-  .pw-apr > span:not(.mono) {
-    flex-basis: calc(100% - 80px);
-    overflow-wrap: anywhere;
+  .pw-dn-t,
+  .pw-dn-a {
+    flex: 1 1 100%;
   }
-  .pw-apr > button {
-    margin-inline-start: 68px;
+  .pw-dn-t h2 {
+    font-size: 20px;
+    line-height: 28px;
   }
-  .pw-apf {
-    padding-inline-start: 0;
+  .pw-dn-a > * {
+    flex: 1;
+  }
+  .pw-dn-b {
+    margin: 0 -16px -20px;
+  }
+  .pw-dn-b li {
+    gap: 4px 12px;
+    padding: 12px 16px;
+  }
+  .pw-dn-b li > span:not([aria-hidden]) {
+    flex-basis: 160px;
+  }
+  .pw-dn-f {
+    flex: 1 1 100%;
+  }
+  .pw-dn-f .pw-i-field:not(.pw-pt) {
+    flex: 1 1 160px;
+  }
+  .pw-dk > header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 16px;
+  }
+  .pw-dk-l {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pw-dk-l li {
+    padding: 8px 16px;
+  }
+  .pw-dk-l li:nth-child(odd):not(:last-child) {
+    border-inline-end: 0;
+  }
+  .pw-dk-m {
+    padding: 0 16px;
   }
   .pw-bar {
     bottom: 88px;

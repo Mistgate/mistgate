@@ -20,7 +20,7 @@ import { setTheme, useTheme } from "@/lib/theme";
 import { updatesQuery } from "@/lib/updates";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { pageDataOf } from "@/screens/dev-kit-profile";
-import { checksOf, connectionsOf, GROUPS, nid, NODES, NOW, nodeRows, PROTOCOLS, relaysOf, summaries, type Fleet, type Versions } from "@/screens/dev-kit-profiles-data";
+import { checksOf, connectionsOf, GROUPS, nid, NODES, NOW, nodeRows, PROFILES, PROTOCOLS, relaysOf, summaries, type Fleet, type Versions } from "@/screens/dev-kit-profiles-data";
 import { ProfilesScreen, type ProfilesDemo } from "@/screens/profiles/list";
 import { fleetConnectionsQuery, profileSnapshotQuery } from "@/screens/profiles/profiles-data";
 import { groupsQuery, protocolsQuery } from "@/screens/users/rpc";
@@ -31,17 +31,17 @@ import { ShellLayout } from "./shell";
 // script and for the side-by-side with the board:
 //   /dev-kit?only=profiles-page&state=<state>[&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1]
 // states: list (the board's profiles) | none (the board's "0": no profile yet) | load | err (the data's own states) | nochecks (the checks have not run)
-// | out (nl3 out of touch) | find (a search that finds one) | nomatch | proto (filtered to VLESS: ?protocol= in the frame) | facet-warn | facet-none |
+// | out (nl3 out of touch) | find (a search that finds one) | nomatch | proto (filtered to VLESS: ?protocol= in the frame) | proto-wg (to WireGuard) | facet-warn | facet-none |
 // facet-nogroup | facet-warp (the state chips) | where (the matrix "Where it passes") | where-ok | where-bad | where-part | where-busy |
 // where-gone | where-warp (the matrix with a cell open: a server that works, one that did not start, a failing check, one that starts, a node out of touch) |
-// where-nochecks | where-load | where-find | where-nomatch | row | row-bad | row-awg | row-none | row-load | row-err (a row open on its nodes: one version, a server that
-// did not start, AmneziaWG, no node, its answer on its way, its answer that did not come) | mix | mix-shut | upd | unk ("different versions" with the row open and shut,
+// where-nochecks | where-load | where-find | where-nomatch | row | row-bad | row-awg | row-wg | row-none | row-load | row-err (a row open on its nodes: one version, a server that
+// did not start, AmneziaWG, plain WireGuard, no node, its answer on its way, its answer that did not come) | mix | mix-shut | upd | unk ("different versions" with the row open and shut,
 // de2 being updated, a node that has not said its version).
 // Made-up data of the board: de1 … spb1, the profiles "Main · 443" … "Telegram · 8443", the groups family and friends, documentation addresses.
 
 const OPEN: Record<string, string> = { "where-ok": "prf_hy1|de1", "where-bad": "prf_hy1|fi1", "where-part": "prf_vl2|nl1", "where-busy": "prf_vl2|nl2", "where-gone": "prf_aw2|nl3", "where-warp": "prf_vl1|de1" };
 
-const ROW: Record<string, string> = { row: "prf_hy2", "row-bad": "prf_hy1", "row-awg": "prf_aw1", "row-none": "prf_hy3", "row-load": "prf_hy2", "row-err": "prf_hy2", mix: "prf_hy1", upd: "prf_hy1", unk: "prf_hy1" };
+const ROW: Record<string, string> = { row: "prf_hy2", "row-bad": "prf_hy1", "row-awg": "prf_aw1", "row-wg": "prf_wg1", "row-none": "prf_hy3", "row-load": "prf_hy2", "row-err": "prf_hy2", mix: "prf_hy1", upd: "prf_hy1", unk: "prf_hy1" };
 
 /** What a scene starts the screen with (exported for its smoke test). */
 export const demoOf = (state: string): ProfilesDemo => ({
@@ -79,7 +79,7 @@ function fakeCalls(state: string) {
     if (state === "row-load") return new Promise(() => {});
     if (state === "row-err") return Promise.reject(new Error("unavailable"));
     const d = pageDataOf(profileId.replace("prf_", ""), versionsOf(state));
-    return Promise.resolve({ profile: d.profile, settingsJson: "{}", inbounds: d.inbounds });
+    return Promise.resolve({ profile: d.profile, settingsJson: "{}", inbounds: d.inbounds, awgKeys: PROFILES.find((x) => x.id === profileId)?.keys ?? 0 });
   };
   return snapshot;
 }
@@ -133,7 +133,7 @@ export function ProfilesPage() {
 }
 
 /** The view and the filters a scene's address carries (the screen reads them from the URL, like the app). */
-export const sceneSearch = (state: string) => (isWhere(state) ? "&view=where" : "") + (state === "find" || state === "where-find" ? "&q=vless" : state === "nomatch" || state === "where-nomatch" ? "&q=zzz" : state === "proto" ? "&protocol=vless" : "");
+export const sceneSearch = (state: string) => (isWhere(state) ? "&view=where" : "") + (state === "find" || state === "where-find" ? "&q=vless" : state === "nomatch" || state === "where-nomatch" ? "&q=zzz" : state === "proto" ? "&protocol=vless" : state === "proto-wg" ? "&protocol=wg" : "");
 
 export const frames: { id: string; state: string; title: string; w: number; h: number; params?: string }[] = [
   { id: "profiles-list", state: "list", title: "The board's profiles (1440): one version on every node", w: 1440, h: 900 },
@@ -145,6 +145,9 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "profiles-row", state: "row", title: "A row open: one version on both nodes", w: 1440, h: 900 },
   { id: "profiles-row-bad", state: "row-bad", title: "A row open: a server that did not start says why", w: 1440, h: 900 },
   { id: "profiles-row-awg", state: "row-awg", title: "A row open: AmneziaWG by what it runs on, a remark of the panel", w: 1440, h: 900 },
+  { id: "profiles-row-wg", state: "row-wg", title: "A row open: plain WireGuard, its keys counted", w: 1440, h: 900 },
+  { id: "profiles-row-wg-phone", state: "row-wg", title: "The same on a phone, 390 wide", w: 390, h: 1700 },
+  { id: "profiles-proto-wg", state: "proto-wg", title: "Filtered to WireGuard", w: 1440, h: 560 },
   { id: "profiles-row-none", state: "row-none", title: "A row open: on no node", w: 1440, h: 900 },
   { id: "profiles-row-load", state: "row-load", title: "A row open: its servers are loading", w: 1440, h: 900 },
   { id: "profiles-row-err", state: "row-err", title: "A row open: its servers did not load", w: 1440, h: 900 },
@@ -171,7 +174,7 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "profiles-facet-warp", state: "facet-warp", title: "The state chip: via WARP", w: 1440, h: 520 },
   { id: "profiles-helper", state: "list", title: "A helper: no New profile, no offer in the rows", w: 1440, h: 900, params: "&role=helper" },
   { id: "profiles-readonly", state: "list", title: "An observer: the same", w: 1440, h: 900, params: "&role=readonly" },
-  { id: "profiles-where", state: "where", title: "Where it passes: twelve nodes, eleven profiles (1440)", w: 1440, h: 900 },
+  { id: "profiles-where", state: "where", title: "Where it passes: twelve nodes, twelve profiles (1440)", w: 1440, h: 900 },
   { id: "profiles-where-light", state: "where", title: "The same on the light theme", w: 1440, h: 900, params: "&theme=light" },
   { id: "profiles-where-1000", state: "where", title: "A 1000 window: the matrix scrolls sideways, the first column stays", w: 1000, h: 900 },
   { id: "profiles-where-phone", state: "where", title: "A phone: every profile its own list of nodes", w: 400, h: 1400 },

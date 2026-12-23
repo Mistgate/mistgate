@@ -249,11 +249,12 @@ export function useAwgBlock(settings: Settings, onChange: (next: Settings) => vo
 
   const importConf = (imp: ConfImport) =>
     run(async () => {
-      if (!imp.version && imp.mtu === undefined) return;
+      // no config at all, or a plain WireGuard one: that is another profile (ConfSwap)
+      if (!imp.version || imp.version === "wg") return;
       // another version: start from a valid block of it, so what the file does not say is still consistent
-      const base = imp.version && imp.version !== version ? await fullBlock(imp.version, domain, imp.mtu) : (latest.current.obfuscation as Record<string, unknown>);
+      const base = imp.version !== version ? await fullBlock(imp.version, domain, imp.mtu) : (latest.current.obfuscation as Record<string, unknown>);
       setNote(null);
-      onChange({ ...latest.current, version: imp.version ?? version, ...(imp.mtu !== undefined && { mtu: imp.mtu }), obfuscation: { ...base, ...imp.obfuscation } });
+      onChange({ ...latest.current, version: imp.version, ...(imp.mtu !== undefined && { mtu: imp.mtu }), obfuscation: { ...base, ...imp.obfuscation } });
     });
 
   // switching the version rebuilds the block: 3.x-only fields are refused on 2.0, so the old block would not pass

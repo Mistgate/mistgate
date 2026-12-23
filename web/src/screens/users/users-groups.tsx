@@ -16,6 +16,7 @@ import { groups as groupsApi, users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { nodesQuery } from "@/lib/queries";
+import { shownAs } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 import { useToast } from "@/components/ui/toast";
 import { presetName } from "@/screens/subscriptions/model";
@@ -187,7 +188,7 @@ export function GroupsTab({
                     <div key={x.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-t border-line px-6 py-3 max-md:grid-cols-1">
                       <b className="font-medium">{x.title}</b>
                       <span className="flex flex-wrap justify-end gap-1 max-md:row-auto max-md:mt-1.5 max-md:justify-start md:col-start-2 md:row-span-2 md:row-start-1">
-                        {[...new Set(x.list.map((p) => p.protocol))].map((p) => (
+                        {[...new Set(x.list.map(shownAs))].map((p) => (
                           <ProtocolTag key={p} protocol={p} className="font-medium" />
                         ))}
                       </span>

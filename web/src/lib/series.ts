@@ -12,13 +12,19 @@ export type Series = {
   total: number[];
 };
 
-const protocolOrder = ["hysteria2", "vless", "amneziawg", "awg"];
-const protocolNames: Record<string, string> = { hysteria2: "Hysteria2", vless: "VLESS", amneziawg: "AmneziaWG", awg: "AmneziaWG", mtproto: "MTProto", trusttunnel: "TrustTunnel", dnstunnel: "DNS tunnel", mist: "Mist" };
+const protocolOrder = ["hysteria2", "vless", "amneziawg", "awg", "wg"];
+const protocolNames: Record<string, string> = { hysteria2: "Hysteria2", vless: "VLESS", amneziawg: "AmneziaWG", awg: "AmneziaWG", wg: "WireGuard", mtproto: "MTProto", trusttunnel: "TrustTunnel", dnstunnel: "DNS tunnel", mist: "Mist" };
+
+/**
+ * What a profile (or a server of it) is shown as. Plain WireGuard is protocol "awg" with version "wg" on the server and a protocol of its own
+ * for people: its name, tone, glyph, place in lists and filter all follow from this id. Every other protocol is shown as what it is.
+ */
+export const shownAs = (p: { protocol: string; awgVersion?: string }) => (p.protocol === "awg" && p.awgVersion === "wg" ? "wg" : p.protocol);
 
 /** Display name of a protocol plugin id: "hysteria2" -> "Hysteria2"; an unknown id is shown as it is. */
 export const protocolName = (id: string) => protocolNames[id] ?? id;
 
-const protocolShorts: Record<string, string> = { hysteria2: "HY2", amneziawg: "AWG", awg: "AWG" };
+const protocolShorts: Record<string, string> = { hysteria2: "HY2", amneziawg: "AWG", awg: "AWG", wg: "WireGuard" };
 
 /** The short tag of a protocol for chips and narrow cells, as the owner writes it himself: "HY2", "AWG"; an unknown id is shown upper-case, whole. */
 export const protocolShort = (id: string) => protocolShorts[id] ?? id.toUpperCase();

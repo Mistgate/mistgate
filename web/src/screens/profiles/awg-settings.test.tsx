@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, useState } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
@@ -109,6 +109,18 @@ const click = async (e: HTMLElement | null) => {
 };
 const titles = () => all("section.pp-sec:not(.pp-scb) .pp-sh h3").map((h) => h.textContent);
 const byText = (sel: string, text: string) => all(sel).find((b) => b.textContent?.includes(text))!;
+
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children, className }: { children?: ReactNode; className?: string }) => <a className={className}>{children}</a> }));
+
+describe("the version", () => {
+  it("is a choice between 3.1 and 2.0, and none at all for plain WireGuard", async () => {
+    await mount();
+    expect($("[data-k=version]")?.textContent).not.toContain("WireGuard");
+    act(() => root?.unmount());
+    await mount({ settings: { ...start, version: "wg" } });
+    expect($("[data-k=version]")).toBeNull();
+  });
+});
 
 describe("the three cards", () => {
   it("are Basics, Masquerade and bypass and Network, in that order, with the board's rows in each", async () => {
@@ -277,6 +289,20 @@ describe("the fold of the block", () => {
     expect((changes.at(-1)!.obfuscation as { jc: number }).jc).toBe(12);
     expect($(".pf-conf")).toBeNull();
     expect($(".pf-conf-r")?.textContent).toContain("Filled");
+  });
+
+  it("offers a profile of its own for a pasted plain WireGuard config and fills nothing", async () => {
+    await mount();
+    await click(all(".pp-advh")[0]!);
+    await click(byText(".pp-advf button", "Fill from .conf"));
+    await act(async () => {
+      const ta = $<HTMLTextAreaElement>(".pf-conf textarea")!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(ta, "[Interface]\nPrivateKey = x\nMTU = 1380\n[Peer]\nPublicKey = y");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect($(".wg-n")?.textContent).toContain("This is plain WireGuard");
+    await click(byText(".pf-conf button", "Fill in"));
+    expect(changes).toEqual([]);
   });
 
   it("opens itself for a field that has a problem", async () => {

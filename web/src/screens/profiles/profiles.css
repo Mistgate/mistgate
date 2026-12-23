@@ -122,6 +122,11 @@
 .pv-t.aw {
   color: var(--tone-lavender);
 }
+/* plain WireGuard has no tone: it does not dress up */
+.pv-g.wr,
+.pv-t.wr {
+  color: var(--sec);
+}
 .pv-g.tg,
 .pv-t.tg {
   color: var(--tone-rose);
@@ -147,6 +152,9 @@
 .pv-g.aw {
   background: var(--tone-lavender-bg);
 }
+.pv-g.wr {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
 .pv-g.tg {
   background: var(--tone-rose-bg);
 }
@@ -156,6 +164,38 @@
 .pv-g.tt,
 .pv-g.x {
   background: var(--tone-sage-bg);
+}
+/* "This is plain WireGuard": what the pasted config is, and the way to the right form (the board's .wg-n) */
+.wg-n {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--step);
+}
+.wg-n > p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.wg-n b {
+  font-weight: 500;
+  color: var(--text);
+}
+@media (max-width: 720px) {
+  .wg-n {
+    flex-wrap: wrap;
+  }
+  .wg-n > p {
+    flex: 1 1 200px;
+  }
 }
 .pv-t {
   width: 14px;

@@ -10,6 +10,7 @@ import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import { countryLook } from "@/lib/health";
 import { relayState, statePill } from "@/lib/relay";
+import { shownAs } from "@/lib/series";
 import { G } from "@/screens/users/user-bits";
 import { useTx, type Tx } from "@/screens/users/t";
 import { D, Gl, kindOf, Mark, RowsLoading, stateWord } from "./pf-bits";
@@ -108,7 +109,7 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
           ))}
         </div>
         {profiles.map((p) => {
-          const kind = kindOf(p.protocol);
+          const kind = kindOf(shownAs(p));
           return (
             <div className="pv-mr" key={p.id}>
               <Lnk className="pv-n" to="/profiles/$id" params={{ id: p.id }}>
@@ -116,7 +117,7 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
                 <span>
                   <b>{p.name}</b>
                   {/* the DNS tunnel is marked in the narrow column too: its name and the short tag, as one line */}
-                  <span>{kind === "dn" ? `${t("dnst.name")} · ${t("dnst.tag.expShort")}` : p.protocol}</span>
+                  <span>{kind === "dn" ? `${t("dnst.name")} · ${t("dnst.tag.expShort")}` : shownAs(p)}</span>
                 </span>
               </Lnk>
               {cols.map((n) => {
