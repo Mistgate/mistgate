@@ -176,13 +176,13 @@ Nobody has the preset until you give it out, and the resolver is off on every no
 
 ### How to start
 
-1. On the **Resolver** tab switch it on at one node abroad and watch it for a day or two. Switching it on moves nobody.
+1. On the **Resolver** tab switch it on at one node abroad and watch it for a day or two. This does not change the DNS in the apps.
 2. Give the **Mistgate resolver** preset to yourself or to a small group: **Access and limits** → **DNS** on the user card, or **More** → **DNS** in the group form.
 3. Update the subscription in the app. If it has several nodes, update it once more a minute later: the first time the panel only asks the other nodes to get ready.
 4. Get the AmneziaWG key and the TrustTunnel link again, as described below.
 5. If everything opens, switch the resolver on at the other nodes and give the preset to the other people.
 
-Do not start with a node in Russia: providers there forge DNS answers, and the resolver cannot check them against encrypted DNS yet, so some sites may not open.
+Switch the resolver on at a node in Russia after the first good check abroad. The node finds the addresses itself, so intercepted queries to well-known DNS servers do not affect it, and it checks a suspicious answer with Quad9 and Cloudflare over encrypted DNS. Leave **DNS resolvers for this node** at the server's own resolver: with its own list the node asks only that. The resolver cannot recognise a forgery that looks exactly like a real answer. It does not open sites blocked by name or IP.
 
 In the app and in the `.conf` file the node's address looks like `192.0.2.53`, and with ad blocking like `192.0.2.54`. It is the same on all nodes and answers only inside the VPN.
 
@@ -248,7 +248,8 @@ In the editor, **Use as the default** → **Make default** makes the preset the 
 A node can find the addresses of sites itself. The tab shows how that works on each node.
 
 - **State**: answers, on the fallback path, does not answer, trouble in AmneziaWG, no data, the agent is outdated, or off. Beside it are the shares of answers from the cache and of blocked queries in 24 hours. No log of queries is kept, there are only counters.
-- **A switch** for each node; only the owner changes it. The card on the node's **Exit** tab does the same. Before the resolver is switched on at a node in Russia the panel asks again: providers there forge DNS answers. It also asks when the country of a node with the resolver on is changed to Russia.
+- **A switch** for each node; only the owner changes it. The card on the node's **Exit** tab does the same. Before the resolver is switched on at a node in Russia the panel reminds you to check **DNS resolvers for this node**. When the country of a node with the resolver on is changed to Russia, the panel reminds you to check that the node answers by itself.
+- **Names sent by apps.** Some apps give the node the name of a site rather than its address. When the resolver is on, it looks such names up for everybody on the node, with the preset or without it, on the direct exit and through WARP. If it fails, ordinary DNS looks the name up, as before.
 - **Who gets the resolver's address**: only people on a preset that gives it out. A link subscription gets it when all its nodes are ready and the resolver is on at one of them at least. An AmneziaWG or TrustTunnel key needs only its own node. Mihomo stays on the fallback servers, except for its AmneziaWG servers. App by app: "Mistgate resolver" above.
 - **A node that is off** still forwards requests to other servers if a subscription may have received its address. It does not block ads then.
 
@@ -382,7 +383,7 @@ Every DNS select (the default, a group's, a user's) says the same under it: "Whe
 
 Two things on the node side also involve DNS, and neither is a preset (the **DNS choice on the user page** block of a node only chooses which presets people may pick: see "DNS per server"):
 
-- **DNS resolvers for this node** on the node's **Exit** tab: the addresses the node and its VPN engines resolve names with, the names in its users' traffic included. The default, **Server's own resolver**, is an empty list: the node uses whatever the server uses (some hosters allow only their own resolvers). **Yandex DNS** (`77.88.8.8`, `77.88.8.1`), **Cloudflare + Google** (`1.1.1.1`, `8.8.8.8`) and **Custom DNS** (IP addresses of your own, up to 8) are choices you make; pick Yandex DNS for a node in Russia, so Russian services such as gosuslugi.ru resolve reliably. For a node in China, use **Custom DNS** with AliDNS and DNSPod (`223.5.5.5`, `119.29.29.29`). See [Nodes](nodes.md) and [Hysteria2](hysteria2.md).
+- **DNS resolvers for this node** on the node's **Exit** tab: the addresses the node and its VPN engines resolve names with, the names in its users' traffic included. The default, **Server's own resolver**, is an empty list: the node uses whatever the server uses (some hosters allow only their own resolvers). **Yandex DNS** (`77.88.8.8`, `77.88.8.1`), **Cloudflare + Google** (`1.1.1.1`, `8.8.8.8`) and **Custom DNS** (IP addresses of your own, up to 8) are choices you make; pick Yandex DNS for a node in Russia, so Russian services such as gosuslugi.ru resolve reliably. If the Mistgate resolver is on at the node, leave **Server's own resolver**. For a node in China, use **Custom DNS** with AliDNS and DNSPod (`223.5.5.5`, `119.29.29.29`). See [Nodes](nodes.md) and [Hysteria2](hysteria2.md).
 - **The server's system resolver** is the host DNS used by apt and certificate renewal. Doctor checks it and can offer to set it to the node's resolvers or, when the node has none, to Yandex DNS in Russia, AliDNS and DNSPod in China, and Cloudflare + Google elsewhere. See [Health](../operations/health.md).
 
 A preset, on the other hand, goes to the apps in the subscription and is the same on every node the person can use, unless the person chose a DNS for the keys of a server (see "DNS per server"): switching servers does not change it. For example, **Russia: .ru direct** sends Russian domains to Yandex DNS directly and everything else to Cloudflare and Google through the VPN, whichever node the person is on.

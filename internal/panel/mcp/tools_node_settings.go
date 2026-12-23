@@ -57,7 +57,7 @@ type nodeUpdateArgs struct {
 	Reality     []realityTargetArg      `json:"reality_target,omitempty" jsonschema:"per-inbound site this node shows strangers at a REALITY server; the server restarts and people's apps reconnect only after they refresh the subscription"`
 	Port        []nodePortArg           `json:"port,omitempty" jsonschema:"per-inbound port of a profile that is on this node already; the server restarts and people's apps reconnect only after they refresh the subscription"`
 	AllowLossy  bool                    `json:"allow_lossy_port,omitempty" jsonschema:"save a port despite a lossy UDP delivery check; only with port"`
-	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. Its address reaches only the people whose DNS preset is the built-in Mistgate resolver (dns_builtin_node). On needs an up-to-date agent; off is always allowed"`
+	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. Its address reaches only the people with the preset (the built-in Mistgate resolver, dns_builtin_node); the names apps send to the node are looked up by it for everybody. On needs an up-to-date agent; off is always allowed"`
 	BeforeHash  string                  `json:"before_hash,omitempty" jsonschema:"-"`
 	ResolverRU  bool                    `json:"resolver_ru,omitempty" jsonschema:"-"` // the card warned of the resolver in Russia
 }
@@ -225,7 +225,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 	name: "node_update", min: ProfileAdmin, danger: true,
 	procs: procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.NodeServiceUpdateNodeProcedure, adminv1connect.ProfileServiceUpdateInboundProcedure,
 		adminv1connect.RelayServiceListRelaysProcedure),
-	desc: "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; its address reaches only the people whose DNS preset is the built-in Mistgate resolver), set per-inbound direct-in-subscriptions switches, change the port of a profile that is on the node already (port: inbound_id and port, 0 = the profile's own; allow_lossy_port saves a port that loses UDP packets), and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver, the port and that target. Name, country, subscription switches, the port and the REALITY target affect what users receive; those changes wait for owner approval. A new port or target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says the port, and what strangers see, now and after. A new port of an AmneziaWG profile makes all its keys outdated, on every node. A port that is taken or loses packets is refused, with a free one when there is one; the UDP check may run only when the plan is applied. A server that is switched off, has a public port or stands behind a CDN keeps its port here: the owner changes it in the panel.",
+	desc: "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; its address reaches only the people with the preset, the built-in Mistgate resolver; the names apps send to the node are looked up by it for everybody), set per-inbound direct-in-subscriptions switches, change the port of a profile that is on the node already (port: inbound_id and port, 0 = the profile's own; allow_lossy_port saves a port that loses UDP packets), and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver, the port and that target. Name, country, subscription switches, the port and the REALITY target affect what users receive; those changes wait for owner approval. A new port or target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says the port, and what strangers see, now and after. A new port of an AmneziaWG profile makes all its keys outdated, on every node. A port that is taken or loses packets is refused, with a free one when there is one; the UDP check may run only when the plan is applied. A server that is switched off, has a public port or stands behind a CDN keeps its port here: the owner changes it in the panel.",
 	plan: func(c *call, a nodeUpdateArgs) (*planned, error) {
 		id, name, err := c.nodeRef(a.Node)
 		if err != nil {
@@ -278,7 +278,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 		if a.Resolver != nil {
 			on := *a.Resolver
 			facts = append(facts, changeFact("node_resolver", onOff(!on)+" -> "+onOff(on), strconv.FormatBool(!on), strconv.FormatBool(on)),
-				codedFact("effect", "it changes something only for people whose DNS preset is Mistgate resolver", "node_resolver_unused"))
+				codedFact("effect", "this affects everybody on the node: when on, the resolver looks up the site names that apps send. Only people with the Mistgate resolver preset have it as the DNS inside their apps", "node_resolver_unused"))
 		}
 		// The owner's approval of this line is the confirmation the panel asks for: when the plan switches the resolver on for a
 		// node in Russia, or moves a node that has it on there.
@@ -290,7 +290,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 			country = *a.CountryCode
 		}
 		if a.ResolverRU = on && country == "RU" && (a.Resolver != nil || node.GetCountryCode() != "RU"); a.ResolverRU {
-			facts = append(facts, codedFact("warning", "the node is in Russia: once people use its resolver, some sites may not open", "node_resolver_ru"))
+			facts = append(facts, codedFact("warning", "the node is in Russia. It finds the addresses of sites itself and checks a suspicious answer another way. If The node's own DNS has its own list, it asks only that", "node_resolver_ru"))
 		}
 		for _, item := range changed {
 			var inName, profile string
