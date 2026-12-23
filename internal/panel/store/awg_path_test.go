@@ -96,7 +96,7 @@ func TestAWGPathCredentialsDoNotChangeDeviceViews(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got.ProfileLive, got.ProfileUsers, err = s.Access().ProfileLiveAWG(ctx, profileID, 10)
+		got.ProfileLive, got.ProfileUsers, err = s.Access().ProfileLiveAWG(ctx, profileID)
 		if err != nil {
 			t.Fatal(err)
 		}

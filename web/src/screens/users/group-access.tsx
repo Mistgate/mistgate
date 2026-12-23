@@ -207,9 +207,7 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
   const [ok, setOk] = useState(false);
   const items = (nodeList.data?.nodes ?? []).filter((n) => n.status !== NodeStatus.RETIRED).slice().sort((a, b) => a.name.localeCompare(b.name));
   const ofGroup = (profiles.data ?? []).filter((p) => group.profileIds.includes(p.id));
-  const protocolsOfGroup = new Set(ofGroup.map((p) => p.protocol));
-  // a node says "awg" for plain WireGuard too: it is WireGuard here when the group has no AmneziaWG
-  const awgAs = ofGroup.some((p) => shownAs(p) === "awg") ? "awg" : "wg";
+  const protocolsOfGroup = new Set(ofGroup.map(shownAs));
   const save = useMutation({
     // the set goes whole: it is read again right before, and only what was switched here goes over it
     mutationFn: async () => {
@@ -302,7 +300,7 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
                   ) : (
                     fit.map((p) => (
                       <span key={p} className={cx("[&>span]:h-[22px]", !on && "opacity-60 grayscale")}>
-                        <ProtocolTag protocol={p === "awg" ? awgAs : p} />
+                        <ProtocolTag protocol={p} />
                       </span>
                     ))
                   )}

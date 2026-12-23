@@ -972,8 +972,8 @@ func (a Access) BumpProfileEpoch(ctx context.Context, profileID string, now time
 }
 
 // ProfileLiveAWG counts the live credentials of explicit AWG devices of a profile (the configs an x-critical
-// change breaks) and lists the names of their owners, at most limit, ordered.
-func (a Access) ProfileLiveAWG(ctx context.Context, profileID string, limit int) (n int, users []string, err error) {
+// change breaks) and lists the names of all their owners, ordered.
+func (a Access) ProfileLiveAWG(ctx context.Context, profileID string) (n int, users []string, err error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT u.name FROM device_credential c
 		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
@@ -989,7 +989,7 @@ func (a Access) ProfileLiveAWG(ctx context.Context, profileID string, limit int)
 			return 0, nil, err
 		}
 		n++
-		if len(users) < limit && (len(users) == 0 || users[len(users)-1] != name) {
+		if len(users) == 0 || users[len(users)-1] != name {
 			users = append(users, name)
 		}
 	}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldDays, niceCeil, onlyWireGuard, protocolName, protocolShort, shownAs, sortProtocols, tail, toSeries } from "./series";
+import { foldDays, niceCeil, onlyWireGuard, protocolName, protocolShort, runsAwg, shownAs, sortProtocols, tail, toSeries } from "./series";
 
 describe("protocolShort", () => {
   it("writes the tags the owner uses, never a cut word", () => {
@@ -88,4 +88,10 @@ describe("sortProtocols", () => {
   it("names VLESS like its plugin does", () => {
     expect(protocolName("vless")).toBe("VLESS");
   });
+});
+
+it("runsAwg: plain WireGuard has started the same engine", () => {
+  expect(runsAwg(["vless", "wg"])).toBe(true);
+  expect(runsAwg(["awg"])).toBe(true);
+  expect(runsAwg(["vless"])).toBe(false);
 });

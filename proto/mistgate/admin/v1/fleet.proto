@@ -55,6 +55,7 @@ message SeriesPoint {
 }
 
 message ProtocolValue {
+  // Plugin id; "wg" for plain WireGuard.
   string protocol = 1;
   // Traffic series: bytes (up + down). Online series: peak people online in that hour.
   uint64 value = 2 [jstype = JS_NUMBER];

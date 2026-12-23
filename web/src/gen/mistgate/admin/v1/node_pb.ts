@@ -71,7 +71,7 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
   reason?: StatusReason | undefined;
 
   /**
-   * Plugin ids of the protocols deployed here (from inbounds).
+   * Plugin ids of the protocols deployed here (from inbounds); "wg" for plain WireGuard, which is not a plugin of its own.
    *
    * @generated from field: repeated string protocols = 9;
    */

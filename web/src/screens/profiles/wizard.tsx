@@ -17,7 +17,7 @@ import { checksQuery, countryColumn } from "@/lib/health";
 import { agentLinked } from "@/lib/node-status";
 import { nodesQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
-import { protocolName, shownAs } from "@/lib/series";
+import { protocolName, runsAwg, shownAs } from "@/lib/series";
 import { hintOf } from "@/lib/ways";
 import { useIsOwner } from "@/lib/updates";
 import { settingsQuery, useLinkAppNames } from "@/screens/subscriptions/queries";
@@ -229,7 +229,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const live = (nodesQ.data?.nodes ?? []).filter((n) => n.status !== NodeStatus.RETIRED);
   const entries = new Set((relaysQ.data ?? []).filter((r) => r.enabled).map((r) => r.viaNodeId));
   const column = countryColumn(checksQ.data?.countryChecks);
-  const nodeIn = (n: (typeof live)[number]): NodeIn => ({ id: n.id, name: n.name, address: n.address, linked: agentLinked(n.status), entry: entries.has(n.id), firstAwg: info?.id === "awg" && !n.protocols.includes("awg"), awgMode: n.awgBackend });
+  const nodeIn = (n: (typeof live)[number]): NodeIn => ({ id: n.id, name: n.name, address: n.address, linked: agentLinked(n.status), entry: entries.has(n.id), firstAwg: info?.id === "awg" && !runsAwg(n.protocols), awgMode: n.awgBackend });
   const asks = useQueries({
     queries: live.map((n) => ({
       queryKey: ["profiles", "new-check", n.id, info?.id, debounced, fixes[n.id]?.port ?? "", fixes[n.id]?.sni ?? "", !!fixes[n.id]?.anyway],

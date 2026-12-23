@@ -1,6 +1,6 @@
 import type { GetChecksResponse } from "@/gen/mistgate/admin/v1/health_pb";
 import type { Plain } from "@/lib/plain";
-import { sortProtocols } from "@/lib/series";
+import { shownAs, sortProtocols } from "@/lib/series";
 
 // The "Checks" cells of a node on the Overview: the panel's own tunnel checks (GetChecks) folded into 24 cells of an hour each.
 
@@ -55,8 +55,8 @@ export function nodeTicks(row: Pick<Row, "cells"> | undefined): Tick[] {
 export function nodeProtocols(row: Pick<Row, "cells"> | undefined, columns: Checks["columns"]): string[] {
   const out: string[] = [];
   row?.cells.forEach((c, i) => {
-    const p = columns[i]?.protocol;
-    if (c.deployed && p) out.push(p);
+    const col = columns[i];
+    if (c.deployed && col?.protocol) out.push(shownAs(col));
   });
   return sortProtocols(out);
 }

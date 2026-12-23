@@ -9,7 +9,7 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useFmt, type Fmt } from "@/lib/format";
-import { onlyWireGuard, shownAs } from "@/lib/series";
+import { onlyWireGuard, protocolName, shownAs } from "@/lib/series";
 import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { useLinkAppNames } from "@/screens/subscriptions/queries";
 import { useDnsLabel } from "./dns-select";
@@ -34,8 +34,7 @@ export function TrafficPanel({ data, fmt }: { data: DetailN; fmt: Fmt }) {
   const t = useTx();
   const user = data.user!;
   const protocols = useQuery(protocolsQuery);
-  const protoName = (id: string) => protocols.data?.find((p) => p.id === id)?.displayName ?? id;
-  const wg = onlyWireGuard(data.profiles); // the traffic says "awg" for WireGuard too
+  const protoName = (id: string) => protocols.data?.find((p) => p.id === id)?.displayName ?? protocolName(id);
   const [hi, setHi] = useState(-1);
   const [allNodes, setAllNodes] = useState(false);
   const days = data.dailyTraffic;
@@ -111,7 +110,7 @@ export function TrafficPanel({ data, fmt }: { data: DetailN; fmt: Fmt }) {
               {r.nodeName}
             </Link>
             <span>
-              <ProtocolTag {...(r.protocol === "awg" && wg ? { protocol: "wg" } : { protocol: r.protocol, label: protoName(r.protocol) })} />
+              <ProtocolTag protocol={r.protocol} label={protoName(r.protocol)} />
             </span>
             <i className="b" style={{ "--w": `${((r.bytes / top) * 100).toFixed(0)}%` } as React.CSSProperties} aria-hidden />
             <em>{fmt.bytes(r.bytes)}</em>

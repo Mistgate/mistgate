@@ -989,7 +989,9 @@ type CheckColumn struct {
 	// "hy2 · 443".
 	ProfileName string `protobuf:"bytes,2,opt,name=profile_name,json=profileName,proto3" json:"profile_name,omitempty"`
 	// Plugin id, "hysteria2".
-	Protocol      string `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Protocol string `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,4,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1041,6 +1043,13 @@ func (x *CheckColumn) GetProfileName() string {
 func (x *CheckColumn) GetProtocol() string {
 	if x != nil {
 		return x.Protocol
+	}
+	return ""
+}
+
+func (x *CheckColumn) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
 	}
 	return ""
 }
@@ -3913,12 +3922,14 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"\balert_id\x18\x01 \x01(\tR\aalertId\x12\x16\n" +
 	"\x06reopen\x18\x02 \x01(\bR\x06reopen\"F\n" +
 	"\x14DismissAlertResponse\x12.\n" +
-	"\x05alert\x18\x01 \x01(\v2\x18.mistgate.admin.v1.AlertR\x05alert\"k\n" +
+	"\x05alert\x18\x01 \x01(\v2\x18.mistgate.admin.v1.AlertR\x05alert\"\x8c\x01\n" +
 	"\vCheckColumn\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x01 \x01(\tR\tprofileId\x12!\n" +
 	"\fprofile_name\x18\x02 \x01(\tR\vprofileName\x12\x1a\n" +
-	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"\x9c\x03\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x1f\n" +
+	"\vawg_version\x18\x04 \x01(\tR\n" +
+	"awgVersion\"\x9c\x03\n" +
 	"\vCheckResult\x126\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x1e.mistgate.admin.v1.CheckStatusR\x06status\x12\x1b\n" +
 	"\aat_unix\x18\x02 \x01(\x03B\x020\x02R\x06atUnix\x12\x1d\n" +

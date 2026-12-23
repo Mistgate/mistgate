@@ -12,7 +12,7 @@ import { useEdition } from "@/lib/edition";
 import { useFmt } from "@/lib/format";
 import { cellLook, checkError, countryColumn, countryLook, listOf, SLOW_CONNECT_MS, type CellLook, type CheckCell, type CountryCheck, type CountryLook } from "@/lib/health";
 import type { Plain } from "@/lib/plain";
-import { protocolName } from "@/lib/series";
+import { protocolName, shownAs } from "@/lib/series";
 import { runLook } from "@/lib/tspu";
 import { OwnPoints, PartialBreakdown, useCountryTitle } from "./country";
 import { Bars, ResultLine, useRunChecks } from "./history";
@@ -37,7 +37,7 @@ export function UdpLossNotice({ data }: { data: Checks }) {
   const loss = data.udpLoss;
   if (!loss || loss.nodeIds.length === 0) return null;
   const nodes = loss.nodeIds.map((id) => data.rows.find((r) => r.nodeId === id)?.nodeName ?? id);
-  const udp = [...new Set(data.columns.filter((c) => c.protocol === "hysteria2" || c.protocol === "awg" || c.protocol === "amneziawg").map((c) => protocolName(c.protocol)))];
+  const udp = [...new Set(data.columns.filter((c) => c.protocol === "hysteria2" || c.protocol === "awg" || c.protocol === "amneziawg").map((c) => protocolName(shownAs(c))))];
   const title = t("hl.udp.title");
   const body = t("hl.udp.body", {
     protocols: listOf(fmt.locale, udp),

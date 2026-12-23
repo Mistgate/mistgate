@@ -21,7 +21,7 @@ meta:
 | | WireGuard | AmneziaWG |
 |:--|:--|:--|
 | 应用 | WireGuard 应用、`wg-quick`、路由器、NAS | AmneziaVPN 和 AmneziaWG 应用 |
-| 在网络上能否看出是 VPN | 能，在过滤 VPN 的地方常被封锁 | 不能 |
+| 在网络上能否看出是 VPN | 能，在过滤 VPN 的地方常被封锁 | 网络传输中的数据包看起来不像 WireGuard |
 | 用户如何获得 | 由你提供 `.conf` 文件或二维码 | 由你发放密钥，或用户在自己的页面上创建 |
 | 订阅中 | 没有 | 在使用 mihomo 核心的应用中 |
 | Mistgate 应用中 | 没有 | 有 |

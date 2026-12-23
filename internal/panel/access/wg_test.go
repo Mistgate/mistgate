@@ -1,6 +1,8 @@
 package access
 
 import (
+	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -367,6 +369,14 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	if imp := impactOf(); !contains(imp.AffectedUserNames, "dave") || imp.DevicesNeedReissue != 2 || strings.Join(imp.KeyOwnerNames, " ") != "bob carol" {
 		t.Errorf("impact = %+v", imp)
 	}
+	// Everyone who needs a new file is named, however many they are.
+	for i := range 55 {
+		id := e.user(fmt.Sprintf("user%02d", i), g, amnOnly()).User.Id
+		must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: id, ProfileId: wg.Id, Platform: "other"})))
+	}
+	if imp := impactOf(); imp.DevicesNeedReissue != 57 || len(imp.KeyOwnerNames) != 57 || !contains(imp.AffectedUserNames, "user54") {
+		t.Errorf("%d keys, owners %v, affected %v", imp.DevicesNeedReissue, imp.KeyOwnerNames, imp.AffectedUserNames)
+	}
 }
 
 // The person's page has no WireGuard keys, so the owner is told that the DNS in a file is old, and the owner's fetch is what
@@ -384,10 +394,12 @@ func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 	plain, amn := key(wg.Id), key(f.profile)
 	want := func(when string, stale bool) {
 		t.Helper()
+		got := map[string]bool{}
 		for _, d := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices {
-			if d.Id == plain && d.DnsStale != stale || d.Id == amn && d.DnsStale {
-				t.Errorf("%s: %s dns_stale = %v", when, d.AwgVersion, d.DnsStale)
-			}
+			got[d.Id] = d.DnsStale
+		}
+		if want := map[string]bool{plain: stale, amn: false}; !maps.Equal(got, want) {
+			t.Errorf("%s: dns_stale = %v, want %v", when, got, want)
 		}
 	}
 	want("just given", false)
@@ -464,8 +476,8 @@ func TestWireGuardKeyTellsTheOwnerItsRouteListIsOld(t *testing.T) {
 	id := must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: wg.Id, Platform: "router", Route: awg.RouteRUDirect}))).Msg.Device.Id
 	want := func(when string, stale bool) {
 		t.Helper()
-		if d := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices[0]; d.RouteStale != stale || d.DnsStale {
-			t.Errorf("%s: route_stale = %v, dns_stale = %v", when, d.RouteStale, d.DnsStale)
+		if ds := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices; len(ds) != 1 || ds[0].Id != id || ds[0].RouteStale != stale || ds[0].DnsStale {
+			t.Errorf("%s: devices = %v, want one with route_stale = %v", when, ds, stale)
 		}
 	}
 	want("just given", false)

@@ -292,6 +292,8 @@ message CheckColumn {
   string profile_name = 2;
   // Plugin id, "hysteria2".
   string protocol = 3;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 4;
 }
 
 // One result of one probe round.

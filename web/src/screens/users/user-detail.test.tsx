@@ -991,7 +991,7 @@ describe("the tabs and the head of the page", () => {
   });
 
   it("calls the keys WireGuard on the Overview when that is all the group has", async () => {
-    const wgOnly = { ...detail, devices: [], profiles: [detail.profiles[0], { id: "p_wg", name: "WG home", protocol: "awg", awgVersion: "wg", formats: [] }], nodeTraffic: [{ nodeId: "nod_1", nodeName: "de1", countryCode: "DE", protocol: "awg", bytes: 5_000_000n, deviceCount: 1 }] };
+    const wgOnly = { ...detail, devices: [], profiles: [detail.profiles[0], { id: "p_wg", name: "WG home", protocol: "awg", awgVersion: "wg", formats: [] }], nodeTraffic: [{ nodeId: "nod_1", nodeName: "de1", countryCode: "DE", protocol: "wg", bytes: 5_000_000n, deviceCount: 1 }] };
     await mount(1, [], [], wgOnly);
     const page = document.querySelector("[role=tabpanel]")!.textContent!;
     expect(page).toContain("WireGuard");

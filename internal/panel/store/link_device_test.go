@@ -411,7 +411,7 @@ func TestEnsureLinkAWGCredsGivesEachDeviceItsOwnPeer(t *testing.T) {
 	if keys, err := s.Access().AWGDevices(ctx, "usr_l"); err != nil || len(keys) != 0 {
 		t.Fatalf("AWGDevices = %+v, %v; want no key", keys, err)
 	}
-	if n, _, err := s.Access().ProfileLiveAWG(ctx, profile, 10); err != nil || n != 0 {
+	if n, _, err := s.Access().ProfileLiveAWG(ctx, profile); err != nil || n != 0 {
 		t.Fatalf("ProfileLiveAWG = %d, %v; want 0", n, err)
 	}
 	// The ceiling applies to the device that would be born here.

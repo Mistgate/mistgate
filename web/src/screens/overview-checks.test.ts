@@ -42,5 +42,8 @@ describe("the checks of a node", () => {
     const row = { cells: [{ deployed: true }, { deployed: true }, { deployed: false }, { deployed: true }] };
     expect(nodeProtocols(row as never, columns)).toEqual(["hysteria2", "amneziawg"]);
     expect(nodeProtocols(undefined, columns)).toEqual([]);
+    // plain WireGuard is a protocol of its own here, beside AmneziaWG
+    const both = [{ protocol: "awg", awgVersion: "wg" }, { protocol: "awg", awgVersion: "3.1" }] as never;
+    expect(nodeProtocols({ cells: [{ deployed: true }, { deployed: true }] } as never, both)).toEqual(["awg", "wg"]);
   });
 });

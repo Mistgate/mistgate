@@ -153,6 +153,8 @@ export const SeriesPointSchema: GenMessage<SeriesPoint> = /*@__PURE__*/
  */
 export type ProtocolValue = Message<"mistgate.admin.v1.ProtocolValue"> & {
   /**
+   * Plugin id; "wg" for plain WireGuard.
+   *
    * @generated from field: string protocol = 1;
    */
   protocol: string;

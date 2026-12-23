@@ -393,7 +393,7 @@ type Node struct {
 	Address string        `protobuf:"bytes,6,opt,name=address,proto3" json:"address,omitempty"`
 	Status  NodeStatus    `protobuf:"varint,7,opt,name=status,proto3,enum=mistgate.admin.v1.NodeStatus" json:"status,omitempty"`
 	Reason  *StatusReason `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
-	// Plugin ids of the protocols deployed here (from inbounds).
+	// Plugin ids of the protocols deployed here (from inbounds); "wg" for plain WireGuard, which is not a plugin of its own.
 	Protocols []string `protobuf:"bytes,9,rep,name=protocols,proto3" json:"protocols,omitempty"`
 	// People online now, per protocol.
 	Online []*ProtocolCount `protobuf:"bytes,10,rep,name=online,proto3" json:"online,omitempty"`
