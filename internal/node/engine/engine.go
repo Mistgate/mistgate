@@ -109,6 +109,9 @@ type Env struct {
 	// DNS returns the node's resolvers (NodeSettings.dns_resolvers or the geo default); called per use so
 	// a settings change needs no restart.
 	DNS func() []string
+	// NodeResolver says that the node's own resolver is on: Egress answers at its address (dnsdefaults.NodeResolver) and asks
+	// it for the names it dials. Nil = there is none.
+	NodeResolver func() bool
 	// Masquerade serves unauthenticated requests: the decoy site. The same handler is used
 	// for HTTP/3 (the core's MasqHandler) and for TCP 443 (hysteria extras/masq.MasqTCPServer).
 	Masquerade func(inboundID string) http.Handler

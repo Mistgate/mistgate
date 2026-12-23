@@ -726,7 +726,9 @@ func (o outbound) TCP(info *server.RequestInfo, addr string) (net.Conn, error) {
 		o.in.reportTorrent(torrentguard.ProtocolBitTorrentTCP, torrentguard.EvidenceTCPHandshake, "tcp", userID, port)
 	}), nil
 }
-func (o outbound) CheckUDP(_ *server.RequestInfo, addr string) error { return o.e.CheckUDP(addr) }
+func (o outbound) CheckUDP(info *server.RequestInfo, addr string) error {
+	return o.forPerson(info).CheckUDP(addr)
+}
 func (o outbound) UDP(info *server.RequestInfo, addr string) (server.UDPConn, error) {
 	var userID string
 	if o.in != nil && o.in.e.torrentEnabled.Load() {
