@@ -156,6 +156,8 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
   // plain WireGuard does not come to people by itself: only its keys that need a new file are told of
   const comesItself = (r: Row) => shownAs(r.c) !== "wg";
   const onlyWg = goN > 0 && !plan.some((g) => g.srv.some((x) => x.on && comesItself(x.r)));
+  // "a way to each node" is not true of a node that sends only plain WireGuard
+  const wgNode = plan.some((g) => g.srv.some((x) => x.on) && !g.srv.some((x) => x.on && comesItself(x.r)));
   const nodesN = plan.filter((g) => g.srv.some((x) => x.on)).length;
 
   // ---- the run: in the store, not here
@@ -412,17 +414,17 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       })}
       <div className="wy-ez-sum">
         <b>{t("wy.ez.sum", { entry: entry.name, servers: t.n("ways.servers", goN), nodes: t.n("wy.pass.nodes", nodesN) })}</b>
+        {!wgNode && (
+          <p>
+            <i className="wy-gl ok" aria-hidden />
+            <span>{t("wy.ez.auto", { entry: entry.name })}</span>
+          </p>
+        )}
         {!onlyWg && (
-          <>
-            <p>
-              <i className="wy-gl ok" aria-hidden />
-              <span>{t("wy.ez.auto", { entry: entry.name })}</span>
-            </p>
-            <p>
-              <i className="wy-gl" aria-hidden />
-              <span>{t("wy.ez.manual")}</span>
-            </p>
-          </>
+          <p>
+            <i className="wy-gl" aria-hidden />
+            <span>{t("wy.ez.manual")}</span>
+          </p>
         )}
       </div>
       <p className="wy-nt">
