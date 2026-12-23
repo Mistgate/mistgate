@@ -54,7 +54,7 @@ description: Mistgate 与 3x-ui、Marzban、PasarGuard、Remnawave、Hiddify Man
 | 多个管理员和角色 | 否：只有一个管理员；角色用于 API 令牌 | ? | 部分：多管理员，开发中 | 是：带范围的角色（RBAC） | 否 | 是：超级管理员、管理员、代理 | ? |
 | Telegram 机器人 | 部分：告警；完整机器人**计划中** | 是（也支持 Discord） | 是 | 是 | 部分：通知、Telegram 登录 | 是 | 部分：仅第三方机器人 |
 | API | 是：Connect、只读 / 操作员 / 管理员令牌 | 是：REST、范围受限的令牌 | 是：REST、webhook | 是：REST、webhook | 是：OpenAPI、范围受限的令牌、webhook | 是 | 是 |
-| AI 智能体（MCP） | 是：内置，支持计划 / 执行和所有者审批 | 否（源代码中没有） | ? | ? | 否：没有官方服务器；社群提供了相关服务器 | ? | ? |
+| AI 智能体（MCP） | 是：内置，支持计划 / 执行和所有者审批 | 是：自 v3.12.0 起内置，默认关闭 | ? | ? | 否：没有官方服务器；社群提供了相关服务器 | ? | ? |
 | WARP 出口 | 是：按协议配置设置，故障时停止转发（不回退直连） | 是 | ? | 部分：提供指南 | 部分：社群方案 | 是 | 是（源代码中包含） |
 | 运行状况和告警 | 是：客户端视角检测、带修复的节点诊断、告警生命周期、Telegram、Prometheus 指标 | 是：Telegram 告警、可选的隧道监视器 | 部分 | 部分 | 是：状态、Prometheus、流量告警 | 部分 | 部分：仅状态 |
 | BT 下载拦截 | 是：在内核中拦截；事件会记录匹配内容和目标端口，不记录地址 | ? | ? | ? | 是：通过插件实现 | ? | ? |
@@ -88,7 +88,7 @@ Marzban 目前只接受维护（上次发布于 2025 年 1 月）；其用户正
 
 2026-11-24 的答案所依据的页面。当其中一页明确说明时，单元格写「是」「否」或「部分」。「否（源代码中没有）」和「是（源代码中包含）」来自对项目源代码的搜索（见下）。其余都是「?」。
 
-- **3x-ui：** [README](https://github.com/MHSanaei/3x-ui#readme)（协议列表、TUIC、WireGuard、HWID 设备限制、出站代理链）；[Inbounds](https://docs.sanaei.dev/docs/config/inbounds)（MTProto 由内置的 `mtg` 进程提供）；[Clients](https://docs.sanaei.dev/docs/config/clients)（HWID 设备）；[Transports](https://docs.sanaei.dev/docs/config/transports)（Hysteria2 的 `masquerade`、`dialerProxy`）；[TUIC](https://docs.sanaei.dev/docs/config/tuic)。
+- **3x-ui：** [README](https://github.com/MHSanaei/3x-ui#readme)（协议列表、TUIC、WireGuard、HWID 设备限制、出站代理链）；[Inbounds](https://docs.sanaei.dev/docs/config/inbounds)（MTProto 由内置的 `mtg` 进程提供）；[Clients](https://docs.sanaei.dev/docs/config/clients)（HWID 设备）；[Transports](https://docs.sanaei.dev/docs/config/transports)（Hysteria2 的 `masquerade`、`dialerProxy`）；[TUIC](https://docs.sanaei.dev/docs/config/tuic)；[v3.12.0 发布说明](https://github.com/MHSanaei/3x-ui/releases/tag/v3.12.0)（内置 MCP 服务器，2026-12-23 核对）。
 - **Marzban：** [README](https://github.com/Gozargah/Marzban#readme)（“Multi-admin support (WIP)”、`HOME_PAGE_TEMPLATE`、“Decoy page template”）。
 - **PasarGuard：** [README](https://github.com/PasarGuard/panel#readme)（协议列表、HWID 设备限制、带 RBAC 的多管理员）；[Admin roles](https://docs.pasarguard.org/en/panel/admin_roles)；[Settings](https://docs.pasarguard.org/en/panel/settings)（订阅格式，其中有 `xray`）。
 - **Remnawave：** [Comparison of functions](https://docs.rw/overview/comparison-of-functions)（“Multi-admin support: No”，WireGuard 主机只能通过内核实现）；[Server-side routing](https://docs.rw/learn-en/server-routing)（手动配置的“桥接”）；[HWID device limit](https://docs.rw/features/hwid-device-limit)；[Awesome Remnawave](https://docs.rw/awesome-remnawave)（社群项目）。
