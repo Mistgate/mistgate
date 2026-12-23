@@ -131,10 +131,6 @@
   font-size: 13px;
   white-space: nowrap;
 }
-/* L4664 */
-.pf .pp-save {
-  bottom: 64px;
-}
 /* L4665 */
 .pf .pp-as {
   position: sticky;
@@ -293,12 +289,6 @@
     grid-row: 2;
   }
 }
-/* L4725 */
-@media (max-width: 720px) {
-  .pf .pp-save {
-    bottom: 88px;
-  }
-}
 /* L4792 */
 .pf .pp-pcn {
   margin: 8px 0 0;
@@ -337,15 +327,6 @@
 }
 .pf .pp-sec > .pp-quiet {
   padding-top: 0;
-}
-/* the sticky bar sits at the foot of the window: the board's 64px leaves room for its own demo switcher */
-.pf .pp-save {
-  bottom: 16px;
-}
-@media (max-width: 720px) {
-  .pf .pp-save {
-    bottom: 88px;
-  }
 }
 .pf .pp-sec > .pp-adv > .pp-advb > .pp-row:first-child {
   border-top: 0;
