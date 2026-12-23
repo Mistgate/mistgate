@@ -3,7 +3,7 @@ title: Node doctor
 description: The agent of every node runs 26 checks of its own host (25 in v0.2.3, without the node resolver). They only read; any change is a separate confirmed step.
 meta:
   Runs: every 10 minutes
-  Fixes: exactly eleven
+  Fixes: eleven (ten in v0.2.3)
   Applied by: the owner only
 ---
 
@@ -66,7 +66,7 @@ A warning or problem opens an alert (see [Kinds of alerts](alerts.md#kinds-of-al
 
 ## Fixes
 
-There are exactly eleven fixes. They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
+There are eleven fixes (ten in v0.2.3, without the resolver restart). They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
 
 ```tour
 Health

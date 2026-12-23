@@ -52,7 +52,7 @@ description: 每个节点的 Agent 对自身主机运行 26 项检查（v0.2.3 �
 
 ## 修复
 
-一共有 11 项修复。它们已编译进 Agent：面板只发送修复 ID，Agent 会检查参数（必须是节点正在运行的协议配置）。只有 `enable_security_updates` 和 `install_nftables` 会安装软件包，并且都需要所有者确认。修复不会删除数据。
+一共有 11 项修复（v0.2.3 为 10 项，没有“重启解析器”）。它们已编译进 Agent：面板只发送修复 ID，Agent 会检查参数（必须是节点正在运行的协议配置）。只有 `enable_security_updates` 和 `install_nftables` 会安装软件包，并且都需要所有者确认。修复不会删除数据。
 
 ```tour
 运行状况

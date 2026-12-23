@@ -123,7 +123,7 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
 - status: now
   title: Now
   meta: v0.1.34 – v0.2.4-dev.3
-  lead: "Released, and still being proven: first the trial releases of the panel and the Windows app (not for production panels), then what is new in v0.2.3, the experimental parts of v0.2.0 and the Windows app (a separate project), then what earlier releases added."
+  lead: "Released, and still being proven: first the trial release of the panel (not for production panels) and the trial versions of the Windows app, then what is new in v0.2.3, the experimental parts of v0.2.0 and the Windows app (a separate project), then what earlier releases added."
   cards:
     - title: Trial release of the panel
       section: updates
@@ -138,7 +138,7 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
         - "**The person's page and the subscription.** Devices are grouped by kind of key, a TrustTunnel key has its own window, the owner can show a node's name and address (off by default); the link list is compressed for apps that accept it. See [User page](../guide/user-page.md)."
         - "**The AmneziaWG key \"Russian services direct\"** keeps to the DNS you chose. People who already have such a key should download it and import it again."
         - "**API tokens do not see node addresses** until the owner allows it; the assistant has a switch of its own. The outside sources of node checks can be switched off one by one. See [API](../reference/api.md)."
-        - "**Nodes and reliability.** Security and stability fixes on the nodes; alerts wait out a Telegram outage; backups work for databases over 2 GiB; Mist holds up to 256 connections per device when the app asks for them (the Windows app since 0.1.14)."
+        - "**Nodes and reliability.** Fixes on the nodes; alerts wait out a Telegram outage; backups work for databases over 2 GiB; Mist holds up to 256 connections per device when the app asks for them (the Windows app since 0.1.14)."
         - "**A subscription host** gets its certificate with port 80 closed too. See [Subscription host](../guide/subscription-host.md)."
         - "**A Keenetic router** has a card of its own among a person's devices. The client for Keenetic is still in trial and is not published."
     - title: Trial versions of the Windows app
@@ -147,8 +147,8 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
       tag: Trial release
       text: "Versions 0.1.13 and 0.1.14 of the Mistgate app are published as trial releases; the stable version is 0.1.12."
       points:
-        - "**0.1.13: against DNS spoofing.** **Bypass** ignores a forged \"no such site\"; when connecting, the server's address is also looked up over DoH and DNS over TCP; the network check shows spoofing and firewall rules that did not take. Not checked on a network that really spoofs DNS yet."
-        - "**0.1.14.** The app refreshes the subscription before connecting; a Mist session holds 64 connections instead of 16 (the full 256 with a v0.2.4-dev.3 node); **Bypass** works better with Discord and QUIC; disconnecting from a silent Hysteria2 server no longer hangs."
+        - "**0.1.13: against DNS spoofing.** **Bypass** ignores a forged \"no such site\"; when the system DNS cannot find the subscription or server address, the app asks over DoH and DNS over TCP; the network check shows spoofing and firewall rules that did not take. Not checked on a network that really spoofs DNS yet."
+        - "**0.1.14.** The app refreshes the subscription before connecting; a Mist session holds up to 64 connections instead of 16 with a v0.2.4-dev.2 node and up to 256 with a v0.2.4-dev.3 node; with a stable v0.2.3 node it stays at 16; **Bypass** works better with Discord and QUIC; disconnecting from a silent Hysteria2 server no longer hangs."
         - "**Known in 0.1.14.** After the subscription is extended, press Connect yourself: the app does not reconnect on its own yet; Discord voice is not fixed by this release; the **Bypass** changes are not checked on a network that blocks these services."
     - title: Mist in production
       section: profiles
@@ -176,7 +176,7 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
       text: "New in v0.2.0. Look at the preview, and open the saved site in a browser, before you put it on a node. Photographs come from Pexels or Pixabay, and when one source refuses, the panel does not switch to the other. See [A site from a template](../guide/decoy-site.md#a-site-from-a-template)."
     - title: "The Mistgate app for Windows"
       section: settings
-      text: "A separate project, [mistgate-client](https://github.com/Mistgate/mistgate-client), stable version 0.1.12: Hysteria2, AmneziaWG, VLESS and TrustTunnel in one app, and experimentally Mist and a fallback path through the DNS tunnel; routing by site and by program, a **Bypass** mode, a kill switch. In 0.1.12 the app warns about another VPN that is on, measures, in the network check, the largest packet that reaches the server and says why Auto changed the path. It works with these panels, through the owner's switch in **Subscriptions → Who gets what**, and with plain subscription links. A macOS version is in the works."
+      text: "A separate project, [mistgate-client](https://github.com/Mistgate/mistgate-client), stable version 0.1.12: Hysteria2, AmneziaWG, VLESS and TrustTunnel in one app, and experimentally Mist and a fallback path through the DNS tunnel; routing by site and by program, a **Bypass** mode, a kill switch. In 0.1.12 the app warns when another VPN is on, its network check measures the largest packet that reaches the server, and it says why Auto changed the path. It works with these panels, through the owner's switch in **Subscriptions → Who gets what**, and with plain subscription links. A macOS version is in the works."
     - title: VLESS in production
       section: profiles
       text: "REALITY since v0.1.34, the node's own site as the target since v0.1.35, TLS and a CDN since v0.1.36. VLESS has not been tried behind a real CDN yet: in the end-to-end test the node itself stands in for the CDN. See [VLESS behind a CDN](../guide/vless.md#vless-behind-a-cdn)."
