@@ -40,11 +40,13 @@ func TestNamesOffStandbyAndNoData(t *testing.T) {
 
 func TestWrapForUserPassesPerson(t *testing.T) {
 	h := testResolver()
-	h.on = func() bool { return false } // it may be switched on during the session
-	inner := new(userEgress)
-	engine.ForUser(h.Wrap(inner), "alice")
-	if inner.user != "alice" {
-		t.Fatal(inner.user)
+	for _, on := range []bool{true, false} { // off: it may be switched on during the session
+		h.on = func() bool { return on }
+		inner := new(userEgress)
+		engine.ForUser(h.Wrap(inner), "alice")
+		if inner.user != "alice" {
+			t.Fatalf("on %v: the egress was told %q", on, inner.user)
+		}
 	}
 }
 
