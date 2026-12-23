@@ -100,14 +100,16 @@ func (s *Service) roundRelay(ctx context.Context, id string) (Result, bool) {
 	// A passing client probe cannot replace the leg and path proof subscriptions require.
 	checked := false
 	if !monitor.OK || !link.Usable() {
-		if previous.Monitor != nil {
+		if previous.Monitor != nil && previous.Monitor.AutoCheckTargetKey == key {
 			monitor.AutoCheckAt = previous.Monitor.AutoCheckAt
 			monitor.AutoCheckTargetKey = previous.Monitor.AutoCheckTargetKey
+			monitor.AutoRetryUsed = previous.Monitor.AutoRetryUsed
 		}
-		checked = s.diagnoseRelay(ctx, link, key, &monitor, sn.legProbe(link.ID))
-	} else {
-		// a healthy relay is not diagnosed; the one that may return to IPv4 still keeps IPv4 probed
-		s.probeOtherLeg(ctx, link, true, sn.legProbe(link.ID))
+		checked, res.retryRelay = s.diagnoseRelay(ctx, link, &monitor)
+	}
+	// The other family's own schedule must not slip when a proof retry moves AutoCheckAt.
+	if checked || monitor.OK {
+		s.probeOtherLeg(ctx, link, monitor.OK, sn.legProbe(link.ID))
 	}
 	if err := s.st.SetRelayMonitorCheck(ctx, link.ID, monitor); err != nil && err != store.ErrNotFound {
 		s.log.Warn("health: store relay monitor", "code", "relay_monitor_store_failed", "relay", link.ID, "err", err)
@@ -153,20 +155,27 @@ func (s *Service) probeOtherLeg(ctx context.Context, link store.RelayLink, monit
 	}
 }
 
-func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, targetKey string, monitor *store.RelayMonitorCheck, probe legProbe) bool {
+// A passing client probe with a missing proof gets one early retry. Reserve it before
+// the RPC so a restart or a failed check cannot turn it into a retry every minute.
+// The budget resets on recovery or a target change.
+func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, monitor *store.RelayMonitorCheck) (checked, retry bool) {
 	id := link.ID
 	now := s.now()
-	due := monitor.AutoCheckTargetKey != targetKey || monitor.AutoCheckAt == 0 ||
-		(now.Unix() >= monitor.AutoCheckAt && now.Sub(time.Unix(monitor.AutoCheckAt, 0)) >= relayAutoCheckInterval)
-	if !due {
-		return false
+	elapsed := now.Sub(time.Unix(monitor.AutoCheckAt, 0))
+	if monitor.AutoCheckAt != 0 && elapsed < relayAutoCheckInterval {
+		if !monitor.OK || monitor.AutoRetryUsed || elapsed < 0 {
+			return false, false
+		}
+		if elapsed < s.cfg.FailedEvery {
+			return false, true
+		}
+		monitor.AutoRetryUsed = true
 	}
-	monitor.AutoCheckAt, monitor.AutoCheckTargetKey = now.Unix(), targetKey
+	monitor.AutoCheckAt, monitor.AutoCheckTargetKey = now.Unix(), monitor.TargetKey
 	if err := s.st.SetRelayMonitorCheck(ctx, id, *monitor); err != nil {
 		s.log.Warn("health: reserve relay diagnosis", "code", "relay_diagnosis_reserve_failed", "relay", id, "err", err)
-		return false
+		return false, false
 	}
-	defer s.probeOtherLeg(ctx, link, monitor.OK, probe)
 	checkCtx, cancel := context.WithTimeout(ctx, roundBudget)
 	defer cancel()
 	var stages []string
@@ -182,10 +191,14 @@ func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, targe
 	check, err := s.fl.CheckRelay(checkCtx, id, stages...)
 	if err != nil {
 		s.log.Warn("health: diagnose relay", "code", "relay_diagnosis_failed", "relay", id, "err", err)
-		return true // keep the periodic leg probe for the next round
+		return true, monitor.OK && !monitor.AutoRetryUsed // keep the periodic leg probe for the next round
 	}
 	if monitor.OK {
-		return true
+		if link.CheckUsable(check) {
+			monitor.AutoRetryUsed = false
+			return true, false
+		}
+		return true, !monitor.AutoRetryUsed
 	}
 	switch {
 	case link.Reverse() && check.Bridge.Status != "ok":
@@ -200,7 +213,7 @@ func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, targe
 	case check.Verified() && monitor.Stage != "freeze":
 		monitor.Stage = "path"
 	}
-	return true
+	return true, false
 }
 
 func relayStageForCode(code string) string {
