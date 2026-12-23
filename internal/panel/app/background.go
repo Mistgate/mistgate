@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
@@ -49,9 +50,12 @@ func backgroundJobs(c Config, s jobServices) []BackgroundJob {
 		// the WARP reach check is health work (it ends in the Health alert warp_reach), so it runs with the health loop and is
 		// deferred on the edge with it (edgeDeferred)
 		{Name: "health", Run: func(ctx context.Context) {
-			go s.warp.RunReach(ctx)
+			// The job ends when all three have ended: the caller closes the store after it.
+			var wg sync.WaitGroup
+			defer wg.Wait()
+			wg.Go(func() { s.warp.RunReach(ctx) })
 			if s.nodeChecks != nil {
-				go s.nodeChecks(ctx) // the node checks end in Health alerts too (ip_country_mismatch, ip_service_flag_lost)
+				wg.Go(func() { s.nodeChecks(ctx) }) // the node checks end in Health alerts too (ip_country_mismatch, ip_service_flag_lost)
 			}
 			s.health.Run(ctx)
 		}},
