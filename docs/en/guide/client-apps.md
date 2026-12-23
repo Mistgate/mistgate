@@ -7,11 +7,11 @@ meta:
   For keys: "AmneziaVPN"
 ---
 
-- **Ready-made apps.** Mistgate has no client of its own: people connect with existing apps, and the panel hands each app what it reads.
+- **Ready-made apps.** Mistgate has its own app, for Windows only so far; on other platforms people connect with existing apps, and the panel hands each app what it reads.
 - **One link.** One subscription link serves every app; the panel picks the format by the app's User-Agent.
 - **The list can be changed.** An app can be added, removed, reordered and marked as recommended.
 
-Mistgate has no client of its own. People connect with existing apps, and the panel hands each app what it reads. This page says which app fits which platform, what each one receives, how the one-tap **Add** button of the [user page](user-page.md) works, and how you set the apps up.
+Mistgate has its own app, for Windows only so far; a macOS version is in the works. On other platforms people connect with existing apps, and the panel hands each app what it reads. This page says which app fits which platform, what each one receives, how the one-tap **Add** button of the [user page](user-page.md) works, and how you set the apps up.
 
 *Platforms*
 
@@ -48,7 +48,9 @@ The AmneziaWG servers reach an app on the mihomo core only when the person has t
 
 The apps are not in the apps list of **Subscriptions → User page**. The person needs the switch **TrustTunnel** on ([Users and groups](users-and-groups.md#trusttunnel)). The protocol is experimental.
 
-**DNS tunnel.** The [DNS tunnel profile](dns-tunnel.md) is read by the Mistgate app only, and no released version uses it yet. No link, subscription format or page carries it; the app gets the server and the resolvers to send its queries to straight from the panel. The protocol is experimental.
+**DNS tunnel.** The [DNS tunnel profile](dns-tunnel.md) is read by the Mistgate app for Windows only, since version 0.1.12; it has not been tried against a live server yet. No link, subscription format or page carries it; the app gets the server and the resolvers to send its queries to straight from the panel. The protocol is experimental.
+
+**Mist.** The [Mist profile](profiles.md) is read by the Mistgate app for Windows only, since version 0.1.11 and with panel v0.2.3 or newer. No link, subscription format or page carries it; the app gets the server straight from the panel. The protocol is experimental.
 
 *Device limit*
 

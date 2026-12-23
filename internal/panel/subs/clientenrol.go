@@ -122,7 +122,7 @@ func (h *handler) serveEnrol(w http.ResponseWriter, r *http.Request, token, clie
 	hwidHash := store.HWIDHash(v.UserID, hwid)
 	newHash := sha256.Sum256(newKey)
 	answer := func(deviceID string) {
-		writeJSON(w, http.StatusOK, enrolAnswer{DeviceID: deviceID, Base: h.clientBase(r), SyncEveryS: enrolSyncEvery})
+		writeJSON(w, http.StatusOK, enrolAnswer{DeviceID: deviceID, Base: h.clientBase(), SyncEveryS: enrolSyncEvery})
 	}
 	// holder is the live device of this user and HWID that holds the key whose hash is given; nil when there is none (an unknown
 	// key, the key of a removed or blocked device, of another person's device or of another HWID of this person).
@@ -308,8 +308,12 @@ func bearerKey(r *http.Request) (key []byte, present bool) {
 	return key, true
 }
 
-// clientBase is the absolute address of the client API: the subscription prefix and /client, where the configured public address
-// is used when there is one (the Host of the request otherwise). It holds no token.
-func (c *common) clientBase(r *http.Request) string {
-	return strings.TrimRight(c.link(r, ""), "/") + "/client"
+// clientBase is the absolute address of the client API, the public address and /client; "" when none is configured. It never comes
+// from the request: through a mirror the node chooses the Host, and the client tells panels apart by this address.
+func (c *common) clientBase() string {
+	base := c.baseURL()
+	if base == "" {
+		return ""
+	}
+	return strings.TrimRight(base, "/") + "/client"
 }

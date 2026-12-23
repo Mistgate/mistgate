@@ -13,7 +13,7 @@ meta:
 
 The DNS tunnel is for the case where a network lets nothing out but DNS: a mobile network in allow-list mode, a hotel or airport network that answers DNS before you pay. The device does not connect to the node at all. It asks DNS questions about names in the node's zone, the resolvers of its network pass those questions on to the node as the zone's name server, and the node answers. The connections ride inside those questions and answers. The node's engine is a fork of MasterDnsVPN inside the node agent. This page lists what the tunnel needs, how the zone is delegated, and the settings; how a profile is made and put on nodes is on [Profiles](profiles.md).
 
-> **Note:** The DNS tunnel is **experimental**. It has not been measured in Russia yet, and **no released version of the Mistgate app uses it yet**: the panel and the node are ready, the app's support is still being built. The panel marks the protocol as experimental wherever you pick it. It is not available in the Cloudflare edition.
+> **Note:** The DNS tunnel is **experimental**. It has not been measured in Russia yet, and **the Mistgate app has not been tried against a live server yet**: it supports the tunnel since version 0.1.12 for Windows. The panel marks the protocol as experimental wherever you pick it. It is not available in the Cloudflare edition.
 
 *Honest about the limits*
 
@@ -105,7 +105,7 @@ The result is not kept: after a reload the card shows the records as not checked
 
 ## Who receives it
 
-Only the **Mistgate app** receives the DNS tunnel, on Windows and macOS, and only a version that announces it can use it. No link format has a place for it: Happ, kl!ck, AmneziaVPN, Mihomo and sing-box get nothing, and the person's page does not show it. The profile page lists this in its **Apps** card.
+Only the **Mistgate app** receives the DNS tunnel, on Windows, since version 0.1.12. No link format has a place for it: Happ, kl!ck, AmneziaVPN, Mihomo and sing-box get nothing, and the person's page does not show it. The profile page lists this in its **Apps** card.
 
 A person gets the tunnel when all of these hold:
 
@@ -127,7 +127,7 @@ Each device of the person gets its own key the first time its app asks for the t
 
 ## What is not built yet
 
-- **The app.** No released version of the Mistgate app uses the tunnel yet.
+- **The app.** Only the Mistgate app for Windows supports the tunnel, since version 0.1.12, and it has not been tried against a live server yet.
 - **A measurement in Russia.** The channel has been tested on the bench, not on Russian mobile networks in allow-list mode.
 - **A stored check.** The panel does not keep the last check, so the profile list cannot show that a node's records are missing.
 - **The Cloudflare edition.** The DNS tunnel is not offered there.

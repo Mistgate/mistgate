@@ -1,9 +1,9 @@
 ---
 title: Node doctor
-description: The agent of every node runs 26 checks of its own host. They only read; any change is a separate confirmed step.
+description: The agent of every node runs 26 checks of its own host (25 in v0.2.3, without the node resolver). They only read; any change is a separate confirmed step.
 meta:
   Runs: every 10 minutes
-  Fixes: exactly eleven
+  Fixes: eleven (ten in v0.2.3)
   Applied by: the owner only
 ---
 
@@ -11,7 +11,7 @@ meta:
 - **No false "OK".** A check that hangs or cannot run on this host gets the status Skipped, with the reason.
 - **A fix in two steps.** The node first answers with a dry run and shows the plan; Apply then performs exactly that plan.
 
-Every node agent runs 26 checks of its own host. They only read: files under `/proc` and `/sys`, a few configuration files and read-only commands (`systemctl list-*`, `nft list`, `timedatectl show`, `dmesg`, `journalctl -k`). Changing anything is a separate, confirmed step (see "Fixes" below).
+Every node agent runs 26 checks of its own host (25 in v0.2.3, without the node resolver). They only read: files under `/proc` and `/sys`, a few configuration files and read-only commands (`systemctl list-*`, `nft list`, `timedatectl show`, `dmesg`, `journalctl -k`). Changing anything is a separate, confirmed step (see "Fixes" below).
 
 *Schedule*
 
@@ -66,7 +66,7 @@ A warning or problem opens an alert (see [Kinds of alerts](alerts.md#kinds-of-al
 
 ## Fixes
 
-There are exactly eleven fixes. They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
+There are eleven fixes (ten in v0.2.3, without the resolver restart). They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
 
 ```tour
 Health
