@@ -97,7 +97,9 @@ func (s *Service) relayMsgOf(l store.RelayLink, load func() (store.AccessInbound
 	var port uint16
 	var other store.RelayOtherLeg
 	var hasOther, targeted bool
+	var version string
 	if f, merged, err := load(); err == nil {
+		version = protocols.AWGVersion(f.Profile.Protocol, merged)
 		if spec, err := s.buildSpec(f, merged); err == nil {
 			port = f.RelayInbound().RelayExit(f.Node.Address, spec.Listen.Port).Port
 			other, hasOther = l.OtherLegFor(f.RelayInbound(), f.Node.Addrs(), spec.Listen.Port)
@@ -109,7 +111,7 @@ func (s *Service) relayMsgOf(l store.RelayLink, load func() (store.AccessInbound
 	}
 	out := &adminv1.Relay{
 		Id: l.ID, InboundId: l.InboundID, ExitNodeId: l.ExitNodeID, ExitNodeName: l.ExitNodeName,
-		ProfileId: l.ProfileID, ProfileName: l.ProfileName, Protocol: l.Protocol,
+		ProfileId: l.ProfileID, ProfileName: l.ProfileName, Protocol: l.Protocol, AwgVersion: version,
 		ViaNodeId: l.ViaNodeID, ViaNodeName: l.ViaNodeName, Network: l.Network, Port: uint32(l.Port),
 		Enabled: l.Enabled, State: inboundStates[l.State], LastError: l.LastError, ToIp: l.ToIP, ExitLive: l.Live(),
 		AgentSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForward), CreatedUnix: l.CreatedAt.Unix(),

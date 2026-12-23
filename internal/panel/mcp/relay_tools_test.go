@@ -599,8 +599,14 @@ func TestAWGRelayPlanExplainsPerEntryKeysAndDisguisePort(t *testing.T) {
 	if fact := factOf(t, p, "entry_port"); !strings.Contains(fact.Value, "profile's disguise port") {
 		t.Errorf("entry_port = %+v, want disguise-port selection", fact)
 	}
-	if fact := factOf(t, p, "awg_path_keys"); fact.Value != "People allowed to use both nodes get their own AmneziaWG relay key. AmneziaVPN users must download and import the new config; apps using a subscription link get it on refresh." {
+	if fact := factOf(t, p, "awg_path_keys"); fact.Code != "" || fact.Value != "People allowed to use both nodes get their own AmneziaWG relay key. AmneziaVPN users must download and import the new config; apps using a subscription link get it on refresh." {
 		t.Errorf("awg_path_keys = %+v", fact)
+	}
+	// A plain WireGuard server has a note of its own: its keys are not on the person's page and in no subscription.
+	e.w.relay.cands[len(e.w.relay.cands)-1].AwgVersion = "wg"
+	p = planOf(t, e.session(secret), "relay", map[string]any{"action": "create", "node": "nl1", "inbound_id": "inb_awg"})
+	if fact := factOf(t, p, "awg_path_keys"); fact.Code != "path_keys_wg" {
+		t.Errorf("awg_path_keys of plain WireGuard = %+v", fact)
 	}
 }
 

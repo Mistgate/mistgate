@@ -41,6 +41,7 @@ func TestUserOwnerTextsAreTheMocks(t *testing.T) {
 		{"device_removed", "en", userParams{"platform": "ios", "pad": 1.0}, "A device was disconnected: iPad. If this is a mistake, contact the person who set it up for you"},
 		{"device_removed", "ru", userParams{"platform": "router"}, "Устройство отключено: роутер, NAS или приставка. Если это ошибка, напишите тому, кто вас подключил"},
 		{"device_removed", "en", userParams{"platform": "router"}, "A device was disconnected: router, NAS or TV box. If this is a mistake, contact the person who set it up for you"},
+		{"device_removed", "ru", userParams{"platform": "phone"}, "Устройство отключено: телефон. Если это ошибка, напишите тому, кто вас подключил"},
 		{"device_removed", "ru", userParams{"platform": "computer"}, "Устройство отключено: компьютер. Если это ошибка, напишите тому, кто вас подключил"},
 		{"device_removed", "en", userParams{"platform": "phone"}, "A device was disconnected: phone. If this is a mistake, contact the person who set it up for you"},
 		{"device_removed", "ru", userParams{"last": dec2}, "Устройство отключено: был в сети 2 декабря. Если это ошибка, напишите тому, кто вас подключил"},

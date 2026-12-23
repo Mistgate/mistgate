@@ -155,6 +155,7 @@ export const en = {
   "awg.warn.wg_visible": "Plain WireGuard does not hide that it is a VPN: where VPNs are filtered it is often blocked. Use AmneziaWG for such networks",
   "approval.value.warn.wg_visible": "plain WireGuard does not hide that it is a VPN",
   "approval.value.port_effect_wg": "The server restarts. Devices with plain WireGuard connect to this node again only after a new file is put on them: it is on the person’s card. The files for the other nodes keep working",
+  "approval.value.path_keys_wg": "People allowed to use both nodes get their own AmneziaWG relay key. AmneziaVPN users must download and import the new config; apps using a subscription link get it on refresh.",
   "health.alert.user_connection.why.never_connected_wg": "{user_name} has a WireGuard key that has never connected. The file may not be installed yet, or their network blocks WireGuard",
   "health.alert.user_connection.why.stale_key_wg": "{user_name}’s WireGuard key is older than the last profile change and has not connected for over an hour. Put the new file on the device",
 
@@ -535,6 +536,7 @@ export const ru: typeof en = {
   "awg.warn.wg_visible": "Обычный WireGuard не скрывает, что это VPN: там, где VPN фильтруют, его часто блокируют. Для таких сетей возьми AmneziaWG",
   "approval.value.warn.wg_visible": "обычный WireGuard не скрывает, что это VPN",
   "approval.value.port_effect_wg": "Сервер перезапустится. Устройства с обычным WireGuard подключатся к этой ноде, только когда на них поставят новый файл: он в карточке человека. Файлы для других нод продолжат работать",
+  "approval.value.path_keys_wg": "Люди, которым доступны обе ноды, получат собственный ключ ретрансляции AmneziaWG. Пользователям AmneziaVPN нужно скачать и импортировать новый конфиг; приложения с подпиской получат его при обновлении.",
   "health.alert.user_connection.why.never_connected_wg": "Ключ WireGuard пользователя {user_name} выдан, но ни разу не подключался. Возможно, файл ещё не поставили или сеть блокирует WireGuard",
   "health.alert.user_connection.why.stale_key_wg": "Ключ WireGuard пользователя {user_name} старше последнего изменения профиля и больше часа не подключается. Поставь на устройство новый файл",
 
@@ -909,6 +911,7 @@ export const zh: typeof en = {
   "awg.warn.wg_visible": "纯 WireGuard 不会隐藏自己是 VPN：在过滤 VPN 的地方常常被封锁。这类网络请用 AmneziaWG",
   "approval.value.warn.wg_visible": "纯 WireGuard 不会隐藏自己是 VPN",
   "approval.value.port_effect_wg": "服务器会重启。使用纯 WireGuard 的设备装上新文件后才能再次连接此节点：文件在该用户的卡片里。其他节点的文件继续有效",
+  "approval.value.path_keys_wg": "可使用这两个节点的人会获得各自的 AmneziaWG 中转密钥。AmneziaVPN 用户需要下载并导入新配置；使用订阅链接的应用会在刷新时获得。",
   "health.alert.user_connection.why.never_connected_wg": "{user_name} 的 WireGuard 密钥从未连接过。文件可能还没有装到设备上，或其网络封锁了 WireGuard",
   "health.alert.user_connection.why.stale_key_wg": "{user_name} 的 WireGuard 密钥早于最近一次协议配置变更，且超过一小时没有连接。请在设备上装上新文件",
 
@@ -1288,6 +1291,7 @@ export const fa: typeof en = {
   "awg.warn.wg_visible": "WireGuard ساده پنهان نمی‌کند که VPN است: جایی که VPN فیلتر می‌شود اغلب مسدودش می‌کنند. برای چنین شبکه‌هایی AmneziaWG را بردار",
   "approval.value.warn.wg_visible": "WireGuard ساده پنهان نمی‌کند که VPN است",
   "approval.value.port_effect_wg": "سرور دوباره راه‌اندازی می‌شود. دستگاه‌های دارای WireGuard ساده فقط وقتی دوباره به این نود وصل می‌شوند که فایل تازه روی آن‌ها گذاشته شود: فایل در کارت کاربر است. فایل‌های نودهای دیگر همچنان کار می‌کنند",
+  "approval.value.path_keys_wg": "افرادی که اجازهٔ استفاده از هر دو نود را دارند کلید رلهٔ AmneziaWG مخصوص خود را می‌گیرند. کاربران AmneziaVPN باید پیکربندی جدید را دانلود و وارد کنند؛ برنامه‌هایی که از لینک اشتراک استفاده می‌کنند آن را هنگام تازه‌سازی می‌گیرند.",
   "health.alert.user_connection.why.never_connected_wg": "{user_name} یک کلید WireGuard دارد که هرگز وصل نشده. شاید فایل هنوز روی دستگاه گذاشته نشده یا شبکه‌اش WireGuard را مسدود می‌کند",
   "health.alert.user_connection.why.stale_key_wg": "کلید WireGuard {user_name} از آخرین تغییر پروفایل قدیمی‌تر است و بیش از یک ساعت است وصل نشده. فایل تازه را روی دستگاه بگذار",
   "profiles.f.awg.version.title": "نسخهٔ پروتکل",
@@ -1649,6 +1653,7 @@ export const tr: typeof en = {
   "awg.warn.wg_visible": "Düz WireGuard, VPN olduğunu gizlemez: VPN’lerin filtrelendiği yerlerde sık sık engellenir. Böyle ağlar için AmneziaWG kullan",
   "approval.value.warn.wg_visible": "düz WireGuard, VPN olduğunu gizlemez",
   "approval.value.port_effect_wg": "Sunucu yeniden başlar. Düz WireGuard kullanan cihazlar bu düğüme ancak yeni dosya yüklendikten sonra yeniden bağlanır: dosya kişinin kartındadır. Diğer düğümlerin dosyaları çalışmaya devam eder",
+  "approval.value.path_keys_wg": "Her iki düğümü kullanabilenler kendi AmneziaWG röle anahtarlarını alır. AmneziaVPN kullanıcılarının yeni yapılandırmayı indirip içe aktarması gerekir; abonelik bağlantısı kullanan uygulamalar yenilemede alır.",
   "health.alert.user_connection.why.never_connected_wg": "{user_name} kullanıcısının WireGuard anahtarı hiç bağlanmadı. Dosya henüz yüklenmemiş olabilir ya da ağı WireGuard’ı engelliyor olabilir",
   "health.alert.user_connection.why.stale_key_wg": "{user_name} kullanıcısının WireGuard anahtarı, profildeki son değişiklikten eski ve bir saatten uzun süredir bağlanmıyor. Cihaza yeni dosyayı yükle",
   "profiles.f.awg.version.title": "Protokol sürümü",

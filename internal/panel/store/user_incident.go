@@ -218,7 +218,7 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
 		// node that dropped, the time the node was last heard of when that is later). A tick costs what the outage touches, not the
 		// whole audience: gs is the groups that get a node whose alert is old enough, cands the people of them who can have an incident
 		// (reachable, not off for the kind, none open, out of the cooldown), fleet the servers the groups get (small, made once), and
-		// only the keys of cands are looked at. The CROSS JOINs keep that order.
+		// only the keys of cands are looked at. A plain WireGuard key is no server of the person here, as on their page. The CROSS JOINs keep that order.
 		`INSERT INTO user_incident (id, user_id, opened_at, nodes_json)
  WITH gs AS (SELECT DISTINCT gp.group_id FROM health_alert a CROSS JOIN inbound i ON i.node_id = a.node_id AND i.enabled = 1
  CROSS JOIN user_group_profile gp ON gp.profile_id = i.profile_id
@@ -229,7 +229,7 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
  AND NOT EXISTS (SELECT 1 FROM user_incident x WHERE x.user_id = u.id AND x.soft = 0 AND (x.resolved_at = 0 OR x.opened_at > ?8))),
  fleet AS MATERIALIZED (SELECT i.node_id, i.profile_id, p.protocol, gp.group_id, n.last_seen_at, n.last_disconnected_at, n.last_connected_at
  FROM inbound i JOIN node n ON n.id = i.node_id AND n.state = 'active' JOIN profile p ON p.id = i.profile_id JOIN user_group_profile gp ON gp.profile_id = p.id
- WHERE i.enabled = 1 AND ` + accGroupGetsNode + `),
+ WHERE i.enabled = 1 AND ` + userStatusNotWireGuard + ` AND ` + accGroupGetsNode + `),
  servers AS (SELECT DISTINCT u.id AS user_id, gp.node_id, gp.last_seen_at, gp.last_disconnected_at, gp.last_connected_at,
  ` + incidentFirst + ` AS first
  FROM cands CROSS JOIN user u ON u.id = cands.user_id CROSS JOIN fleet gp ON ` + accUserInGroup + `

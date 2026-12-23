@@ -380,6 +380,7 @@
     "page_password_change",
     "page_password_remove",
     "page_password_restore",
+    "path_keys_wg",
     "path_speed_effect",
     "port_effect_awg",
     "port_effect_link",

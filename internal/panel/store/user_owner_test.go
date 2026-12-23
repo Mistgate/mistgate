@@ -182,6 +182,20 @@ func TestOwnerDeviceRemoved(t *testing.T) {
 		params != fmt.Sprintf(`{"platform":"ios","pad":1,"last":%d,"name":"iPad Alice"}`, seen) {
 		t.Errorf("named: %s %v", params, err)
 	}
+	// a plain WireGuard key is named by its type alone: the label is the owner's, and the person's page does not show the key
+	for id, version := range map[string]string{"dev_wg": "wg", "dev_awg": "3.1"} {
+		ownerDevice(t, s, id, "usr_b", "key", "router", "NAS of the office", seen, 0, true)
+		execT(t, s, `INSERT INTO profile (id, protocol, name, settings_json, created_at, updated_at) VALUES (?, 'awg', ?, json_object('version', ?), 1, 1)`, "prf_"+id, id, version)
+		execT(t, s, `INSERT INTO device_credential (id, device_id, user_id, protocol, profile_id, path, secret_enc, data_json, config_epoch, created_at)
+			VALUES (?, ?, 'usr_b', 'awg', ?, '', x'01', '{}', 0, 1)`, "crd_"+id, id, "prf_"+id)
+		if _, err := a.RevokeDeviceByOwner(ctx, id, now); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf(`{"platform":"router","pad":0,"last":%d,"name":"%s"}`, seen, map[string]string{"3.1": "NAS of the office"}[version])
+		if err := s.R.QueryRowContext(ctx, `SELECT params_json FROM user_notice WHERE dedupe = ?`, "device_removed:"+id).Scan(&params); err != nil || params != want {
+			t.Errorf("%s: %s %v, want %s", version, params, err, want)
+		}
+	}
 	// "device_name" belongs to this kind only
 	if set, _ := ResolveUserNoticeKind("link_rotated", map[string]string{"notice.link_rotated": `{"device_name":true}`}, nil); set.DeviceName {
 		t.Error("device_name is on for another kind")
@@ -201,7 +215,7 @@ func TestOwnerDeviceRemoved(t *testing.T) {
 	if _, err := a.RevokeDeviceByOwner(ctx, "dev_off2", now); err != nil {
 		t.Fatal(err)
 	}
-	if len(noticeKeys(t, s, "device_removed")) != 4 {
+	if len(noticeKeys(t, s, "device_removed")) != 6 {
 		t.Errorf("off: %q", noticeKeys(t, s, "device_removed"))
 	}
 }

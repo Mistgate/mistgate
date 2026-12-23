@@ -131,7 +131,7 @@ func TestGroupChangeImpact(t *testing.T) {
 	e.resetNotify()
 	dry := must(e.s.UpdateUser(e.ctx, req(&adminv1.UpdateUserRequest{UserId: marina.Id, GroupId: new(m.happOnly), DryRun: true}))).Msg
 	if dry.User.GroupId != m.all || dry.Impact == nil || dry.Impact.Users != 1 || len(dry.Impact.Gained) != 0 || len(dry.Impact.Lost) != 1 ||
-		dry.Impact.Lost[0].Id != m.profile || dry.Impact.Lost[0].Name != "awg31" || dry.Impact.Lost[0].Protocol != "awg" || dry.Impact.Lost[0].AwgDevices != 2 {
+		dry.Impact.Lost[0].Id != m.profile || dry.Impact.Lost[0].Name != "awg31" || dry.Impact.Lost[0].Protocol != "awg" || dry.Impact.Lost[0].AwgVersion != "3.1" || dry.Impact.Lost[0].AwgDevices != 2 {
 		t.Fatalf("dry run = %+v", dry)
 	}
 	if got := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: marina.Id}))).Msg.User; got.GroupId != m.all || e.notify.n.Load() != 0 {
