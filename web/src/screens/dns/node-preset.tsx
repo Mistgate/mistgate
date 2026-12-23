@@ -305,7 +305,7 @@ export function NodePresetAsk({ preset, was, ready, catalog, t, owner, onClose, 
               {error}
             </span>
           ) : (
-            <span className="me-auto text-xs text-muted max-[560px]:basis-full">{t("np.w.note")}</span>
+            <span className="flex-1 text-xs leading-5 text-balance text-muted max-[560px]:basis-full">{t("np.w.note")}</span>
           )}
           <Button size="lg" disabled={busy} onClick={onClose} className="max-[480px]:flex-1">
             {t("common.cancel")}

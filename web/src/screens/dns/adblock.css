@@ -45,7 +45,9 @@
   gap: 8px;
   color: var(--sec);
 }
-.sbp .bk-tab .bl-s.busy {
+/* the spinner is a span: without its own line it takes the grey of .bk-lr span */
+.sbp .bk-tab .bl-s.busy,
+.sbp .bk-tab .bl-s.busy > span {
   color: var(--tone-sky);
 }
 .sbp .bk-tab .bl-s.warn {

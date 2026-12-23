@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { DnsClient, DnsServerKind, DnsTransport } from "@/gen/mistgate/admin/v1/dns_pb";
 import { dns } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useEdition } from "@/lib/edition";
 import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import type { Key, Tx } from "@/screens/users/t";
@@ -88,6 +89,7 @@ export function PresetEditor({ preset, data, t, fallback, onClose, onDefault }: 
   const qc = useQueryClient();
   const saveSettings = useSaveSettings();
   const { owner, write } = useDnsRole();
+  const edition = useEdition();
   const base = draftOf(preset);
   // the update replaces the whole preset: only what was changed here is held, the rest follows the preset as it is now
   const form = useEdits(base, dnsDemo.draft);
@@ -240,7 +242,7 @@ export function PresetEditor({ preset, data, t, fallback, onClose, onDefault }: 
 
             <Section tone="rose" icon={path.sliders} title={t("subs.dns.options")}>
               <div className="sb-tgs">
-                <Toggle title={t("subs.dns.blockAds")} hint={t("subs.dns.blockAdsHint")} checked={d.blockAds} disabled={ro} onChange={(on) => setD({ ...d, blockAds: on })} />
+                <Toggle title={t("subs.dns.blockAds")} hint={t("subs.dns.blockAdsHint", { keys: t(edition.off("node_blocking") ? "subs.dns.blockAdsKeysEdge" : "subs.dns.blockAdsKeys") })} checked={d.blockAds} disabled={ro} onChange={(on) => setD({ ...d, blockAds: on })} />
                 <Toggle title={t("subs.dns.blockMax")} hint={t("subs.dns.blockMaxHint")} checked={d.blockMax} disabled={ro} onChange={(on) => setD({ ...d, blockMax: on })} />
                 <Toggle title={t("subs.dns.torrent")} hint={t("subs.dns.torrentHint")} checked={d.torrentDirect} disabled={ro} onChange={(on) => setD({ ...d, torrentDirect: on })} />
                 <Toggle title={t("subs.dns.direct")} hint={t("subs.dns.directHint")} checked={d.splitDirect} disabled={ro} onChange={(on) => setD({ ...d, splitDirect: on })} />

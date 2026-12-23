@@ -44,7 +44,7 @@ function Finding({ flow, issue }: { flow: FixFlow; issue: FleetIssue }) {
   const fmt = useFmt();
   const stale = issue.stale ? fmt.duration(issue.ageS) : undefined;
   const d = useDoctorItem({ flow, nodeId, nodeName, item, stale });
-  const { t, can, accept, open, why, fact, command, steps, phase, canAccept, who, action, fixKey, target } = d;
+  const { t, can, accept, open, why, fact, command, steps, phase, canAccept, who, action, manual, fixKey, target } = d;
   const root = useRef<HTMLElement>(null);
   useFixWave(flow, fixKey, root);
   const failed = fixKey && phase === "idle" ? flow.error(fixKey) : "";
@@ -102,7 +102,7 @@ function Finding({ flow, issue }: { flow: FixFlow; issue: FleetIssue }) {
             )}
           </div>
         )}
-        {!can.run && !action && !steps.length && <p className="hl-ro">{t("hl.doctor.manual")}</p>}
+        {!can.run && !action && manual && <p className="hl-ro">{t("hl.doctor.manual")}</p>}
       </div>
     </section>
   );

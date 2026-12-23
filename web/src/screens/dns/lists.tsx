@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { QueryError } from "@/components/ui/query-error";
 import { useToast } from "@/components/ui/toast";
+import { Spinner } from "@/components/windows";
 import { AdblockListState } from "@/gen/mistgate/admin/v1/dns_pb";
 import { adblockListsQuery, adblockPollMs, adblockSources, isOldFailure, listName, listState, listWhy, type AdblockList } from "@/lib/adblock";
 import { dns } from "@/lib/api";
@@ -96,7 +97,7 @@ export function ListsCard({ owner }: { owner: boolean }) {
                   {l.names > 0 && <span className="sr-only">{t.n("dn.ls.count", l.names, { n: fmt.num(l.names, 0) })}</span>}
                 </div>
                 <div className={cx("bl-s", state.tone)}>
-                  {state.tone === "busy" && <Glyph kind="busy" />}
+                  {state.tone === "busy" && <Spinner />}
                   {state.tone === "warn" && <Glyph kind="part" />}
                   {state.text}
                 </div>

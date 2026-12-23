@@ -320,7 +320,7 @@ AmneziaWG 密钥的 DNS 可以按服务器（节点）不同：所有者允许�
 | Xray JSON 和 sing-box JSON | 否 | 同上：使用订阅类应用的 DNS，所有服务器共用一个。 |
 | 其他 base64 应用（v2rayNG、Streisand、Shadowrocket） | 否 | 面板不会向这些应用提供 DNS。 |
 
-节点的这一区域会提示：「Happ、Mihomo 应用、Xray JSON 和 sing-box 对所有节点使用同一个 DNS，可在「订阅 → 用户页面」中设置可选项。按节点设置只对 AmneziaWG 密钥有效。」
+节点的这一区域会提示：「此节点向用户提供的选项。按节点设置的 DNS 对 AmneziaWG 和 TrustTunnel 密钥有效，订阅类应用的所有节点共用一个 DNS」。
 
 ### 用户如何操作，以及你能看到什么
 
