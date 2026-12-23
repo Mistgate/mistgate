@@ -31,7 +31,7 @@ require (
 	github.com/mdlayher/netlink v1.11.2
 	github.com/miekg/dns v1.1.73
 	github.com/mistgate/mist v1.0.0-rc.2
-	github.com/mistgate/mistgate-dns v0.1.9
+	github.com/mistgate/mistgate-dns v0.1.10
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/pressly/goose/v3 v3.28.0

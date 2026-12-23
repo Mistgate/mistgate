@@ -257,8 +257,8 @@ github.com/mikioh/ipaddr v0.0.0-20190404000644-d465c8ab6721 h1:RlZweED6sbSArvlE9
 github.com/mikioh/ipaddr v0.0.0-20190404000644-d465c8ab6721/go.mod h1:Ickgr2WtCLZ2MDGd4Gr0geeCH5HybhRJbonOgQpvSxc=
 github.com/mistgate/mist v1.0.0-rc.2 h1:FWlRWq0yQMef2oRsa99y6UFlU7InmYBlv9YaIEKfQEQ=
 github.com/mistgate/mist v1.0.0-rc.2/go.mod h1:gdYovGjmiIjdRP2jc+Df1B8NGP8zv2HvCAidj3X9Y2A=
-github.com/mistgate/mistgate-dns v0.1.9 h1:0lHM7l7tgF+N/8Yo2UyPg32Dm3omlP1E2n9MifaC/rA=
-github.com/mistgate/mistgate-dns v0.1.9/go.mod h1:fc5rOm5O+PIz8dWtBFIhJ5FqH1SpXhL80gdnmYUuLDk=
+github.com/mistgate/mistgate-dns v0.1.10 h1:06nIzQHM6fERE16g9KQKDkGAQyjNsu3Wcw8Ou3NUaZU=
+github.com/mistgate/mistgate-dns v0.1.10/go.mod h1:fc5rOm5O+PIz8dWtBFIhJ5FqH1SpXhL80gdnmYUuLDk=
 github.com/moby/docker-image-spec v1.3.1 h1:jMKff3w6PgbfSa69GfNg+zN/XLhfXJGnEx3Nl2EsFP0=
 github.com/moby/docker-image-spec v1.3.1/go.mod h1:eKmb5VW8vQEh/BAr2yvVNvuiJuY6UIocYsFu/DxxRpo=
 github.com/moby/moby/api v1.56.0 h1:GQzua3NA599ASSIICx0iFgiJeO9YkdDARvQsm23ZZuQ=

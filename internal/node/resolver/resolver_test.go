@@ -233,7 +233,7 @@ func TestOptionsAndCache(t *testing.T) {
 		}
 	}
 	o := options(nil, []string{"127.0.0.53"}, 8)
-	if len(o.Upstreams) != 0 || len(o.Fallback) != 3 || o.IPv6 {
+	if len(o.Upstreams) != 0 || len(o.Fallback) != 5 || o.IPv6 {
 		t.Fatal(o)
 	}
 	o = options([]string{"192.0.2.1"}, nil, 8)
@@ -923,11 +923,11 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 }
 
 func TestOptionsExactAndCacheBounds(t *testing.T) {
-	doh := []string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query"}
-	if o := options(nil, []string{"127.0.0.53"}, 8); !reflect.DeepEqual(o.Fallback, append(doh[:2:2], "127.0.0.53")) || o.CacheBytes != 8 || o.Upstreams != nil {
+	public := []string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query", "9.9.9.9", "1.1.1.1"}
+	if o := options(nil, []string{"127.0.0.53"}, 8); !reflect.DeepEqual(o.Fallback, append(public[:4:4], "127.0.0.53")) || o.CacheBytes != 8 || o.Upstreams != nil {
 		t.Fatal(o)
 	}
-	if o := options(nil, nil, 8); !reflect.DeepEqual(o.Fallback, doh) {
+	if o := options(nil, nil, 8); !reflect.DeepEqual(o.Fallback, public) {
 		t.Fatal(o.Fallback)
 	}
 	servers := []string{"192.0.2.1"}
@@ -1215,7 +1215,7 @@ func TestCountersAreLoggedOnceAnHour(t *testing.T) {
 	ask()
 	ask()
 	got := logs.String()
-	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") || !strings.Contains(got, " blocked=0 ") || !strings.Contains(got, " busy=0 ") {
+	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") || !strings.Contains(got, " blocked=0 ") || !strings.Contains(got, " busy=0 ") || !strings.Contains(got, " forged=0 ") {
 		t.Fatalf("log: %s", got)
 	}
 	if strings.Contains(got, "example.com") || strings.Contains(got, "someone") {
