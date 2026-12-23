@@ -1291,7 +1291,7 @@ export const fa: typeof en = {
   "awg.warn.wg_visible": "WireGuard ساده پنهان نمی‌کند که VPN است: جایی که VPN فیلتر می‌شود اغلب مسدودش می‌کنند. برای چنین شبکه‌هایی AmneziaWG را بردار",
   "approval.value.warn.wg_visible": "WireGuard ساده پنهان نمی‌کند که VPN است",
   "approval.value.port_effect_wg": "سرور دوباره راه‌اندازی می‌شود. دستگاه‌های دارای WireGuard ساده فقط وقتی دوباره به این نود وصل می‌شوند که فایل تازه روی آن‌ها گذاشته شود: فایل در کارت کاربر است. فایل‌های نودهای دیگر همچنان کار می‌کنند",
-  "approval.value.path_keys_wg": "هر دستگاه WireGuard برای مسیر از طریق رله کلید جداگانه‌ای دارد. فایل تازه را از کارت کاربر بگیر",
+  "approval.value.path_keys_wg": "هر دستگاه WireGuard برای مسیری که از رله می‌گذرد کلید جداگانه‌ای دارد. فایل تازه را از کارت کاربر بگیر",
   "health.alert.user_connection.why.never_connected_wg": "{user_name} یک کلید WireGuard دارد که هرگز وصل نشده. شاید فایل هنوز روی دستگاه گذاشته نشده یا شبکه‌اش WireGuard را مسدود می‌کند",
   "health.alert.user_connection.why.stale_key_wg": "کلید WireGuard {user_name} از آخرین تغییر پروفایل قدیمی‌تر است و بیش از یک ساعت است وصل نشده. فایل تازه را روی دستگاه بگذار",
   "profiles.f.awg.version.title": "نسخهٔ پروتکل",
