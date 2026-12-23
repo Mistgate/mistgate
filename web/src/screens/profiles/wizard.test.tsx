@@ -541,7 +541,7 @@ describe("step 4 and 5, the people and the run", () => {
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
-    expect(text()).toContain("Working on 2 nodes of 2");
+    expect(text()).toContain("Runs on 2 nodes of 2");
     expect([...document.querySelectorAll(".pw-dn-n b")].map((x) => x.textContent)).toEqual(["de1", "de2"]);
     // the port once, not again in the name
     expect(document.querySelector(".pw-dn-t p")?.textContent).toBe("Hysteria2UDP 443friends");
@@ -578,13 +578,13 @@ describe("step 4 and 5, the people and the run", () => {
     await toPeople();
     await click(button("Create and put on 2 nodes"));
     await settle();
-    expect(text()).toContain("Working on 1 node of 2: de2 — failed");
+    expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
     expect(document.querySelector(".pw-dn-b .bad")?.textContent).toContain("Failed to start");
     const port = document.querySelector<HTMLInputElement>(".pw-dn-f input")!;
     await type(port, "8443");
     await click(button("Retry: de2"));
     await settle();
-    expect(text()).toContain("Working on 2 nodes of 2");
+    expect(text()).toContain("Runs on 2 nodes of 2");
     expect(document.querySelector(".pw-dn-b")).toBeNull();
   });
 
@@ -776,7 +776,7 @@ describe("Mist", () => {
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
-    expect(text()).toContain("Working on 2 nodes of 2");
+    expect(text()).toContain("Runs on 2 nodes of 2");
     expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(5);
     expect((button("Open profile") as HTMLAnchorElement).getAttribute("href")).toBe("/profiles/$id");
   });
@@ -808,7 +808,7 @@ describe("Mist", () => {
     await settle();
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1"]);
-    expect(text()).toContain("Working on 1 node of 1");
+    expect(text()).toContain("Runs on 1 node of 1");
   });
 });
 
@@ -1073,7 +1073,7 @@ describe("the run of the last step", () => {
     getProfile.mockRejectedValueOnce(new ConnectError("Failed to fetch", Code.Unavailable));
     await create();
     await act(async () => void (await new Promise((r) => setTimeout(r, 1700))));
-    expect(text()).toContain("Working on 2 nodes of 2");
+    expect(text()).toContain("Runs on 2 nodes of 2");
   });
 
   it("an inbound that is there already is read, not taken as running", async () => {
@@ -1081,7 +1081,7 @@ describe("the run of the last step", () => {
     createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("already_on_node", Code.AlreadyExists)) : usual(r)));
     getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" }] });
     await create();
-    expect(text()).toContain("Working on 1 node of 2: de2 — failed");
+    expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
   });
 
   it.each([
