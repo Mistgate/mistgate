@@ -521,6 +521,17 @@
   }
 }
 
+/* While the assistant's button is there, a page ends 16px above it: its bottom (104, 32 from 720px) + 56 + 16. The new-profile wizard
+   (.pw) keeps that room itself. */
+body:has(.cat-fab) #main:not(:has(.pw)) {
+  padding-bottom: 176px;
+}
+@media (width >= 45rem) {
+  body:has(.cat-fab) #main:not(:has(.pw)) {
+    padding-bottom: 104px;
+  }
+}
+
 /* horizontally scrollable strips (settings sub-nav) without a visible scrollbar */
 .no-scrollbar {
   scrollbar-width: none;

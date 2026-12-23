@@ -55,7 +55,7 @@ const families = ["server", "net", "mg"] as const;
 
 /** What needs attention: the title and its family, how bad it is, why, the node's own fact, and what can be done. */
 function IssueCard({ flow, nodeId, nodeName, item, stale }: { flow: FixFlow; nodeId: string; nodeName: string; item: DoctorItem; stale?: string }) {
-  const { t, can, accept, open, why, fact, command, steps, phase, canAccept, who, action, fixKey } = useDoctorItem({ flow, nodeId, nodeName, item, stale });
+  const { t, accept, open, why, fact, command, steps, phase, canAccept, who, action, fixKey } = useDoctorItem({ flow, nodeId, nodeName, item, stale });
   const category = useCategory();
   // a repair that failed shakes the card once (the board's dr-shake); the toast says why
   const fails = flow.failures(fixKey);
@@ -110,7 +110,6 @@ function IssueCard({ flow, nodeId, nodeName, item, stale }: { flow: FixFlow; nod
         </div>
       )}
       {open && steps.length > 0 && <ManualSteps steps={steps} nodeId={nodeId} />}
-      {!can.run && !action && !steps.length && <span className="text-xs text-muted">{t("hl.doctor.manual")}</span>}
     </section>
   );
 }
@@ -126,7 +125,9 @@ function QuietRow({ nodeId, nodeName, item, mute, skipped, fresh }: { nodeId: st
   const accept = useAcceptDoctor();
   const me = useQuery(meQuery).data?.admin?.id ?? "";
   const params = itemParams(t, fmt, item);
-  const fact = skipped ? t("np.doc.notChecked") : itemDetail(t, item, params) ?? "";
+  // a resolver that is off, or not looked at yet, says so; the rest of the skipped ones are just not checked
+  const told = !skipped || item.detailCode === "node_resolver.off" || item.detailCode === "node_resolver.pending";
+  const fact = told ? itemDetail(t, item, params) ?? "" : t("np.doc.notChecked");
   const raw = skipped ? "" : item.detail;
   return (
     <li

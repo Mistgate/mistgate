@@ -4,6 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { en } from "@/i18n/en";
+import { fa } from "@/i18n/fa";
+import { ru } from "@/i18n/ru";
+import { tr } from "@/i18n/tr";
+import { zh } from "@/i18n/zh";
 import { DnsOptionsCard } from "./dns-options";
 
 // Node → Settings → "DNS choice on the user page": what the node offers a person, in order, and the default.
@@ -37,8 +41,8 @@ afterEach(() => {
 const preset = (id: string, name: string, blockAds = false) => ({ id, name, servers: [], split: [], splitDirect: false, isDefault: false, blockAds });
 const presets = [preset("dns_a", "Preset A"), preset("dns_b", "Preset B"), preset("dns_c", "Preset C")];
 
-async function mount(role: number, offered: { presetIds: string[]; defaultPresetId: string } | null = { presetIds: ["dns_b"], defaultPresetId: "" }, list = presets) {
-  me.mockResolvedValue({ admin: { id: "adm_1", role } });
+async function mount(role: number, offered: { presetIds: string[]; defaultPresetId: string } | null = { presetIds: ["dns_b"], defaultPresetId: "" }, list = presets, edition: object = {}) {
+  me.mockResolvedValue({ admin: { id: "adm_1", role }, ...edition });
   listDnsPresets.mockResolvedValue({ presets: list, providers: [], clientSupport: [] });
   listNodeDnsOptions.mockResolvedValue({
     nodes: [{ nodeId: "nod_2", presetIds: ["dns_c"], defaultPresetId: "dns_c" }, ...(offered ? [{ nodeId: "nod_1", ...offered }] : [])],
@@ -73,20 +77,32 @@ const click = async (el: Element | null | undefined) => {
 const order = () => [...document.querySelectorAll<HTMLElement>("[role=switch]")].filter((c) => checked(c)).map((c) => c.getAttribute("aria-label"));
 
 describe("DNS choice on the user page (node)", () => {
-  it("says what it is not and warns that only AmneziaWG keys get a DNS per node", async () => {
-    await mount(1);
+  const blocking = [...presets, preset("dns_builtin_ads_device", "Без рекламы на устройстве", true)];
+
+  it("says which keys get a DNS per node, in one sentence", async () => {
+    await mount(1, undefined, blocking);
     expect(text()).toContain("DNS choice on the user page");
-    expect(text()).toContain(en["subs.dnsOpt.note"]);
-    expect(text()).toContain("Happ, the Mihomo apps, Xray JSON and sing-box have one DNS for all nodes: offer it in Subscriptions → User page. Per node it works only for AmneziaWG keys.");
+    expect(text()).toContain("Per node, DNS works for AmneziaWG and TrustTunnel keys; the apps on the link have one for all nodes");
+    expect(text()).not.toContain(en["subs.dnsOpt.warn"]);
+    expect(text()).not.toContain(en["subs.dns.awgNoBlock"]);
   });
 
-  it("says that AmneziaWG keys do not block ads and Max once a preset does", async () => {
-    await mount(1);
+  it("on the Cloudflare edition names AmneziaWG keys alone, which do not block ads and Max once a preset does", async () => {
+    const edge = { edition: "edge", unavailable: ["trusttunnel", "node_blocking"] };
+    await mount(1, undefined, presets, edge);
+    expect(text()).toContain("Per node it works only for AmneziaWG keys.");
+    expect(text()).not.toContain("TrustTunnel");
     expect(text()).not.toContain(en["subs.dns.awgNoBlock"]);
     act(() => root?.unmount());
     host?.remove();
-    await mount(1, undefined, [...presets, preset("dns_builtin_ads_device", "Без рекламы на устройстве", true)]);
+    await mount(1, undefined, blocking, edge);
     expect(text()).toContain("AmneziaWG keys take only the resolvers: ads and Max are not blocked there.");
+  });
+
+  it.each(Object.entries({ en, ru, zh, fa, tr }))("names the tab of the Cloudflare sentence as the menu does (%s)", (lang, m) => {
+    const way = `${m["nav.subscriptions"]} ${lang === "fa" ? "←" : "→"} ${m["subs.tab.page"]}`;
+    const [, after] = m["subs.dnsOpt.warn"].split(way);
+    expect(after).toMatch(/^(\.|」| بده| bölümünde)/); // the whole name, not the start of a longer one
   });
 
   it("sends the offered presets in the owner's order and the default, and reads only its own node", async () => {
@@ -124,6 +140,6 @@ describe("DNS choice on the user page (node)", () => {
     expect(labelled("Move Preset B up")).toBeNull();
     expect(locked(input("Offer Preset A"))).toBe(true);
     expect(locked(input("Default: Preset B"))).toBe(true);
-    expect(text()).toContain("Happ, the Mihomo apps, Xray JSON and sing-box have one DNS for all nodes"); // still shown
+    expect(text()).toContain(en["subs.dnsOpt.note"]); // still shown
   });
 });

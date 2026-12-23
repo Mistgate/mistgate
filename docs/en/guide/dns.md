@@ -340,7 +340,7 @@ The first that applies wins:
 | Xray JSON and sing-box JSON | No | The same: the DNS of the apps on the link, one for all servers. |
 | Other base64 apps (v2rayNG, Streisand, Shadowrocket) | No | They get no DNS from the panel at all. |
 
-The node's block says so: "Happ, the Mihomo apps, Xray JSON and sing-box have one DNS for all nodes: offer it in Subscriptions → User page. Per node it works only for AmneziaWG keys."
+The node's block says so: "What this node offers a person. Per node, DNS works for AmneziaWG and TrustTunnel keys; the apps on the link have one for all nodes."
 
 ### What the person does and what you see
 

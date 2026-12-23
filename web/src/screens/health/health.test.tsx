@@ -242,6 +242,44 @@ describe("the node's Doctor tab", () => {
     expect(text()).toContain("The clock is 5 s off the panel"); // and has its full explanation
   });
 
+  it("says that the node's own resolver is off or was not looked at yet, where another skipped check is just not checked", async () => {
+    const skip = (id: string, detailCode: string) => item({ id, status: DoctorStatus.SKIP, titleKey: `doctor.${id}.title`, detailCode });
+    for (const [code, words] of [["node_resolver.off", "Off on this node"], ["node_resolver.pending", "Not checked yet"], ["skip.timeout", "not checked"]] as const) {
+      getDoctor.mockResolvedValue({ nowUnix: 1n, nodes: [node({ items: [skip("node_resolver", code), skip("kernel_headers", "kernel_headers.no_awg")] })] });
+      await mount(<NodeDoctorTab nodeId="nod_1" nodeName="de1" />);
+      const line = (title: string) => [...document.querySelectorAll("li")].find((l) => l.querySelector("b")?.textContent === title)?.textContent;
+      expect(line("Mistgate resolver")).toBe(`Mistgate resolver${words}`);
+      expect(line("Kernel headers")).toContain("not checked");
+      act(() => root?.unmount());
+      host?.remove();
+    }
+  });
+
+  it("does not say \"by hand\" about a resolver that asks the backup servers: it goes back by itself", async () => {
+    const warn = (id: string, detailCode: string, whyKey: string) => item({ id, status: DoctorStatus.WARN, titleKey: `doctor.${id}.title`, detailCode, whyKey, params: { hint: "fallback" } });
+    const back = warn("node_resolver", "node_resolver.fallback", "health.doctor.node_resolver.why.fallback");
+    const show = async (one: object, fleet: boolean) => {
+      const data = { nowUnix: 1n, nodes: [node({ items: [one] })] };
+      getDoctor.mockResolvedValue(data);
+      await mount(fleet ? <Fleet data={data as never} /> : <NodeDoctorTab nodeId="nod_1" nodeName="de1" />);
+      const seen = text();
+      act(() => root?.unmount());
+      host?.remove();
+      return seen;
+    };
+    for (const r of [Role.OWNER, Role.READONLY]) {
+      role = r;
+      for (const fleet of [false, true]) {
+        const seen = await show(back, fleet);
+        expect(seen).toContain("Nothing to fix, the node goes back by itself.");
+        expect(seen).not.toContain("Manual");
+        expect(seen.includes("This is normal for this node")).toBe(r === Role.OWNER);
+        // one that has no steps and does not mend itself still says it
+        expect(await show(warn("memory_pressure", "", "health.doctor.memory_pressure.why"), fleet)).toContain("Manual");
+      }
+    }
+  });
+
   it("gives the manual kernel_headers fix as an exact command with a copy button", async () => {
     getDoctor.mockResolvedValue({
       nowUnix: 1n,
