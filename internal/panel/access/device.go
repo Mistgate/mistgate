@@ -717,9 +717,12 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		held[ruSigKey] = awg.RUDirectVersion // the version of the list this key holds, measured by markDNSStale
 	}
 	// Fetched again: a server that is off now gave no file, so the device still holds the older one. New keys have nothing recorded yet.
-	for node, pair := range sc.dev.DNSSig {
-		if _, ok := held[node]; !ok {
-			held[node] = pair
+	// Plain WireGuard only: the marks of AmneziaWG keys stay as they were.
+	if wg {
+		for node, pair := range sc.dev.DNSSig {
+			if _, ok := held[node]; !ok {
+				held[node] = pair
+			}
 		}
 	}
 	if markEpoch || recordDNS {

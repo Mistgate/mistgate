@@ -425,6 +425,35 @@ func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 	want("replaced while the second server is off", false)
 }
 
+// The record of an AmneziaWG key is what it was before plain WireGuard: the servers of the last fetch, no other.
+func TestAmneziaWGKeyRecordsTheServersOfTheLastFetch(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	e.node("nod_nl1", "nl1", "nl1.example.com", "active")
+	nl := e.inbound(f.profile, "nod_nl1")
+	uid := e.user("bob", e.group("awg", f.profile), amnOnly()).User.Id
+	id := must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: f.profile, Platform: "other"}))).Msg.Device.Id
+	recorded := func() bool {
+		t.Helper()
+		if _, _, err := e.s.DeviceConfigs(e.ctx, "user:"+uid, uid, id); err != nil {
+			t.Fatal(err)
+		}
+		dev, err := e.st.Access().AWGDevice(e.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok := dev.DNSSig["nod_nl1"]
+		return ok
+	}
+	if !recorded() {
+		t.Fatal("the second server is not recorded")
+	}
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE id = ?`, nl.Id)
+	if recorded() {
+		t.Error("a server that gave no file is still recorded")
+	}
+}
+
 // The same for the list of Russian services a "ru-direct" key holds.
 func TestWireGuardKeyTellsTheOwnerItsRouteListIsOld(t *testing.T) {
 	f := newAWGFixture(t)
