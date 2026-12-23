@@ -219,7 +219,11 @@ type ProfileSummary struct {
 	// The versions the profile's servers run, the newest first: more than one while the nodes are being updated. A node that has
 	// not said its version is in none; an offline node counts with the last one it said. Empty for a protocol without a number
 	// and for AmneziaWG (its 3.1 or 2.0 is in summary). Only ListProfiles and GetProfile fill it.
-	Engines       []*ProfileEngine `protobuf:"bytes,10,rep,name=engines,proto3" json:"engines,omitempty"`
+	Engines []*ProfileEngine `protobuf:"bytes,10,rep,name=engines,proto3" json:"engines,omitempty"`
+	// Protocol "awg" only: the version in the profile's settings, "3.1", "2.0" or "wg". "wg" is plain WireGuard: the same server without
+	// any obfuscation, for devices that have only a WireGuard app. The admin shows it as a protocol of its own. A page must not take a
+	// value it does not know for 3.1. Empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,11,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -322,6 +326,13 @@ func (x *ProfileSummary) GetEngines() []*ProfileEngine {
 		return x.Engines
 	}
 	return nil
+}
+
+func (x *ProfileSummary) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
+	}
+	return ""
 }
 
 // One version of the engine and the nodes of the profile that run it.
@@ -680,8 +691,17 @@ type GetProfileResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Profile *ProfileSummary        `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Secrets masked.
-	SettingsJson  string     `protobuf:"bytes,2,opt,name=settings_json,json=settingsJson,proto3" json:"settings_json,omitempty"`
-	Inbounds      []*Inbound `protobuf:"bytes,3,rep,name=inbounds,proto3" json:"inbounds,omitempty"`
+	SettingsJson string     `protobuf:"bytes,2,opt,name=settings_json,json=settingsJson,proto3" json:"settings_json,omitempty"`
+	Inbounds     []*Inbound `protobuf:"bytes,3,rep,name=inbounds,proto3" json:"inbounds,omitempty"`
+	// Protocol "awg" only, 0 for the others: the tunnel addresses of the profile's client network. used counts every address a new key
+	// cannot get now: the live keys and the extra ones they take for a relay or for IPv6, the implicit devices of the subscription,
+	// addresses released less than 24 hours ago and the panel's own checks. total is what the network holds (1021 in a /22). With
+	// used = total a new key is refused with subnet_full, except to a person whose own address was released in the last 24 hours.
+	AwgAddressesUsed  uint32 `protobuf:"varint,4,opt,name=awg_addresses_used,json=awgAddressesUsed,proto3" json:"awg_addresses_used,omitempty"`
+	AwgAddressesTotal uint32 `protobuf:"varint,5,opt,name=awg_addresses_total,json=awgAddressesTotal,proto3" json:"awg_addresses_total,omitempty"`
+	// Protocol "awg" only: the live keys issued for this profile by hand (the ones deleting it revokes) and how many people hold them.
+	AwgKeys       uint32 `protobuf:"varint,6,opt,name=awg_keys,json=awgKeys,proto3" json:"awg_keys,omitempty"`
+	AwgKeyOwners  uint32 `protobuf:"varint,7,opt,name=awg_key_owners,json=awgKeyOwners,proto3" json:"awg_key_owners,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -735,6 +755,34 @@ func (x *GetProfileResponse) GetInbounds() []*Inbound {
 		return x.Inbounds
 	}
 	return nil
+}
+
+func (x *GetProfileResponse) GetAwgAddressesUsed() uint32 {
+	if x != nil {
+		return x.AwgAddressesUsed
+	}
+	return 0
+}
+
+func (x *GetProfileResponse) GetAwgAddressesTotal() uint32 {
+	if x != nil {
+		return x.AwgAddressesTotal
+	}
+	return 0
+}
+
+func (x *GetProfileResponse) GetAwgKeys() uint32 {
+	if x != nil {
+		return x.AwgKeys
+	}
+	return 0
+}
+
+func (x *GetProfileResponse) GetAwgKeyOwners() uint32 {
+	if x != nil {
+		return x.AwgKeyOwners
+	}
+	return 0
 }
 
 type CreateProfileRequest struct {
@@ -941,8 +989,11 @@ type ProfileImpact struct {
 	AffectedUserNames []string `protobuf:"bytes,4,rep,name=affected_user_names,json=affectedUserNames,proto3" json:"affected_user_names,omitempty"`
 	// JSON pointers of changed x-critical fields.
 	CriticalFields []string `protobuf:"bytes,5,rep,name=critical_fields,json=criticalFields,proto3" json:"critical_fields,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The owners of the devices in devices_need_reissue, by name, at most 50. affected_user_names mixes them with the people who are
+	// only connected right now, and those have nothing to replace.
+	KeyOwnerNames []string `protobuf:"bytes,6,rep,name=key_owner_names,json=keyOwnerNames,proto3" json:"key_owner_names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProfileImpact) Reset() {
@@ -1006,6 +1057,13 @@ func (x *ProfileImpact) GetAffectedUserNames() []string {
 func (x *ProfileImpact) GetCriticalFields() []string {
 	if x != nil {
 		return x.CriticalFields
+	}
+	return nil
+}
+
+func (x *ProfileImpact) GetKeyOwnerNames() []string {
+	if x != nil {
+		return x.KeyOwnerNames
 	}
 	return nil
 }
@@ -2629,7 +2687,7 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x06engine\x18\a \x01(\v2 .mistgate.admin.v1.EngineVersionR\x06engine\"\x16\n" +
 	"\x14ListProtocolsRequest\"V\n" +
 	"\x15ListProtocolsResponse\x12=\n" +
-	"\tprotocols\x18\x01 \x03(\v2\x1f.mistgate.admin.v1.ProtocolInfoR\tprotocols\"\xf7\x02\n" +
+	"\tprotocols\x18\x01 \x03(\v2\x1f.mistgate.admin.v1.ProtocolInfoR\tprotocols\"\x98\x03\n" +
 	"\x0eProfileSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -2643,7 +2701,9 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\aversion\x18\b \x01(\rR\aversion\x12:\n" +
 	"\aformats\x18\t \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\x12:\n" +
 	"\aengines\x18\n" +
-	" \x03(\v2 .mistgate.admin.v1.ProfileEngineR\aengines\"D\n" +
+	" \x03(\v2 .mistgate.admin.v1.ProfileEngineR\aengines\x12\x1f\n" +
+	"\vawg_version\x18\v \x01(\tR\n" +
+	"awgVersion\"D\n" +
 	"\rProfileEngine\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x19\n" +
 	"\bnode_ids\x18\x02 \x03(\tR\anodeIds\"i\n" +
@@ -2662,11 +2722,15 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x17SetProfileOrderResponse\"2\n" +
 	"\x11GetProfileRequest\x12\x1d\n" +
 	"\n" +
-	"profile_id\x18\x01 \x01(\tR\tprofileId\"\xae\x01\n" +
+	"profile_id\x18\x01 \x01(\tR\tprofileId\"\xcd\x02\n" +
 	"\x12GetProfileResponse\x12;\n" +
 	"\aprofile\x18\x01 \x01(\v2!.mistgate.admin.v1.ProfileSummaryR\aprofile\x12#\n" +
 	"\rsettings_json\x18\x02 \x01(\tR\fsettingsJson\x126\n" +
-	"\binbounds\x18\x03 \x03(\v2\x1a.mistgate.admin.v1.InboundR\binbounds\"k\n" +
+	"\binbounds\x18\x03 \x03(\v2\x1a.mistgate.admin.v1.InboundR\binbounds\x12,\n" +
+	"\x12awg_addresses_used\x18\x04 \x01(\rR\x10awgAddressesUsed\x12.\n" +
+	"\x13awg_addresses_total\x18\x05 \x01(\rR\x11awgAddressesTotal\x12\x19\n" +
+	"\bawg_keys\x18\x06 \x01(\rR\aawgKeys\x12$\n" +
+	"\x0eawg_key_owners\x18\a \x01(\rR\fawgKeyOwners\"k\n" +
 	"\x14CreateProfileRequest\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
@@ -2682,13 +2746,14 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12(\n" +
 	"\x10allow_lossy_port\x18\x06 \x01(\bR\x0eallowLossyPortB\a\n" +
 	"\x05_nameB\x10\n" +
-	"\x0e_settings_json\"\xec\x01\n" +
+	"\x0e_settings_json\"\x94\x02\n" +
 	"\rProfileImpact\x12-\n" +
 	"\x12inbounds_restarted\x18\x01 \x01(\rR\x11inboundsRestarted\x12!\n" +
 	"\fusers_online\x18\x02 \x01(\rR\vusersOnline\x120\n" +
 	"\x14devices_need_reissue\x18\x03 \x01(\rR\x12devicesNeedReissue\x12.\n" +
 	"\x13affected_user_names\x18\x04 \x03(\tR\x11affectedUserNames\x12'\n" +
-	"\x0fcritical_fields\x18\x05 \x03(\tR\x0ecriticalFields\"\x8e\x01\n" +
+	"\x0fcritical_fields\x18\x05 \x03(\tR\x0ecriticalFields\x12&\n" +
+	"\x0fkey_owner_names\x18\x06 \x03(\tR\rkeyOwnerNames\"\x8e\x01\n" +
 	"\x15UpdateProfileResponse\x12;\n" +
 	"\aprofile\x18\x01 \x01(\v2!.mistgate.admin.v1.ProfileSummaryR\aprofile\x128\n" +
 	"\x06impact\x18\x02 \x01(\v2 .mistgate.admin.v1.ProfileImpactR\x06impact\"\xd2\x01\n" +

@@ -120,6 +120,8 @@ message Inbound {
   bool address_hidden = 24;
   // What the node runs this server with; only GetProfile fills it. For AmneziaWG it is what the server itself runs on.
   EngineVersion engine = 25;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 26;
 }
 
 // What a node runs one protocol with, read from the line its agent sends (agent.v1.EngineInfo).

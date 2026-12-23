@@ -339,7 +339,7 @@ message GetUserRequest {
 
 message Device {
   string id = 1;
-  // "ios", "android", "windows", "macos", "linux", "other".
+  // "ios", "android", "windows", "macos", "linux", "router" (a router, a NAS or a TV box), "computer", "phone", "other".
   string platform = 2;
   string model = 3;
   int64 first_seen_unix = 4 [jstype = JS_NUMBER];
@@ -351,7 +351,7 @@ message Device {
   // zero for every other device. `model` carries the device label.
   string awg_profile_id = 8;
   string awg_profile_name = 9;
-  // "3.1" | "2.0".
+  // "3.1" | "2.0" | "wg" (plain WireGuard).
   string awg_version = 10;
   // The profile changed in a way that breaks the issued config (x-critical): the user must fetch a new one.
   bool stale = 11;
@@ -392,6 +392,13 @@ message Device {
   string awg_route = 26;
   // App notification preference: "", "on", or "off".
   string app_notify = 27;
+  // A key of a plain WireGuard profile: on some node of it the DNS that applies now is not the one in the file the device was given.
+  // The key works; it needs the new file. GetDeviceConfigs clears it. Always false for the other devices: an AmneziaWG key's
+  // person sees this on their own page. Only GetUser fills it.
+  bool dns_stale = 28;
+  // The same for a plain WireGuard key with the route "ru-direct": the list of Russian services in the file is not the one the panel has
+  // now. The key works. Only GetUser fills it.
+  bool route_stale = 29;
 }
 
 enum DeviceKind {
@@ -442,6 +449,8 @@ message ProfileRef {
   string protocol = 3;
   // In which subscription formats the profile works (ProfileSummary.formats). Empty when it could not be trial-rendered.
   repeated ProfileFormat formats = 4;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 5;
 }
 
 message GetUserResponse {
@@ -580,6 +589,8 @@ message ImpactProfile {
   string protocol = 3;
   // Live AmneziaVPN keys (AWG devices) of the touched people bound to this profile.
   uint32 awg_devices = 4;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 5;
 }
 
 message SetUsersEnabledRequest {

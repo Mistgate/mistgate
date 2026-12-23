@@ -1697,7 +1697,7 @@ func (x *GetUserRequest) GetUserId() string {
 type Device struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// "ios", "android", "windows", "macos", "linux", "other".
+	// "ios", "android", "windows", "macos", "linux", "router" (a router, a NAS or a TV box), "computer", "phone", "other".
 	Platform      string `protobuf:"bytes,2,opt,name=platform,proto3" json:"platform,omitempty"`
 	Model         string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	FirstSeenUnix int64  `protobuf:"varint,4,opt,name=first_seen_unix,json=firstSeenUnix,proto3" json:"first_seen_unix,omitempty"`
@@ -1709,7 +1709,7 @@ type Device struct {
 	// zero for every other device. `model` carries the device label.
 	AwgProfileId   string `protobuf:"bytes,8,opt,name=awg_profile_id,json=awgProfileId,proto3" json:"awg_profile_id,omitempty"`
 	AwgProfileName string `protobuf:"bytes,9,opt,name=awg_profile_name,json=awgProfileName,proto3" json:"awg_profile_name,omitempty"`
-	// "3.1" | "2.0".
+	// "3.1" | "2.0" | "wg" (plain WireGuard).
 	AwgVersion string `protobuf:"bytes,10,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	// The profile changed in a way that breaks the issued config (x-critical): the user must fetch a new one.
 	Stale bool `protobuf:"varint,11,opt,name=stale,proto3" json:"stale,omitempty"`
@@ -1749,7 +1749,14 @@ type Device struct {
 	// AmneziaWG key: "" = all through the VPN, "ru-direct" = the Russian services go around it (CreateAwgDeviceRequest.route).
 	AwgRoute string `protobuf:"bytes,26,opt,name=awg_route,json=awgRoute,proto3" json:"awg_route,omitempty"`
 	// App notification preference: "", "on", or "off".
-	AppNotify     string `protobuf:"bytes,27,opt,name=app_notify,json=appNotify,proto3" json:"app_notify,omitempty"`
+	AppNotify string `protobuf:"bytes,27,opt,name=app_notify,json=appNotify,proto3" json:"app_notify,omitempty"`
+	// A key of a plain WireGuard profile: on some node of it the DNS that applies now is not the one in the file the device was given.
+	// The key works; it needs the new file. GetDeviceConfigs clears it. Always false for the other devices: an AmneziaWG key's
+	// person sees this on their own page. Only GetUser fills it.
+	DnsStale bool `protobuf:"varint,28,opt,name=dns_stale,json=dnsStale,proto3" json:"dns_stale,omitempty"`
+	// The same for a plain WireGuard key with the route "ru-direct": the list of Russian services in the file is not the one the panel has
+	// now. The key works. Only GetUser fills it.
+	RouteStale    bool `protobuf:"varint,29,opt,name=route_stale,json=routeStale,proto3" json:"route_stale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1964,6 +1971,20 @@ func (x *Device) GetAppNotify() string {
 		return x.AppNotify
 	}
 	return ""
+}
+
+func (x *Device) GetDnsStale() bool {
+	if x != nil {
+		return x.DnsStale
+	}
+	return false
+}
+
+func (x *Device) GetRouteStale() bool {
+	if x != nil {
+		return x.RouteStale
+	}
+	return false
 }
 
 type DayTraffic struct {
@@ -2199,7 +2220,9 @@ type ProfileRef struct {
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Protocol string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	// In which subscription formats the profile works (ProfileSummary.formats). Empty when it could not be trial-rendered.
-	Formats       []*ProfileFormat `protobuf:"bytes,4,rep,name=formats,proto3" json:"formats,omitempty"`
+	Formats []*ProfileFormat `protobuf:"bytes,4,rep,name=formats,proto3" json:"formats,omitempty"`
+	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,5,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2260,6 +2283,13 @@ func (x *ProfileRef) GetFormats() []*ProfileFormat {
 		return x.Formats
 	}
 	return nil
+}
+
+func (x *ProfileRef) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
+	}
+	return ""
 }
 
 type GetUserResponse struct {
@@ -2972,7 +3002,9 @@ type ImpactProfile struct {
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Protocol string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	// Live AmneziaVPN keys (AWG devices) of the touched people bound to this profile.
-	AwgDevices    uint32 `protobuf:"varint,4,opt,name=awg_devices,json=awgDevices,proto3" json:"awg_devices,omitempty"`
+	AwgDevices uint32 `protobuf:"varint,4,opt,name=awg_devices,json=awgDevices,proto3" json:"awg_devices,omitempty"`
+	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,5,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3033,6 +3065,13 @@ func (x *ImpactProfile) GetAwgDevices() uint32 {
 		return x.AwgDevices
 	}
 	return 0
+}
+
+func (x *ImpactProfile) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
+	}
+	return ""
 }
 
 type SetUsersEnabledRequest struct {
@@ -4494,7 +4533,7 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x125\n" +
 	"\x06counts\x18\x03 \x01(\v2\x1d.mistgate.admin.v1.UserCountsR\x06counts\")\n" +
 	"\x0eGetUserRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xf2\x06\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xb0\a\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bplatform\x18\x02 \x01(\tR\bplatform\x12\x14\n" +
@@ -4526,7 +4565,10 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x10last_online_unix\x18\x19 \x01(\x03B\x020\x02R\x0elastOnlineUnix\x12\x1b\n" +
 	"\tawg_route\x18\x1a \x01(\tR\bawgRoute\x12\x1d\n" +
 	"\n" +
-	"app_notify\x18\x1b \x01(\tR\tappNotify\"E\n" +
+	"app_notify\x18\x1b \x01(\tR\tappNotify\x12\x1b\n" +
+	"\tdns_stale\x18\x1c \x01(\bR\bdnsStale\x12\x1f\n" +
+	"\vroute_stale\x18\x1d \x01(\bR\n" +
+	"routeStale\"E\n" +
 	"\n" +
 	"DayTraffic\x12\x1d\n" +
 	"\bday_unix\x18\x01 \x01(\x03B\x020\x02R\adayUnix\x12\x18\n" +
@@ -4545,13 +4587,15 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\bprovider\x18\x05 \x01(\tR\bprovider\x12\x1c\n" +
 	"\tprotocols\x18\x06 \x03(\tR\tprotocols\x12%\n" +
 	"\x0enode_protocols\x18\a \x03(\tR\rnodeProtocols\x12\x1a\n" +
-	"\bselected\x18\b \x01(\bR\bselected\"\x88\x01\n" +
+	"\bselected\x18\b \x01(\bR\bselected\"\xa9\x01\n" +
 	"\n" +
 	"ProfileRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12:\n" +
-	"\aformats\x18\x04 \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\"\xc0\x03\n" +
+	"\aformats\x18\x04 \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\x12\x1f\n" +
+	"\vawg_version\x18\x05 \x01(\tR\n" +
+	"awgVersion\"\xc0\x03\n" +
 	"\x0fGetUserResponse\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.mistgate.admin.v1.UserR\x04user\x123\n" +
 	"\adevices\x18\x02 \x03(\v2\x19.mistgate.admin.v1.DeviceR\adevices\x12B\n" +
@@ -4629,13 +4673,15 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x06gained\x18\x02 \x03(\v2 .mistgate.admin.v1.ImpactProfileR\x06gained\x12\x14\n" +
 	"\x05users\x18\x03 \x01(\rR\x05users\x12&\n" +
 	"\x0fgained_node_ids\x18\x04 \x03(\tR\rgainedNodeIds\x12\"\n" +
-	"\rlost_node_ids\x18\x05 \x03(\tR\vlostNodeIds\"p\n" +
+	"\rlost_node_ids\x18\x05 \x03(\tR\vlostNodeIds\"\x91\x01\n" +
 	"\rImpactProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x1f\n" +
 	"\vawg_devices\x18\x04 \x01(\rR\n" +
-	"awgDevices\"M\n" +
+	"awgDevices\x12\x1f\n" +
+	"\vawg_version\x18\x05 \x01(\tR\n" +
+	"awgVersion\"M\n" +
 	"\x16SetUsersEnabledRequest\x12\x19\n" +
 	"\buser_ids\x18\x01 \x03(\tR\auserIds\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"H\n" +
