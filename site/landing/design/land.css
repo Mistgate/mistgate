@@ -177,6 +177,7 @@
 .lp .marq{position:relative;direction:ltr;overflow:hidden;padding:20px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
 .lp .marq-t{display:flex;gap:8px;width:max-content;animation:lp-marq 48s linear infinite}
 .lp .marq:hover .marq-t{animation-play-state:paused}
+.lp[dir="rtl"] .marq .tag{direction:rtl}
 .lp .marq .tag{height:32px;padding:0 12px;border-radius:8px;font-size:13px;background:var(--step);color:var(--sec)}
 
 /* шаги */
