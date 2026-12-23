@@ -158,7 +158,7 @@ meta:
 | 有东西被封锁时 | **Telegram 打不开**（实验性） | MTProto |
 | 配合特定应用 | **TrustTunnel 应用**（实验性） | TrustTunnel |
 | 配合特定应用 | **Mistgate 应用**（实验性） | Mist |
-| 配合特定应用 | **使用普通 WireGuard 的设备** | [WireGuard](wireguard.md) |
+| 配合特定应用 | **使用纯 WireGuard 的设备** | [WireGuard](wireguard.md) |
 
 1. **下一步**打开设置。设置从插件的默认值开始，所有敏感信息都已生成。协议的设置见它自己的页面，例如 [MTProto](mtproto.md)。
 2. **设置**。这里有名称、端口（DNS 隧道填域名）以及任务需要的内容：CDN 主机或 AmneziaWG 版本。**全部设置**展开完整表单，**更改**返回任务列表。右侧是**客户端所见**和**应用**。名称未修改前随端口变化（「Hysteria2 · 443」；AmneziaWG 为「AWG 3.1」）。最多 64 个字符且不能与其他重名；会显示在面板列表中，名称模板中的 `{profile}` 也会将其显示在用户看到的服务器名称中（请参阅[订阅](subscriptions.md)）。
