@@ -374,7 +374,12 @@ describe("what people get", () => {
     const sum = () => dialog().querySelector(".wy-ez-sum")!.textContent;
     expect(got("de1")).toEqual(["14 people get de1 through msk1", "WireGuard: 3 devices, get the new file “via RU” on the person’s card"]);
     expect(group("fi1").querySelector(".wy-ez-get")).toBeNull();
+    // fi1 sends only plain WireGuard: no way to each node, but de1's lists and keys do get one
+    expect(sum()).not.toContain("Auto");
+    expect(sum()).toContain("AmneziaVPN keys");
+    await click(serverBox("fi1", "Routers"));
     expect(sum()).toContain("Auto picks the fastest one itself");
+    await click(serverBox("fi1", "Routers"));
     await click(serverBox("de1", "VLESS"));
     expect(got("de1")).toEqual(["WireGuard: 3 devices, get the new file “via RU” on the person’s card"]);
     expect(sum()).not.toContain("Auto");
