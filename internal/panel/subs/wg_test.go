@@ -31,6 +31,8 @@ func TestWireGuardIsNotOnThePage(t *testing.T) {
 
 	// A key from the panel: neither listed nor reachable under the person's link.
 	dev := must(m.svc.CreateAwgDevice(m.ctx, connect.NewRequest(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: p.Id, Platform: "linux", Label: "owners-router"}))).Msg.Device
+	h, _ = m.handler(nil) // the first one keeps the page it answered with for some seconds
+	c.h = h
 	if a := amneziaOf(t, h, tok); len(a["devices"].([]any)) != 0 {
 		t.Errorf("devices on the page = %v", a["devices"])
 	}

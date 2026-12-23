@@ -126,6 +126,12 @@ func TestWireGuardValidation(t *testing.T) {
 			t.Errorf("%s: an AmneziaWG code for plain WireGuard: %v", ptr, errs)
 		}
 	}
+	// The .conf gets the keepalive as it is written, and a stock client takes nothing but one number.
+	same := fixtureWG()
+	same.Obfuscation.PersistentKeepalive = "25-25"
+	if errs := p.Validate(raw(t, same)); len(errs) != 1 || errs[0].Code != "not_in_wg" {
+		t.Errorf("a range of one number: %v", errs)
+	}
 	// 2.0 keeps its code for the same settings.
 	old := fixture20()
 	old.Obfuscation.RandomTrailers, old.Obfuscation.PersistentKeepalive = true, "20-30"
