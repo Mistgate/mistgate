@@ -348,6 +348,7 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
 
   /**
    * The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
+   * In Russia that takes "node-resolver/3" too, see UpdateNodeRequest.node_resolver_enabled.
    *
    * @generated from field: bool node_resolver_supported = 48;
    */
@@ -2018,7 +2019,8 @@ export type UpdateNodeRequest = Message<"mistgate.admin.v1.UpdateNodeRequest"> &
 
   /**
    * "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
-   * when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
+   * when true, and "node-resolver/3" if the country after this request is "RU" (FAILED_PRECONDITION "agent too old"
+   * otherwise); switching it off is always allowed.
    *
    * @generated from field: optional bool node_resolver_enabled = 15;
    */
