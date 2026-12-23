@@ -676,6 +676,20 @@
 .pf .pp-sec>.pp-rmk {
   margin: 0 20px 8px;
 }
+/* L4662-4663 after a save: whom to give new keys */
+.pf .pp-sent {
+  padding: 0 0 4px;
+  border-color: var(--accent-line);
+}
+.pf .pp-sent>.pp-rmk {
+  margin: 0 20px 8px;
+}
+.pf .pp-sentf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 20px 12px;
+}
 /* L4722 */
 @media (max-width: 1040px) {
   .pf .pp-grid {

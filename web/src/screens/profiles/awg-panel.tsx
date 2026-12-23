@@ -11,7 +11,7 @@ import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { awg as awgApi } from "@/lib/api";
-import { asVersion, changedCount, minClientLabel, minClients, versions, type AwgVersion, type ConfImport } from "@/lib/awg";
+import { asVersion, changedCount, minClientLabel, minClients, versions, withWgKeepalive, type AwgVersion, type ConfImport } from "@/lib/awg";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useTx, type Tx } from "@/screens/users/t";
@@ -188,8 +188,8 @@ function DomainField({ value, pool, busy, t, onCommit }: { value: string; pool: 
 export function useAwgBlock(settings: Settings, onChange: (next: Settings) => void) {
   const t = useTx();
   const toast = useToast();
-  const meta = useQuery(presetsQuery);
   const version = asVersion(settings.version);
+  const meta = useQuery({ ...presetsQuery, enabled: version !== "wg" }); // plain WireGuard has no looks
   const ob = (settings.obfuscation ?? {}) as Record<string, unknown>;
   const preset = typeof ob.preset === "string" && ob.preset ? ob.preset : "dns";
   const domain = typeof ob.domain === "string" ? ob.domain : "";
@@ -249,8 +249,14 @@ export function useAwgBlock(settings: Settings, onChange: (next: Settings) => vo
 
   const importConf = (imp: ConfImport) =>
     run(async () => {
-      // no config at all, or a plain WireGuard one: that is another profile (ConfSwap)
-      if (!imp.version || imp.version === "wg") return;
+      // no config at all, or one of the other protocol (plain WireGuard and AmneziaWG are different profiles, ConfSwap)
+      if (!imp.version || (imp.version === "wg") !== (version === "wg")) return;
+      if (version === "wg") {
+        // the two values such a file may set; the rest of the block stays as it is on the server
+        const next = { ...latest.current, ...(imp.mtu !== undefined && { mtu: imp.mtu }) };
+        const { persistent_keepalive: ka } = imp.obfuscation;
+        return onChange(ka === undefined ? next : withWgKeepalive(next, String(ka)));
+      }
       // another version: start from a valid block of it, so what the file does not say is still consistent
       const base = imp.version !== version ? await fullBlock(imp.version, domain, imp.mtu) : (latest.current.obfuscation as Record<string, unknown>);
       setNote(null);

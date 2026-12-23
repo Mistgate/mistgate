@@ -92,7 +92,7 @@ describe("the new user form", () => {
     expect(preview).not.toContain("AmneziaVPN keys");
     // "all nodes" on, then Happ on, AmneziaVPN off with the reason, Telegram off, TrustTunnel off, the Mistgate app on
     expect(switches()).toEqual(["true", "true", "false", "false", "false", "true"]); // all nodes, link, AmneziaVPN, Telegram, TrustTunnel, Mistgate app
-    expect(text()).toContain("Off: no AmneziaWG of the group runs on a node");
+    expect(text()).toContain("Off: no AmneziaWG or WireGuard of the group runs on an enabled node");
     expect(text()).not.toContain("gets nothing yet");
 
     await type(document.querySelector<HTMLInputElement>("input[placeholder='For example, carol']")!, "carol");

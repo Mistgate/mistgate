@@ -7,6 +7,7 @@ import { AddNodeProvider } from "@/components/add-node";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
+import { en as A } from "@/i18n/awg";
 import { en as E } from "@/i18n/profilesrv";
 import { auth, groups, health, nodes, profiles } from "@/lib/api";
 import { pageDataOf, partsOf, sceneOf, seeded } from "@/screens/dev-kit-profile";
@@ -265,6 +266,41 @@ describe("taking off and deleting", () => {
     host?.remove();
     await draw("aw1.servers.del.typed");
     expect(qa(".pp-imp").map((i) => i.textContent).join("|")).toContain("AmneziaWG devices are revoked");
+  });
+});
+
+describe("plain WireGuard in the tabs and the windows", () => {
+  const imp = () => qa(".pp-imp").map((i) => i.textContent).join("|");
+  it("taking off counts the keys of each node and says the server key is kept", async () => {
+    await draw("wg1.servers.take.pick-de1");
+    expect(imp()).toContain("3 WireGuard keys on de1 stop working; if you put the profile back on de1, they work again");
+    expect(imp()).toContain(A["ps.dl.wgKeep"]);
+    expect(imp()).not.toMatch(/Amnezia/);
+  });
+  it("deleting says the keys are gone for good", async () => {
+    await draw("wg1.servers.del.typed");
+    expect(imp()).toContain("3 WireGuard keys stop working");
+    expect(imp()).toContain(A["ps.dl.leaveWg"]);
+    expect(imp()).toContain(A["pf.pg.goneWg"]);
+    expect(imp()).not.toMatch(/Amnezia/);
+  });
+  it("the page of a deleted one says its keys cannot be brought back", async () => {
+    await draw("wg1.settings.gone");
+    expect(document.body.textContent).toContain(A["pf.pg.goneWg"]);
+  });
+  it("a copy asks for keys of its own", async () => {
+    await draw("wg1.servers.twin");
+    expect(q("[role=dialog]")?.textContent).toContain(A["twin.wg"]);
+    expect(q("[role=dialog]")?.textContent).not.toContain("twice"); // it is in no subscription
+  });
+  it("People counts the keys and their owners; the port of one server asks for new files", async () => {
+    await draw("wg1.people");
+    expect(document.body.textContent).toContain("3 WireGuard keys held by 2 people");
+    act(() => root?.unmount());
+    host?.remove();
+    await draw("wg1.servers.edit.port");
+    expect(document.body.textContent).toContain(A["awg.wg.portHint"]);
+    expect(q(".pf")?.textContent).not.toMatch(/AmneziaVPN/);
   });
 });
 

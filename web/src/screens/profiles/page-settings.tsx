@@ -13,9 +13,10 @@ import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { handTyped, warnText } from "./awg-panel";
 import { AwgSettings } from "./awg-settings";
-import { asVersion, minClients, type AwgVersion } from "@/lib/awg";
+import { asVersion, minClients, wgKeepalive, type AwgVersion } from "@/lib/awg";
 import { ConfLine } from "./conf-preview";
 import { DnsTunnelApps, DnsTunnelTags, DnsTunnelWarning } from "./dnstunnel";
+import { problemText } from "./problem-text";
 import { isDnsTunnel, prettyPath } from "./dnstunnel-model";
 import { EgressNote } from "./egress-note";
 import { dropsOf, dropWords, nameOf } from "./formats";
@@ -60,11 +61,14 @@ function goField(fields: readonly Field[], pointer: string) {
  * the danger zone on the left; "How the client sees it" and "Apps" on the right. The form and its save live in the page (page-form.ts)
  * so what was typed survives a look at the other tabs. AmneziaWG keeps its own cards for the version and the look.
  */
-export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form: ProfileForm; readOnly: boolean; saved: boolean }) {
+export function SettingsTab({ ctx, form, readOnly, saved, top }: { ctx: TabCtx; form: ProfileForm; readOnly: boolean; saved: boolean; /** What leads the form: whom to give new keys after a save. */ top?: ReactNode }) {
   const t = useTx();
   const stale = useStaleVersion() !== ""; // the schema this form was drawn from is the old panel's: saving it could be refused or wrong
-  const { info } = ctx.data;
-  const { settings, groups, fields, problems, preview, count } = form;
+  const { wg } = ctx;
+  const { info, awg } = ctx.data;
+  const { settings, groups, fields, preview, count } = form;
+  // WireGuard takes one number of seconds: the general words speak of a range
+  const problems = wg && !/^\d+$/.test(wgKeepalive(settings)) ? form.problems.map((p) => (p.pointer === "/obfuscation/persistent_keepalive" ? { ...p, code: "not_in_wg" } : p)) : form.problems;
 
   const [why, setWhy] = useState("");
   // AmneziaWG keeps most of its fields in folds: a remark's "To the field" opens the fold first
@@ -128,7 +132,8 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
   const onChange = isAwg ? (n: typeof settings) => form.edit(handTyped(settings, n)) : isVless ? (n: typeof settings) => form.edit(vlessEdited(settings, n)) : form.edit;
 
   // the remarks: what the form cannot be saved with, then what the server only warns about
-  const warns: Remark[] = (preview.data?.warnings ?? []).map((w: FieldError, i) => {
+  // (that plain WireGuard is easy to see stands over the tabs already)
+  const warns: Remark[] = (preview.data?.warnings ?? []).filter((w) => w.code !== "wg_visible").map((w: FieldError, i) => {
     const r: Remark = { id: `w${i}`, g: "part", text: warnText(t, w), pointer: w.pointer };
     // AmneziaWG's two remarks the board has a button for: the keepalive under the NAT timeout, the look's own port
     if (isAwg && w.code === "keepalive_over_nat") return { ...r, why: t("awg.why.keepalive_over_nat"), fix: { label: t("awg.fix.set", { n: 25 }), apply: () => form.edit(setAt(settings, ["obfuscation", "persistent_keepalive"], "25")) } };
@@ -139,7 +144,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
     }
     return r;
   });
-  const errs: Remark[] = problems.map((p: Problem, i) => ({ id: `e${i}`, g: "bad", text: ((p.code && (t.opt(`field.${info.id}${p.pointer.replaceAll("/", ".")}.${p.code}`) ?? undefined)) || p.message), pointer: p.pointer }));
+  const errs: Remark[] = problems.map((p: Problem, i) => ({ id: `e${i}`, g: "bad", text: (wg ? problemText(t, info.id, p) : p.code && t.opt(`field.${info.id}${p.pointer.replaceAll("/", ".")}.${p.code}`)) || p.message, pointer: p.pointer }));
   const remarks = [...errs, ...warns];
 
   const nameRow = (
@@ -149,7 +154,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
           {t("profiles.name")}
           <i className={cx("pp-dot", form.name !== ctx.data.initial.name && "on")} aria-hidden />
         </b>
-        <span>{t("pf.st.nameHint")}</span>
+        <span>{t(wg ? "wiz.wg.nameHint" : "pf.st.nameHint")}</span>
       </div>
       <div className="pp-ct">
         <input
@@ -188,6 +193,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
   return (
     <div className={cx("pf-g pp-grid", readOnly && "ro")}>
       <div className="col">
+        {top}
         {form.lossy && (
           <LossyNotice
             vars={form.lossy}
@@ -257,6 +263,8 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
               onRow={onChange}
               lead={nameRow}
               locked={locked}
+              warnings={preview.data?.warnings}
+              addresses={awg && { used: awg.awgAddressesUsed, total: awg.awgAddressesTotal }}
               egressNote={extra}
               twin={{ word: t(ctx.egress === "warp" ? "awg.twin.direct" : "awg.twin.warp"), dirty: form.count > 0, open: () => ctx.openDlg("twin") }}
               score={view && view.errors.length === 0 ? view.obfuscationScore : undefined}
@@ -278,7 +286,10 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
             <div className="pf-dz">
               <div>
                 <b>{t("profiles.delete")}</b>
-                <span>{onNodes ? t.n("pf.st.delSum", new Set(ctx.servers.map((s) => s.nodeId)).size) : t("pf.st.delSumNone")}</span>
+                <span>
+                  {!onNodes ? t("pf.st.delSumNone") : wg ? t.n("ps.dl.takes", ctx.servers.length, { nodes: ctx.servers.map((s) => s.nodeName).join(", ") }) : t.n("pf.st.delSum", new Set(ctx.servers.map((s) => s.nodeId)).size)}
+                  {wg && !!awg?.awgKeys && ` · ${t.n("awg.wg.stop", awg.awgKeys)}`}
+                </span>
               </div>
               <button type="button" className="btn up-del" onClick={() => ctx.openDlg("del")}>
                 {t("users.delete")}…
@@ -340,7 +351,17 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
           <div className="pp-asb">
             {isDns && <DnsTunnelApps />}
             {mist && <p className="pp-q1">{t("wiz.apps.mist")}</p>}
-            {!isDns && !mist && !preview.isError && !ownLinkOnly(info.apps) && fmts.length > 0 && (
+            {wg && (
+              <div className="pr-fm" role="group" aria-label={t("pf.st.apps")}>
+                {[t("wiz.wg.files"), t("awg.wg.app.link"), t("profiles.fmt.mihomo"), t("profiles.fmt.singbox"), t("awg.wg.app.vpn"), t("awg.wg.app.mist")].map((name, i) => (
+                  <span key={name} className={cx(i > 0 && "no")}>
+                    <G d={i === 0 ? "M5 12.5l4.5 4.5L19 7.5" : "M6 6l12 12M18 6L6 18"} size={14} stroke={2} />
+                    {name}
+                  </span>
+                ))}
+              </div>
+            )}
+            {!isDns && !mist && !wg && !preview.isError && !ownLinkOnly(info.apps) && fmts.length > 0 && (
               <div className="pr-fm" role="group" aria-label={t("profiles.fmt.title")}>
                 {fmts.map((f) => {
                   const d = drops.find((x) => x.formats.includes(f.format));
@@ -365,7 +386,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
                 {l.text}
               </p>
             ))}
-            {isAwg && <OldestClients version={asVersion(settings.version)} />}
+            {isAwg && !wg && <OldestClients version={asVersion(settings.version)} />}
           </div>
         </section>
       </aside>
@@ -393,6 +414,7 @@ function valueOf(f: Field, settings: Settings, t: Tx): string {
 function ImpactDialog({ ctx, form, t }: { ctx: TabCtx; form: ProfileForm; t: Tx }) {
   const data = ctx.data;
   const { info, profile } = data;
+  const { wg } = ctx;
   const i: ProfileImpact | undefined = form.impact?.impact;
   const byTg = telegramOnly(info.apps);
   const byTt = trustTunnelOnly(info.apps);
@@ -405,7 +427,7 @@ function ImpactDialog({ ctx, form, t }: { ctx: TabCtx; form: ProfileForm; t: Tx 
   const head: string = !i
     ? ""
     : i.devicesNeedReissue > 0
-      ? t.n("profiles.crit.headDevices", i.devicesNeedReissue)
+      ? wg ? `${t.n("awg.wg.stop", i.devicesNeedReissue)}: ${t("awg.wg.crit")}` : t.n("profiles.crit.headDevices", i.devicesNeedReissue)
       : broken
         ? i.inboundsRestarted > 0
           ? byTg
@@ -417,6 +439,8 @@ function ImpactDialog({ ctx, form, t }: { ctx: TabCtx; form: ProfileForm; t: Tx 
         : i.usersOnline > 0
           ? t.n("profiles.crit.headOnline", i.usersOnline)
           : t("profiles.crit.headNone");
+  // whose WireGuard keys these are; the general list mixes in the people who are only online
+  const who = (wg && i?.devicesNeedReissue ? i.keyOwnerNames : i?.affectedUserNames) ?? [];
   const bad = !!i && (i.devicesNeedReissue > 0 || broken);
   const nameChanged = form.name !== data.initial.name;
   const where = ctx.servers.length > 0 ? t("pf.st.whereOn", { n: new Set(ctx.servers.map((x) => x.nodeId)).size, list: ctx.servers.map((x) => x.nodeName).join(", ") }) : t("pf.st.whereNone");
@@ -441,7 +465,7 @@ function ImpactDialog({ ctx, form, t }: { ctx: TabCtx; form: ProfileForm; t: Tx 
           <Button onClick={form.closeImpact}>{t("common.cancel")}</Button>
           <Button variant="primary" disabled={busy} onClick={() => void go()}>
             {busy && <span className="an-sp" aria-hidden />}
-            {i && i.devicesNeedReissue > 0 ? t("profiles.crit.applyReissue") : t("profiles.crit.apply")}
+            {!wg && i && i.devicesNeedReissue > 0 ? t("profiles.crit.applyReissue") : t("profiles.crit.apply")}
           </Button>
         </>
       }
@@ -469,9 +493,9 @@ function ImpactDialog({ ctx, form, t }: { ctx: TabCtx; form: ProfileForm; t: Tx 
             <Gl k={bad ? "bad" : "ok"} />
             <div>
               <span>{head}</span>
-              {names && <em>{i.affectedUserNames.join(", ")}</em>}
+              {names && <em>{who.join(", ")}</em>}
             </div>
-            {i.affectedUserNames.length > 0 && (
+            {who.length > 0 && (
               <button type="button" className="an-lk" aria-expanded={names} onClick={() => setNames(!names)}>
                 {names ? t("pf.st.hideNames") : t("pf.st.showNames")}
               </button>

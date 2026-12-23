@@ -109,9 +109,10 @@ export function PageFields({ protocol, groups, settings, base, problems, onChang
 }
 
 /** One row of a protocol's form, from the schema's field: its label, hint, control and problems. `after` sits in the box's line (a "Random port" button), `below` under the control,
- *  `masked` shows a typed value as dots (the board hides the block of AmneziaWG's keys until "Show values"). */
-export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, problems, onChange, after, below, masked }: { protocol: string; f: Field; t: Tx; settings: Settings; locked: boolean; offers?: Props["offers"]; extra?: ReactNode; dirty: boolean; problems: Problem[]; onChange: (path: string[], value: unknown) => void; after?: ReactNode; below?: ReactNode; masked?: boolean }) {
-  const copy = (part: string) => t.opt(`profiles.f.${protocol}.${f.id}.${part}`);
+ *  `masked` shows a typed value as dots (the board hides the block of AmneziaWG's keys until "Show values"). `words` win over the dictionary's ("title",
+ *  "hint", "enum.<value>") and give a critical field its own tip ("crit"). */
+export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, problems, onChange, after, below, masked, words }: { words?: Record<string, string>; protocol: string; f: Field; t: Tx; settings: Settings; locked: boolean; offers?: Props["offers"]; extra?: ReactNode; dirty: boolean; problems: Problem[]; onChange: (path: string[], value: unknown) => void; after?: ReactNode; below?: ReactNode; masked?: boolean }) {
+  const copy = (part: string) => words?.[part] ?? t.opt(`profiles.f.${protocol}.${f.id}.${part}`);
   const label = copy("title") ?? f.title;
   const hint = copy("hint") ?? f.hint;
   const unit = f.unit ? (t.opt(`profiles.unit.${f.unit}`) ?? f.unit) : "";
@@ -202,7 +203,7 @@ export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirt
           <i className={cx("pp-dot", dirty && "on")} aria-hidden />
         </b>
         {f.critical && (
-          <i className={cx("pp-crit", dirty && "on")} title={t("pf.st.critTip")}>
+          <i className={cx("pp-crit", dirty && "on")} title={words?.crit ?? t("pf.st.critTip")}>
             {t("pf.st.crit")}
           </i>
         )}

@@ -298,7 +298,7 @@ function NodeRow({ r, node, behind, servers, owner, t }: { r: ServerRow; node?: 
   const via = servers.via.get(r.inbound.id) ?? [];
   const said =
     r.kind === "bad"
-      ? inboundErrorText(tt, r.inbound.lastError, { port: r.inbound.port, protocol: r.inbound.protocol })
+      ? inboundErrorText(tt, r.inbound.lastError, { port: r.inbound.port, protocol: r.inbound.protocol, awgVersion: r.inbound.awgVersion })
       : [conns > 0 ? t.n("pf.d.conns", conns) : t("pf.d.none"), ...(via.length ? [t("pf.d.via", { nodes: via.join(", ") })] : [])].join(" · ");
   return (
     <div className={cx("vd-r", r.kind)}>

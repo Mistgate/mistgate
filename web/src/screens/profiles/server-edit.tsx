@@ -12,6 +12,7 @@ import { portOk, sniPlaceholder, useInboundCheck, useInboundRefresh } from "@/sc
 import { ShareFix, ShareNotes } from "@/screens/node/share-fix";
 import { isShareCode } from "@/lib/tcpshare";
 import { LossyNotice, lossyRefusal } from "@/screens/node/port-lossy";
+import { shownAs } from "@/lib/series";
 import { useTx } from "@/screens/users/t";
 import type { ServerRow } from "./profiles-model";
 
@@ -91,7 +92,7 @@ export function ServerEdit({ row, nodeAddress, focus, onClose }: { row: ServerRo
               save.reset();
             }}
           />
-          <small>{portError ?? t("ps.ed.portHint") + (isAwg ? t("ps.ed.awgKeys") : "")}</small>
+          <small>{portError ?? t("ps.ed.portHint") + (shownAs(i) === "wg" ? `. ${t("awg.wg.portHint")}` : isAwg ? t("ps.ed.awgKeys") : "")}</small>
         </label>
         {named && (
           <label className={`an-f${sniError ? " bad" : ""}`}>

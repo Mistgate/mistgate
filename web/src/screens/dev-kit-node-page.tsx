@@ -52,7 +52,7 @@ import { osUpdatesQuery } from "@/lib/os-updates";
 // a page of its own: /dev-kit?only=nodepage-frame&tab=<tab>&state=<state>
 //   calm | alerts | many | high | limit | down | new | retired | viewer | edge | via | entry
 // The Channel card (?tab=server&sv=ch) takes `cm=confirm|none|old|offline|soon|busy|running|done|same|partial|capped|failed|canceled|last` for "Measure the channel" (dev-kit-channel.ts).
-// `fx=1` turns the reveal animation on. `long=1` gives the node, its profiles, people and devices the long names of live data. `ru=<kind>` seeds what the checks card says from Russia (dev-kit-node-ru.ts: ok | partial | tcp | bad | listed | unknown | none | probe | points | conflict | old | long). The Exit tab takes `wp=ok|pause|bad|none|revoked` (the WARP card) and `rc=ok|mixed|wait|old|off|stale` (the sites it is
+// `fx=1` turns the reveal animation on. `wg=1` puts a plain WireGuard profile that did not start in place of AmneziaWG. `long=1` gives the node, its profiles, people and devices the long names of live data. `ru=<kind>` seeds what the checks card says from Russia (dev-kit-node-ru.ts: ok | partial | tcp | bad | listed | unknown | none | probe | points | conflict | old | long). The Exit tab takes `wp=ok|pause|bad|none|revoked` (the WARP card) and `rc=ok|mixed|wait|old|off|stale` (the sites it is
 // checked against: all reachable, a mix, waiting for the first answer, an agent without the check, the check off, a result hours old). The decoy site card (?tab=server&sv=site) takes `ds=panel|own|pending|offline|failed|old|none|pick|warn|
 // empty` for the states of its choice and its delivery. The resolver on the Exit tab takes `rsv=<kind>` (dev-kit-resolver-data.ts cards; "ru" is msk1, whose switch asks first); its switch works, and `tab=doctor&rsv=old` has the line of an old agent. Made-up data: nodes de1, nl1, fi1, msk1, people alice, dave, bob, a panel called owner.
 
@@ -281,7 +281,7 @@ const enginesOf = (state: NState) =>
     ["hysteria2", "2.14.1"], ["vless", "26.11.9"], ["awg", state === "new" ? "" : "3.1.20261116"], ["trusttunnel"], ["mtproto"], ["dnstunnel", "", "b996849"], ["mist", state === "down" ? "" : "1.0.0-rc.1", state === "down" ? "" : "2026-12-22"], ["resolver", "0.1.7"],
   ].map(([protocol = "", version = "", build = ""]) => ({ protocol, version, build, kernel: state === "via" && protocol === "awg" }));
 
-export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | "done"; wp?: WarpKind; rc?: ReachKind; ru?: RuKind; cn?: NowKind; long?: boolean } = {}) {
+export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | "done"; wp?: WarpKind; rc?: ReachKind; ru?: RuKind; cn?: NowKind; long?: boolean; wg?: boolean } = {}) {
   const sp = specs[state];
   const lo = sp.load;
   const status = sp.retired ? NodeStatus.RETIRED : sp.down ? NodeStatus.DOWN : sp.fresh ? NodeStatus.ONLINE : NodeStatus.ONLINE;
@@ -351,6 +351,7 @@ export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | 
         { ...inbound("inb_2", "vless", "VLESS · Reality", 443, broken ? InboundState.FAILED : InboundState.ACTIVE), lastError: broken ? "listen tcp :443: bind: address already in use" : "", certNotAfterUnix: 0 },
         { ...inbound("inb_3", "amneziawg", "AmneziaWG 3.1", 51820), certNotAfterUnix: 0, tlsServerName: "", egress: "warp", awg: { backend: "kernel", backendVersion: "amneziawg kernel module", ifaceUp: true, peers: 3, peersOnline: 1, peersHandshaken: 2, newestHandshakeUnix: NOW - 70, udpRxPackets: 900 } },
       ];
+  if (extra.wg) Object.assign(inbounds.at(-1) ?? {}, { protocol: "awg", awgVersion: "wg", profileName: "Routers and NAS", port: 51842, egress: "direct", state: InboundState.FAILED, lastError: "awgnl: the amneziawg kernel module is not loaded" });
   if (extra.long) {
     // live names: a node, profiles, devices and people with long names
     node.name = "frankfurt-primary-edge-node-eu-central-1";
@@ -502,7 +503,7 @@ export function NodePageFrame() {
     const kind = wp === "ok" || wp === "pause" || wp === "bad" || wp === "none" || wp === "revoked" ? wp : undefined;
     if (params.get("tab") === "history") fakeHistory(state);
     const rc = reachKindOf(params.get("rc"));
-    const made = nodePageData(state, { long: params.get("long") === "1", os: os === "ok" || os === "upd" || os === "boot" ? os : undefined, dbg: dbg === "rec" || dbg === "done" ? dbg : undefined, wp: kind, rc, ru: ruKindOf(params.get("ru")), cn: nowKindOf(params.get("cn")) });
+    const made = nodePageData(state, { long: params.get("long") === "1", wg: params.get("wg") === "1", os: os === "ok" || os === "upd" || os === "boot" ? os : undefined, dbg: dbg === "rec" || dbg === "done" ? dbg : undefined, wp: kind, rc, ru: ruKindOf(params.get("ru")), cn: nowKindOf(params.get("cn")) });
     // "Check now": the round is scheduled, and the cells do not change (the card keeps looking until the panel gives up waiting)
     (health as unknown as Record<string, unknown>).runChecksNow = async () => ({ scheduled: 3, skipped: 0, countryNow: params.get("cn") === "early" ? nowRoundOf("early", Math.floor(Date.now() / 1000))[0] : nowRoundOf("running", Math.floor(Date.now() / 1000))[0] });
     // the Ways in tab: the scene's relays, checks and ports (w=1 and the switches of dev-kit-node-ways.tsx)
@@ -590,6 +591,7 @@ const frames: { id: string; state: NState; tab: string; title: string; w: number
   { id: "node-overview-edge", state: "edge", tab: "overview", title: "Overview: the Cloudflare edition, no checks, no load hours", w: 1440, h: 1500 },
   { id: "node-profiles-calm", state: "calm", tab: "profiles", title: "Profiles: three servers running, a day of checks each", w: 1440, h: 1100 },
   { id: "node-profiles-many", state: "many", tab: "profiles", title: "Profiles: one did not start (the port is taken), its fix and the error", w: 1440, h: 1300 },
+  { id: "node-profiles-wg", state: "calm", tab: "profiles", q: "wg=1", title: "Profiles: plain WireGuard under its own name, it did not start", w: 1440, h: 1200 },
   { id: "node-profiles-down", state: "down", tab: "profiles", title: "Profiles: the node is silent, the day of checks is dimmed", w: 1440, h: 1100 },
   { id: "node-profiles-new", state: "new", tab: "profiles", title: "Profiles: none on the node yet", w: 1440, h: 700 },
   { id: "node-profiles-viewer", state: "viewer", tab: "profiles", title: "Profiles: a read-only role, no buttons", w: 1440, h: 1100 },

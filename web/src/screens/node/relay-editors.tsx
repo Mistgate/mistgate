@@ -12,6 +12,7 @@ import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { legFamilies, otherLegPasses, type RelayMsg, type Stage } from "@/lib/relay";
 import { blockedOf, blockedText, modeOf, modes, wantsReach, type Mode } from "@/lib/relay-bridge";
+import { shownAs } from "@/lib/series";
 import { useNow } from "@/lib/time";
 
 // The two editors that open under a relay's row (the board's .nq-ed, replacing the windows of the older page): the port on the entry and
@@ -75,7 +76,7 @@ export function PortEditor({ r, onClose }: { r: RelayMsg; onClose: () => void })
         error={!typed ? undefined : state === "bad" ? t("wy.ed.portBad") : state === "same" ? t("wy.ed.portSame") : undefined}
         hint={t("wy.ed.portHint")}
       />
-      {r.protocol === "awg" && <small>{t("relay.dlg.portAwg")}</small>}
+      {r.protocol === "awg" && <small>{t(shownAs(r) === "wg" ? "awg.wg.portHint" : "relay.dlg.portAwg")}</small>}
       {error != null && (
         <Notice tone="danger" className="items-start">
           {errorText(error, t)}

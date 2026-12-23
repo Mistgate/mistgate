@@ -1,5 +1,6 @@
 import { InboundState } from "@/gen/mistgate/admin/v1/common_pb";
 import { type RelayMsg } from "./relay";
+import { shownAs } from "./series";
 import { entryOffered, entryState, type Ipv6Entry, type Ipv6Fact, type Ways } from "./ways";
 
 // What the node page's "Ways in" says of each server (the lanes and relays the list draws), for the route map and the relay
@@ -47,6 +48,7 @@ export type GraphInput = {
     id: string;
     profileName: string;
     protocol: string;
+    awgVersion?: string;
     port: number;
     state: InboundState;
     enabled: boolean;
@@ -81,7 +83,7 @@ export function serverOf(i: GraphInput["inbounds"][number]): GServer {
   return {
     inboundId: i.id,
     name: i.profileName,
-    protocol: i.protocol,
+    protocol: shownAs(i),
     net,
     port: i.port,
     egress: i.egress === "warp" ? "warp" : "direct",

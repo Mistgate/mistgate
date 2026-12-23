@@ -189,6 +189,10 @@
   font-weight: 500;
   color: var(--text);
 }
+/* the same over the tabs of a plain WireGuard profile (the board's .wg-bar) */
+.wg-bar {
+  margin-top: 12px;
+}
 @media (max-width: 720px) {
   .wg-n {
     flex-wrap: wrap;

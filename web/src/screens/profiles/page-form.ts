@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import type { ProfileImpact } from "@/gen/mistgate/admin/v1/profile_pb";
 import { useToast } from "@/components/ui/toast";
 import { profiles } from "@/lib/api";
+import { wgKeepalive, withWgKeepalive } from "@/lib/awg";
 import { errorText } from "@/lib/errors";
+import { shownAs } from "@/lib/series";
 import { lossyRefusal } from "@/screens/node/port-lossy";
 import { fieldErrors, isCode } from "@/screens/users/rpc";
 import { useTx } from "@/screens/users/t";
@@ -23,7 +25,7 @@ import type { Problem } from "./schema-form";
 /** What the dev kit starts the form with: a changed setting and name, and the window "Save changes?" open with an answer made up for it. */
 export type FormSeed = { settings?: (base: Settings) => Settings; name?: string; impact?: ProfileImpact };
 
-export function useProfileForm(data: PageData, readOnly: boolean, onStale: () => void, onSaved?: (on: boolean) => void, seed?: FormSeed) {
+export function useProfileForm(data: PageData, readOnly: boolean, onStale: () => void, onSaved?: (on: boolean, keyOwners?: string[]) => void, seed?: FormSeed) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
@@ -43,7 +45,8 @@ export function useProfileForm(data: PageData, readOnly: boolean, onStale: () =>
   const [impactOpen, setImpactOpen] = useState(!!seed?.impact);
   const [busy, setBusy] = useState(false);
 
-  const settingsJson = JSON.stringify(settings);
+  // the server lays what is sent over what it holds: an emptied WireGuard keepalive goes as the 25 it stands for, or the old number would stay
+  const settingsJson = JSON.stringify(shownAs(profile) === "wg" && wgKeepalive(settings).trim() === "" ? withWgKeepalive(settings, "25") : settings);
   const debounced = useDebounced(settingsJson, 350);
   // gcTime 0: a typed secret sits in the query key, so nothing keeps it after the screen moves on
   const preview = useQuery({
@@ -104,9 +107,9 @@ export function useProfileForm(data: PageData, readOnly: boolean, onStale: () =>
           return;
         }
       }
-      await profiles.updateProfile(request);
+      const done = await profiles.updateProfile(request);
       setImpactOpen(false);
-      onSaved?.(true); // saved: the form takes the new version when it arrives, and the bar says so
+      onSaved?.(true, done.impact?.keyOwnerNames); // saved: the form takes the new version when it arrives, and the bar says so
       await qc.invalidateQueries({ queryKey: ["profiles"] });
       toast(profile.nodeCount > 0 ? t.n("profiles.savedRollout", profile.nodeCount) : t("profiles.saved"));
     } catch (e) {

@@ -26,6 +26,7 @@ import { historyQuery } from "@/lib/reachability";
 //   add=1|via:nod_msk1|via:nod_msk2  the wizard "Make reachable" open: at the entries, or at the servers of that entry (msk2 is the one de1 reaches
 //                     only over a bridge); wz=1 the wizard at its first step, the node
 //   job=run|done|bridge|part|bad|stopped  the run of the wizard's last step (open it with add=via:...) in that state
+//   wg=1              plain WireGuard in place of AmneziaWG among the servers the wizard offers
 //   wip=1             relays made and never turned on (the strip "Not finished"); run=1 a run in the background (the strip with its bar)
 //   used=1            every other node carries de1 already: the wizard has no entry to offer
 //   cn=<kind>         the round "Check now" asked of the country check (dev-kit-node-ru.ts: running | done | early | nobudget | failed | off | partial)
@@ -56,6 +57,7 @@ export type WaysScene = {
   wz: boolean;
   job: string;
   wip: boolean;
+  wg: boolean;
   run: boolean;
   used: boolean;
   ru: RuKind | "";
@@ -80,6 +82,7 @@ export const waysSceneOf = (p: URLSearchParams): WaysScene => ({
   wz: p.get("wz") === "1",
   job: p.get("job") ?? "",
   wip: p.get("wip") === "1",
+  wg: p.get("wg") === "1",
   run: p.get("run") === "1",
   used: p.get("used") === "1",
   ru: ruKindOf(p.get("ru")) ?? "",
@@ -356,7 +359,7 @@ export function seedWays(qc: QueryClient, data: Record<string, unknown>, sc: Way
     stopped: { step: 3 },
   };
   waysDemo.current = { ...(waysDemo.current ?? {}), ...(sc.wz ? { wizard: { step: 1 as const } } : {}), ...(ezDemo[ez] ? { entry: { node: "nod_msk1", ...ezDemo[ez] } } : {}) };
-  for (const n of spec) qc.setQueryData(candidatesQuery(n.id).queryKey, { agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: NOW }, candidates: KINDS.map((k) => candidate(k, n.id)) } as never);
+  for (const n of spec) qc.setQueryData(candidatesQuery(n.id).queryKey, { agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: NOW }, candidates: KINDS.map((k) => ({ ...candidate(k, n.id), ...(sc.wg && k === "awg" && { profileName: "Routers and NAS", awgVersion: "wg", port: 51842 }) })) } as never);
   // a run on its way (or over) for the wizard's last step, or a run in the background behind the page
   setJob(sc.job || sc.run ? jobScene(sc.job || "run", sc.add.startsWith("via:") ? sc.add.slice(4) : "nod_msk1") : undefined);
   setBatch(undefined);
@@ -486,6 +489,7 @@ export const waysFrames: { id: string; title: string; q: string; w: number; h: n
   { id: "wz-2", title: "Wizard, step 2: the entries, the first fits and is chosen, one only over a bridge", q: "w=1&set=norl&dir=shut&add=1", w: 1440, h: 1500 },
   { id: "wz-2-none", title: "Wizard, step 2: every entry carries de1 already", q: "w=1&used=1&add=1", w: 1440, h: 1300 },
   { id: "wz-3", title: "Wizard, step 3: the three servers through msk1, what people get, AmneziaVPN keys", q: "w=1&set=norl&dir=shut&add=via:nod_msk1", w: 1440, h: 1500 },
+  { id: "wz-3-wg", title: "Wizard, step 3: plain WireGuard among the servers, its keys counted under its own name", q: "w=1&set=norl&dir=shut&add=via:nod_msk1&wg=1", w: 1440, h: 1500 },
   { id: "wz-3-bridge", title: "Wizard, step 3: through msk2 only over a bridge, the UDP servers cannot go", q: "w=1&set=norl&dir=shut&add=via:nod_msk2", w: 1440, h: 1500 },
   { id: "wz-4-run", title: "Wizard, step 4: the run, one server through, one checking, one waits", q: "w=1&set=norl&dir=shut&add=via:nod_msk1&job=run", w: 1440, h: 1500 },
   { id: "wz-4-run-bridge", title: "Wizard, step 4: the run over a bridge, the second server waits for the bridge", q: "w=1&set=norl&dir=shut&add=via:nod_msk2&job=run", w: 1440, h: 1500 },

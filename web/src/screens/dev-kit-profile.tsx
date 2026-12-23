@@ -11,6 +11,7 @@ import { SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { BundleStatus } from "@/gen/mistgate/admin/v1/update_pb";
 import { isLang, setLang, useLang } from "@/i18n";
 import { awg as awgApi, profiles as profilesApi } from "@/lib/api";
+import { wgKeepalive } from "@/lib/awg";
 import { setEffectsEnabled } from "@/lib/effects";
 import { checksQuery } from "@/lib/health";
 import { awaitingQuery } from "@/lib/integrations";
@@ -36,8 +37,8 @@ import { ShellLayout } from "./shell";
 // side-by-side with the board:
 //   /dev-kit?only=profile-page&state=<profile>.<tab>[.<variant>][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1]
 // <profile>: hy1 (Hysteria2, one server did not start) | hy2 (through WARP) | hy3 (on no node) | vl1 (VLESS XHTTP) | vl2 (VLESS TCP, a check fails,
-// one server starts) | vl3 (behind a CDN, in no group) | aw1 (AmneziaWG 3.1) | aw2 (2.0, one node off) | tt1 (TrustTunnel) | mi1 (Mist) | tg1 (MTProto, on no node).
-// <tab>: settings | servers | people. <variant> is what a scene adds: dirty (changes typed) | panelold (the panel was updated, the page is old) | stale (saved elsewhere) | gone (deleted) |
+// one server starts) | vl3 (behind a CDN, in no group) | aw1 (AmneziaWG 3.1) | aw2 (2.0, one node off) | tt1 (TrustTunnel) | wg1 (plain WireGuard) | mi1 (Mist) | tg1 (MTProto, on no node).
+// <tab>: settings | servers | people. <variant> is what a scene adds: dirty (changes typed) | sent (saved: whom to give new WireGuard files) | net, conf (AmneziaWG and WireGuard: the network fold, its .conf box) | panelold (the panel was updated, the page is old) | stale (saved elsewhere) | gone (deleted) |
 // load | err | nf (the page's own load states) | the windows put, take, twin, del and what the tabs name (dev-kit-profile-tabs.tsx).
 // Made-up data of the board: de1 … spb1, the groups family and friends, documentation addresses.
 
@@ -107,6 +108,8 @@ const SETTINGS: Record<string, string> = {
   hy3: JSON.stringify({ port: 2053, hop: { from: 0, to: 0 }, tls_mode: "self_signed", obfs: { type: "none", password: "" }, masquerade: { type: "decoy" }, up_mbps: 0, udp: true }),
   aw1: JSON.stringify(awgSettings("3.1")),
   aw2: JSON.stringify(awgSettings("2.0")),
+  // plain WireGuard, as the server fills it in: a block with every value neutral around the keepalive
+  wg1: JSON.stringify({ version: "wg", port: 51842, mtu: 1420, egress: "direct", subnet4: "10.66.8.0/22", subnet6: "fd66:66:0:2::/64", obfuscation: { ...Object.fromEntries(Object.entries(awgSettings("2.0").obfuscation).map(([k, v]) => [k, typeof v === "number" ? 0 : typeof v === "boolean" ? false : ""])), preset: "custom", h1: "1", h2: "2", h3: "3", h4: "4", persistent_keepalive: "25" } }),
   mi1: JSON.stringify({ port: 9443, sni: "" }),
   tg1: JSON.stringify({ port: 8443, fake_tls: { kind: "own", domain: "" } }),
 };
@@ -124,6 +127,7 @@ export function pageDataOf(profileKey: string, versions: Versions = ""): PageDat
     profileId: spec.id,
     profileName: spec.name,
     protocol: spec.protocol,
+    awgVersion: spec.awgVersion ?? "",
     nodeId: nid(node),
     nodeName: node,
     port: spec.port,
@@ -146,6 +150,7 @@ export function pageDataOf(profileKey: string, versions: Versions = ""): PageDat
     info: { ...info, settingsSchemaJson: SCHEMAS[spec.protocol] ?? "{}", defaultSettingsJson: settings } as never,
     inbounds: inbounds as never,
     initial: { name: spec.name, settingsJson: settings },
+    awg: { awgKeys: spec.keys ?? 0, awgKeyOwners: spec.keys ? 2 : 0, awgAddressesUsed: spec.keys ? 6 : 0, awgAddressesTotal: spec.keys ? 1021 : 0 },
   };
 }
 
@@ -157,17 +162,19 @@ export const partsOf = (state: string): Parts => {
 
 /** The scene's own part of the page: the tab, the window and the page's states. */
 export function sceneOf(state: string): PageScene {
-  const { tab, variant } = partsOf(state);
+  const { tab, variant, profile } = partsOf(state);
+  const wg = profile === "wg1";
   const dlg = (["put", "take", "twin", "del"] as const).find((d) => variant.split(".").includes(d));
   const v = variant.split(".");
-  const bumped = (b: Settings) => setAt(b, ["port"], 9443);
+  const bumped = (b: Settings) => setAt(b, ["port"], wg ? 51999 : 9443);
   return {
     tab,
     ...(dlg && { dlg }),
     ...(v.includes("stale") && { stale: true }),
     ...(v.includes("gone") && { gone: true }),
     ...(v.includes("saved") && { saved: true }),
-    ...((v.includes("dirty") || v.includes("impact")) && { seed: { settings: bumped, ...(v.includes("impact") && { impact: { criticalFields: ["/port"], inboundsRestarted: 2, usersOnline: 3, devicesNeedReissue: 0, affectedUserNames: ["alice", "bob", "carol"] } as never }) } }),
+    ...(v.includes("sent") && { saved: true, sent: ["alice", "bob"] }),
+    ...((v.includes("dirty") || v.includes("impact")) && { seed: { settings: bumped, ...(v.includes("impact") && { impact: { criticalFields: ["/port"], inboundsRestarted: 2, usersOnline: 3, devicesNeedReissue: wg ? 3 : 0, affectedUserNames: ["alice", "bob", "carol"], keyOwnerNames: wg ? ["alice", "bob"] : [] } as never }) } }),
     ...(v.includes("errors") && { seed: { settings: (b: Settings) => setAt(b, ["port"], 0), name: "" } }),
     variant,
   };
@@ -189,6 +196,16 @@ function fakeCalls(variant: string) {
   const awgView = (json: string) => {
     const st = JSON.parse(json) as Record<string, unknown>;
     const ob = (st.obfuscation ?? {}) as Record<string, unknown>;
+    if (st.version === "wg") {
+      const bad = !/^\d+$/.test(String(ob.persistent_keepalive ?? "25"));
+      return {
+        errors: bad ? [{ pointer: "/obfuscation/persistent_keepalive", code: "not_in_wg", message: "", params: {} }] : errors,
+        warnings: bad ? [] : [{ pointer: "/version", code: "wg_visible", message: "", params: {} }],
+        clientPreview: `[Interface]\nPrivateKey = ••••\nAddress = 10.66.8.x/32,\n  fd66:66:0:2::x/128\nDNS = 1.1.1.1, 8.8.8.8\nMTU = ${String(st.mtu)}\n\n[Peer]\nPublicKey = ••••\nPresharedKey = ••••\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = de1.example.org:${String(st.port)}\nPersistentKeepalive = ${wgKeepalive(st)}`,
+        clientLabel: "WireGuard · .conf",
+        formats: [],
+      };
+    }
     const v31 = st.version !== "2.0";
     const ka = Number(String(ob.persistent_keepalive ?? "").split("-")[0]) || 0;
     const dnsOff = ob.preset === "dns" && Number(st.port) !== 53;
@@ -317,6 +334,14 @@ export const frames: Frame[] = [
   { id: "profile-vl3", state: "vl3.settings", title: "In no group: the verdict says so", w: 1440, h: 1200 },
   { id: "profile-vl2", state: "vl2.settings", title: "VLESS TCP", w: 1440, h: 1400 },
   { id: "profile-aw1", state: "aw1.settings", title: "AmneziaWG 3.1: Основное, Маскировка и обход, Сеть; the remarks have their buttons, the score is a pill in the second card", w: 1440, h: 2000 },
+  { id: "profile-wg1", state: "wg1.settings.net", title: "Plain WireGuard: the bar over the tabs, no version and no look, the network fold open", w: 1440, h: 1300 },
+  { id: "profile-wg1-light", state: "wg1.settings.net", title: "The same on the light theme", w: 1440, h: 1300, params: "&theme=light" },
+  { id: "profile-wg1-phone", state: "wg1.settings.net", title: "The same on a phone, 390 wide", w: 390, h: 2300 },
+  { id: "profile-wg1-fa", state: "wg1.settings.net.conf", title: "Right to left (fa), the .conf box open", w: 1440, h: 1400, params: "&lang=fa" },
+  { id: "profile-wg1-impact", state: "wg1.settings.impact", title: "A new port: how many keys stop working, and whose", w: 1440, h: 1000 },
+  { id: "profile-wg1-sent", state: "wg1.settings.sent", title: "Saved: on whose cards the new files are", w: 1440, h: 1200 },
+  { id: "profile-wg1-gone", state: "wg1.settings.gone", title: "Deleted: its keys cannot be brought back", w: 1440, h: 700 },
+  { id: "profile-wg1-readonly", state: "wg1.settings", title: "An observer: the bar has no button", w: 1440, h: 1100, params: "&role=readonly" },
   { id: "profile-aw1-light", state: "aw1.settings", title: "AmneziaWG on the light theme", w: 1440, h: 2000, params: "&theme=light" },
   { id: "profile-aw1-phone", state: "aw1.settings", title: "AmneziaWG on a phone, 400 wide", w: 400, h: 3400 },
   { id: "profile-aw1-fa", state: "aw1.settings", title: "AmneziaWG right to left (fa)", w: 1440, h: 2000, params: "&lang=fa" },

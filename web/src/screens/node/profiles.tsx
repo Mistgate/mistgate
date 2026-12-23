@@ -127,11 +127,11 @@ export function usePortHolders(nodeId: string, enabled = true): Record<string, s
 }
 
 /** Why a profile did not start, in words, with the agent's own text under it. Also on the profile page ("Where it runs"). */
-export function InboundErrorNote({ inbound, process }: { inbound: Pick<Plain<Inbound>, "lastError" | "port" | "protocol">; process?: string }) {
+export function InboundErrorNote({ inbound, process }: { inbound: Pick<Plain<Inbound>, "lastError" | "port" | "protocol" | "awgVersion">; process?: string }) {
   const t = useT();
   return (
     <div className="flex flex-col gap-0.5 rounded-field border border-[color-mix(in_oklch,var(--danger)_45%,var(--border))] bg-danger-soft px-3 py-2">
-      <p className="text-[13px] leading-snug font-semibold text-danger-text">{inboundErrorText(t, inbound.lastError, { port: inbound.port, protocol: inbound.protocol, process })}</p>
+      <p className="text-[13px] leading-snug font-semibold text-danger-text">{inboundErrorText(t, inbound.lastError, { port: inbound.port, protocol: inbound.protocol, awgVersion: inbound.awgVersion, process })}</p>
       <p className="font-mono text-[11px] leading-snug break-words text-muted">{inbound.lastError}</p>
     </div>
   );
@@ -580,7 +580,7 @@ function RemoveInbound({ inbound, nodeId, nodeName, owner, onClose }: { inbound:
   const impact =
     inbound.protocol === "awg"
       ? devices > 0
-        ? t.n("node.profiles.removeDevices", devices, { node: nodeName })
+        ? t.n(shownAs(inbound) === "wg" ? "node.profiles.removeWg" : "node.profiles.removeDevices", devices, { node: nodeName })
         : t("node.profiles.removeNobody", { node: nodeName })
       : users > 0
         ? t.n("node.profiles.removeUsers", users, { node: nodeName })

@@ -15,6 +15,7 @@ import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
 import { candidatesQuery, countryHint, isCut, reachHint, relaysQuery, seenHint, viaLabel, type Hint } from "@/lib/relay";
 import { bridgeNote } from "@/lib/relay-bridge";
+import { shownAs } from "@/lib/series";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { dismissJob, isWatched, jobOf, retryItem, startJob, stopJob, useJob, watch, type Job } from "./relay-job";
@@ -107,7 +108,10 @@ function Body({ data, w, start, demo, onClose }: { data: Data; w: WaysModel; sta
   const go = rows.filter(picked);
   // the people who are given any of the servers: each server's count has the same people in it, so the most of them, not their sum
   const people = Math.max(0, ...go.map((r) => r.c.audience?.people ?? 0));
-  const awgDevices = go.reduce((a, r) => a + (r.c.audience?.staticAwgDevices ?? 0), 0);
+  // the keys that need a new file: AmneziaVPN's, and plain WireGuard's under its own name
+  const keysOf = (wg: boolean) => go.reduce((a, r) => a + ((shownAs(r.c) === "wg") === wg ? (r.c.audience?.staticAwgDevices ?? 0) : 0), 0);
+  const awgDevices = keysOf(false);
+  const wgDevices = keysOf(true);
 
   // ---- the run: in the store, not here
   const running = job?.state === "running" || job?.state === "stopping";
@@ -280,6 +284,12 @@ function Body({ data, w, start, demo, onClose }: { data: Data; w: WaysModel; sta
                 <p>
                   <i className="wy-gl ok" aria-hidden />
                   <span>{t.n("wy.wz.get.awg", awgDevices, { via: viaLabel(t, entry.cc) })}</span>
+                </p>
+              )}
+              {wgDevices > 0 && (
+                <p>
+                  <i className="wy-gl ok" aria-hidden />
+                  <span>{t.n("wy.wz.get.wg", wgDevices, { via: viaLabel(t, entry.cc) })}</span>
                 </p>
               )}
             </div>

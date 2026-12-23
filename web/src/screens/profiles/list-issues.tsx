@@ -43,7 +43,7 @@ export function issuesOf(profiles: readonly ProfileSummary[], groupsOf: (id: str
     const profile = quoted(p.name);
     const groups = groupsOf(p.id);
     p.warnings.forEach((w, i) => {
-      if (w.code === "inbound_failed") out.push({ key: `bad|${p.id}|${w.params.node ?? i}`, rank: 0, g: "bad", title: t("pf.fix.bad", { profile, node: w.params.node ?? "" }), sub: inboundErrorText(tt, w.params.error ?? "", { protocol: p.protocol }), act: "servers", profileId: p.id });
+      if (w.code === "inbound_failed") out.push({ key: `bad|${p.id}|${w.params.node ?? i}`, rank: 0, g: "bad", title: t("pf.fix.bad", { profile, node: w.params.node ?? "" }), sub: inboundErrorText(tt, w.params.error ?? "", { protocol: p.protocol, awgVersion: p.awgVersion }), act: "servers", profileId: p.id });
       else out.push({ key: `warn|${p.id}|${i}`, rank: 5, g: "part", title: profile, sub: warnText(w, t), act: "profile", profileId: p.id });
     });
     for (const c of servers.cells(p.id)) {

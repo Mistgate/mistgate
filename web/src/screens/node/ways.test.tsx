@@ -316,6 +316,19 @@ describe("the wizard Make reachable", () => {
     expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: { tab: "ways", way: "via:nod_msk1" } }));
   });
 
+  it("counts plain WireGuard keys apart from AmneziaVPN's", async () => {
+    listRelays.mockResolvedValue({ relays: [] });
+    listRelayCandidates.mockResolvedValue({
+      agentSupported: true,
+      entryCountry: { verdict: "ok", dark: [], atUnix: now },
+      candidates: [cand({ profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp", audience: { people: 14, staticAwgDevices: 1 } })],
+    });
+    search = { tab: "ways", add: "via:nod_msk1" };
+    await mount(de1());
+    expect(dialog().textContent).toContain("WireGuard: 1 device, get the new file");
+    expect(dialog().textContent).not.toContain("AmneziaVPN: ");
+  });
+
   it("a server can be taken out of the run: the count and the call follow", async () => {
     listRelays.mockResolvedValue({ relays: [] });
     listRelayCandidates.mockResolvedValue({

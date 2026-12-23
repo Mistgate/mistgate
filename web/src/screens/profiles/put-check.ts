@@ -75,7 +75,7 @@ export function shapeOf(r: NodeRow, n: NodeIn): PtShape {
 }
 
 /** One node's row: the check's answer and the node's own facts put into the board's words. */
-export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fix }): NodeRow {
+export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fix; /** Plain WireGuard: the same program on the node, its own name in the words. */ wg?: boolean }): NodeRow {
   const { t, protocol, fix } = o;
   const base: NodeRow = { verdict: "ok", text: "", need: false, on: !n.entry, dom: false, upd: false, backend: false, plain: false };
   const awg = protocol === "awg";
@@ -83,7 +83,7 @@ export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fi
   if (a.state === "error") return { ...base, verdict: "none", text: n.linked ? t("ps.pt.unchecked") : t("ps.pt.offline") };
   if (a.state === "refused") {
     const msg = ConnectError.from(a.error).rawMessage;
-    const ref: Refusal = refusalOf(a.error, t, n, protocol);
+    const ref: Refusal = refusalOf(a.error, t, n, o.wg ? "wg" : protocol);
     // the DNS tunnel answers on port 53 alone: a taken port is a reason, not a field to fill (the panel refuses another port)
     if (ref.kind === "port" && !isDnsTunnel(protocol)) {
       const free = ref.free && Number(ref.free) > 0 ? ref.free : "";
@@ -100,7 +100,7 @@ export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fi
     : !n.linked
       ? t("ps.pt.offline")
       : n.firstAwg && awg
-        ? t("ps.pt.awgFirst", { mode: t(`awg.backend.${(fix.backend ?? n.awgMode) as "auto" | "kernel" | "userspace"}`) })
+        ? t(o.wg ? "wiz.res.wgFirst" : "ps.pt.awgFirst", { mode: t(`awg.backend.${(fix.backend ?? n.awgMode) as "auto" | "kernel" | "userspace"}`) })
         : warn(a, "tcp_port_shared")
           ? sharedHead(t, warn(a, "tcp_port_shared")!)
           : warn(a, "hy2_site_taken") || warn(a, "hy2_decoy_paused")

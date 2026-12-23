@@ -16,6 +16,7 @@ import { checksQuery, countryColumn } from "@/lib/health";
 import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
 import { candidatesQuery, isCut, relaysQuery, viaLabel } from "@/lib/relay";
+import { shownAs } from "@/lib/series";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { batchKey, batchOf, batchStats, dismissBatch, isWatched, partJob, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
@@ -353,7 +354,10 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       {plan.map(({ p, srv }) => {
         const k = srv.filter((x) => x.on).length;
         const people = Math.max(0, ...srv.filter((x) => x.on).map((x) => x.r.c.audience?.people ?? 0));
-        const awg = srv.filter((x) => x.on).reduce((a, x) => a + (x.r.c.audience?.staticAwgDevices ?? 0), 0);
+        // the keys that need a new file: AmneziaVPN's, and plain WireGuard's under its own name
+        const keysOf = (wg: boolean) => srv.reduce((a, x) => a + (x.on && (shownAs(x.r.c) === "wg") === wg ? (x.r.c.audience?.staticAwgDevices ?? 0) : 0), 0);
+        const awg = keysOf(false);
+        const wg = keysOf(true);
         return (
           <div key={p.node.id} className={cx("wy-pl wy-ez-pl", k === 0 && "none")}>
             <div className="h">
@@ -386,6 +390,12 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
                 <p className="up-nt">
                   {info}
                   <span>{t.n("wy.wz.get.awg", awg, { via: viaLabel(t, entry.cc) })}</span>
+                </p>
+              )}
+              {wg > 0 && (
+                <p className="up-nt">
+                  {info}
+                  <span>{t.n("wy.wz.get.wg", wg, { via: viaLabel(t, entry.cc) })}</span>
                 </p>
               )}
             </div>

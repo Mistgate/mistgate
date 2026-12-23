@@ -80,6 +80,9 @@ export function TakeDialog({ ctx, mode, onClose, onGone }: { ctx: TabCtx; mode: 
   const away = chosen.filter((r) => !linked(r.nodeId)).length;
   const alsoRelays = alsoRemovesText(tt, relays.filter((r) => chosen.some((c) => c.inbound.id === r.inboundId)));
   const awg = profile.protocol === "awg";
+  // plain WireGuard is in no subscription: what stops is the keys issued by hand, and a server holds no more of them than there are
+  const { wg } = ctx;
+  const keys = ctx.data.awg?.awgKeys ?? 0;
 
   const toggle = (id: string) => {
     setErrK("");
@@ -94,13 +97,21 @@ export function TakeDialog({ ctx, mode, onClose, onGone }: { ctx: TabCtx; mode: 
   if (rows.length === 0) {
     lines.push({ g: "none", t: t("ps.dl.noNode") });
     if (ctx.inGroups.length > 0) lines.push({ g: "part", t: t.n("ps.dl.leaveN", ctx.inGroups.length) });
+    if (wg && keys > 0) lines.push({ g: "bad", t: t("pf.pg.goneWg") });
   } else if (chosen.length > 0) {
     lines.push({ g: "bad", t: t.n("ps.dl.takes", chosen.length, { nodes: chosen.map((r) => r.nodeName).join(", ") }) });
-    lines.push({ g: "bad", t: t("ps.dl.cut") });
+    if (!wg) lines.push({ g: "bad", t: t("ps.dl.cut") });
+    else if (keys > 0 && del) lines.push({ g: "bad", t: t.n("awg.wg.stop", keys) });
+    else
+      for (const r of chosen) {
+        const n = Math.min(keys, r.inbound.awg?.peers ?? keys);
+        if (n > 0) lines.push({ g: "bad", t: t.n("node.profiles.removeWg", n, { node: r.nodeName }) });
+      }
     if (alsoRelays) lines.push({ g: "bad", t: alsoRelays });
     if (away > 0) lines.push({ g: "part", t: tt.n("where.offOffline", away) });
-    if (del) lines.push({ g: "bad", t: t(awg ? "ps.dl.leaveAwg" : "ps.dl.leave") });
-    else if (awg) lines.push({ g: "ok", t: t("ps.dl.awgKeep") });
+    if (del) lines.push({ g: "bad", t: t(wg ? "ps.dl.leaveWg" : awg ? "ps.dl.leaveAwg" : "ps.dl.leave") });
+    else if (awg) lines.push({ g: "ok", t: t(wg ? "ps.dl.wgKeep" : "ps.dl.awgKeep") });
+    if (del && wg && keys > 0) lines.push({ g: "bad", t: t("pf.pg.goneWg") });
   }
 
   const err = errK ? { title: t(`ps.dl.err.${errK}.t` as "ps.dl.err.gone.t"), body: errK === "partial" ? t("ps.dl.err.partial.b", { node: chosen[0]?.nodeName ?? "" }) : errK === "other" ? errText : t(`ps.dl.err.${errK}.b` as "ps.dl.err.gone.b") } : null;

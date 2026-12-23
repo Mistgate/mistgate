@@ -354,6 +354,16 @@ describe("what people get", () => {
     expect(taken("Hysteria2")).toContain("port: the panel picks a free one on msk1");
   });
 
+  it("counts the keys that need a new file, AmneziaVPN's and plain WireGuard's each under its own name", async () => {
+    const awg = (v: string, n: number) => cand("de1", { inboundId: `inb_de1_${v}`, profileName: v, protocol: "awg", awgVersion: v, network: "udp", port: 4000 + n, audience: { people: 14, staticAwgDevices: n } });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [awg("3.1", 2), awg("wg", 3)] });
+    await mount(msk1());
+    await pickNodes("de1");
+    await next();
+    expect(group("de1").textContent).toContain("AmneziaVPN: 2 devices");
+    expect(group("de1").textContent).toContain("WireGuard: 3 devices, get the new file “via RU” on the person’s card");
+  });
+
   it("says how many people get each node and what a node with no server left stays", async () => {
     await mount(msk1());
     await pickNodes("de1");

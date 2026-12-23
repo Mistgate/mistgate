@@ -62,7 +62,7 @@ export function AddProfilesList({ data, available, onClose, onForm }: { data: Pl
   const view = available.map((p, i) => {
     const asked: Asked = asks[i]?.data ?? { state: "pending" };
     const ni = nodeIn(p);
-    const r = rowOf(asked, ni, { t, protocol: p.protocol, fix: {} });
+    const r = rowOf(asked, ni, { t, protocol: p.protocol, fix: {}, wg: shownAs(p) === "wg" });
     const pending = asked.state === "pending";
     const shape = shapeOfProfile(r, ni);
     const can = !pending && !r.need && !needsForm(r);
@@ -89,7 +89,7 @@ export function AddProfilesList({ data, available, onClose, onForm }: { data: Pl
         if (added.inbound) markFresh("inbound", added.inbound.id);
         notes.push(...portNotes(t, added.warnings));
       } catch (e) {
-        bad[v.p.id] = refusalOf(e, t, node, v.p.protocol).text;
+        bad[v.p.id] = refusalOf(e, t, node, shownAs(v.p)).text;
       }
     }
     setBusy(false);

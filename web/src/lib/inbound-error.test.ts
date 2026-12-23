@@ -24,6 +24,12 @@ describe("why a profile did not start, in words", () => {
     expect(inboundErrorText(t, held, { protocol: "mist" })).toBe(ru["err.agent_too_old"]);
   });
 
+  it("plain WireGuard that did not start is WireGuard, with the way to the backend; AmneziaWG keeps its sentence", () => {
+    const e = "awgnl: the amneziawg kernel module is not loaded";
+    expect(inboundErrorText(t, e, { protocol: "awg", awgVersion: "wg" })).toBe("WireGuard не запустился на ноде: посмотри «Бэкенд AmneziaWG» на вкладке «Сервер»");
+    expect(inboundErrorText(t, e, { protocol: "awg", awgVersion: "2.0" })).toBe(ru["node.inbound.err.awg"]);
+  });
+
   it("finds the port in the text when the row does not give one", () => {
     expect(inboundErrorPort("listen udp :8443: bind: address already in use")).toBe(8443);
     expect(inboundErrorPort("listen udp [::]:443: bind: address already in use")).toBe(443);

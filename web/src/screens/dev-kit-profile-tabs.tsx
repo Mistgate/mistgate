@@ -52,7 +52,7 @@ function fakeCalls(state: string) {
       }
       if (node === "nl2" || (v.has("many") && node === "fr3")) throw err(`port_taken: port=${port}&profile=VLESS · TCP&free=${port + 1}`);
       if (v.has("many") && node === "se3") throw err("agent_too_old: the node's agent is older than this profile needs");
-      if (node === "fi3" && !req.tlsServerNameOverride && key !== "aw1") throw err(`acme_needs_domain: address=${NODES.find((x) => x.n === "fi3")?.ip}`);
+      if (node === "fi3" && !req.tlsServerNameOverride && key !== "aw1" && key !== "wg1") throw err(`acme_needs_domain: address=${NODES.find((x) => x.n === "fi3")?.ip}`);
       if (node === "spb1") throw err("agent_too_old: the node's agent is older than this profile needs");
       return { inbound: { port: req.portOverride || port, tlsServerName: "" }, warnings: [], freePort: 0 };
     }
@@ -88,7 +88,7 @@ export function tabsData(data: PageData, state: string): PageData {
   const inbounds = (v.has("free") ? [] : data.inbounds).map((i, k) => {
     const o = { ...i } as Record<string, unknown>;
     if (v.has("apply") && k === 0) o.state = InboundState.PENDING;
-    if (i.protocol === "awg") o.awg = { backend: k === 0 ? "userspace" : "kernel", backendVersion: "", ifaceUp: true, peers: k === 0 ? 12 : 2, peersHandshaken: 12, peersOnline: k === 0 ? 7 : 1, newestHandshakeUnix: NOW - (k === 0 ? 60 : 360), udpRxPackets: 100, unknownPeerEvents: 0, reportedUnix: NOW };
+    if (i.protocol === "awg") o.awg = { backend: k === 0 ? "userspace" : "kernel", backendVersion: "", ifaceUp: true, ...(i.awgVersion === "wg" ? { peers: 3, peersHandshaken: 3, peersOnline: k === 0 ? 2 : 0 } : { peers: k === 0 ? 12 : 2, peersHandshaken: 12, peersOnline: k === 0 ? 7 : 1 }), newestHandshakeUnix: NOW - (k === 0 ? 60 : 360), udpRxPackets: 100, unknownPeerEvents: 0, reportedUnix: NOW };
     if (v.has("cert") && o.certNotAfterUnix) o.certNotAfterUnix = NOW + 5 * 86400;
     if (v.has("own") && k === 0) o.portOverride = 8444;
     if (v.has("own") && k === 0) o.port = 8444;
@@ -162,6 +162,8 @@ export const tabFrames: Frame[] = [
   f("srv-apply", "vl2.servers.apply", "The apply course, mid-way", 1440, 1200),
   f("srv-applied", "vl1.servers.applied", "Applied on every node", 1440, 1200),
   f("srv-aw1", "aw1.servers", "AmneziaWG: devices and the backend", 1440, 900),
+  f("srv-wg1", "wg1.servers", "WireGuard: the same program under its own name, the relay's keys", 1440, 900),
+  f("srv-wg1-edit", "wg1.servers.edit.port", "WireGuard: a port of its own asks for new files", 1440, 900),
   f("srv-aw1-warp", "aw1.servers.warp", "A WARP exit: the nodes that lack WARP are named", 1440, 900),
   f("srv-mix", "hy1.servers.mix", "Different versions: de2 is older, nl3 is out of touch", 1440, 1200),
   f("srv-mix-light", "hy1.servers.mix", "The same on the light theme", 1440, 1200, "&theme=light"),
@@ -186,6 +188,7 @@ export const tabFrames: Frame[] = [
   f("ppl-nogroup", "vl3.people", "In no group", 1440, 700),
   f("ppl-nogroups", "vl3.people.nogroups", "The panel has no group at all", 1440, 700),
   f("ppl-aw1", "aw1.people", "AmneziaWG", 1440, 700),
+  f("ppl-wg1", "wg1.people", "WireGuard: the keys and who holds them", 1440, 700),
   f("ppl-tt1", "tt1.people", "TrustTunnel", 1440, 700),
   f("ppl-tg1", "tg1.people", "Telegram", 1440, 800),
   f("ppl-helper", "hy1.people", "A helper changes groups", 1440, 800, "&role=helper"),
@@ -199,6 +202,7 @@ export const tabFrames: Frame[] = [
   f("put-many-820", "hy1.servers.put.many", "The same in a 820 window", 820, 900),
   f("put-many-phone", "hy1.servers.put.many", "The same on a phone, 390 wide", 390, 844),
   f("put-aw1", "aw1.servers.put", "The first AmneziaWG on a node: its backend", 1440, 1100),
+  f("put-wg1", "wg1.servers.put", "The first WireGuard on a node", 1440, 1100),
   f("put-run", "hy1.servers.put.run.hang.out.on-de2+nl3+fi2", "Put on nodes: running", 1440, 800),
   f("put-done", "hy1.servers.put.run.out.on-de2+nl3+fi2", "Put on nodes: done, one waits for its node", 1440, 800),
   f("put-fail", "hy1.servers.put.run.fail.on-de2+fi2", "Put on nodes: one did not start", 1440, 800),
@@ -217,6 +221,9 @@ export const tabFrames: Frame[] = [
   f("del-err-partial", "hy1.servers.take.pick-de1+nl1+fi1.err-partial", "Take off: not every node answered", 1440, 900),
   f("del-none", "hy3.servers.del", "Delete a profile that is on no node", 1440, 700),
   f("del-aw1", "aw1.servers.del.typed", "Delete an AmneziaWG profile", 1440, 900),
+  f("take-wg1", "wg1.servers.take.pick-de1", "Take WireGuard off a node: its keys, and the server key that is kept", 1440, 900),
+  f("del-wg1", "wg1.servers.del.typed", "Delete a WireGuard profile", 1440, 900),
+  f("twin-wg1", "wg1.servers.twin", "A copy of a WireGuard profile", 1440, 900),
   f("twin-warp", "aw1.servers.twin", "A copy through WARP: the nodes without WARP can be skipped", 1440, 900),
   f("twin-direct", "aw1.servers.warp.twin", "A copy without WARP", 1440, 800),
   f("twin-done", "aw1.servers.twin.done", "The copy is made", 1440, 900),

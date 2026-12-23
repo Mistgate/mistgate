@@ -15,6 +15,7 @@ import { useFmt } from "@/lib/format";
 import { msText } from "@/lib/health";
 import { agentError, checkReason, enableGate, legFamilies, otherLegPasses, relayState, statePill, unverifiable, type RelayMsg, type RelayState, type Stage } from "@/lib/relay";
 import { modeOf } from "@/lib/relay-bridge";
+import { shownAs } from "@/lib/series";
 import { useNow } from "@/lib/time";
 import { LegEditor, ModeEditor, PortEditor } from "./relay-editors";
 import { waysDemo } from "./ways-demo";
@@ -126,7 +127,7 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
     <li ref={fresh} data-testid="relay-row" data-state={state} className={cx("wy-sv", !r.enabled && "off", busy && "now", grow && "wy-new")}>
       <div className="wy-s1">
         <span className="tg flex justify-center">
-          <ProtocolTag protocol={r.protocol} compact />
+          <ProtocolTag protocol={shownAs(r)} compact />
         </span>
         <button type="button" className="wy-nm" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
           <b>{r.profileName}</b>
