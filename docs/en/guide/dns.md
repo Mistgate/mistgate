@@ -174,7 +174,7 @@ With this preset an app learns the addresses of sites not from Cloudflare or Goo
 
 Nobody has the preset until you give it out, and the resolver is off on every node by default.
 
-The resolver is still being tried on one live node. Try it yourself, but do not give it to people yet. Leave for later the steps below that give the preset to other people.
+The resolver is only in the trial v0.2.4-dev.3; the stable v0.2.3 does not have it. It is still being tried on one live node. Try it yourself, but do not give it to people yet. Leave for later the steps below that give the preset to other people.
 
 ### How to start
 
