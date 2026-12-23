@@ -130,6 +130,6 @@ describe("DNS choice on the user page (node)", () => {
     expect(labelled("Move Preset B up")).toBeNull();
     expect(locked(input("Offer Preset A"))).toBe(true);
     expect(locked(input("Default: Preset B"))).toBe(true);
-    expect(text()).toContain("Happ, the Mihomo apps, Xray JSON and sing-box have one DNS for all nodes"); // still shown
+    expect(text()).toContain(en["subs.dnsOpt.note"]); // still shown
   });
 });
