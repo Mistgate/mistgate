@@ -34,6 +34,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/probe/v1/probev1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/submirror/v1/submirrorv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/tasks/v1/tasksv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/usernotify/v1/usernotifyv1connect"
 	"github.com/mistgate/mistgate/internal/panel/auth"
@@ -352,6 +353,7 @@ type world struct {
 	loadHours     []uint32       // GetFleetLoad windows (tools_capacity_test.go)
 	withResources bool           // GetNode of nodeA carries the resource fields of a current agent
 	subhost       fakeSubHost    // SubscriptionHostService (tools_subhost_test.go)
+	mirrors       fakeMirrors    // SubscriptionMirrorService (tools_submirror_test.go)
 	notify        fakeUserNotify // UserNotifyService (tools_user_notify_test.go)
 
 	rotateReq           []*adminv1.RotateNodeServerPasswordRequest
@@ -2134,6 +2136,9 @@ func (w *world) api(a *fakeAuth) http.Handler {
 		func() (string, http.Handler) { return tasksv1connect.NewTasksServiceHandler(w.tasks) },
 		func() (string, http.Handler) { return decoysitev1connect.NewDecoySiteServiceHandler(w.lib) },
 		func() (string, http.Handler) { return subhostv1connect.NewSubscriptionHostServiceHandler(&w.subhost) },
+		func() (string, http.Handler) {
+			return submirrorv1connect.NewSubscriptionMirrorServiceHandler(&w.mirrors)
+		},
 		func() (string, http.Handler) { return proposalv1connect.NewProposalServiceHandler(w.props) },
 		func() (string, http.Handler) { return usernotifyv1connect.NewUserNotifyServiceHandler(&w.notify) },
 		w.nodeCheckHandler, // tools_tspu_test.go

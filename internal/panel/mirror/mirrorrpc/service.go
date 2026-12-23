@@ -2,7 +2,8 @@
 // people's subscriptions while the panel cannot be reached (ADR 0020). The roles that serve the admin API plug the handler in
 // with app.Config.SubMirrorAPI; the Workers that do not (link, public, jobs, provision) never link it with its generated code.
 //
-// Who may call what is the table of internal/panel/auth (policy_submirror.go): the owner only, closed to API tokens and MCP.
+// Who may call what is the table of internal/panel/auth (policy_submirror.go): the owner, and a token of the owner's level through
+// an approved plan; the list tells a token no address.
 package mirrorrpc
 
 import (

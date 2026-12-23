@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/logring"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
@@ -406,6 +407,12 @@ func TestTokenNodeAddresses(t *testing.T) {
 	// the plans that need an address read it themselves and show the agent none: the IPv6 entry of node c, the subscription host on node
 	// a (its site name is its address), the password rotation of node a (its SSH host). The owner's card, which is what the plan
 	// stored, has the real thing in it.
+	if _, err := st.W.ExecContext(ctx, `UPDATE node SET agent_caps = ? WHERE id = 'nod_b'`, agentcap.SubMirror+" "+agentcap.SubMirrorServe); err != nil { // so that it can be a mirror
+		t.Fatal(err)
+	}
+	if err := st.SetSubMirror(ctx, "nod_a", "m1."+host, now); err != nil { // a mirror named under its node's own host name
+		t.Fatal(err)
+	}
 	_, planSecret := mkToken("planner", store.ProfileAdmin, false)
 	ps := conn(planSecret)
 	plans := []struct {
@@ -419,6 +426,8 @@ func TestTokenNodeAddresses(t *testing.T) {
 		{"node_server_password_rotate_plan", map[string]any{"node": "nod_a", "reason": "test"}, sshHost, false},
 		// the DNS of the domain does not point at node b: the card of the owner names the address it should
 		{"subscription_host_set_plan", map[string]any{"node_id": "nod_b", "domain": "sub2.node.invalid", "skip_dns_check": true, "reason": "test"}, v4b, true},
+		{"subscription_mirror_set_plan", map[string]any{"node_id": "nod_b", "name": "mirror.node.invalid", "skip_dns_check": true, "reason": "test"}, v4b, true},
+		{"subscription_mirror_remove_plan", map[string]any{"node_id": "nod_a", "reason": "test"}, "m1." + host, false},
 	}
 	for _, pl := range plans {
 		time.Sleep(200 * time.Millisecond)

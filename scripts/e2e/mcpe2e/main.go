@@ -448,7 +448,7 @@ func externalReadArgs() map[string]map[string]any {
 		"decoy_sites_list": {}, "decoy_site_get": {"site_id": "dsi_missing"}, "decoy_site_file": {"site_id": "dsi_missing", "path": "index.html"},
 		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"}, "proposals_list": {}, "automation_get": {},
 		"user_notify_settings_get": {}, "user_notify_log": {},
-		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {},
+		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {}, "subscription_mirrors_list": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
 		"node_check_sources": {},
@@ -1064,7 +1064,7 @@ func (e *env) scenario() {
 		"user_notify_settings_get": {}, "user_notify_log": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
-		"proposals_list": {}, "automation_get": {}, "client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {}, "node_check_sources": {},
+		"proposals_list": {}, "automation_get": {}, "client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {}, "subscription_mirrors_list": {}, "node_check_sources": {},
 	}
 	// These need a fixture the throwaway panel does not have (a connected node, a profile, a relay): a clean tool error is
 	// an answer; a protocol error never is.

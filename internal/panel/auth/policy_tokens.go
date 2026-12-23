@@ -33,8 +33,13 @@ const (
 // field that looks like one must be listed in TestTokenReachableResponsesCarryNoSecret with the reason it is safe.
 var tokenProcedures = map[string]int{
 	// Reads.
-	ProposalListProcedure:                                              TokenAccessDirect, // policy_proposal.go
-	ProposalGetAutomationProcedure:                                     TokenAccessDirect,
+	ProposalListProcedure:          TokenAccessDirect, // policy_proposal.go
+	ProposalGetAutomationProcedure: TokenAccessDirect,
+	// The subscription mirrors (policy_submirror.go). In this table and not in an init: that would link the tables into every Worker.
+	SubMirrorListProcedure:                                             TokenAccessDirect,
+	SubMirrorCheckProcedure:                                            TokenAccessPlanning,
+	SubMirrorSetProcedure:                                              TokenAccessApproved,
+	SubMirrorRemoveProcedure:                                           TokenAccessApproved,
 	adminv1connect.FleetServiceOverviewProcedure:                       TokenAccessDirect,
 	adminv1connect.FleetServiceListEventsProcedure:                     TokenAccessDirect,
 	adminv1connect.NodeServiceListNodesProcedure:                       TokenAccessDirect,
@@ -296,6 +301,8 @@ var userChangePlanProcedures = map[string][]string{
 // names without the _plan / _apply suffix, as stored in mcp_plan.tool.
 var grantProcedures = map[string][]string{
 	"warp_reregister":             {adminv1connect.WarpServiceRegisterWarpProcedure},
+	"subscription_mirror_set":     {SubMirrorSetProcedure},
+	"subscription_mirror_remove":  {SubMirrorRemoveProcedure},
 	"node_decoy":                  {adminv1connect.NodeServiceSetNodeDecoyModeProcedure},
 	"node_ipv6":                   {adminv1connect.NodeServiceUpdateIpv6EntryProcedure},
 	"node_awg_backend":            {adminv1connect.NodeServiceUpdateNodeProcedure},
