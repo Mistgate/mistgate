@@ -479,6 +479,7 @@ type Node struct {
 	// "dns_builtin_node" (DnsPreset.node_resolver).
 	NodeResolverEnabled bool `protobuf:"varint,47,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
 	// The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
+	// In Russia that takes "node-resolver/3" too, see UpdateNodeRequest.node_resolver_enabled.
 	NodeResolverSupported bool `protobuf:"varint,48,opt,name=node_resolver_supported,json=nodeResolverSupported,proto3" json:"node_resolver_supported,omitempty"`
 	// How the node resolver is doing here and whether its address can be handed out.
 	Resolver      *NodeResolver `protobuf:"bytes,49,opt,name=resolver,proto3" json:"resolver,omitempty"`
@@ -3602,7 +3603,8 @@ type UpdateNodeRequest struct {
 	// The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
 	PublicLabel *string `protobuf:"bytes,14,opt,name=public_label,json=publicLabel,proto3,oneof" json:"public_label,omitempty"`
 	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
-	// when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
+	// when true, and "node-resolver/3" if the country after this request is "RU" (FAILED_PRECONDITION "agent too old"
+	// otherwise); switching it off is always allowed.
 	NodeResolverEnabled *bool `protobuf:"varint,15,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3,oneof" json:"node_resolver_enabled,omitempty"`
 	// The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the
 	// request sets node_resolver_enabled = true, or moves a node that has the resolver on there (FAILED_PRECONDITION

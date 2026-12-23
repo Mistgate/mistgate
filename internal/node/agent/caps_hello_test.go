@@ -117,7 +117,7 @@ func TestHelloCapabilitiesAreTheWireValues(t *testing.T) {
 	// the values a platform may not list are cut from both sides when this one does not support them
 	cut := map[string]bool{}
 	if runtime.GOOS != "linux" {
-		cut[agentcap.NodeResolver], cut[agentcap.NodeResolverStandby], cut[agentcap.ResolverBlock] = true, true, true
+		cut[agentcap.NodeResolver], cut[agentcap.NodeResolverStandby], cut[agentcap.NodeResolverOpinion], cut[agentcap.ResolverBlock] = true, true, true, true
 	}
 	if !kernelDebugSupported() {
 		cut["debug/2"] = true

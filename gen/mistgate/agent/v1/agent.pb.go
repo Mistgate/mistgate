@@ -1957,6 +1957,7 @@ type Hello struct {
 	// "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
 	// ads and the agent fetches the list, NodeSettings.resolver_blocklist_sha256).
 	// "node-resolver/2" (NodeSettings.node_resolver_standby; StatsBatch.resolver and resolver_counters).
+	// "node-resolver/3" (checks a "no such name" without SOA with encrypted backup servers).
 	// "sub-mirror-serve/1": the agent can serve a subscription mirror (NodeSettings.sub_mirror, StatsBatch.sub_mirror;
 	// "sub-mirror/1" alone only keeps the records).
 	Capabilities []string `protobuf:"bytes,11,rep,name=capabilities,proto3" json:"capabilities,omitempty"`

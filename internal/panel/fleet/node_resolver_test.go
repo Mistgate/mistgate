@@ -93,7 +93,7 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	}
 
 	// A connected agent: a settings-only delta each way. The node is in Russia: on needs the confirmation.
-	c, _, initial := connectCaps(a, "resolver", agentcap.NodeResolver, agentcap.NodeResolverStandby)
+	c, _, initial := connectCaps(a, "resolver", agentcap.NodeResolver, agentcap.NodeResolverStandby, agentcap.NodeResolverOpinion)
 	if initial.Settings == nil || initial.Settings.NodeResolverEnabled {
 		t.Fatalf("initial settings = %v", initial.Settings)
 	}
@@ -160,6 +160,54 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	}
 	if params["node_resolver"] != "on" || params["node_resolver_was"] != "off" || params["fields"] != "node_resolver" {
 		t.Fatalf("audit = %v", params)
+	}
+}
+
+func TestNodeResolverInRussiaNeedsTheSecondOpinion(t *testing.T) {
+	x, a := newL3Env(t)
+	service := nodeService{x.f}
+	owner := auth.WithAdmin(x.ctx, store.Admin{ID: "adm_1", Role: store.RoleOwner})
+	connectCaps(a, "old", agentcap.NodeResolver, agentcap.NodeResolverStandby)
+	update := func(req *adminv1.UpdateNodeRequest) error {
+		req.NodeId = a.nodeID
+		_, err := service.UpdateNode(owner, connect.NewRequest(req))
+		return err
+	}
+	node := func() store.NodeRow {
+		t.Helper()
+		n, err := x.st.Node(x.ctx, a.nodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := x.st.UpdateNode(x.ctx, a.nodeID, store.NodePatch{CountryCode: ptr("RU")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, confirmed := range []bool{true, false} {
+		err := update(&adminv1.UpdateNodeRequest{NodeResolverEnabled: ptr(true), NodeResolverCountryConfirmed: confirmed})
+		if code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: agent too old" || node().NodeResolver || node().CountryCode != "RU" {
+			t.Fatalf("on in Russia (confirmed=%v): %v, node=%+v", confirmed, err, node())
+		}
+	}
+	if err := update(&adminv1.UpdateNodeRequest{CountryCode: ptr("de"), NodeResolverEnabled: ptr(true)}); err != nil || !node().NodeResolver {
+		t.Fatalf("out of Russia and on: %v", err)
+	}
+	if err := update(&adminv1.UpdateNodeRequest{NodeResolverEnabled: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	err := update(&adminv1.UpdateNodeRequest{CountryCode: ptr("ru"), NodeResolverEnabled: ptr(true), NodeResolverCountryConfirmed: true})
+	if code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: agent too old" || node().NodeResolver || node().CountryCode != "DE" {
+		t.Fatalf("move to Russia and on: %v, node=%+v", err, node())
+	}
+	if err := update(&adminv1.UpdateNodeRequest{NodeResolverEnabled: ptr(true), NodeResolverCountryConfirmed: true}); err != nil || !node().NodeResolver {
+		t.Fatalf("on in Germany: %v", err)
+	}
+	if err := update(&adminv1.UpdateNodeRequest{CountryCode: ptr("ru"), NodeResolverCountryConfirmed: true}); err != nil || node().CountryCode != "RU" || !node().NodeResolver {
+		t.Fatalf("move to Russia while on: %v", err)
+	}
+	if err := update(&adminv1.UpdateNodeRequest{NodeResolverEnabled: ptr(false)}); err != nil || node().NodeResolver {
+		t.Fatalf("off in Russia: %v", err)
 	}
 }
 
