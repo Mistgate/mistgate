@@ -185,6 +185,56 @@ func (h *Resolver) ask(ctx context.Context, q []byte, client string, tcp, block 
 	return h.coreFor(on).ExchangeBlocking(ctx, q, client, tcp, l)
 }
 
+// Names looks host up for a connection whose app sent the name and not an address (egress.NameLookup). It counts in the same
+// limits as the person's own DNS queries, and blocks nothing. A standby resolver is not asked.
+func (h *Resolver) Names(host, user string) (ips []netip.Addr, known, on bool) {
+	if !h.enabled() {
+		return nil, false, false
+	}
+	client := "u:" + user // as in ForUser
+	if user == "" {
+		client = h.client()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second) // the core's turn of 1 s and answer of 5 s
+	defer cancel()
+	var answers [2]dns.Msg
+	var wg sync.WaitGroup
+	for i, typ := range []uint16{dns.TypeA, dns.TypeAAAA} {
+		answers[i].Rcode = dns.RcodeServerFailure
+		wg.Go(func() {
+			q := new(dns.Msg)
+			q.SetQuestion(dns.Fqdn(host), typ)
+			wire, err := q.Pack()
+			if err != nil {
+				return
+			}
+			var m dns.Msg
+			if m.Unpack(h.ask(ctx, wire, client, true, false)) == nil {
+				answers[i] = m
+			}
+		})
+	}
+	wg.Wait()
+	for _, m := range answers {
+		for _, rr := range m.Answer {
+			var ip net.IP
+			switch a := rr.(type) {
+			case *dns.A:
+				ip = a.A
+			case *dns.AAAA:
+				ip = a.AAAA
+			}
+			if a, ok := netip.AddrFromSlice(ip); ok {
+				ips = append(ips, a.Unmap())
+			}
+		}
+	}
+	a, b := answers[0].Rcode, answers[1].Rcode
+	// IPv6 addresses alone are not enough when the question about IPv4 failed: the exit may have no IPv6.
+	known = a == dns.RcodeNameError || b == dns.RcodeNameError || a == dns.RcodeSuccess && (b == dns.RcodeSuccess || len(ips) > 0)
+	return ips, known, true
+}
+
 // isMagic reports whether addr is one of the resolver's own, and whether it is the blocking one.
 func isMagic(addr string) (ours, block bool) {
 	if !strings.HasSuffix(addr, ":53") {
@@ -208,10 +258,7 @@ func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e: e
 
 // ForUser makes all sessions of one person share the resolver's limits (see engine.ForUser).
 func (w *egressWrap) ForUser(id string) engine.Egress {
-	if !w.h.serves() {
-		return w // off, a connection costs nothing more
-	}
-	return &egressWrap{w.e, w.h, "u:" + id}
+	return &egressWrap{engine.ForUser(w.e, id), w.h, "u:" + id} // also while off: it may be switched on during a session
 }
 
 // client is the name a new session has in the resolver's limits.

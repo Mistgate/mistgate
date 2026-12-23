@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -1004,5 +1005,22 @@ func TestRoutedSubnetsFailClosedUntilReassertSucceeds(t *testing.T) {
 	}
 	if err := r.m.SetRoutedSubnets(ctx, nil); err == nil {
 		t.Fatal("a failed removal was forgotten")
+	}
+}
+
+func TestEgressAsksNamesForThePerson(t *testing.T) {
+	r := newRig(t)
+	var asked []string
+	r.m.o.Names = func(host, user string) ([]netip.Addr, bool, bool) {
+		asked = append(asked, host+" "+user)
+		return nil, true, true // no such name: nothing is dialled
+	}
+	bringUp(t, r)
+	e := engine.ForUser(r.m.Egress(), "alice")
+	e.TCP("a.example:80")
+	e.UDP("b.example:80")
+	e.CheckUDP("c.example:80")
+	if got := strings.Join(asked, ", "); got != "a.example alice, b.example alice, c.example alice" {
+		t.Fatal(got)
 	}
 }

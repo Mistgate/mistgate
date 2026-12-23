@@ -29,6 +29,10 @@ func (p personEgress) UDP(addr string) (engine.EgressUDP, error) {
 	p.calls <- "udp " + p.user
 	return p.Egress.UDP(addr)
 }
+func (p personEgress) CheckUDP(addr string) error {
+	p.calls <- "check " + p.user
+	return p.Egress.CheckUDP(addr)
+}
 
 func TestEgressIsAskedForThePerson(t *testing.T) {
 	r := newRig(t, "")
@@ -62,7 +66,10 @@ func TestEgressIsAskedForThePerson(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("udp echo timed out")
 	}
-	for _, want := range []string{"tcp usr_a", "udp usr_a"} {
+	if err := uc.Send([]byte("who"), udpEcho(t)); err != nil { // a second address in the session is checked
+		t.Fatal(err)
+	}
+	for _, want := range []string{"tcp usr_a", "udp usr_a", "check usr_a"} {
 		if got := <-calls; got != want {
 			t.Fatalf("egress was asked %q, want %q", got, want)
 		}
