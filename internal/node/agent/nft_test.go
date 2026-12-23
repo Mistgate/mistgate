@@ -54,6 +54,7 @@ func TestMissingNftIsSaidOnceAndWhenItIsBack(t *testing.T) {
 	h.panel.nextApply()
 
 	eventually(t, func() bool { return len(h.host.hops()) >= 5 }, "five sweeps with port hopping failing")
+	eventually(t, func() bool { return h.panel.hasEvent("nft_missing") }, "nft_missing event") // the sweeps do not wait until the panel has it
 	codes := h.panel.eventCodes()
 	if n := countCode(codes, "nft_missing"); n != 1 {
 		t.Fatalf("nft_missing was raised %d times, want once: %v", n, codes)
@@ -93,7 +94,8 @@ func TestOtherHopFailuresAreStillLogged(t *testing.T) {
 	h.panel.push(fullState(1, inb("inb_1", 20000, 29999, cred("crd_a"))))
 	h.panel.nextApply()
 	eventually(t, func() bool { return len(h.host.hops()) >= 3 }, "sweeps")
-	if h.panel.hasEvent("nft_missing") || !h.panel.hasEvent("hop_failed") || strings.Count(logs.String(), "port hopping not installed") < 2 {
+	eventually(t, func() bool { return h.panel.hasEvent("hop_failed") }, "hop_failed event")
+	if h.panel.hasEvent("nft_missing") || strings.Count(logs.String(), "port hopping not installed") < 2 {
 		t.Fatalf("events %v, log:\n%s", h.panel.eventCodes(), logs.String())
 	}
 }
@@ -125,6 +127,7 @@ func TestMissingNftOnTheTunnelFirewallIsSaidOnce(t *testing.T) {
 		return n
 	}
 	eventually(t, func() bool { return failures() >= 4 }, "four sweeps with the tunnel firewall failing")
+	eventually(t, func() bool { return x.panel.hasEvent("nft_missing") }, "nft_missing event")
 	if c := countCode(x.panel.eventCodes(), "nft_missing"); c != 1 {
 		t.Fatalf("nft_missing was raised %d times, want once: %v", c, x.panel.eventCodes())
 	}

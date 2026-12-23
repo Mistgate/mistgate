@@ -206,6 +206,13 @@ func TestNetworkTableBusyRetryIsQuiet(t *testing.T) {
 	}
 }
 
+// waitNetworkLog waits for the log line of a failure: a record goes to the journal first, so the panel can have it before the
+// log does.
+func waitNetworkLog(t *testing.T, logs *netstest.LogBuffer) {
+	t.Helper()
+	eventually(t, func() bool { return strings.Contains(logs.String(), "networks_table_unavailable") }, "the log line of the network table failure")
+}
+
 func TestPermanentNetworkFetchFailureWaitsForTargetChange(t *testing.T) {
 	first := testNetworkTableBytes(t, 64500)
 	second := testNetworkTableBytes(t, 64501)
@@ -216,12 +223,11 @@ func TestPermanentNetworkFetchFailureWaitsForTargetChange(t *testing.T) {
 	h.panel.settings.Store(networkSettings(first)) // Deliberately no bundle: FetchUpdate returns ErrPermanent.
 	h.start()
 	h.waitConnected()
-	eventually(t, func() bool {
-		return journalNetworkUnavailable(h.panel.statsSeen())
-	}, "permanent network table failure journal")
+	eventually(t, func() bool { return h.panel.hasJournal("networks_table_unavailable") }, "permanent network table failure journal")
 	if n := networkFetchCount(h.panel); n != 1 {
 		t.Fatalf("permanent fetch failure retried: fetch count=%d", n)
 	}
+	waitNetworkLog(t, logs)
 	if count := strings.Count(logs.String(), "networks_table_unavailable"); count != 1 {
 		t.Fatalf("permanent fetch failure log count=%d, want one", count)
 	}
@@ -248,11 +254,12 @@ func TestInvalidNetworkBundleNameStopsWithoutFetching(t *testing.T) {
 	h.panel.settings.Store(settings)
 	h.start()
 	h.waitConnected()
-	eventually(t, func() bool { return journalNetworkUnavailable(h.panel.statsSeen()) }, "invalid bundle name journal")
+	eventually(t, func() bool { return h.panel.hasJournal("networks_table_unavailable") }, "invalid bundle name journal")
 	time.Sleep(100 * time.Millisecond)
 	if n := networkFetchCount(h.panel); n != 0 {
 		t.Fatalf("invalid bundle name fetched %d times", n)
 	}
+	waitNetworkLog(t, logs)
 	if count := strings.Count(logs.String(), "networks_table_unavailable"); count != 1 {
 		t.Fatalf("invalid bundle name log count=%d, want one", count)
 	}
@@ -275,7 +282,7 @@ func TestMatchingMalformedCachedTableIsPermanentAndKeepsWorkingTable(t *testing.
 	h.panel.settings.Store(networkSettings(malformed))
 	h.start()
 	h.waitConnected()
-	eventually(t, func() bool { return journalNetworkUnavailable(h.panel.statsSeen()) }, "malformed matching cache journal")
+	eventually(t, func() bool { return h.panel.hasJournal("networks_table_unavailable") }, "malformed matching cache journal")
 	if got := h.a.nets.LoadedSHA(); got != oldSHA {
 		t.Fatalf("malformed target displaced the working table: loaded SHA=%q", got)
 	}
@@ -286,6 +293,7 @@ func TestMatchingMalformedCachedTableIsPermanentAndKeepsWorkingTable(t *testing.
 	if n := networkFetchCount(h.panel); n != 0 {
 		t.Fatalf("matching malformed cache was fetched/retried %d times", n)
 	}
+	waitNetworkLog(t, logs)
 	if count := strings.Count(logs.String(), "networks_table_unavailable"); count != 1 {
 		t.Fatalf("matching malformed cache log count=%d, want one", count)
 	}
@@ -296,18 +304,6 @@ func TestMatchingMalformedCachedTableIsPermanentAndKeepsWorkingTable(t *testing.
 		t.Fatalf("apply a new valid table target: %+v", result)
 	}
 	eventually(t, func() bool { return h.a.nets.LoadedSHA() == fileSHA(good) }, "new valid table after permanent cache failure")
-}
-
-func journalNetworkUnavailable(batch *pb.StatsBatch) bool {
-	if batch == nil {
-		return false
-	}
-	for _, entry := range batch.GetJournal() {
-		if entry.GetAttrs()["code"] == "networks_table_unavailable" {
-			return true
-		}
-	}
-	return false
 }
 
 func TestNetworkCountersAreTakenOnlyAcrossUTCWindowBoundary(t *testing.T) {
