@@ -2,7 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAddNode } from "@/components/add-node";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/notice";
 import { Pending, QueryError } from "@/components/ui/query-error";
 import { GenerateMode } from "@/gen/mistgate/admin/v1/awg_pb";
@@ -35,10 +35,10 @@ import type { Problem } from "./schema-form";
 import { askNode, rowOf, type Asked, type Fix, type NodeIn } from "./wizard-check";
 import { Gl, P } from "./wizard-bits";
 import { DoneStep } from "./wizard-done";
-import { autoNameOf, glyphOf, portValid, taskById, taskOfProtocol, taskSettings, taskTitle, tasks, toneOf, withCdnHost, type TaskId } from "./wizard-model";
+import { autoNameOf, glyphOf, netOf, portValid, taskById, taskOfProtocol, taskSettings, taskTitle, tasks, toneOf, withCdnHost, type TaskId } from "./wizard-model";
 import { NodesStep, type NodeVM } from "./wizard-nodes";
 import { PeopleStep, type GroupVM } from "./wizard-people";
-import { runDone, runSending, useRun, type RunState } from "./wizard-run";
+import { runDone, useRun, type RunState } from "./wizard-run";
 import { SettingsStep } from "./wizard-settings";
 import { TaskStep } from "./wizard-task";
 import "./profile-new.css";
@@ -312,7 +312,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const everyone = gs.length === 0 && groupOn("");
   const people = chosenGroups.reduce((a, g) => a + g.userCount + g.extraUserCount, 0);
   const way = info ? wayOf(info.id, [{ id: info.id, apps: info.apps }]) : "sub";
-  const deliv = !info ? "" : wg ? t("wiz.deliv.wg") : dns ? t("wiz.deliv.dns") : isMist(info.id) ? t("wiz.deliv.mist") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
+  const deliv = !info ? "" : wg ? t("wiz.wg.leftSub") : dns ? t("wiz.deliv.dns") : isMist(info.id) ? t("wiz.deliv.mist") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
   const touchedGroups = Object.keys(groupPick).length > 0;
   const appWords = !info ? "" : wg ? protocolName("wg") : dns ? t("dnst.appIn") : isMist(info.id) ? t("profiles.appMist") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
   const quoted = (list: typeof gs) => list.map((g) => t("common.quoted", { name: g.name })).join(", ");
@@ -332,7 +332,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
       protocol: info.id,
       name,
       settingsJson,
-      groups: chosenGroups.map((g) => ({ id: g.id, name: g.name })),
+      groups: chosenGroups.map((g) => ({ id: g.id, name: g.name, color: g.color })),
       everyone,
       nodes: chosen.map((v) => {
         const n = live.find((x) => x.id === v.id)!;
@@ -394,13 +394,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
               : people > 0
                 ? `${t.n("wiz.ppl", people)} · ${t.n("wiz.nodesN", nodesN)}`
                 : t("wiz.bar.noGroups", { nodes: t.n("wiz.nodesN", nodesN) })
-            : done
-              ? t("wiz.bar.done")
-              : run.profile.phase === "busy"
-                ? t("wiz.run.making")
-                : runSending(run)
-                  ? t("wiz.run.putting")
-                  : t("wiz.bar.running");
+            : "";
   const nextText = step === 4 ? (nodesN > 0 ? t.n("wiz.create", nodesN) : t("wiz.createBare")) : t("wiz.go");
   const nextOff = step === 2 && errs2;
   const strip = [1, 2, 3, 4, 5].map((n) => ({ n, cls: step > n || (n === 5 && done) ? "pw-done" : step === n ? "pw-cur" : "" }));
@@ -460,13 +454,19 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
       )}
       {step === 3 && info && <NodesStep t={t} name={name} nodes={nodesOn} allOn={allOn} onAll={pickAll} onPick={(id) => !nodesOn.find((v) => v.id === id)?.row.need && setPicked((p) => ({ ...p, [id]: !nodesOn.find((v) => v.id === id)!.on }))} onFix={(id, f) => setFixes((x) => ({ ...x, [id]: { ...x[id], ...f } }))} onAlt={onAlt} onAdd={() => addNode()} />}
       {step === 4 && info && <PeopleStep t={t} name={name} groups={groupVMs} sum={people} deliv={deliv} notes={notes} onPick={(id) => setGroupPick((p) => ({ ...p, [id]: !groupOn(id) }))} />}
-      {step === 5 && (
+      {step === 5 && info && (
         <DoneStep
           t={t}
+          proto={wg ? "wg" : info.id}
+          glyph={task.id === "own" ? glyphOf(info.id) : task.glyph}
+          tone={task.id === "own" ? toneOf(info.id) : task.tone}
           name={name}
+          port={dns ? "53" : portText}
+          net={netOf(info.id)}
           run={run}
+          ccOf={(id) => live.find((n) => n.id === id)?.countryCode ?? ""}
           deliv={deliv}
-          wg={wg}
+          onDone={leave}
           onRetry={(id, f) => void real.retry(id, f)}
           onFix={() => {
             // the profile was refused: its fields are marked on the settings step
@@ -476,35 +476,21 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
         />
       )}
 
-      <div className="pw-bar">
-        <span>{bar}</span>
-        {step > 1 && step < 5 && (
-          <Button size="lg" onClick={prev}>
-            <Gl d={P.back} />
-            {t("wiz.prev")}
-          </Button>
-        )}
-        {done && run.profile.id && (
-          <AppLink to="/profiles/$id" params={{ id: run.profile.id }} className={buttonClass("secondary", "lg")}>
-            {t("wiz.open")}
-          </AppLink>
-        )}
-        {done && wg && run.profile.id && (
-          <AppLink to="/users" className={buttonClass("primary", "lg")}>
-            {t("wiz.wg.toUsers")}
-          </AppLink>
-        )}
-        {done && !(wg && run.profile.id) && (
-          <Button variant="primary" size="lg" onClick={leave}>
-            {t("wiz.done")}
-          </Button>
-        )}
-        {step < 5 && (
+      {/* the last step has its buttons in its card */}
+      {step < 5 && (
+        <div className="pw-bar">
+          <span>{bar}</span>
+          {step > 1 && (
+            <Button size="lg" onClick={prev}>
+              <Gl d={P.back} />
+              {t("wiz.prev")}
+            </Button>
+          )}
           <Button variant="primary" size="lg" className="pw-go" aria-disabled={nextOff} onClick={next}>
             {nextText}
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       <ConfirmModal
         open={leaving || blocker.status === "blocked"}
