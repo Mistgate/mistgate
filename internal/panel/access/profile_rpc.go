@@ -1544,6 +1544,16 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 			warnings = append(warnings, w)
 		}
 	}
+	if oldEnabled && oldErr == nil && (!in.Enabled || oldSpec.Listen.Port != spec.Listen.Port) {
+		// a subscription host or a mirror brings a site of its own to its port
+		role, err := s.reservedRelayPort(ctx, f.Node.ID, oldSpec.Listen.Network, oldSpec.Listen.Port)
+		if err != nil {
+			return nil, err
+		}
+		if w := shareLeft(f.Node.Name, oldSpec, others); w != nil && role == "" {
+			warnings = append(warnings, w)
+		}
+	}
 	if m.ValidateOnly {
 		return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings,
 			FreePort: uint32(freePortFor(spec, others, portChecks[f.Node.ID], s.now()))}), nil

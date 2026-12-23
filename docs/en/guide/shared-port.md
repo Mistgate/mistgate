@@ -86,7 +86,7 @@ Every new name costs a certificate. Let's Encrypt limits new certificates per re
 3. **Put beside on 443** puts the name into the **Domain (SNI)** field and runs the check again. If it passes (or when the name was free from the start), the dialog says who restarts (the service that stood alone on the port; its open connections reconnect), which name the new service answers to, and shows the DNS record.
 4. Add the record, then press **Add** or **Save**.
 
-The warnings you may see before the click: `tcp_port_shared` (the port is shared, who is the default, who restarts) and `share_two_faces`. The refusals are `sni_taken`, `share_needs_site`, `share_unsupported` and `share_agent_old`; the dialog words each of them and offers a free port when there is one.
+The warnings you may see before the click: `tcp_port_shared` (the port is shared, who is the default, who restarts), `share_two_faces`, and `share_default_lost` when a server that moves away or is switched off was the only one there with the node's own site: the services left cannot share the port, and only one of them runs. The refusals are `sni_taken`, `share_needs_site`, `share_unsupported` and `share_agent_old`; the dialog words each of them and offers a free port when there is one.
 
 ### With MCP
 

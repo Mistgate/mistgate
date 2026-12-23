@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // nodePortArg is the port of one profile on one node (Inbound.port_override).
@@ -75,21 +76,16 @@ func prepareNodePorts(items []nodePortArg, inbounds []*adminv1.Inbound) ([]nodeP
 	return changed, nil
 }
 
-// sharesTCP: the protocols whose services can stand together on one TCP port of a node.
-func sharesTCP(protocol string) bool {
-	return protocol == "vless" || protocol == "trusttunnel" || protocol == "mtproto"
-}
-
 // restartedNeighbour is the server the node starts again because in comes to the port or leaves it: the only other one there ("" = none).
-// Two or more stay behind the front they share already.
+// Two or more stay behind the front they share already; when they cannot, the panel warns (share_default_lost).
 func restartedNeighbour(in *adminv1.Inbound, port uint32, inbounds []*adminv1.Inbound) string {
 	name, n := "", 0
 	for _, other := range inbounds {
-		if other.GetId() != in.GetId() && other.GetEnabled() && other.GetPort() == port && sharesTCP(other.GetProtocol()) {
+		if other.GetId() != in.GetId() && other.GetEnabled() && other.GetPort() == port && plugin.SharesTCPPort(other.GetProtocol()) {
 			name, n = other.GetProfileName(), n+1
 		}
 	}
-	if n != 1 || !sharesTCP(in.GetProtocol()) {
+	if n != 1 || !plugin.SharesTCPPort(in.GetProtocol()) {
 		return ""
 	}
 	return name
@@ -101,7 +97,7 @@ func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, i
 		return nil, nil
 	}
 	var facts []Fact
-	taken := map[uint32]bool{}
+	taken, shared := map[uint32]bool{}, map[uint32]bool{}
 	awg, other, relayed := false, false, false
 	relays, err := c.cl.Relay.ListRelays(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.ListRelaysRequest{NodeId: node}))
 	if err != nil {
@@ -123,6 +119,14 @@ func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, i
 			return nil, fmt.Errorf("two servers of this plan get port %d: change them in separate plans", after)
 		}
 		taken[after] = true
+		if plugin.SharesTCPPort(now.GetProtocol()) {
+			for _, port := range []uint32{now.GetPort(), after} {
+				if shared[port] {
+					return nil, fmt.Errorf("two servers of this plan stand on TCP port %d now or after it, and what happens to the others there depends on both: change them in separate plans", port)
+				}
+				shared[port] = true
+			}
+		}
 		from, to := strconv.FormatUint(uint64(now.GetPort()), 10), strconv.FormatUint(uint64(after), 10)
 		facts = append(facts, Fact{Key: "profile_name", Value: nm(now.GetProfileName()), Untrusted: true}, changeFact("port", from+" -> "+to, from, to))
 		if w := profileWarnings(r.Msg.GetWarnings()); len(w) > 0 {
@@ -147,7 +151,7 @@ func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, i
 		facts = append(facts, codedFact("port_effect", "the server restarts; an AmneziaWG key connects to this node again only after it is downloaded again and added to the app; the panel marks every key of the profile as outdated, on its other nodes too: there the old keys keep working, but the person's page and the notices ask for a new one; apps with a subscription need only a refresh", "port_effect_awg"))
 	}
 	if relayed { // the check of a relay is of the exit's port: with a new one it counts as unchecked
-		facts = append(facts, codedFact("port_effect", "the relays to this server leave the subscriptions for a few minutes, until the panel has checked them again; people who connect through a relay need no refresh", "port_effect_relay"))
+		facts = append(facts, codedFact("port_effect", "the relays to this server leave the subscriptions until they are checked again; the panel does it itself within minutes, except for TrustTunnel and Mist: run relay_check for those; a relay that is in an app already keeps working", "port_effect_relay"))
 	}
 	if allowLossy { // the panel may run the check only when the port is saved, after this card
 		facts = append(facts, codedFact("warning", "the port is saved even if the check finds that it loses UDP packets", "port_lossy_allowed"))
@@ -193,11 +197,12 @@ func nodePortError(err error) error {
 		hint = "; the port is taken on this node"
 	case "port_lossy":
 		hint = "; the check found that this port loses UDP packets, allow_lossy_port saves it anyway"
-	default:
-		return err
 	}
 	if free := out.Params["free"]; free != "" && free != "0" {
 		hint += "; port " + free + " is free here"
+	}
+	if hint == "" {
+		return err
 	}
 	return &outcomeError{msg: err.Error() + hint, out: out}
 }

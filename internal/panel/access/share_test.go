@@ -284,3 +284,68 @@ func TestShareRefusalOfAServiceWithNoName(t *testing.T) {
 		t.Fatalf("a relay is a peer: %v", peers)
 	}
 }
+
+// The service whose site strangers were shown leaves the shared port: the two that stay show other sites and cannot share it. The
+// panel says so before and after it is saved, and is silent when the port is still fine or was not shared.
+func TestLeavingASharedPortWarnsAboutTheOnesLeft(t *testing.T) {
+	f := newShareFix(t, shareCaps)
+	tt := f.mustAdd(f.profileOf("trusttunnel", "tt", ttOn443Name), "")
+	update := func(when string, m *adminv1.UpdateInboundRequest, want string) {
+		t.Helper()
+		m.InboundId = tt
+		for _, m.ValidateOnly = range []bool{true, false} {
+			r, err := f.s.UpdateInbound(f.ctx, req(m))
+			if err != nil {
+				t.Fatalf("%s: %v", when, err)
+			}
+			got := ""
+			for _, w := range r.Msg.Warnings {
+				if w.Code == "share_default_lost" {
+					got = w.Params["node"] + " " + w.Params["port"] + " " + w.Params["profiles"]
+				}
+			}
+			if got != want {
+				t.Errorf("%s (validate %v): %q, want %q", when, m.ValidateOnly, got, want)
+			}
+		}
+	}
+	move := func(port uint32) *adminv1.UpdateInboundRequest {
+		return &adminv1.UpdateInboundRequest{PortOverride: &port}
+	}
+	on := func(v bool) *adminv1.UpdateInboundRequest { return &adminv1.UpdateInboundRequest{Enabled: &v} }
+	update("it stood alone", move(8443), "")
+	update("back", move(0), "")
+	other := f.mustAdd(f.profileOf("vless", "other", otherSite), "")
+	update("one is left", move(8443), "")
+	update("back beside one", move(0), "")
+	f.mustAdd(f.profileOf("mtproto", "telegram", mtSite), "")
+	update("the same port", &adminv1.UpdateInboundRequest{DirectInSubscriptions: new(false)}, "")
+	profiles := "other, telegram"
+	if ls, _, err := f.s.nodeInbounds(f.ctx, f.node, tt); err != nil {
+		t.Fatal(err)
+	} else if ls[0].spec.ID > ls[1].spec.ID == (ls[0].profile == "other") { // the routes come by id
+		profiles = "telegram, other"
+	}
+	update("two are left", move(8443), "de1 443 "+profiles)
+	update("back beside two", move(0), "")
+	update("switched off", on(false), "de1 443 "+profiles)
+	update("moved while it is off", move(8443), "")
+	update("back while it is off", move(0), "")
+	update("switched on", on(true), "")
+	f.s.SetSubHostRoles(func(string) (plugin.SubHostRole, bool) {
+		return plugin.SubHostRole{Names: []string{"sub.example.com"}, SiteName: "site.example.com"}, true
+	})
+	update("the subscription host shows its own site", move(8443), "")
+	f.s.SetSubHostRoles(nil)
+	update("back again", move(0), "")
+	f.sql(`UPDATE inbound SET enabled = 0 WHERE id = ?`, other)
+	update("one of the two is off", move(8443), "")
+	f.sql(`UPDATE inbound SET enabled = 1 WHERE id = ?`, other)
+	update("back beside both", move(0), "")
+	own := f.mustAdd(f.profileOf("vless", "own", reality443), "")
+	update("another service with the node's site stays", move(8443), "")
+	third := f.mustAdd(f.profileOf("vless", "third", `{"port":443,"reality":{"target":"www.example.com:443"}}`), "")
+	f.sql(`UPDATE inbound SET enabled = 0 WHERE id = ?`, own)
+	tt = third
+	update("the port could not be shared before either", move(8443), "")
+}

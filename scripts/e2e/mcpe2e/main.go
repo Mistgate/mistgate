@@ -1279,7 +1279,7 @@ func (e *env) scenario() {
 }
 
 // nodePort moves a profile that is on the node to another port through node_update: a taken port is refused with a free one, the new one
-// waits for the owner and is the port the node gets.
+// waits for the owner and is what the panel has for the node then (no agent runs here).
 func (e *env) nodePort(ad *sdk.ClientSession) {
 	defaults := ""
 	_, b := e.owner("ProfileService", "ListProtocols", map[string]any{}, false)

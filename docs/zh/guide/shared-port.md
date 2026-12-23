@@ -70,7 +70,7 @@ description: VLESS、TrustTunnel 和 MTProto 如何按客户端请求的名称�
 3. **并排放在 443** 会把名称填入**域名 (SNI)** 字段，并重新检查。通过后（或者名称一开始就空闲），对话框会说明谁会重启（原本独占端口的服务；其已打开的连接会重新连接）、新服务响应哪个名称，并显示 DNS 记录。
 4. 添加记录，然后点击**添加**或**保存**。
 
-点击前可能出现的警告：`tcp_port_shared`（端口共用、谁是默认服务、谁会重启）和 `share_two_faces`。拒绝有 `sni_taken`、`share_needs_site`、`share_unsupported` 和 `share_agent_old`；对话框会逐一说明，并在有空闲端口时提供它。
+点击前可能出现的警告：`tcp_port_shared`（端口共用、谁是默认服务、谁会重启）、`share_two_faces`，以及 `share_default_lost`（移走或关闭的服务器是该端口上唯一展示节点自己站点的服务：剩下的服务无法共用端口，只有一个能运行）。拒绝有 `sni_taken`、`share_needs_site`、`share_unsupported` 和 `share_agent_old`；对话框会逐一说明，并在有空闲端口时提供它。
 
 ### 通过 MCP
 

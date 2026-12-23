@@ -129,6 +129,31 @@ func suggestShareName(address string, specs []plugin.InboundSpec) string {
 	return ""
 }
 
+// shareLeft is what the admin should know when old leaves its TCP port (it moves or is switched off): the services left there could
+// share the port only with its site, which strangers were shown, and now one of them alone gets the port. nil when they still can,
+// when at most one is left, and when they could not share it before either.
+func shareLeft(node string, old plugin.InboundSpec, others []nodeListen) *adminv1.StatusReason {
+	left := enabledSpecs(others, old.ID)
+	port := old.Listen.Port
+	if !plugin.TCPSharePlan(append(slices.Clone(left), old))[port].Front() {
+		return nil
+	}
+	share := plugin.TCPSharePlan(left)[port]
+	if len(share.Routes) < 2 || share.Front() {
+		return nil
+	}
+	var names []string
+	for _, r := range share.Routes {
+		for _, o := range others {
+			if o.spec.ID == r.ID {
+				names = append(names, o.profile)
+			}
+		}
+	}
+	return &adminv1.StatusReason{Code: "share_default_lost", Params: map[string]string{
+		"node": node, "port": strconv.Itoa(int(port)), "profiles": strings.Join(names, ", ")}}
+}
+
 func protocolOf(id string, spec plugin.InboundSpec, peers []nodeListen) string {
 	if id == spec.ID {
 		return spec.Protocol

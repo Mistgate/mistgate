@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -456,10 +457,12 @@ type world struct {
 	inboundDirect map[string]bool
 	inboundPorts  map[string]uint32 // the port override UpdateInbound stored, by inbound (tools_node_port_test.go)
 	inboundOff    map[string]bool   // the inbound is switched off
+	nodeUpdateErr error             // UpdateNode answers with it
 	onPortSaved   func(id string)   // called when a port is saved, under the lock
 	sharedTCP     bool              // a TrustTunnel server shares TCP 443 with inb_vl
 	inboundCDN    bool              // inb_1 is behind a CDN
 	inboundPublic uint32            // its public port
+	profilePort   uint32            // the port of its profile, when it is not 443
 	// portRefusals is what UpdateInbound answers to a port: at once, or only when it is saved (the UDP check runs then)
 	portRefusals, portSaveRefusals map[uint32]error
 
@@ -765,6 +768,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 	for _, in := range inbounds {
 		if in.GetId() == "inb_1" {
 			in.PublicPort = w.inboundPublic
+			in.Port = cmp.Or(w.profilePort, in.Port)
 		}
 		in.Enabled = in.Enabled && !w.inboundOff[in.GetId()]
 		if over := w.inboundPorts[in.GetId()]; over != 0 {
@@ -801,6 +805,9 @@ func (w *world) UpdateNode(_ context.Context, r *connect.Request[adminv1.UpdateN
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.nodeUpdateReq = append(w.nodeUpdateReq, proto.Clone(r.Msg).(*adminv1.UpdateNodeRequest))
+	if w.nodeUpdateErr != nil {
+		return nil, w.nodeUpdateErr
+	}
 	prev := w.nodePatches[r.Msg.GetNodeId()]
 	if prev == nil {
 		prev = &adminv1.UpdateNodeRequest{NodeId: r.Msg.GetNodeId()}

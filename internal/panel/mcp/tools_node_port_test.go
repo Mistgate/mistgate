@@ -86,6 +86,14 @@ func TestNodeUpdatePortPlanIsStaleAfterAnotherPortChange(t *testing.T) {
 		}
 		e.w.inboundPorts["inb_1"] = 0
 	}
+	// the profile's own port moves with the profile, no override says it
+	p := planOf(t, s, "node_update", portArgs("inb_1", 2053))
+	approvePlan(t, e, p)
+	e.w.profilePort = 9000
+	if got := applyError(t, s, "node_update", p.ConfirmToken); !strings.Contains(got, "make a new plan") {
+		t.Errorf("the profile's port after the plan: %s", got)
+	}
+	e.w.profilePort = 0
 	// each of these would have refused the plan, or changes what it said
 	for name, change := range map[string]func(on bool){
 		"switched off": func(on bool) { e.w.inboundOff["inb_1"] = on },
@@ -288,12 +296,82 @@ func TestNodeUpdatePortRefusedOnSave(t *testing.T) {
 		t.Fatalf("lossy apply: %+v", last)
 	}
 
+	// edited by somebody at the very moment of the save
+	p = planOf(t, s, "node_update", portArgs("inb_vl", 2083))
+	approvePlan(t, e, p)
+	e.w.inboundStale = true
+	if got := applyError(t, s, "node_update", p.ConfirmToken); !strings.Contains(got, "make a new plan") {
+		t.Errorf("a stale save: %s", got)
+	}
+	e.w.inboundStale = false
+
 	// the check could not run: saved, and the owner's screen says so
 	e.w.inboundWarnings = []*adminv1.StatusReason{{Code: "port_unchecked"}}
-	p = planOf(t, s, "node_update", portArgs("inb_vl", 2083))
+	e.w.onPortSaved = func(id string) {
+		if id == "inb_1" { // the second one: only the first is warned about
+			e.w.inboundWarnings = nil
+		}
+	}
+	p = planOf(t, s, "node_update", portArgs("inb_vl", 2083, "inb_1", 2087))
 	approvePlan(t, e, p)
 	applyOf(t, s, "node_update", p.ConfirmToken)
 	if out := storedPlan(t, e, p.PlanID).OutcomeCode; out != "node_updated_port_unchecked" {
 		t.Errorf("an unchecked port: %+v", out)
+	}
+}
+
+// The ports are saved, then another write of the plan fails: the answer and the owner's screen say a part is in place.
+func TestNodeUpdateSaysPortsAreSavedWhenALaterStepFails(t *testing.T) {
+	for step, extra := range map[string]map[string]any{
+		"name":    {"name": "de9"},
+		"direct":  {"direct_in_subscriptions": []any{map[string]any{"inbound_id": "inb_1", "included": true}}},
+		"reality": {"reality_target": []any{map[string]any{"inbound_id": "inb_vl", "target": "site.example.com:443"}}},
+	} {
+		e := newTestEnv(t)
+		e.w.reality = true
+		_, admin := e.token(ProfileAdmin)
+		s := e.session(admin)
+		args := portArgs("inb_1", 2053)
+		for k, v := range extra {
+			args[k] = v
+		}
+		p := planOf(t, s, "node_update", args)
+		approvePlan(t, e, p)
+		e.w.nodeUpdateErr = connect.NewError(connect.CodeUnavailable, errors.New("busy"))
+		e.w.onPortSaved = func(string) { e.w.inboundStale = true }
+		got := applyError(t, s, "node_update", p.ConfirmToken)
+		if out := storedPlan(t, e, p.PlanID).OutcomeCode; out != "node_ports_partial" || !strings.Contains(got, "already saved from this plan: 1 port") {
+			t.Errorf("%s: %s, %s", step, out, got)
+		}
+	}
+}
+
+func TestNodeUpdatePortLimitsAndSharedPorts(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.reality, e.w.sharedTCP = true, true
+	_, admin := e.token(ProfileAdmin)
+	s := e.session(admin)
+	var many []any
+	for i := range maxPortChanges + 1 {
+		many = append(many, "inb_1", 2053+i)
+	}
+	if out := mustFail(t, s, "node_update_plan", portArgs(many...)); !strings.Contains(out, "at most 6") {
+		t.Errorf("too many: %s", out)
+	}
+	// both leave 443, and the second comes to the port the first leaves: the panel judged each alone
+	for name, args := range map[string]map[string]any{"both leave": portArgs("inb_vl", 2053, "inb_tt", 2083), "one leaves, one stays": portArgs("inb_tt", 8443, "inb_vl", 2053)} {
+		if out := mustFail(t, s, "node_update_plan", args); !strings.Contains(out, "TCP port 443") || !strings.Contains(out, "separate plans") {
+			t.Errorf("%s: %s", name, out)
+		}
+	}
+	planOf(t, s, "node_update", portArgs("inb_1", 2053, "inb_vl", 2083)) // UDP 443 and TCP 443 have nothing to do with each other
+
+	e.w.portRefusals = map[uint32]error{8443: connect.NewError(connect.CodeFailedPrecondition, errors.New("sni_taken: free=2087&name=de1.example.com&node=de1&port=8443&profile=Other"))}
+	if out := mustFail(t, s, "node_update_plan", portArgs("inb_vl", 8443)); !strings.Contains(out, "port 2087 is free here") {
+		t.Errorf("a refusal of a shared port: %s", out)
+	}
+	e.w.relay.find("rly_1").Enabled = false
+	if p := planOf(t, s, "node_update", portArgs("inb_1", 2053)); hasFact(p.Facts, "port_effect_relay") {
+		t.Error("a relay that is off is on the card")
 	}
 }

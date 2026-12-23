@@ -1434,8 +1434,12 @@ func profileDeployFailure(step string, err error, completed profileDeployProgres
 	if out.Code == "" {
 		out.Code = "profile_deploy_failed"
 	}
+	code := out.Code
+	if (code == "port_lossy" || code == "port_taken") && completed.completed() > 0 {
+		out.Code = "profile_deploy_failed" // the words of the port alone would hide from the owner that a part is applied
+	}
 	out.Params = map[string]string{"step": step, "completed_steps": strconv.Itoa(completed.completed())}
-	msg := "Profile deployment failed during " + step + " (panel code " + out.Code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
+	msg := "Profile deployment failed during " + step + " (panel code " + code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
 	if out.Code == "changed_since_plan" {
 		msg = "Profile deployment stopped during " + step + " (panel code " + out.Code + ") because a planned target changed or disappeared after " + strconv.Itoa(completed.completed()) + " completed steps."
 	}
