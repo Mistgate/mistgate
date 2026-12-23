@@ -70,7 +70,7 @@ Every change first asks the server what it does and shows the answer: the profil
 | Protocol | Hysteria2 (and AmneziaWG for apps on the mihomo core) | AmneziaWG |
 | What the person adds | One link for every device | A key of its own on each device |
 | Updates | The app refreshes the link by itself | A key is imported again by hand |
-| Switch on the user | the switch named after the link apps ("Happ", or the app names set in Subscriptions) | **AmneziaVPN** |
+| Switch on the user | the switch named after the link apps ("Happ", or the app names set in Subscriptions) | **AmneziaVPN and WireGuard keys** |
 
 Both are offered on the person's page side by side. At least one of the two switches stays on. A third switch, **Telegram proxy**, is separate: it adds a Telegram key and links on top of them (see [Telegram proxy](#telegram-proxy)). See [Subscriptions](subscriptions.md), [AmneziaWG](amneziawg.md), [MTProto](mtproto.md) and [User page](user-page.md).
 
@@ -141,7 +141,7 @@ The API takes many users in one call too. See [API](../reference/api.md).
 | **Resets** | **Monthly** | Under **More**: **Daily**, **Weekly**, **Monthly** or **Never**. See [Quota periods](#quota-periods). |
 | **Term** | 30 days | Ready values 30 days, 90 days, a year and **no expiry**, or **Other** with steps of 5 days. Access pauses afterwards. |
 | **Devices** | 5 | 1–100: how many devices can connect. |
-| **Apps in the subscription** | what the group gives | The link-app switch and **AmneziaVPN**. Until you touch them, they follow the group: a way the group gives nothing for starts off, with the reason under it. **Telegram proxy** is off by default and is not part of this choice: it is an addition, see [Telegram proxy](#telegram-proxy). |
+| **Apps in the subscription** | what the group gives | The link-app switch and **AmneziaVPN and WireGuard keys**. Until you touch them, they follow the group: a way the group gives nothing for starts off, with the reason under it. **Telegram proxy** is off by default and is not part of this choice: it is an addition, see [Telegram proxy](#telegram-proxy). |
 | **All nodes** | on | New nodes are added by themselves. Off: tick nodes; new nodes will not be added. Switching it on keeps the nodes you ticked, so switching it off again brings them back. |
 | **More** | folded | **DNS**: a preset of the user's own, inherited when empty (see [DNS](dns.md)). **Speed limits**: **Speed per person** and **Speed per device**, both without a limit by default (see [Limits](#limits)). **Resets**, see above. |
 
@@ -197,7 +197,7 @@ The **⋯** menu of an app on the link:
 
 The switch **Telegram proxy** gives the person the [MTProto](mtproto.md) servers of their group, for the Telegram app only.
 
-- Turning it on makes the person's **Telegram key** at once, in the user form or on the card; turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN** stays on.
+- Turning it on makes the person's **Telegram key** at once, in the user form or on the card; turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN and WireGuard keys** stays on.
 - The key is one secret for every MTProto server of the person. It appears among the devices as **Telegram proxy**, and it does **not** count against the device limit: it never takes a place and never fails for want of room.
 - The block **Telegram proxy** on the card shows the links (**Open in Telegram**, copy, a QR code) and has **Re-issue** and **Revoke**. Their effect is on [MTProto](mtproto.md#re-issue-and-revoke).
 - The links are not part of the subscription. The person finds them on their page ([User page](user-page.md#telegram-proxy-and-trusttunnel)).
@@ -208,7 +208,7 @@ The switch **TrustTunnel** gives the person the [TrustTunnel](trusttunnel.md) se
 
 The [DNS tunnel](dns-tunnel.md) has no switch of its own: it rides on the **Mistgate app** row, because no other app can use it.
 
-- Turning it on makes the person's key at once when the person is active; otherwise the card has **Issue key**. Turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN** stays on.
+- Turning it on makes the person's key at once when the person is active; otherwise the card has **Issue key**. Turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN and WireGuard keys** stays on.
 - The key is a device of kind key and **counts against the device limit**, like an AmneziaVPN key. At the limit **Issue key** is refused with the device-limit error; a disabled person gets no key. For a disabled or expired person the key is suspended and the links stop working until the access is back.
 - The block **TrustTunnel** on the card shows the links (a QR code, **Copy**) and has **Issue key** and **Revoke key**. A server with a self-signed certificate has no link.
 - The links are not part of the subscription. The person finds them on their page ([User page](user-page.md#telegram-proxy-and-trusttunnel)).
