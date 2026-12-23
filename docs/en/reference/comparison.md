@@ -30,7 +30,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 
 ## Where the others are ahead
 
-- **Protocols.** VMess, Trojan, Shadowsocks, TUIC and plain WireGuard are in most other panels. Mistgate has Hysteria2, VLESS (REALITY over XHTTP or TCP with Vision; TLS over XHTTP or WebSocket, direct or behind a CDN), AmneziaWG and, experimental, MTProto for the Telegram app only and TrustTunnel (a VPN over HTTPS with official apps).
+- **Protocols.** VMess, Trojan, Shadowsocks and TUIC are in most other panels. Mistgate has Hysteria2, VLESS (REALITY over XHTTP or TCP with Vision; TLS over XHTTP or WebSocket, direct or behind a CDN), AmneziaWG, plain WireGuard for routers and NAS and, experimental, MTProto for the Telegram app only and TrustTunnel (a VPN over HTTPS with official apps).
 - **Subscription formats.** Others serve Xray JSON, sing-box, Clash, Stash or Outline. Mistgate serves a URI list, Mihomo YAML, Xray JSON, sing-box JSON and AmneziaVPN keys; not every profile fits every format, see [what works where](../guide/subscriptions/link.md#what-works-where).
 - **Community and maturity.** 3x-ui has about 47.7k GitHub stars, s-ui about 10.0k, Hiddify Manager about 9.3k. Mistgate is a new project in early releases.
 - **Device limits.** 3x-ui, PasarGuard and Remnawave limit devices by HWID. Mistgate does too, and gives each device its own keys, online status and traffic, so one device can be removed or blocked without touching the others.
@@ -55,7 +55,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 | VMess, Trojan, Shadowsocks | no | yes | yes | yes | partial: Trojan and Shadowsocks; VMess not listed | yes | yes |
 | Hysteria2 | yes | yes | ? | yes | partial: in Xray JSON client configs only | yes | yes |
 | TUIC | no | yes (v5) | ? | partial: a sing-box core, in the source only | no (not in the source) | yes | yes |
-| WireGuard | no | yes | ? | yes | partial: core-level setup only | yes | yes |
+| WireGuard | yes: a `.conf` file or a QR code per device, issued by the owner | yes | ? | yes | partial: core-level setup only | yes | yes |
 | AmneziaWG | yes: 2.0 and 3.1, a key per device | yes: 3.1 in userspace | ? | no (not in the source) | no (not in the source) | no (not in the source) | no (not in the source) |
 | MTProto (Telegram proxy) | experimental: Fake TLS, a key per person, for the Telegram app only | yes: a bundled `mtg` process, a FakeTLS secret per client | ? | yes (in the source) | no (not in the source) | yes: MTProxy FakeTLS and a web proxy | no (not in the source) |
 | TrustTunnel | experimental: a VPN over HTTPS, `tt://` keys for the official apps | no (not in the source) | ? | no (not in the source) | no (not in the source) | no (not in the source) | no (not in the source) |

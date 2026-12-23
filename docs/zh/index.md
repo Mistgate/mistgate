@@ -184,6 +184,7 @@ SSH 服务器地址 {203.0.113.10} | SSH 端口 {22}
 - [TrustTunnel](guide/trusttunnel.md)：运行在普通 HTTPS 之上、各平台都有官方应用的 VPN（实验性）：它需要什么、各项设置、用户的 `tt://` 密钥，以及它的局限。
 - [DNS 隧道](guide/dns-tunnel.md)：在只有 DNS 能出网的网络中，藏在 DNS 查询里的应急通道（实验性）：需要什么样的域名、在注册商处添加的两条记录及其检查、各项设置，以及谁会收到它。
 - [AmneziaWG](guide/amneziawg.md)：AmneziaWG 2.0 和 3.1 协议配置、用户态或内核模块、设备和密钥。
+- [WireGuard](guide/wireguard.md)：面向路由器、NAS 和电视盒子的普通 WireGuard，每台设备一个文件或二维码。
 - [WARP](guide/warp.md)：通过 Cloudflare WARP 转发协议配置的流量。
 - [经入口节点中转](guide/relays.md)：中转何时能帮到网络封锁了节点的用户、它解决不了什么、入口能看到什么，以及如何添加。
 

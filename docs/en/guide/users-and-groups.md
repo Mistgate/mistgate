@@ -180,6 +180,7 @@ The heading shows the devices in use against the limit ("3 of 5"): amber when it
 - **Telegram proxy**: the person's Telegram key, when they have one. It takes no place in the limit; removing it revokes the key, as **Revoke** does.
 - **TrustTunnel**: the person's `tt://` key, when they have one. It takes a place in the limit; **Revoke key** frees it.
 - **AmneziaVPN keys**: one row per device with its platform, profile and last connection; **Show key** and, in the menu, **Delete…**. **Add device** makes a new key. An **outdated** badge means the device needs its config again. See [AmneziaWG](amneziawg.md).
+- **WireGuard keys**: the same for routers, NAS and TV boxes with plain WireGuard; only the owner or a helper issues them. See [WireGuard](wireguard.md).
 - **Blocked (N)**: folded; see below.
 
 The **⋯** menu of an app on the link:

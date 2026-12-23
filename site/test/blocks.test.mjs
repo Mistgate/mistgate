@@ -45,7 +45,7 @@ const DRESSED = new Set([
   "reference/configuration", "reference/api", "reference/architecture", "reference/comparison",
   "operations/troubleshooting", "operations/reachability", "reference/faq",
   "index", "getting-started/overview", "getting-started/requirements", "getting-started/first-users", "getting-started/install-panel",
-  "guide/profiles", "guide/users-and-groups", "guide/amneziawg", "guide/user-page",
+  "guide/profiles", "guide/users-and-groups", "guide/amneziawg", "guide/wireguard", "guide/user-page",
   "getting-started/ssh-install", "getting-started/add-node", "getting-started/install-edge", "getting-started/ai-agents",
 ]);
 
