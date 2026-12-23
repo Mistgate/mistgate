@@ -153,6 +153,9 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
     }),
   }));
   const goN = plan.reduce((a, g) => a + g.srv.filter((x) => x.on).length, 0);
+  // plain WireGuard does not come to people by itself: only its keys that need a new file are told of
+  const comesItself = (r: Row) => shownAs(r.c) !== "wg";
+  const onlyWg = goN > 0 && !plan.some((g) => g.srv.some((x) => x.on && comesItself(x.r)));
   const nodesN = plan.filter((g) => g.srv.some((x) => x.on)).length;
 
   // ---- the run: in the store, not here
@@ -353,7 +356,8 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       </div>
       {plan.map(({ p, srv }) => {
         const k = srv.filter((x) => x.on).length;
-        const people = Math.max(0, ...srv.filter((x) => x.on).map((x) => x.r.c.audience?.people ?? 0));
+        const own = srv.filter((x) => x.on && comesItself(x.r));
+        const people = Math.max(0, ...own.map((x) => x.r.c.audience?.people ?? 0));
         // the keys that need a new file: AmneziaVPN's, and plain WireGuard's under its own name
         const keysOf = (wg: boolean) => srv.reduce((a, x) => a + (x.on && (shownAs(x.r.c) === "wg") === wg ? (x.r.c.audience?.staticAwgDevices ?? 0) : 0), 0);
         const awg = keysOf(false);
@@ -375,43 +379,51 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
                 <em className={cx(r.warn && "warn")}>{r.why}</em>
               </label>
             ))}
-            <div className="wy-ez-get">
-              <p className={cx(k === 0 && "mut")}>
-                <i className={cx("wy-gl", k > 0 && "ok")} aria-hidden />
-                <span>
-                  {k === 0
-                    ? t("wy.ez.get.none", { exit: p.node.name })
-                    : people > 0
-                      ? t.n("wy.ez.get", people, { exit: p.node.name, entry: entry.name })
-                      : t("wy.ez.get.nobody", { exit: p.node.name, entry: entry.name })}
-                </span>
-              </p>
-              {awg > 0 && (
-                <p className="up-nt">
-                  {info}
-                  <span>{t.n("wy.wz.get.awg", awg, { via: viaLabel(t, entry.cc) })}</span>
-                </p>
-              )}
-              {wg > 0 && (
-                <p className="up-nt">
-                  {info}
-                  <span>{t.n("wy.wz.get.wg", wg, { via: viaLabel(t, entry.cc) })}</span>
-                </p>
-              )}
-            </div>
+            {(k === 0 || own.length > 0 || wg > 0) && (
+              <div className="wy-ez-get">
+                {(k === 0 || own.length > 0) && (
+                  <p className={cx(k === 0 && "mut")}>
+                    <i className={cx("wy-gl", k > 0 && "ok")} aria-hidden />
+                    <span>
+                      {k === 0
+                        ? t("wy.ez.get.none", { exit: p.node.name })
+                        : people > 0
+                          ? t.n("wy.ez.get", people, { exit: p.node.name, entry: entry.name })
+                          : t("wy.ez.get.nobody", { exit: p.node.name, entry: entry.name })}
+                    </span>
+                  </p>
+                )}
+                {awg > 0 && (
+                  <p className="up-nt">
+                    {info}
+                    <span>{t.n("wy.wz.get.awg", awg, { via: viaLabel(t, entry.cc) })}</span>
+                  </p>
+                )}
+                {wg > 0 && (
+                  <p className="up-nt">
+                    {info}
+                    <span>{t.n("wy.wz.get.wg", wg, { via: viaLabel(t, entry.cc) })}</span>
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         );
       })}
       <div className="wy-ez-sum">
         <b>{t("wy.ez.sum", { entry: entry.name, servers: t.n("ways.servers", goN), nodes: t.n("wy.pass.nodes", nodesN) })}</b>
-        <p>
-          <i className="wy-gl ok" aria-hidden />
-          <span>{t("wy.ez.auto", { entry: entry.name })}</span>
-        </p>
-        <p>
-          <i className="wy-gl" aria-hidden />
-          <span>{t("wy.ez.manual")}</span>
-        </p>
+        {!onlyWg && (
+          <>
+            <p>
+              <i className="wy-gl ok" aria-hidden />
+              <span>{t("wy.ez.auto", { entry: entry.name })}</span>
+            </p>
+            <p>
+              <i className="wy-gl" aria-hidden />
+              <span>{t("wy.ez.manual")}</span>
+            </p>
+          </>
+        )}
       </div>
       <p className="wy-nt">
         {info}
