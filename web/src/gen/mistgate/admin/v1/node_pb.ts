@@ -348,6 +348,7 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
 
   /**
    * The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
+   * In Russia that takes "node-resolver/3" too, see UpdateNodeRequest.node_resolver_enabled.
    *
    * @generated from field: bool node_resolver_supported = 48;
    */

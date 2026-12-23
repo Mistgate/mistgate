@@ -479,6 +479,7 @@ type Node struct {
 	// "dns_builtin_node" (DnsPreset.node_resolver).
 	NodeResolverEnabled bool `protobuf:"varint,47,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
 	// The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
+	// In Russia that takes "node-resolver/3" too, see UpdateNodeRequest.node_resolver_enabled.
 	NodeResolverSupported bool `protobuf:"varint,48,opt,name=node_resolver_supported,json=nodeResolverSupported,proto3" json:"node_resolver_supported,omitempty"`
 	// How the node resolver is doing here and whether its address can be handed out.
 	Resolver      *NodeResolver `protobuf:"bytes,49,opt,name=resolver,proto3" json:"resolver,omitempty"`

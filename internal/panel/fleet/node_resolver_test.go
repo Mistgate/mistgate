@@ -190,7 +190,10 @@ func TestNodeResolverInRussiaNeedsTheSecondOpinion(t *testing.T) {
 			t.Fatalf("on in Russia (confirmed=%v): %v, node=%+v", confirmed, err, node())
 		}
 	}
-	if _, err := x.st.UpdateNode(x.ctx, a.nodeID, store.NodePatch{CountryCode: ptr("DE")}); err != nil {
+	if err := update(&adminv1.UpdateNodeRequest{CountryCode: ptr("de"), NodeResolverEnabled: ptr(true)}); err != nil || !node().NodeResolver {
+		t.Fatalf("out of Russia and on: %v", err)
+	}
+	if err := update(&adminv1.UpdateNodeRequest{NodeResolverEnabled: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
 	err := update(&adminv1.UpdateNodeRequest{CountryCode: ptr("ru"), NodeResolverEnabled: ptr(true), NodeResolverCountryConfirmed: true})

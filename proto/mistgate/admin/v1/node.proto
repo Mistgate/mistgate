@@ -196,6 +196,7 @@ message Node {
   // "dns_builtin_node" (DnsPreset.node_resolver).
   bool node_resolver_enabled = 47;
   // The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
+  // In Russia that takes "node-resolver/3" too, see UpdateNodeRequest.node_resolver_enabled.
   bool node_resolver_supported = 48;
   // How the node resolver is doing here and whether its address can be handed out.
   NodeResolver resolver = 49;
