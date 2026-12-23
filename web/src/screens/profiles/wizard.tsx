@@ -317,7 +317,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const appWords = !info ? "" : wg ? protocolName("wg") : dns ? t("dnst.appIn") : isMist(info.id) ? t("profiles.appMist") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
   const quoted = (list: typeof gs) => list.map((g) => t("common.quoted", { name: g.name })).join(", ");
   const proto = wg ? protocolName("wg") : (info?.displayName ?? "");
-  const notes = touchedGroups || !info ? [] : [...(lacking.length > 0 && gs.length > 0 ? [t.n("profiles.afterFirst", lacking.length, { groups: quoted(lacking), proto, app: appWords })] : []), ...(having.length > 0 ? [t.n("profiles.afterSecond", having.length, { groups: quoted(having), proto })] : [])];
+  const notes = touchedGroups || !info ? [] : [...(lacking.length > 0 && gs.length > 0 && !wg ? [t.n("profiles.afterFirst", lacking.length, { groups: quoted(lacking), proto, app: appWords })] : []), ...(having.length > 0 ? [t.n("profiles.afterSecond", having.length, { groups: quoted(having), proto })] : [])];
 
   // ---- step 5
   const created = useRef(false);
