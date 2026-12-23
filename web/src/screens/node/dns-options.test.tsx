@@ -4,6 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { en } from "@/i18n/en";
+import { fa } from "@/i18n/fa";
+import { ru } from "@/i18n/ru";
+import { tr } from "@/i18n/tr";
+import { zh } from "@/i18n/zh";
 import { DnsOptionsCard } from "./dns-options";
 
 // Node → Settings → "DNS choice on the user page": what the node offers a person, in order, and the default.
@@ -93,6 +97,12 @@ describe("DNS choice on the user page (node)", () => {
     host?.remove();
     await mount(1, undefined, blocking, edge);
     expect(text()).toContain("AmneziaWG keys take only the resolvers: ads and Max are not blocked there.");
+  });
+
+  it.each(Object.entries({ en, ru, zh, fa, tr }))("names the tab of the Cloudflare sentence as the menu does (%s)", (lang, m) => {
+    const way = `${m["nav.subscriptions"]} ${lang === "fa" ? "←" : "→"} ${m["subs.tab.page"]}`;
+    const [, after] = m["subs.dnsOpt.warn"].split(way);
+    expect(after).toMatch(/^(\.|」| بده| bölümünde)/); // the whole name, not the start of a longer one
   });
 
   it("sends the offered presets in the owner's order and the default, and reads only its own node", async () => {
