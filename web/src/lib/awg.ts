@@ -50,24 +50,11 @@ export const asVersion = (v: unknown): AwgVersion => (v === "2.0" || v === "wg" 
 
 // ---- plain WireGuard ----
 
-const KEEPALIVE = "25";
-/** Every AmneziaWG parameter off: the only block the server takes for plain WireGuard (validate.go, code not_in_wg). */
-const wgBlock = {
-  ...{ preset: "custom", per_device_signature: false, jc: 0, jmin: 0, jmax: 0, s1: 0, s2: 0, s3: 0, s4: 0, h1: "1", h2: "2", h3: "3", h4: "4", i1: "", i2: "", i3: "", i4: "", i5: "" },
-  ...{ random_trailers: false, disable_cookies: false, content_padding_addition: "", rekey_after_time: "", rekey_timeout: "", reject_after_time: "", keepalive_timeout: "", max_handshake_attempts: "" },
-};
-
 /** The keepalive of a WireGuard profile's settings: 25 seconds when they hold no block, as the server fills it in. */
-export const wgKeepalive = (settings: Json): string => String((isObj(settings.obfuscation) ? settings.obfuscation.persistent_keepalive : undefined) ?? KEEPALIVE);
+export const wgKeepalive = (settings: Json): string => String((isObj(settings.obfuscation) ? settings.obfuscation.persistent_keepalive : undefined) ?? "25");
 
-/**
- * WireGuard settings with this keepalive. The usual one goes without a block. The keepalive lives inside the block, and a block that is sent is
- * laid over the random numbers of AmneziaWG 3.1, so any other one takes a whole neutral block with it.
- */
-export function withWgKeepalive(settings: Json, seconds: string): Json {
-  const { obfuscation: _, ...rest } = settings;
-  return seconds === KEEPALIVE ? rest : { ...rest, obfuscation: { ...wgBlock, persistent_keepalive: seconds } };
-}
+/** WireGuard settings with this keepalive: it lives in the obfuscation block, whose other fields the server keeps neutral. */
+export const withWgKeepalive = (settings: Json, seconds: string): Json => ({ ...settings, obfuscation: { ...(isObj(settings.obfuscation) && settings.obfuscation), persistent_keepalive: seconds } });
 
 /** Platforms the "add a device" dialogs offer (device.proto: CreateAwgDeviceRequest.platform). */
 export const platforms = ["ios", "android", "windows", "macos", "linux", "other"] as const;

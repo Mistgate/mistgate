@@ -858,7 +858,8 @@ describe("plain WireGuard", () => {
     expect([field("MTU")!.value, field("Persistent keepalive")!.value, area()!.value]).toEqual(["1380", "30", ""]);
     await make();
     const settings = JSON.parse(sent().settingsJson);
-    expect(settings).toMatchObject({ version: "wg", mtu: 1380, obfuscation: { persistent_keepalive: "30", jc: 0, s1: 0, h1: "1", h4: "4", i1: "" } });
+    expect(settings).toMatchObject({ version: "wg", mtu: 1380 });
+    expect(settings.obfuscation).toEqual({ persistent_keepalive: "30" }); // the server keeps the rest neutral
     expect(JSON.stringify([createProfile.mock.calls, createInbound.mock.calls, search]) + document.body.innerHTML).not.toContain(secret);
   });
 

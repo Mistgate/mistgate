@@ -90,16 +90,12 @@ describe("plain WireGuard's settings", () => {
     expect(["wg", "2.0", "3.1", undefined].map(asVersion)).toEqual(["wg", "2.0", "3.1", "3.1"]);
     expect(versions).toEqual(["3.1", "2.0"]);
   });
-  it("carry no obfuscation block at the usual keepalive, and a neutral one for any other", () => {
+  it("a keepalive is laid into the obfuscation block, 25 when there is none", () => {
     const s = { version: "wg", port: 51842 };
     expect(wgKeepalive(s)).toBe("25");
-    expect(withWgKeepalive(s, "25")).toEqual(s);
-    const other = withWgKeepalive(s, "30");
+    const other = withWgKeepalive({ ...s, obfuscation: { h1: "1" } }, "30");
     expect(wgKeepalive(other)).toBe("30");
-    const { persistent_keepalive: _, h1, h2, h3, h4, preset, ...rest } = other.obfuscation as Record<string, unknown>;
-    expect([h1, h2, h3, h4, preset]).toEqual(["1", "2", "3", "4", "custom"]);
-    expect(Object.values(rest).filter(Boolean)).toEqual([]);
-    expect(withWgKeepalive(other, "25")).toEqual(s);
+    expect(other).toEqual({ ...s, obfuscation: { h1: "1", persistent_keepalive: "30" } }); // the rest of the block stays
   });
 });
 
