@@ -23,6 +23,8 @@ func TestTokenReachableResponsesCarryNoSecret(t *testing.T) {
 		"mistgate.admin.v1.CreateUserResponse.subscription_url":   "left empty for a token (UserService.CreateUser; TestMCPEndToEnd calls it with one)",
 		"mistgate.admin.v1.CreateUserResponse.page_password":      "left empty for a token, like subscription_url",
 		"mistgate.admin.v1.GetProfileResponse.settings_json":      "x-secret values are masked (protocols.MaskSecrets)",
+		"mistgate.admin.v1.GetProfileResponse.awg_key_owners":     "a count of people, not a key",
+		"mistgate.admin.v1.ProfileImpact.key_owner_names":         "user names, like affected_user_names",
 		"mistgate.admin.v1.PreviewProfileResponse.client_preview": "preview secrets are masked by the protocol renderer",
 		"mistgate.admin.v1.ListUsersResponse.next_page_token":     "a page cursor (a user name)",
 		"mistgate.admin.v1.CountryVantage.key":                    "a vantage's name: an AS number, a probe node id or an operator unit",

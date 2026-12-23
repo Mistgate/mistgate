@@ -1752,7 +1752,7 @@ type Device struct {
 	AppNotify string `protobuf:"bytes,27,opt,name=app_notify,json=appNotify,proto3" json:"app_notify,omitempty"`
 	// A key of a plain WireGuard profile: on some node of it the DNS that applies now is not the one in the file the device was given.
 	// The key works; it needs the new file. GetDeviceConfigs clears it. Always false for the other devices: an AmneziaWG key's
-	// person sees this on their own page.
+	// person sees this on their own page. Only GetUser fills it.
 	DnsStale      bool `protobuf:"varint,28,opt,name=dns_stale,json=dnsStale,proto3" json:"dns_stale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
