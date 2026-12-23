@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -293,4 +294,95 @@ func TestWireGuardTwinStaysWireGuard(t *testing.T) {
 	if len(v.Lines) != 0 || len(v.AWGProfiles) != 0 || e.count(`SELECT count(*) FROM device_credential WHERE user_id = ?`, uid) != 0 {
 		t.Errorf("the link has the twin: %d lines, %+v", len(v.Lines), v.AWGProfiles)
 	}
+}
+
+// What the admin's screens need beside the settings: which profile is plain WireGuard, how full its network is, who holds its keys.
+func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	wg := e.awgProfile("router", `{"version":"wg","subnet4":"10.99.0.0/24"}`)
+	e.inbound(wg.Id, f.nodeID)
+	g := e.group("wg", wg.Id, f.profile)
+	bob, carol := e.user("bob", g, amnOnly()).User.Id, e.user("carol", g, amnOnly()).User.Id
+	profile := func(id string) *adminv1.GetProfileResponse {
+		t.Helper()
+		return must(e.s.GetProfile(e.ctx, req(&adminv1.GetProfileRequest{ProfileId: id}))).Msg
+	}
+	counts := func(when string, used, keys, owners uint32) {
+		t.Helper()
+		if r := profile(wg.Id); r.AwgAddressesUsed != used || r.AwgAddressesTotal != 253 || r.AwgKeys != keys || r.AwgKeyOwners != owners {
+			t.Errorf("%s: %d of %d addresses, %d keys of %d people; want %d of 253, %d of %d", when, r.AwgAddressesUsed, r.AwgAddressesTotal, r.AwgKeys, r.AwgKeyOwners, used, keys, owners)
+		}
+	}
+	counts("no keys", 0, 0, 0)
+	give := func(uid, platform string) string {
+		t.Helper()
+		return must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: wg.Id, Platform: platform}))).Msg.Device.Id
+	}
+	first := give(bob, "router")
+	give(bob, "computer")
+	give(carol, "phone")
+	counts("three keys", 3, 3, 2)
+	e.sql(`UPDATE node SET ipv6_entry = ? WHERE id = ?`, entryAddr, f.nodeID)
+	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: first}))) // its IPv6 file has a key and an address of its own
+	counts("a key over IPv6", 4, 3, 2)
+	must(e.s.RevokeDevice(e.ctx, req(&adminv1.RevokeDeviceRequest{DeviceId: first})))
+	counts("one taken back", 4, 2, 2) // its addresses rest for a day
+	e.clock = e.clock.Add(25 * time.Hour)
+	counts("a day later", 2, 2, 2)
+
+	if r := profile(f.profile); r.Profile.AwgVersion != "3.1" || r.Inbounds[0].AwgVersion != "3.1" {
+		t.Errorf("AmneziaWG: %q, %q", r.Profile.AwgVersion, r.Inbounds[0].AwgVersion)
+	}
+	if r := profile(wg.Id); r.Profile.AwgVersion != "wg" || r.Inbounds[0].AwgVersion != "wg" {
+		t.Errorf("WireGuard: %q, %q", r.Profile.AwgVersion, r.Inbounds[0].AwgVersion)
+	}
+	got := map[string]string{}
+	for _, p := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.Profiles {
+		got[p.Id] = p.AwgVersion
+	}
+	if got[wg.Id] != "wg" || got[f.profile] != "3.1" {
+		t.Errorf("the person's profiles: %v", got)
+	}
+	hy := e.profile("hy", "")
+	if r := profile(hy.Id); r.Profile.AwgVersion != "" || r.AwgAddressesTotal != 0 {
+		t.Errorf("Hysteria2: %+v", r)
+	}
+
+	// Only the owners of the keys are named for a new file, not everyone the change touches.
+	port := `{"port":51999}`
+	r := must(e.s.UpdateProfile(e.ctx, req(&adminv1.UpdateProfileRequest{ProfileId: wg.Id, ExpectedVersion: profile(wg.Id).Profile.Version, SettingsJson: &port, DryRun: true}))).Msg
+	if r.Impact.DevicesNeedReissue != 2 || strings.Join(r.Impact.KeyOwnerNames, " ") != "bob carol" {
+		t.Errorf("impact = %+v", r.Impact)
+	}
+}
+
+// The person's page has no WireGuard keys, so the owner is told that the DNS in a file is old, and the owner's fetch is what
+// delivers the new one. An AmneziaWG key is the person's to refresh: nothing here says it is stale.
+func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	wg := e.awgProfile("router", `{"version":"wg"}`)
+	e.inbound(wg.Id, f.nodeID)
+	uid := e.user("bob", e.group("both", wg.Id, f.profile), amnOnly()).User.Id
+	e.offer(f.nodeID, "dns_builtin_adblock", "dns_builtin_adblock", "dns_builtin_standard")
+	key := func(profile string) string {
+		return must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: profile, Platform: "other"}))).Msg.Device.Id
+	}
+	plain, amn := key(wg.Id), key(f.profile)
+	want := func(when string, stale bool) {
+		t.Helper()
+		for _, d := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices {
+			if d.Id == plain && d.DnsStale != stale || d.Id == amn && d.DnsStale {
+				t.Errorf("%s: %s dns_stale = %v", when, d.AwgVersion, d.DnsStale)
+			}
+		}
+	}
+	want("just given", false)
+	e.offer(f.nodeID, "dns_builtin_standard", "dns_builtin_adblock", "dns_builtin_standard")
+	want("the node's default changed", true)
+	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: amn})))
+	want("another key fetched", true)
+	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: plain})))
+	want("the file fetched", false)
 }

@@ -191,6 +191,12 @@ func TestNodeUpdatePortTellsWhatHappensToAWGKeys(t *testing.T) {
 	if !hasFact(p.Facts, "port_effect_awg") || hasFact(p.Facts, "port_effect_link") || hasFact(p.Facts, "port_effect_relay") {
 		t.Fatalf("effects of an AmneziaWG port: %+v", p.Facts)
 	}
+	e.w.awgVersion = "wg" // nobody can take such a key on their page: the owner puts the new file on the device
+	p = planOf(t, s, "node_update", portArgs("inb_awg", 51999))
+	if !hasFact(p.Facts, "port_effect_wg") || hasFact(p.Facts, "port_effect_awg") || hasFact(p.Facts, "port_effect_link") {
+		t.Fatalf("effects of a plain WireGuard port: %+v", p.Facts)
+	}
+	e.w.awgVersion = "3.1"
 	p = planOf(t, s, "node_update", portArgs("inb_1", 2053, "inb_vl", 2083, "inb_awg", 51999))
 	count := map[string]int{}
 	for _, f := range p.Facts {

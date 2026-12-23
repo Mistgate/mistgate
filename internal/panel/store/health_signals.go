@@ -19,6 +19,7 @@ type HealthAWGSignal struct {
 	DeviceID, UserID, UserName, Status string
 	CreatedAt, LastHandshakeAt         time.Time
 	ConfigEpoch, CriticalEpoch         int64
+	WireGuard                          bool // a key of a plain WireGuard profile
 }
 
 // HealthNodeHourSignal is one peak_users value for the current hour or the same hour on a prior day.
@@ -93,7 +94,7 @@ func scanHealthAWGSignal(r rowScanner) (HealthAWGSignal, error) {
 	var signal HealthAWGSignal
 	var createdAt, handshakeAt int64
 	err := r.Scan(&signal.DeviceID, &signal.UserID, &signal.UserName, &signal.Status,
-		&createdAt, &handshakeAt, &signal.ConfigEpoch, &signal.CriticalEpoch)
+		&createdAt, &handshakeAt, &signal.ConfigEpoch, &signal.CriticalEpoch, &signal.WireGuard)
 	if err != nil {
 		return HealthAWGSignal{}, err
 	}
@@ -223,7 +224,7 @@ func (s *Store) HealthSignals(ctx context.Context, now time.Time) (HealthSignalB
 	reads.add(appendRows(&out.AWGDevices, scanHealthAWGSignal), `
 		SELECT d.id AS device_id, u.id AS user_id, u.name AS user_name, u.status AS user_status,
 		       d.created_at AS created_at, d.last_seen_at AS last_handshake_at,
-		       c.config_epoch AS config_epoch, p.critical_epoch AS critical_epoch
+		       c.config_epoch AS config_epoch, p.critical_epoch AS critical_epoch, json_extract(p.settings_json, '$.version') IS 'wg' AS wireguard
 		FROM device d
 		JOIN user u ON u.id = d.user_id
 		JOIN device_credential c ON c.device_id = d.id AND c.protocol = 'awg' AND c.revoked_at IS NULL AND c.profile_id IS NOT NULL AND c.path = ''

@@ -443,6 +443,7 @@ type world struct {
 	// awgStatus makes a node report one AmneziaWG inbound with this state (nil = the node serves none); awgFallback adds the
 	// doctor finding of the userspace fallback; updateNodeErr is what UpdateNode answers instead of working.
 	awgStatus     map[string]*adminv1.AwgInboundStatus
+	awgVersion    string // of that inbound
 	awgFallback   bool
 	updateNodeErr error
 
@@ -763,7 +764,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 	}
 	if awgStatus != nil {
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_awg", ProfileName: "Home", Protocol: "awg", NodeId: r.Msg.GetNodeId(), Port: 51842,
-			State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true, Awg: awgStatus})
+			State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true, Awg: awgStatus, AwgVersion: w.awgVersion})
 	}
 	w.mu.Lock()
 	for _, in := range inbounds {

@@ -792,6 +792,7 @@ func (f *Fleet) inboundMsg(ctx context.Context, n store.NodeRow, row store.Fleet
 		Port: uint32(row.PortOverride), PortOverride: uint32(row.PortOverride), TlsServerName: row.TLSNameOverride, State: inboundStateMsg(row.State), LastError: row.LastError,
 		CertPinSha256: row.CertPin, CertNotAfterUnix: fleetUnix(row.CertNotAfter), Awg: awgStatusMsg(row),
 		DirectInSubscriptions: row.DirectInSubscriptions, Enabled: row.Enabled, RealityTargetOverride: row.RealityTargetOverride,
+		AwgVersion: protocols.AWGVersion(row.Protocol, []byte(row.Settings)),
 	}
 	if !row.Enabled {
 		out.State = adminv1.InboundState_INBOUND_STATE_DISABLED

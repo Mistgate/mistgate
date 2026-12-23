@@ -120,7 +120,7 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 	out := &adminv1.ProfileSummary{
 		Id: p.ID, Name: p.Name, Protocol: p.Protocol, Summary: proto.Summary(merged),
 		NodeCount: uint32(len(inbounds)), UserCount: uint32(len(users)), Version: p.Version,
-		Formats: s.profileFormats(proto, merged),
+		Formats: s.profileFormats(proto, merged), AwgVersion: protocols.AWGVersion(p.Protocol, merged),
 	}
 	for _, i := range inbounds {
 		if i.State == "failed" {
@@ -213,6 +213,16 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	sum.Engines = nodeEngines(engines).ofProfile(p.Protocol, ins)
 	resp := &adminv1.GetProfileResponse{Profile: sum, SettingsJson: string(masked)}
+	if p.Protocol == awg.ID {
+		use, err := a.AWGProfileUse(ctx, p.ID, s.now())
+		if err != nil {
+			return nil, s.internal("profile keys", err)
+		}
+		resp.AwgAddressesUsed, resp.AwgKeys, resp.AwgKeyOwners = uint32(use.Addresses), uint32(use.Keys), uint32(use.Owners)
+		if last, err := awg.MaxPeerIndex(merged); err == nil {
+			resp.AwgAddressesTotal = uint32(last - 1) // the peers are 2..last
+		}
+	}
 	full, err := a.InboundsFull(ctx, "")
 	if err != nil {
 		return nil, s.internal("inbounds", err)
@@ -353,7 +363,7 @@ func (s *Service) addReissue(ctx context.Context, impact *adminv1.ProfileImpact,
 	if err != nil {
 		return s.internal("profile devices", err)
 	}
-	impact.DevicesNeedReissue = uint32(n)
+	impact.DevicesNeedReissue, impact.KeyOwnerNames = uint32(n), users
 	for _, name := range users {
 		if len(impact.AffectedUserNames) >= 50 {
 			break
@@ -760,6 +770,7 @@ func (s *Service) inboundProto(ctx context.Context, f store.AccessInboundFull, s
 		CertPinSha256: f.Inbound.CertPinSHA256, Port: uint32(f.Inbound.PortOverride), TlsServerName: f.Inbound.TLSServerNameOverride,
 		PortOverride: uint32(f.Inbound.PortOverride), TlsServerNameOverride: f.Inbound.TLSServerNameOverride, Enabled: f.Inbound.Enabled,
 		DirectInSubscriptions: f.Inbound.DirectInSubscriptions, RealityTargetOverride: f.Inbound.RealityTargetOverride,
+		AwgVersion: protocols.AWGVersion(f.Profile.Protocol, settings),
 	}
 	if !f.Inbound.CertNotAfter.IsZero() {
 		out.CertNotAfterUnix = f.Inbound.CertNotAfter.Unix()

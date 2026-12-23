@@ -266,6 +266,26 @@ func TestOnlyInboundOfItsProtocolMakesCheckFailedCritical(t *testing.T) {
 	want(t, e.active(), "no_traffic/de1/")
 }
 
+// The two alerts about a key say which app it is for: a plain WireGuard key gets words of its own.
+func TestKeyAlertsNamePlainWireGuard(t *testing.T) {
+	e := newEnv(t)
+	now := e.clock.Now()
+	never := addHealthUser(e, "never-user", "active", time.Time{}, time.Time{}, time.Time{})
+	stale := addHealthUser(e, "stale-user", "active", time.Time{}, time.Time{}, time.Time{})
+	for _, c := range []struct{ version, suffix string }{{"3.1", ""}, {"2.0", ""}, {"wg", "_wg"}} {
+		profile := e.awgProfile("keys "+c.version, `{"version":"`+c.version+`"}`)
+		addHealthAWGDevice(e, never, profile, "dev_never"+c.version, now.Add(-3*time.Hour), time.Time{})
+		addHealthAWGDevice(e, stale, profile, "dev_stale"+c.version, now.Add(-3*24*time.Hour), now.Add(-2*time.Hour))
+		e.exec(`UPDATE profile SET critical_epoch = 1 WHERE id = ?`, profile)
+		e.evaluate()
+		for dev, why := range map[string]string{"dev_never": "never_connected", "dev_stale": "stale_key"} {
+			if got := e.active()["user_connection//"+dev+c.version].WhyKey; got != "health.alert.user_connection.why."+why+c.suffix {
+				t.Errorf("%s of a %s profile: %q", why, c.version, got)
+			}
+		}
+	}
+}
+
 func TestUserAlertsOpenHoldRefreshAndResolve(t *testing.T) {
 	e := newEnv(t)
 	now := e.clock.Now().UTC().Truncate(time.Hour).Add(20 * time.Minute)

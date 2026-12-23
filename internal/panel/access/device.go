@@ -41,7 +41,7 @@ type DeviceConfig struct {
 	Warnings []string
 }
 
-var devicePlatforms = []string{"ios", "android", "windows", "macos", "linux", "other"}
+var devicePlatforms = []string{"ios", "android", "windows", "macos", "linux", "router", "computer", "phone", "other"}
 
 // cleanDeviceInput validates the platform and the label of a new or renamed device. An empty label stays empty.
 func cleanDeviceInput(platform, label string, needPlatform bool) (string, string, error) {
@@ -96,13 +96,7 @@ func (s *Service) awgPlugin() (protocols.Protocol, error) {
 }
 
 // awgVersion reads the protocol version out of profile settings ("" when unreadable).
-func awgVersion(settings []byte) string {
-	var v struct {
-		Version string `json:"version"`
-	}
-	_ = json.Unmarshal(settings, &v)
-	return v.Version
-}
+func awgVersion(settings []byte) string { return protocols.AWGVersion(awg.ID, settings) }
 
 // wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). For now its keys are given by the owner or
 // a helper (the admin calls), never by the person: their own calls do not find such a profile or device.
@@ -391,13 +385,14 @@ func (s *Service) limitDevices(ctx context.Context, userID string, own bool) str
 // DeviceConfigs renders the configs of a device for every usable node and marks the device as having received the
 // profile's current epoch (its "needs a new key" badge goes away). owner "" = an admin, else the user the device
 // must belong to. The returned device already shows the new epoch. Only the person's own fetch (owner set) counts as
-// the device holding the DNS of every server now: an admin who looks at the keys has not delivered them.
+// the device holding the DNS of every server now: an admin who looks at the keys has not delivered them. A plain WireGuard key is
+// the exception: the person's page does not have it, so the admin's fetch is the only way its file gets to the device.
 func (s *Service) DeviceConfigs(ctx context.Context, by, owner, deviceID string) (store.AccessAWGDevice, []DeviceConfig, error) {
 	sc, err := s.loadDevice(ctx, owner, deviceID)
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
-	cfgs, err := s.renderDeviceConfigs(ctx, sc, true, owner != "")
+	cfgs, err := s.renderDeviceConfigs(ctx, sc, true, owner != "" || wireGuardProfile(sc.profile))
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}

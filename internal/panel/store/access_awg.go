@@ -994,6 +994,19 @@ func (a Access) ProfileLiveAWG(ctx context.Context, profileID string, limit int)
 	return n, users, rows.Err()
 }
 
+// AWGUse is what the keys of an AWG profile take up.
+type AWGUse struct {
+	Addresses    int // not free for a new person, as the allocation counts them (awgTakenSQL)
+	Keys, Owners int // live keys issued by hand (ProfileLiveAWG) and the people who hold them
+}
+
+func (a Access) AWGProfileUse(ctx context.Context, profileID string, now time.Time) (u AWGUse, err error) {
+	err = a.s.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+awgTakenSQL("''")+`) taken), count(*), count(DISTINCT c.user_id)
+		FROM device_credential c JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
+		WHERE c.profile_id = ?1 AND c.path = '' AND c.revoked_at IS NULL`, profileID, unix(now.Add(-awgQuarantine))).Scan(&u.Addresses, &u.Keys, &u.Owners)
+	return u, err
+}
+
 // AWGDevicesPerProfile counts the live explicit AWG devices (AmneziaVPN keys) per profile, of the members of a group (groupID:
 // the main group or an extra one) or of one user (userID); the other argument is "".
 func (a Access) AWGDevicesPerProfile(ctx context.Context, groupID, userID string) (map[string]int, error) {

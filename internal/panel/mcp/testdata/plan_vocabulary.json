@@ -384,6 +384,7 @@
     "port_effect_awg",
     "port_effect_link",
     "port_effect_relay",
+    "port_effect_wg",
     "port_lossy_allowed",
     "progress",
     "quota",
