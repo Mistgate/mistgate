@@ -31,7 +31,7 @@ Mistgate 需要一台 Linux 面板服务器、一台或多台 Linux 节点服务
 | nftables | `nft` 命令（软件包 `nftables`）。Debian 12 和 Ubuntu 22.04 及更高版本通常带有它，但 **Debian 13 的云镜像没有**。SSH 安装会检查它，并作为向导中可见的单独一步自行安装该软件包；手动 `mistgate-node install` 会以退出码 3 停止，并给出要运行的命令（`apt-get install -y nftables`）；对已在运行的节点，节点诊断的 `nftables` 检查提供同样的安装作为修复。没有 `nft` 时 Agent 仍会运行，但 SSH 防护、端口跳跃、WARP 路由和 UDP 交付检测都无法工作。Agent 通过它管理防火墙规则。端口跳跃需要 `inet` 族中的 `redirect`，Linux 内核 5.2 及更高版本支持此功能。 |
 | TUN 设备 | 用户态 AmneziaWG 后端和 WARP 需要 `/dev/net/tun`。在容器 VPS（OpenVZ、LXC）上，需要在服务商控制面板中启用 TUN。 |
 | 时钟 | 通过 NTP 同步。Agent 会报告与面板相差超过 30 秒的时钟；诊断中的 `time_sync` 检查也会检查这一点。 |
-| 入站端口 | 节点上每个 Hysteria2 和 AmneziaWG 服务器的 UDP 端口：Hysteria2 默认使用 443，AmneziaWG 协议配置会获得 10000 到 60000 之间的随机端口。每个 VLESS 服务器的 TCP 端口（默认 443，不使用 80）。启用 Hysteria2 协议配置的端口跳跃时，还需开放其范围（从 1024 起，最多 20,000 个端口）。TCP 443 用于向非客户端访问者展示 Hysteria2 HTTPS 站点，也用于 Let’s Encrypt。没有其他服务占用时，TCP 80 用于 Let’s Encrypt。 |
+| 入站端口 | 节点上每个 Hysteria2 和 AmneziaWG 服务器的 UDP 端口：Hysteria2 默认使用 443，AmneziaWG 协议配置会获得 10000 到 60000 之间的随机端口。每个 VLESS 服务器的 TCP 端口（默认 443，不使用 80）。启用 Hysteria2 协议配置的端口跳跃时，还需开放其范围（从 1024 起，最多 20,000 个端口）。TCP 443 用于向非客户端访问者展示 Hysteria2 HTTPS 站点，也用于 Let’s Encrypt。没有其他服务占用时，TCP 80 用于 Let’s Encrypt。实验性协议：TrustTunnel 使用 TCP 443（或你选择的端口），启用 HTTP/3 时还需同号的 UDP 端口；MTProto 使用 TCP（默认 443）；Mist 使用 TCP（默认 9443）；DNS 隧道使用 UDP 和 TCP 53。 |
 | 出站连接 | 通过 TCP 连接面板（通常为 443）。通过 TCP 连接每个 VLESS 服务器的 REALITY 目标（通常为 443）：节点会为每位非客户端访问者连接目标。节点使用 WARP 时，还需要连接 Let’s Encrypt、DNS 和 Cloudflare 的 WARP 端点。只有所有者测量节点网络带宽时，才会连接 `www.speedtest.net` 和最近的 Ookla 测速服务器（端口 8080）；如果不可用，则依次尝试 `speed.cloudflare.com`、`proof.ovh.net` 和 `cachefly.net`。新节点也会测量一次：见[节点](../guide/nodes.md)。 |
 | 无管理端口 | Agent 主动连接面板。节点无需接受来自面板的连接。 |
 
