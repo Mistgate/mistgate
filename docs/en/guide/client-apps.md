@@ -7,11 +7,11 @@ meta:
   For keys: "AmneziaVPN"
 ---
 
-- **Ready-made apps.** Mistgate has no client of its own: people connect with existing apps, and the panel hands each app what it reads.
+- **Ready-made apps.** Mistgate has its own app, for Windows only so far; on other platforms people connect with existing apps, and the panel hands each app what it reads.
 - **One link.** One subscription link serves every app; the panel picks the format by the app's User-Agent.
 - **The list can be changed.** An app can be added, removed, reordered and marked as recommended.
 
-Mistgate has no client of its own. People connect with existing apps, and the panel hands each app what it reads. This page says which app fits which platform, what each one receives, how the one-tap **Add** button of the [user page](user-page.md) works, and how you set the apps up.
+Mistgate has its own app, for Windows only so far; a macOS version is in the works. On other platforms people connect with existing apps, and the panel hands each app what it reads. This page says which app fits which platform, what each one receives, how the one-tap **Add** button of the [user page](user-page.md) works, and how you set the apps up.
 
 *Platforms*
 
