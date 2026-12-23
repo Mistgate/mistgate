@@ -9,6 +9,7 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useFmt, type Fmt } from "@/lib/format";
+import { onlyWireGuard, shownAs } from "@/lib/series";
 import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { useLinkAppNames } from "@/screens/subscriptions/queries";
 import { useDnsLabel } from "./dns-select";
@@ -34,6 +35,7 @@ export function TrafficPanel({ data, fmt }: { data: DetailN; fmt: Fmt }) {
   const user = data.user!;
   const protocols = useQuery(protocolsQuery);
   const protoName = (id: string) => protocols.data?.find((p) => p.id === id)?.displayName ?? id;
+  const wg = onlyWireGuard(data.profiles); // the traffic says "awg" for WireGuard too
   const [hi, setHi] = useState(-1);
   const [allNodes, setAllNodes] = useState(false);
   const days = data.dailyTraffic;
@@ -109,7 +111,7 @@ export function TrafficPanel({ data, fmt }: { data: DetailN; fmt: Fmt }) {
               {r.nodeName}
             </Link>
             <span>
-              <ProtocolTag protocol={r.protocol} label={protoName(r.protocol)} />
+              <ProtocolTag {...(r.protocol === "awg" && wg ? { protocol: "wg" } : { protocol: r.protocol, label: protoName(r.protocol) })} />
             </span>
             <i className="b" style={{ "--w": `${((r.bytes / top) * 100).toFixed(0)}%` } as React.CSSProperties} aria-hidden />
             <em>{fmt.bytes(r.bytes)}</em>
@@ -152,7 +154,7 @@ function NowCard({ data, nodeName, onDevices, blocked }: { data: DetailN; nodeNa
           <div key={d.id}>
             <i className="up-dot" aria-hidden />
             <b>{nameOf(d)}</b>
-            <span>{[d.client && d.client.split("/").slice(0, 2).join(" "), d.protocols?.[0]].filter(Boolean).join(" · ")}</span>
+            <span>{[d.client && d.client.split("/").slice(0, 2).join(" "), d.awgVersion === "wg" ? "WireGuard" : d.protocols?.[0]].filter(Boolean).join(" · ")}</span>
             <span className="up-tag font-mono">{d.onlineNodeIds.map(nodeName).join(", ")}</span>
             <em>{t("users.devKeyOnline")}</em>
           </div>
@@ -231,7 +233,8 @@ function FactsCard({ data, onEditNodes }: { data: DetailN; onEditNodes: () => vo
   const now = nowSec();
   const left = daysLeft(user.expiresUnix, now);
   const expired = user.expiresUnix > 0 && user.expiresUnix <= now;
-  const apps = [user.apps?.happ && linkApps, user.apps?.amnezia && "AmneziaVPN", user.apps?.telegram && "Telegram", user.apps?.trustTunnel && "TrustTunnel", user.apps?.mistgate !== false && user.apps?.happ && t("users.mistgate")].filter(Boolean).join(", ");
+  const wg = data.profiles.some((p) => shownAs(p) === "wg");
+  const apps = [user.apps?.happ && linkApps, user.apps?.amnezia && !onlyWireGuard(data.profiles) && "AmneziaVPN", user.apps?.amnezia && wg && "WireGuard", user.apps?.telegram && "Telegram", user.apps?.trustTunnel && "TrustTunnel", user.apps?.mistgate !== false && user.apps?.happ && t("users.mistgate")].filter(Boolean).join(", ");
   const all = data.nodeAccess.length;
   const picked = user.nodes?.all ? all : data.nodeAccess.filter((n) => user.nodes?.nodeIds.includes(n.nodeId)).length;
   const facts: { l: string; v: React.ReactNode; c?: string }[] = [

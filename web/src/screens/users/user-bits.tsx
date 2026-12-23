@@ -39,6 +39,8 @@ export const P = {
   file: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
   x: "M6 6l12 12M18 6L6 18",
   external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
+  download: "M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14",
+  replace: "M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4",
 } as const;
 
 /** One glyph of the board: 18 px by default, a 1.75 stroke, round ends. */

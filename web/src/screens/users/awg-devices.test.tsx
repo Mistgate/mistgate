@@ -16,7 +16,7 @@ const config = (over: Partial<DeviceConfig>) =>
 const direct = config({});
 const throughRu = config({ conf: "[Interface]\nPrivateKey = via\n", vpnKey: "vpn://via", confFilename: "de1-31-via-ru.conf", viaCountry: "RU", viaNodeId: "nod_msk1" });
 const throughIPv6 = config({ conf: "[Interface]\nPrivateKey = v6\n", vpnKey: "vpn://v6", confFilename: "de1-31-ipv6.conf", ipv6: true });
-const device: DeviceRef = { id: "dev_1", label: "Pixel", platform: "android", profileName: "AWG 3.1", version: "3.1", address: "10.66.4.5", stale: false, route: "" };
+const device: DeviceRef = { id: "dev_1", userId: "usr_1", profileId: "p_awg", label: "Pixel", platform: "android", profileName: "AWG 3.1", version: "3.1", address: "10.66.4.5", stale: false, route: "" };
 
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), devices: { getDeviceConfigs: vi.fn() }, users: { revokeDevice: vi.fn() } }));
 vi.mock("@/components/qr-code", () => ({ QrCode: ({ value }: { value: string }) => <div data-testid="qr" data-value={value} /> }));

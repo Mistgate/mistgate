@@ -657,8 +657,15 @@ describe("the Mistgate app among the apps of a person", () => {
     updateUser.mockResolvedValue({ user });
     tab("access");
     await mount(1, [], [], withApps({ happ: true, amnezia: true, mistgate: false }));
-    await click(document.querySelector("[role=switch][aria-label=AmneziaVPN]"));
+    await click(document.querySelector("[role=switch][aria-label='AmneziaVPN and WireGuard keys']"));
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", apps: { happ: true, amnezia: false, telegram: false, mistgate: false } });
+  });
+
+  it("does not count plain WireGuard among what the app gets, and the keys do", async () => {
+    tab("access");
+    await mount(1, [], [], { ...detail, profiles: [...detail.profiles, { id: "p_wg", name: "WG home", protocol: "awg", awgVersion: "wg", formats: [] }] });
+    expect(row().textContent).not.toMatch(/WireGuard|WG home/);
+    expect(document.querySelector("[data-app=amnezia]")!.textContent).toMatch(/AWG 3.1.*WG home/);
   });
 
   it("is locked while the subscription link is off, and says why; nothing is sent", async () => {
@@ -983,6 +990,20 @@ describe("the tabs and the head of the page", () => {
     expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ search: { tab: "logs" }, hash: "client-logs" }));
   });
 
+  it("calls the keys WireGuard on the Overview when that is all the group has", async () => {
+    const wgOnly = { ...detail, devices: [], profiles: [detail.profiles[0], { id: "p_wg", name: "WG home", protocol: "awg", awgVersion: "wg", formats: [] }], nodeTraffic: [{ nodeId: "nod_1", nodeName: "de1", countryCode: "DE", protocol: "awg", bytes: 5_000_000n, deviceCount: 1 }] };
+    await mount(1, [], [], wgOnly);
+    const page = document.querySelector("[role=tabpanel]")!.textContent!;
+    expect(page).toContain("WireGuard");
+    expect(page).not.toMatch(/Amnezia|AWG/);
+  });
+
+  it("opens the Devices tab for ?tab=devices", async () => {
+    tab("devices");
+    await mount();
+    expect(document.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("Devices2");
+  });
+
   it("opens Add device on the Devices tab for ?add=device", async () => {
     route.search = { add: "device" };
     await mount();
@@ -1179,7 +1200,7 @@ describe("a page open for a while, and a second press", () => {
     tab("access");
     await mount();
     const sw = (label: string) => document.querySelector(`[role=switch][aria-label="${label}"]`);
-    await click(sw("AmneziaVPN"));
+    await click(sw("AmneziaVPN and WireGuard keys"));
     await click(sw("Telegram Proxy"));
     expect(updateUser).toHaveBeenCalledTimes(1);
     await act(async () => done({ user }));

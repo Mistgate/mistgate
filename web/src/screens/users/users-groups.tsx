@@ -151,9 +151,10 @@ export function GroupsTab({
         {shown.map((g) => {
           const ps = g.profileIds.map((id) => profiles.data?.find((p) => p.id === id)).filter((p) => p !== undefined);
           const waysOf = (w: "sub" | "awg" | "tg" | "tt") => ps.filter((p) => wayOf(p) === w);
+          const kinds = new Set(waysOf("awg").map(shownAs)); // AmneziaWG and plain WireGuard share the switch and the count, not the name
           const gives = [
             { id: "sub", title: t("ul.get.sub"), sub: g.happNodes > 0 ? `${linkApps} · ${t.n("users.reachNodes", g.happNodes)}` : `${linkApps} · ${t("users.reachNoSub")}`, list: waysOf("sub"), warn: g.happNodes === 0 },
-            { id: "awg", title: t("ul.get.awg"), sub: g.amneziaNodes > 0 ? `${t("ul.get.awgHint")} · ${t.n("users.reachNodes", g.amneziaNodes)}` : t("users.reachNoAwg"), list: waysOf("awg"), warn: g.amneziaNodes === 0 },
+            { id: "awg", title: t(kinds.size > 1 ? "ul.get.awgTitle" : kinds.has("wg") ? "awg.wg.keys" : "ul.get.awg"), sub: g.amneziaNodes > 0 ? `${t("ul.get.awgHint")} · ${t.n("users.reachNodes", g.amneziaNodes)}` : t("users.reachNoAwg"), list: waysOf("awg"), warn: g.amneziaNodes === 0 },
             { id: "tg", title: t("tgproxy.toggle"), sub: t("ul.get.tg"), list: waysOf("tg"), warn: false },
             { id: "tt", title: t("tt.toggle"), sub: t("ul.get.ttHint"), list: waysOf("tt"), warn: false },
           ].filter((x) => x.list.length > 0);

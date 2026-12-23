@@ -2304,6 +2304,17 @@ a.up-gtag:hover {
   .up-dv.up-key {
     grid-template-columns: 36px minmax(0, 1fr) auto auto;
   }
+  /* a WireGuard key: the name needs the width, so the button goes under it */
+  .up-dv.up-wg {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .up-dv.up-wg > button {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .up-dv.up-wg > .up-mw {
+    grid-area: 1 / 3;
+  }
   .up-tg {
     padding: 0 16px 8px;
   }

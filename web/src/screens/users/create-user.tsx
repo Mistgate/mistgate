@@ -475,7 +475,7 @@ function CreateForm({ onCreated, onClose, startName, startGroup }: { onCreated: 
 
           <div className={cx(box, "flex flex-col divide-y divide-line")}>
             <SwitchLine title={linkApps} hint={offHint("happ") ?? t("users.happHint")} checked={happ} onChange={(on) => flipApp("happ", on)} />
-            <SwitchLine title="AmneziaVPN" hint={offHint("amnezia") ?? t("users.awgHint")} checked={amnezia} onChange={(on) => flipApp("amnezia", on)} />
+            <SwitchLine title={t("ul.get.awgTitle")} hint={offHint("amnezia") ?? t("users.awgHint")} checked={amnezia} onChange={(on) => flipApp("amnezia", on)} />
             <SwitchLine title={t("tgproxy.toggle")} hint={t("users.telegramHint")} checked={telegram} onChange={(on) => flipApp("telegram", on)} />
             {!ttOff && <SwitchLine title={t("tt.toggle")} tag={t("ul.new.experimental")} hint={trustTunnel ? t("ul.new.ttOn") : t("ul.new.ttOff")} checked={trustTunnel} onChange={(on) => flipApp("trustTunnel", on)} />}
             <MistgateAppRow checked={mistgate} linkOn={happ} onCheckedChange={(on) => flipApp("mistgate", on)} className="border-t-0 px-3.5" />
@@ -618,7 +618,7 @@ function givesOf({ group, happ, amnezia, telegram, mistgate, trustTunnel, device
   if (!group) return [];
   const out: { t: string; s: string }[] = [];
   if (happ && group.happNodes > 0) out.push({ t: t("ul.get.sub"), s: `${linkApps} · ${t.n("users.reachNodes", group.happNodes)}` });
-  if (amnezia && group.amneziaNodes > 0) out.push({ t: t("ul.get.awg"), s: `${t("ul.get.awgHint")} · ${t.n("users.reachNodes", group.amneziaNodes)}` });
+  if (amnezia && group.amneziaNodes > 0) out.push({ t: t("ul.get.awgTitle"), s: `${t("ul.get.awgHint")} · ${t.n("users.reachNodes", group.amneziaNodes)}` });
   if (telegram && group.telegramNodes > 0) out.push({ t: t("tgproxy.toggle"), s: t("ul.get.tg") });
   if (trustTunnel) out.push({ t: t("tt.toggle"), s: t("ul.get.tt", { n: devices }) });
   if (mistgate && happ && group.happNodes > 0) out.push({ t: t("users.mistgate"), s: t("ul.get.app") });

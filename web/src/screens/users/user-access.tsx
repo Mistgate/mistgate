@@ -19,7 +19,7 @@ import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/health";
 import { plain } from "@/lib/plain";
-import { shownAs } from "@/lib/series";
+import { onlyWireGuard, shownAs } from "@/lib/series";
 import { FormatDrops } from "@/screens/profiles/formats";
 import { telegramOnly, trustTunnelOnly } from "@/screens/profiles/protocol-meta";
 import { catalogOf, presetName, presetSubtitle, transportKey } from "@/screens/subscriptions/model";
@@ -649,8 +649,8 @@ function GetRow({ app, state, icon, mark, title, line, tags, on, off, disabled, 
 
 /**
  * "What the person gets" (the board's .sv-c): the group (a new one is confirmed first with what the person loses and gets, from the
- * server's dry run), the ways as switches (the subscription apps, AmneziaVPN keys, the Telegram proxy, the Mistgate app) with what comes
- * through each, and a line on what is switched off. At least one of the link and the keys stays on. TrustTunnel has its own switch on the
+ * server's dry run), the ways as switches (the subscription apps, the AmneziaVPN and WireGuard keys, the Telegram proxy, the Mistgate app) with what comes
+ * through each (the Mistgate app does not take plain WireGuard), and a line on what is switched off. At least one of the link and the keys stays on. TrustTunnel has its own switch on the
  * Devices tab, beside its key.
  */
 export function GivesCard({ data, actions }: { data: DetailN; actions: Actions }) {
@@ -694,7 +694,7 @@ export function GivesCard({ data, actions }: { data: DetailN; actions: Actions }
       </div>
       {data.profiles.length === 0 && <p className="up-empty">{t("users.noProfiles")}</p>}
       <GetRow app="link" icon={P.link} title={linkApps} line={t("up.gets.sub")} tags={w.sub} on={apps.happ} off={!apps.happ} disabled={locked} onFlip={(on) => flip("happ", on)} extra={drops.length > 0 && <span className="up-drops">{drops.map((p) => <FormatDrops key={p.id} formats={(p as ProfileRef).formats} t={t} />)}</span>} />
-      <GetRow app="amnezia" icon={P.key} title="AmneziaVPN" line={t("up.gets.awg")} tags={w.awg} on={apps.amnezia} off={!apps.amnezia} disabled={locked} onFlip={(on) => flip("amnezia", on)} />
+      <GetRow app="amnezia" icon={P.key} title={t("ul.get.awgTitle")} line={t("up.gets.awg")} tags={w.awg} on={apps.amnezia} off={!apps.amnezia} disabled={locked} onFlip={(on) => flip("amnezia", on)} />
       <GetRow app="telegram" icon={P.plane} title={t("tgproxy.toggle")} line={t("up.gets.tg")} tags={w.tg} on={apps.telegram} off={!apps.telegram} disabled={locked} onFlip={(on) => flip("telegram", on)} />
       <GetRow
         app="mistgate"
@@ -702,7 +702,7 @@ export function GivesCard({ data, actions }: { data: DetailN; actions: Actions }
         mark={<DefaultMark size={22} />}
         title={t("users.mistgate")}
         line={mgLocked ? t("users.mistgateNeedsLink") : !apps.mistgate ? t("users.mistgateOffHint") : t("users.mistgateHint")}
-        tags={[...w.awg, ...w.sub.filter((p) => p.protocol === "hysteria2")]}
+        tags={[...w.awg.filter((p) => shownAs(p) !== "wg"), ...w.sub.filter((p) => p.protocol === "hysteria2")]}
         on={mgShown}
         off={!mgShown}
         disabled={locked || mgLocked}
@@ -737,6 +737,7 @@ export function NodesCard({ data, actions }: { data: DetailN; actions: Actions }
   const user = data.user!;
   const protocols = useProtocols();
   const protoName = (id: string) => protocols?.find((p) => p.id === id)?.displayName ?? id;
+  const wg = onlyWireGuard(data.profiles); // a node says "awg" for WireGuard too
   const [pending, setPending] = useState<{ server: string; v: { all: boolean; ids: string[] } } | null>(null);
   const server = { all: !!user.nodes?.all, ids: [...(user.nodes?.nodeIds ?? [])].sort() };
   const sk = JSON.stringify(server);
@@ -785,7 +786,7 @@ export function NodesCard({ data, actions }: { data: DetailN; actions: Actions }
             <span>{meta(n)}</span>
             <span className="up-tags">
               {n.protocols.map((p) => (
-                <ProtocolTag key={p} protocol={p} label={protoName(p)} />
+                <ProtocolTag key={p} {...(p === "awg" && wg ? { protocol: "wg" } : { protocol: p, label: protoName(p) })} />
               ))}
               {!usable && <em>{t("up.nodeNone")}</em>}
             </span>
