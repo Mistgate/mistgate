@@ -195,12 +195,12 @@ describe("a profile moved to another port of a node", () => {
   const langs = Object.keys(dictionaries) as Lang[];
   it("says the port now and after and what people have to do, in Russian", () => {
     expect(line("ru", fact("port", "443 -> 2053", { code: "change", params: { from: "443", to: "2053" } }))).toBe("Порт: 443 → 2053");
-    expect(line("ru", fact("port_effect", "the server restarts", { code: "port_effect_link" }))).toMatch(/^Что произойдёт: Сервер перезапустится\. .*обновят подписку/);
+    expect(line("ru", fact("port_effect", "the server restarts", { code: "port_effect_link" }))).toMatch(/^Что произойдёт: Сервер перезапустится\. .*обновят её; до этого не смогут/);
     expect(line("ru", fact("port_effect", "the server restarts", { code: "port_effect_awg" }))).toContain("на других нодах тоже");
   });
   it.each(langs)("words a refusal on saving and the lost bridge site in %s", (lang) => {
     const t = tr(lang);
-    for (const outcomeCode of ["port_lossy", "port_taken"]) {
+    for (const outcomeCode of ["port_lossy", "port_taken", "node_ports_partial"]) {
       expect(outcomeText(t, makeFmt(lang, t), { state: ApprovalState.FAILED, outcomeCode, outcomeParams: { free: "2087" } })).toBeTruthy();
     }
     expect(line(lang, fact("warnings", "bridge_site_lost"))).not.toContain("bridge_site_lost");

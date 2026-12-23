@@ -74,7 +74,7 @@ description: VLESS、TrustTunnel 和 MTProto 如何按客户端请求的名称�
 
 ### 通过 MCP
 
-`profile_create` 和 `profile_deploy` 在 `port_overrides` 旁接受 `sni_overrides`，即“节点 id → 新服务器在该节点上使用的名称”的映射。只能指定已选中的节点，名称必须是带点的主机名，不能是 IP 地址。计划会显示端口、`sni` 和警告，与对话框做的检查相同；拒绝的形式是 `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`，节点有域名时才有 `suggest`。计划不会写出 DNS 记录，也不会检查它：请告诉所有者需要添加哪条记录。应用需要所有者批准，与其他协议配置的更改一样。MCP 里没有工具可以设置已在节点上的某一台服务器的端口或**域名 (SNI)**；请在管理后台完成。见 [MCP](../reference/mcp.md)。
+`profile_create` 和 `profile_deploy` 在 `port_overrides` 旁接受 `sni_overrides`，即“节点 id → 新服务器在该节点上使用的名称”的映射。只能指定已选中的节点，名称必须是带点的主机名，不能是 IP 地址。计划会显示端口、`sni` 和警告，与对话框做的检查相同；拒绝的形式是 `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`，节点有域名时才有 `suggest`。计划不会写出 DNS 记录，也不会检查它：请告诉所有者需要添加哪条记录。应用需要所有者批准，与其他协议配置的更改一样。已在节点上的服务器，其端口由 `node_update` 更改；MCP 里没有工具可以设置它的**域名 (SNI)**，请在管理后台完成。见 [MCP](../reference/mcp.md)。
 
 ## 共用端口的卡片
 

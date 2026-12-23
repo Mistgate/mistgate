@@ -48,6 +48,9 @@ func TestNodeUpdateMovesAServerToAnotherPort(t *testing.T) {
 	if len(e.w.inboundUpdateReq) != 1 || !e.w.inboundUpdateReq[0].GetValidateOnly() || e.w.inboundUpdateReq[0].GetPortOverride() != 2053 || e.w.inboundUpdateReq[0].GetAllowLossyPort() || e.w.inboundPorts["inb_1"] != 0 {
 		t.Fatalf("the plan wrote or sent %+v", e.w.inboundUpdateReq)
 	}
+	if !hasFact(p.Facts, "port_effect_relay") { // rly_1 goes to inb_1
+		t.Errorf("the card is silent about the relay to the server: %+v", p.Facts)
+	}
 	approvePlan(t, e, p)
 	applyOf(t, s, "node_update", p.ConfirmToken)
 	last := e.w.inboundUpdateReq[len(e.w.inboundUpdateReq)-1]
@@ -83,9 +86,86 @@ func TestNodeUpdatePortPlanIsStaleAfterAnotherPortChange(t *testing.T) {
 		}
 		e.w.inboundPorts["inb_1"] = 0
 	}
+	// each of these would have refused the plan, or changes what it said
+	for name, change := range map[string]func(on bool){
+		"switched off": func(on bool) { e.w.inboundOff["inb_1"] = on },
+		"public port":  func(on bool) { e.w.inboundPublic = map[bool]uint32{true: 443}[on] },
+		"CDN":          func(on bool) { e.w.inboundCDN = on },
+	} {
+		p := planOf(t, s, "node_update", portArgs("inb_1", 2053))
+		approvePlan(t, e, p)
+		change(true)
+		if got := applyError(t, s, "node_update", p.ConfirmToken); !strings.Contains(got, "make a new plan") || e.w.inboundPorts["inb_1"] != 0 {
+			t.Errorf("%s after the plan: %s", name, got)
+		}
+		change(false)
+	}
+}
+
+// The check of the first port takes time: a second server moved by somebody meanwhile is not written over, and the owner's screen gets
+// the code that says a part is saved.
+func TestNodeUpdatePortStopsAtAServerChangedMeanwhile(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.reality = true
+	_, admin := e.token(ProfileAdmin)
+	s := e.session(admin)
+	p := planOf(t, s, "node_update", portArgs("inb_1", 2053, "inb_vl", 2083))
+	approvePlan(t, e, p)
+	e.w.onPortSaved = func(id string) {
+		if id == "inb_1" {
+			e.w.inboundPorts["inb_vl"] = 8443
+		}
+	}
+	got := applyError(t, s, "node_update", p.ConfirmToken)
+	if !strings.Contains(got, "changed while the plan was applied") || !strings.Contains(got, "already saved from this plan: 1 port") || e.w.inboundPorts["inb_vl"] != 8443 {
+		t.Fatalf("apply: %s, ports %v", got, e.w.inboundPorts)
+	}
+	if out := storedPlan(t, e, p.PlanID).OutcomeCode; out != "node_ports_partial" {
+		t.Errorf("the owner's screen gets %+v", out)
+	}
+}
+
+// Services that share a TCP port: the one that stood there alone, and the one that stays alone, are started again by the node.
+func TestRestartedNeighbour(t *testing.T) {
+	in := func(id, protocol string, port uint32, on bool) *adminv1.Inbound {
+		return &adminv1.Inbound{Id: id, ProfileName: id, Protocol: protocol, Port: port, Enabled: on}
+	}
+	moved := in("moved", "vless", 443, true)
+	for name, c := range map[string]struct {
+		moved  *adminv1.Inbound
+		others []*adminv1.Inbound
+		want   string
+	}{
+		"alone":           {moved, nil, ""},
+		"one stays":       {moved, []*adminv1.Inbound{in("tt", "trusttunnel", 443, true)}, "tt"},
+		"two stay":        {moved, []*adminv1.Inbound{in("tt", "trusttunnel", 443, true), in("mt", "mtproto", 443, true)}, ""},
+		"another is off":  {moved, []*adminv1.Inbound{in("tt", "trusttunnel", 443, false)}, ""},
+		"another port":    {moved, []*adminv1.Inbound{in("tt", "trusttunnel", 8443, true)}, ""},
+		"UDP beside it":   {moved, []*adminv1.Inbound{in("hy", "hysteria2", 443, true)}, ""},
+		"UDP itself":      {in("hy", "hysteria2", 443, true), []*adminv1.Inbound{in("tt", "trusttunnel", 443, true)}, ""},
+		"one of two left": {moved, []*adminv1.Inbound{in("tt", "trusttunnel", 443, true), in("mt", "mtproto", 443, false)}, "tt"},
+	} {
+		if got := restartedNeighbour(c.moved, 443, append(c.others, c.moved)); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
 }
 
 // AmneziaWG: the keys of the profile go outdated on every node, and the card says so; beside another protocol both effects are told once.
+func TestNodeUpdatePortNamesTheNeighbourThatRestarts(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.reality, e.w.sharedTCP = true, true
+	_, admin := e.token(ProfileAdmin)
+	s := e.session(admin)
+	if f := factIn(t, planOf(t, s, "node_update", portArgs("inb_vl", 2053)).Facts, "port_neighbour"); f.Value != "Tunnel" || !f.Untrusted {
+		t.Errorf("leaving the shared port: %+v", f)
+	}
+	e.w.inboundPorts["inb_vl"] = 2053
+	if f := factIn(t, planOf(t, s, "node_update", portArgs("inb_vl", 443)).Facts, "port_neighbour"); f.Value != "Tunnel" {
+		t.Errorf("coming to the port: %+v", f)
+	}
+}
+
 func TestNodeUpdatePortTellsWhatHappensToAWGKeys(t *testing.T) {
 	e := newTestEnv(t)
 	e.w.reality = true
@@ -93,7 +173,7 @@ func TestNodeUpdatePortTellsWhatHappensToAWGKeys(t *testing.T) {
 	_, admin := e.token(ProfileAdmin)
 	s := e.session(admin)
 	p := planOf(t, s, "node_update", portArgs("inb_awg", 51999))
-	if !hasFact(p.Facts, "port_effect_awg") || hasFact(p.Facts, "port_effect_link") {
+	if !hasFact(p.Facts, "port_effect_awg") || hasFact(p.Facts, "port_effect_link") || hasFact(p.Facts, "port_effect_relay") {
 		t.Fatalf("effects of an AmneziaWG port: %+v", p.Facts)
 	}
 	p = planOf(t, s, "node_update", portArgs("inb_1", 2053, "inb_vl", 2083, "inb_awg", 51999))
@@ -148,6 +228,14 @@ func TestNodeUpdatePortRefusals(t *testing.T) {
 	if out := mustFail(t, s, "node_update_plan", portArgs("inb_1", 0)); !strings.Contains(out, "already listens on port 443") {
 		t.Errorf("clearing an override of the same port: %s", out)
 	}
+	e.w.inboundPorts["inb_1"], e.w.inboundPublic = 0, 443
+	if out := mustFail(t, s, "node_update_plan", portArgs("inb_1", 2053)); !strings.Contains(out, "public port 443") {
+		t.Errorf("a server with a public port: %s", out)
+	}
+	e.w.inboundPublic, e.w.inboundCDN = 0, true
+	if out := mustFail(t, s, "node_update_plan", portArgs("inb_1", 2053)); !strings.Contains(out, "through a CDN") {
+		t.Errorf("a server behind a CDN: %s", out)
+	}
 	if len(e.plans.byID) != 0 {
 		t.Fatal("a refused port made a plan")
 	}
@@ -170,6 +258,9 @@ func TestNodeUpdatePortRefusedOnSave(t *testing.T) {
 	args := portArgs("inb_1", 2053, "inb_vl", 9443)
 	args["name"] = "de9"
 	p := planOf(t, s, "node_update", args)
+	if n := factIn(t, p.Facts, "profile_name"); n.Value != "Main" {
+		t.Errorf("the first server: %+v", n)
+	}
 	approvePlan(t, e, p)
 	got := applyError(t, s, "node_update", p.ConfirmToken)
 	if !strings.Contains(got, "port 2087 is free here") || !strings.Contains(got, "already saved from this plan: 1 port") {
@@ -195,5 +286,14 @@ func TestNodeUpdatePortRefusedOnSave(t *testing.T) {
 	}
 	if last := e.w.inboundUpdateReq[len(e.w.inboundUpdateReq)-1]; !last.GetAllowLossyPort() || e.w.inboundPorts["inb_vl"] != 9443 {
 		t.Fatalf("lossy apply: %+v", last)
+	}
+
+	// the check could not run: saved, and the owner's screen says so
+	e.w.inboundWarnings = []*adminv1.StatusReason{{Code: "port_unchecked"}}
+	p = planOf(t, s, "node_update", portArgs("inb_vl", 2083))
+	approvePlan(t, e, p)
+	applyOf(t, s, "node_update", p.ConfirmToken)
+	if out := storedPlan(t, e, p.PlanID).OutcomeCode; out != "node_updated_port_unchecked" {
+		t.Errorf("an unchecked port: %+v", out)
 	}
 }

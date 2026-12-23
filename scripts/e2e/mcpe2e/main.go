@@ -1317,13 +1317,17 @@ func (e *env) nodePort(ad *sdk.ClientSession) {
 	}
 	tx, isErr, _ := e.call(ad, "node_update_plan", args(4434))
 	e.check("node_update_plan refuses a taken port and names a free one", isErr && strings.Contains(tx, "port_taken") && strings.Contains(tx, "is free here"), "%.160s", tx)
-	pl := decode[mcp.PlanOut](e.mustCall(ad, "node_update_plan", args(2053)))
-	e.check("node_update_plan of a port waits for the owner", pl.NeedsApproval && slices.Contains(pl.Danger, "fleet"), "%+v", pl.Danger)
-	st, b := e.owner("ApprovalService", "Approve", map[string]any{"id": pl.PlanID}, true)
-	e.check("owner approves the port", st == 200, "status %d %v", st, str(b, "message"))
-	ap := decode[mcp.ApplyOut](e.mustCall(ad, "node_update_apply", map[string]any{"confirm_token": pl.ConfirmToken}))
-	tx = e.mustCall(ad, "node_get", map[string]any{"node": "de1"})
-	e.check("node_update_apply moves the server to the port", ap.Status == "applied" && strings.Contains(tx, `"port":2053`), "%s %s", ap.Status, ap.Result)
+	// there, and back to the profile's own port: 0 is told from "no change" by the override node_update reads
+	for _, step := range []struct{ port, want int }{{2053, 2053}, {0, 4433}} {
+		what := fmt.Sprintf("port %d", step.port)
+		pl := decode[mcp.PlanOut](e.mustCall(ad, "node_update_plan", args(step.port)))
+		e.check("node_update_plan of "+what+" waits for the owner", pl.NeedsApproval && slices.Contains(pl.Danger, "fleet"), "%+v", pl.Danger)
+		st, b := e.owner("ApprovalService", "Approve", map[string]any{"id": pl.PlanID}, true)
+		e.check("owner approves "+what, st == 200, "status %d %v", st, str(b, "message"))
+		ap := decode[mcp.ApplyOut](e.mustCall(ad, "node_update_apply", map[string]any{"confirm_token": pl.ConfirmToken}))
+		tx = e.mustCall(ad, "node_get", map[string]any{"node": "de1"})
+		e.check("node_update_apply of "+what+" moves the server", ap.Status == "applied" && strings.Contains(tx, fmt.Sprintf(`"port":%d`, step.want)), "%s %s", ap.Status, ap.Result)
+	}
 }
 
 func (e *env) call3(s *sdk.ClientSession, n string, a map[string]any) string {

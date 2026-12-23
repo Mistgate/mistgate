@@ -4,6 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -128,5 +131,34 @@ func TestBridgePortReasonDoesNotHideRelayBehindForwardedSite(t *testing.T) {
 	}
 	if reason, _ := x.f.bridgePortReason(x.ctx, entry); reason != "port_443_taken" {
 		t.Fatalf("forwarded site hid relay: %q", reason)
+	}
+}
+
+// GetNode says the port in force and the override apart: node_update tells "back to the profile's port" from "no change" by it.
+func TestGetNodeSaysThePortOverride(t *testing.T) {
+	x := newRelayEnv(t)
+	x.entryTLSite()
+	port := func() (uint32, uint32) {
+		t.Helper()
+		r, err := nodeService{x.f}.GetNode(x.ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: x.entry.nodeID}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, in := range r.Msg.GetInbounds() {
+			if in.GetId() == "inb_entry_tls" {
+				return in.GetPort(), in.GetPortOverride()
+			}
+		}
+		t.Fatal("no inbound")
+		return 0, 0
+	}
+	x.exec(`UPDATE inbound SET port_override=NULL WHERE id='inb_entry_tls'`)
+	own, override := port()
+	if own == 0 || override != 0 {
+		t.Fatalf("the profile's own port: %d, override %d", own, override)
+	}
+	x.exec(`UPDATE inbound SET port_override=19443 WHERE id='inb_entry_tls'`)
+	if got, override := port(); got != 19443 || override != 19443 {
+		t.Fatalf("an override: port %d, override %d", got, override)
 	}
 }

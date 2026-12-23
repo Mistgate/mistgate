@@ -330,6 +330,7 @@ func TestGroupsList(t *testing.T) {
 // Text from data is cut and cleaned: no line breaks, no invisible characters, no run of blanks.
 func TestUntrustedTextIsCleaned(t *testing.T) {
 	e := newTestEnv(t)
+	e.w.inboundCDN = true
 	_, secret := e.token(ProfileReadonly)
 	s := e.session(secret)
 	v := decode[UserGetV](t, mustOK(t, s, "user_get", map[string]any{"user_id": "usr_evil"}))
@@ -421,6 +422,7 @@ func TestBadArguments(t *testing.T) {
 
 func TestNodePortsReadonlyUsesStoredRowsAndOperatorCanCheck(t *testing.T) {
 	e := newTestEnv(t)
+	e.w.inboundCDN = true
 	_, readonlySecret := e.token(ProfileReadonly)
 	readonly := e.session(readonlySecret)
 	stored := decode[NodePortsV](t, mustOK(t, readonly, "node_ports", map[string]any{"node": "de1"}))

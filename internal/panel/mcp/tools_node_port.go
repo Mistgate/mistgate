@@ -5,6 +5,7 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"connectrpc.com/connect"
@@ -18,8 +19,8 @@ type nodePortArg struct {
 	Port      uint32 `json:"port" jsonschema:"the port this profile listens on here, 1 to 65535; 0 = back to the profile's own port"`
 }
 
-// maxPortChanges bounds one plan: the panel may check the delivery of UDP to each new port for up to 8 seconds, and an apply has 90.
-const maxPortChanges = 8
+// maxPortChanges bounds one plan: the panel may take 10 seconds to check the delivery of UDP to each new port, and an apply has 90.
+const maxPortChanges = 6
 
 func inboundByID(inbounds []*adminv1.Inbound, id string) *adminv1.Inbound {
 	for _, in := range inbounds {
@@ -62,19 +63,50 @@ func prepareNodePorts(items []nodePortArg, inbounds []*adminv1.Inbound) ([]nodeP
 		if !in.GetEnabled() {
 			return nil, errors.New("this server is switched off on the node: its port is changed in the panel, or here after it is switched on")
 		}
+		// People reach these by a port kept elsewhere: a new listener alone cuts them off, and no refresh of theirs helps.
+		if in.GetPublicPort() != 0 {
+			return nil, fmt.Errorf("people reach this server on its public port %d, which the owner forwards to port %d: the port and the forwarding are changed together, by the owner in the panel", in.GetPublicPort(), in.GetPort())
+		}
+		if in.GetCdn() {
+			return nil, errors.New("people reach this server through a CDN, which keeps its port as the origin: both are changed together, by the owner in the panel")
+		}
 		changed = append(changed, item)
 	}
 	return changed, nil
 }
 
+// sharesTCP: the protocols whose services can stand together on one TCP port of a node.
+func sharesTCP(protocol string) bool {
+	return protocol == "vless" || protocol == "trusttunnel" || protocol == "mtproto"
+}
+
+// restartedNeighbour is the server the node starts again because in comes to the port or leaves it: the only other one there ("" = none).
+// Two or more stay behind the front they share already.
+func restartedNeighbour(in *adminv1.Inbound, port uint32, inbounds []*adminv1.Inbound) string {
+	name, n := "", 0
+	for _, other := range inbounds {
+		if other.GetId() != in.GetId() && other.GetEnabled() && other.GetPort() == port && sharesTCP(other.GetProtocol()) {
+			name, n = other.GetProfileName(), n+1
+		}
+	}
+	if n != 1 || !sharesTCP(in.GetProtocol()) {
+		return ""
+	}
+	return name
+}
+
 // planNodePorts asks the panel about every new port and gives the facts of the owner's card.
-func planNodePorts(c *call, items []nodePortArg, allowLossy bool, inbounds []*adminv1.Inbound) ([]Fact, error) {
+func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, inbounds []*adminv1.Inbound) ([]Fact, error) {
 	if len(items) == 0 {
 		return nil, nil
 	}
 	var facts []Fact
 	taken := map[uint32]bool{}
-	awg, other := false, false
+	awg, other, relayed := false, false, false
+	relays, err := c.cl.Relay.ListRelays(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.ListRelaysRequest{NodeId: node}))
+	if err != nil {
+		return nil, apiError(err)
+	}
 	for _, item := range items {
 		port := item.Port
 		r, err := c.cl.Profile.UpdateInbound(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.UpdateInboundRequest{
@@ -96,6 +128,12 @@ func planNodePorts(c *call, items []nodePortArg, allowLossy bool, inbounds []*ad
 		if w := profileWarnings(r.Msg.GetWarnings()); len(w) > 0 {
 			facts = append(facts, Fact{Key: "warnings", Value: warningText(w)})
 		}
+		for _, port := range []uint32{now.GetPort(), after} {
+			if name := restartedNeighbour(now, port, inbounds); name != "" {
+				facts = append(facts, Fact{Key: "port_neighbour", Value: nm(name), Untrusted: true})
+			}
+		}
+		relayed = relayed || slices.ContainsFunc(relays.Msg.GetRelays(), func(r *adminv1.Relay) bool { return r.GetEnabled() && r.GetInboundId() == item.InboundID })
 		if now.GetProtocol() == "awg" {
 			awg = true
 		} else {
@@ -103,10 +141,13 @@ func planNodePorts(c *call, items []nodePortArg, allowLossy bool, inbounds []*ad
 		}
 	}
 	if other {
-		facts = append(facts, codedFact("port_effect", "the server restarts and people lose the connection through it; apps with a subscription connect again once they refresh it; whoever added the server by a link or a QR code has to take it again from their page", "port_effect_link"))
+		facts = append(facts, codedFact("port_effect", "the server restarts; apps with a subscription connect through it again once they refresh it, until then they cannot; whoever added the server by a link or a QR code has to take it again from their page", "port_effect_link"))
 	}
 	if awg {
 		facts = append(facts, codedFact("port_effect", "the server restarts; an AmneziaWG key connects to this node again only after it is downloaded again and added to the app; the panel marks every key of the profile as outdated, on its other nodes too: there the old keys keep working, but the person's page and the notices ask for a new one; apps with a subscription need only a refresh", "port_effect_awg"))
+	}
+	if relayed { // the check of a relay is of the exit's port: with a new one it counts as unchecked
+		facts = append(facts, codedFact("port_effect", "the relays to this server leave the subscriptions for a few minutes, until the panel has checked them again; people who connect through a relay need no refresh", "port_effect_relay"))
 	}
 	if allowLossy { // the panel may run the check only when the port is saved, after this card
 		facts = append(facts, codedFact("warning", "the port is saved even if the check finds that it loses UDP packets", "port_lossy_allowed"))
@@ -116,8 +157,18 @@ func planNodePorts(c *call, items []nodePortArg, allowLossy bool, inbounds []*ad
 
 // applyNodePorts sets the ports one by one and says how many it saved: the panel runs the UDP check of a port only now, so a later one
 // may be refused after an earlier one is saved. warned is what the panel said about the saved ones (port_unchecked: the check could not run).
-func applyNodePorts(c *call, items []nodePortArg, allowLossy bool) (saved int, warned []profileWarningV, err error) {
-	for _, item := range items {
+// inbounds is the node as the plan saw it: the checks of the earlier ports take time, so a later server is looked at again.
+func applyNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, inbounds []*adminv1.Inbound) (saved int, warned []profileWarningV, err error) {
+	for i, item := range items {
+		if i > 0 {
+			r, err := c.cl.Node.GetNode(c.ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: node}))
+			if err != nil {
+				return saved, warned, apiError(err)
+			}
+			if inboundReach(inboundByID(r.Msg.GetInbounds(), item.InboundID)) != inboundReach(inboundByID(inbounds, item.InboundID)) {
+				return saved, warned, failure("changed_since_plan", "a server changed while the plan was applied; make a new plan")
+			}
+		}
 		port := item.Port
 		r, err := c.cl.Profile.UpdateInbound(c.ctx, connect.NewRequest(&adminv1.UpdateInboundRequest{InboundId: item.InboundID, PortOverride: &port, AllowLossyPort: allowLossy}))
 		if err != nil {
@@ -151,10 +202,16 @@ func nodePortError(err error) error {
 	return &outcomeError{msg: err.Error() + hint, out: out}
 }
 
-// afterSavedPorts adds to a failure of an apply that the ports are saved already.
+// inboundReach is where and whether a server is reached: what a plan of its port rests on. The port in force counts too, as it moves
+// with the profile's own.
+func inboundReach(in *adminv1.Inbound) string {
+	return fmt.Sprint(in.GetPortOverride(), in.GetPort(), in.GetPublicPort(), in.GetEnabled(), in.GetCdn())
+}
+
+// afterSavedPorts makes a failure of an apply say that ports are saved already.
 func afterSavedPorts(err error, saved int) error {
 	if saved == 0 {
 		return err
 	}
-	return &outcomeError{msg: err.Error() + "; already saved from this plan: " + plural(saved, "port", "ports"), out: outcomeOfError(err)}
+	return failure("node_ports_partial", err.Error()+"; already saved from this plan: "+plural(saved, "port", "ports"))
 }

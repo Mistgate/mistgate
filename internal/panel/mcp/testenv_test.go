@@ -456,6 +456,10 @@ type world struct {
 	inboundDirect map[string]bool
 	inboundPorts  map[string]uint32 // the port override UpdateInbound stored, by inbound (tools_node_port_test.go)
 	inboundOff    map[string]bool   // the inbound is switched off
+	onPortSaved   func(id string)   // called when a port is saved, under the lock
+	sharedTCP     bool              // a TrustTunnel server shares TCP 443 with inb_vl
+	inboundCDN    bool              // inb_1 is behind a CDN
+	inboundPublic uint32            // its public port
 	// portRefusals is what UpdateInbound answers to a port: at once, or only when it is saved (the UDP check runs then)
 	portRefusals, portSaveRefusals map[uint32]error
 
@@ -736,7 +740,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 	}
 	inbounds := []*adminv1.Inbound{{
 		Id: "inb_1", ProfileName: "Main", Protocol: "hysteria2", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
-		CertPinSha256: canaryPin, LastError: "listen failed\nsee " + canaryVless, DirectInSubscriptions: direct, Cdn: true,
+		CertPinSha256: canaryPin, LastError: "listen failed\nsee " + canaryVless, DirectInSubscriptions: direct, Cdn: w.inboundCDN,
 	}}
 	if w.reality {
 		w.mu.Lock()
@@ -744,6 +748,9 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		w.mu.Unlock()
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
 			Enabled: true, RealityTarget: realityShown(over, w.realityBroken), RealityTargetOverride: over})
+	}
+	if w.sharedTCP {
+		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_tt", ProfileName: "Tunnel", Protocol: "trusttunnel", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true})
 	}
 	inbounds[0].Enabled = true
 	if w.dnsTunnel != nil {
@@ -756,6 +763,9 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 	}
 	w.mu.Lock()
 	for _, in := range inbounds {
+		if in.GetId() == "inb_1" {
+			in.PublicPort = w.inboundPublic
+		}
 		in.Enabled = in.Enabled && !w.inboundOff[in.GetId()]
 		if over := w.inboundPorts[in.GetId()]; over != 0 {
 			in.Port, in.PortOverride = over, over
@@ -843,6 +853,9 @@ func (w *world) UpdateInbound(_ context.Context, r *connect.Request[adminv1.Upda
 		}
 		if !r.Msg.GetValidateOnly() {
 			w.inboundPorts[r.Msg.GetInboundId()] = over
+			if w.onPortSaved != nil {
+				w.onPortSaved(r.Msg.GetInboundId())
+			}
 		}
 	}
 	port := over

@@ -90,7 +90,7 @@ The warnings you may see before the click: `tcp_port_shared` (the port is shared
 
 ### With MCP
 
-`profile_create` and `profile_deploy` take `sni_overrides`, a map of node id to the name the new server gets on that node, next to `port_overrides`. Only selected nodes may be named, and the name must be a host name with a dot, not an IP address. The plan shows the port, the `sni` and the warnings, the same check as the dialog's; a refusal comes as `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`, with `suggest` when the node has a domain. The plan does not name the DNS record and does not check it: tell the owner which record to add. The apply needs the owner's approval, as every profile change. MCP has no tool that sets the port or the **Domain (SNI)** of one server that already stands on a node; do it in the admin. See [MCP](../reference/mcp.md).
+`profile_create` and `profile_deploy` take `sni_overrides`, a map of node id to the name the new server gets on that node, next to `port_overrides`. Only selected nodes may be named, and the name must be a host name with a dot, not an IP address. The plan shows the port, the `sni` and the warnings, the same check as the dialog's; a refusal comes as `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`, with `suggest` when the node has a domain. The plan does not name the DNS record and does not check it: tell the owner which record to add. The apply needs the owner's approval, as every profile change. `node_update` changes the port of a server that already stands on a node; MCP has no tool that sets its **Domain (SNI)**, do it in the admin. See [MCP](../reference/mcp.md).
 
 *Shared port*
 
