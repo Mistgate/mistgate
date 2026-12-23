@@ -319,6 +319,9 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 		t.Helper()
 		return must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: wg.Id, Platform: platform}))).Msg.Device.Id
 	}
+	e.sql(`INSERT INTO health_probe_cred (inbound_id, cred_id, secret_enc, data_json, created_at, awg_idx) SELECT id, 'crd_probe', x'01', '{}', 1, 250 FROM inbound WHERE profile_id = ?`, wg.Id)
+	counts("the panel's own check has an address", 1, 0, 0)
+	e.sql(`DELETE FROM health_probe_cred`)
 	first := give(bob, "router")
 	give(bob, "computer")
 	give(carol, "phone")
@@ -344,6 +347,11 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	if got[wg.Id] != "wg" || got[f.profile] != "3.1" {
 		t.Errorf("the person's profiles: %v", got)
 	}
+	// A key the subscription made is not one the owner gave.
+	must(e.s.SubscriptionWith(e.ctx, e.tokenOf(bob), SubOptions{Format: plugin.FormatMihomo}))
+	if r := profile(f.profile); r.AwgAddressesUsed == 0 || r.AwgKeys != 0 || r.AwgKeyOwners != 0 {
+		t.Errorf("a key of the link: %d addresses, %d keys of %d", r.AwgAddressesUsed, r.AwgKeys, r.AwgKeyOwners)
+	}
 	hy := e.profile("hy", "")
 	if r := profile(hy.Id); r.Profile.AwgVersion != "" || r.AwgAddressesTotal != 0 {
 		t.Errorf("Hysteria2: %+v", r)
@@ -351,9 +359,13 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 
 	// Only the owners of the keys are named for a new file, not everyone the change touches.
 	port := `{"port":51999}`
-	r := must(e.s.UpdateProfile(e.ctx, req(&adminv1.UpdateProfileRequest{ProfileId: wg.Id, ExpectedVersion: profile(wg.Id).Profile.Version, SettingsJson: &port, DryRun: true}))).Msg
-	if r.Impact.DevicesNeedReissue != 2 || strings.Join(r.Impact.KeyOwnerNames, " ") != "bob carol" {
-		t.Errorf("impact = %+v", r.Impact)
+	impactOf := func() *adminv1.ProfileImpact {
+		return must(e.s.UpdateProfile(e.ctx, req(&adminv1.UpdateProfileRequest{ProfileId: wg.Id, ExpectedVersion: profile(wg.Id).Profile.Version, SettingsJson: &port, DryRun: true}))).Msg.Impact
+	}
+	dave := e.user("dave", g, amnOnly()).User.Id
+	e.online[dave] = f.nodeID // the restart cuts off dave too, who holds no key
+	if imp := impactOf(); !contains(imp.AffectedUserNames, "dave") || imp.DevicesNeedReissue != 2 || strings.Join(imp.KeyOwnerNames, " ") != "bob carol" {
+		t.Errorf("impact = %+v", imp)
 	}
 }
 
@@ -384,5 +396,52 @@ func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: amn})))
 	want("another key fetched", true)
 	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: plain})))
+	want("the file fetched", false)
+
+	// Fetched while a server is off: the device keeps that server's older file, so it is still told of.
+	e.node("nod_nl1", "nl1", "nl1.example.com", "active")
+	nl := e.inbound(wg.Id, "nod_nl1")
+	e.offer("nod_nl1", "dns_builtin_adblock", "dns_builtin_adblock", "dns_builtin_standard")
+	fetch := func() {
+		t.Helper()
+		must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: plain})))
+	}
+	fetch()
+	want("a second server", false)
+	e.offer("nod_nl1", "dns_builtin_standard", "dns_builtin_adblock", "dns_builtin_standard")
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE id = ?`, nl.Id)
+	fetch()
+	want("the second server is off", false)
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE id = ?`, nl.Id)
+	want("the second server is back", true)
+	fetch()
+	want("both files fetched", false)
+
+	// New keys start a new record: what the old file of a server that is off held is of no use to anyone.
+	e.offer("nod_nl1", "dns_builtin_adblock", "dns_builtin_adblock", "dns_builtin_standard")
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE id = ?`, nl.Id)
+	must(e.s.RotateDeviceKeys(e.ctx, req(&adminv1.RotateDeviceKeysRequest{DeviceId: plain})))
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE id = ?`, nl.Id)
+	want("replaced while the second server is off", false)
+}
+
+// The same for the list of Russian services a "ru-direct" key holds.
+func TestWireGuardKeyTellsTheOwnerItsRouteListIsOld(t *testing.T) {
+	f := newAWGFixture(t)
+	e := f.e
+	wg := e.awgProfile("router", `{"version":"wg"}`)
+	e.inbound(wg.Id, f.nodeID)
+	uid := e.user("bob", e.group("wg", wg.Id), amnOnly()).User.Id
+	id := must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: wg.Id, Platform: "router", Route: awg.RouteRUDirect}))).Msg.Device.Id
+	want := func(when string, stale bool) {
+		t.Helper()
+		if d := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices[0]; d.RouteStale != stale || d.DnsStale {
+			t.Errorf("%s: route_stale = %v, dns_stale = %v", when, d.RouteStale, d.DnsStale)
+		}
+	}
+	want("just given", false)
+	e.sql(`UPDATE device_credential SET dns_sig = json_set(dns_sig, '$._ru', '2020-01-01') WHERE device_id = ? AND path = ''`, id)
+	want("the list moved on", true)
+	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: id})))
 	want("the file fetched", false)
 }

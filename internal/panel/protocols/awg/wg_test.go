@@ -160,8 +160,16 @@ func TestWireGuardNormalize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := parse(out); got.Obfuscation.Jc != merged.Obfuscation.Jc {
+	if got, _ := parse(out); got.Obfuscation.Jc != 4 || len(validate(got)) == 0 {
 		t.Errorf("a sent block was replaced: %+v", got.Obfuscation)
+	}
+	// The fields that were not sent are neutral, not those of the 3.1 defaults: a keepalive alone is enough.
+	out, err = New().NormalizeSettings(protocols.NormalizeInput{Input: json.RawMessage(`{"version":"wg","obfuscation":{"persistent_keepalive":"20"}}`), Merged: raw(t, merged), Save: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := parse(out); got.Obfuscation.PersistentKeepalive != "20" || got.Obfuscation.HeaderProtectionKey != merged.Obfuscation.HeaderProtectionKey || len(validate(got)) != 0 {
+		t.Errorf("a keepalive alone: %+v %v", got.Obfuscation, validate(got))
 	}
 }
 

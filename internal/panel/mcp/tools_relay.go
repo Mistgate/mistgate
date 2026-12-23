@@ -341,7 +341,10 @@ func (c *call) relayCreatePlan(a relayArgs) (*planned, error) {
 		facts = append(facts, Fact{Key: "reverse_bridge", Value: "possible: both agents can run the bridge"},
 			Fact{Key: "reverse_reach", Value: relayReachFreshness(cand.GetExitReachesEntry(), time.Now())})
 	}
-	if cand.GetProtocol() == "awg" {
+	switch {
+	case cand.GetAwgVersion() == "wg":
+		facts = append(facts, codedFact("awg_path_keys", "Each WireGuard device has a separate key for the path through the relay. Get the new file on the person’s card", "path_keys_wg"))
+	case cand.GetProtocol() == "awg":
 		facts = append(facts, Fact{Key: "awg_path_keys", Value: "People allowed to use both nodes get their own AmneziaWG relay key. AmneziaVPN users must download and import the new config; apps using a subscription link get it on refresh."})
 	}
 	for _, exit := range nodes {

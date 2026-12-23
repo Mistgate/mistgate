@@ -53,7 +53,8 @@ func (s *Store) ownerPersonNotice(ctx context.Context, kind, user, dedupe string
 
 // ownerDeviceNotice is the statement of the row device_removed of device ?5 (?6: 1 when the name of the device goes in). The row
 // reads the device as the same batch leaves it (revoked): its type (the platform, and whether it is an iPad), the last time it
-// was seen (the later of the last fetch or handshake and the last connection a node counted), and the label when asked for.
+// was seen (the later of the last fetch or handshake and the last connection a node counted), and the label when asked for. A plain
+// WireGuard key goes without its label: the owner gave it, and the person's page does not show the key.
 func (s *Store) ownerDeviceNotice(ctx context.Context, device string, now time.Time) ([]Stmt, error) {
 	set, ok, err := s.ownerNoticeSettings(ctx, "device_removed")
 	if err != nil || !ok {
@@ -65,7 +66,8 @@ func (s *Store) ownerDeviceNotice(ctx context.Context, device string, now time.T
 	}
 	return []Stmt{ownerNoticeStmt(set, "device_removed", now, `SELECT u.id AS user_id, 'device_removed:' || d.id AS dedupe,
 		json_object('platform', d.platform, 'pad', instr(lower(d.model), 'ipad') > 0, 'last', max(d.last_seen_at, d.last_connected_at),
-			'name', CASE WHEN ?6 = 1 THEN d.model ELSE '' END) AS params
+			'name', CASE WHEN ?6 = 1 AND NOT EXISTS (SELECT 1 FROM device_credential k JOIN profile p ON p.id = k.profile_id
+				WHERE k.device_id = d.id AND NOT (`+userStatusNotWireGuard+`)) THEN d.model ELSE '' END) AS params
 		FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?5 AND `+ownerNoticeAudience+userStatusNotOff("u.id"), device, name)}, nil
 }
 

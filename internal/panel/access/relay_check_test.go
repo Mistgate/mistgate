@@ -608,6 +608,15 @@ func TestCreateRelayAcceptsAWG(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRelay for AWG: %v", err)
 	}
+	if r.Msg.Relay.AwgVersion != "3.1" {
+		t.Errorf("version of the relay = %q", r.Msg.Relay.AwgVersion)
+	}
+	wg := e.inbound(e.awgProfile("router", `{"version":"wg"}`).Id, "nod_de1")
+	for _, c := range must(e.s.ListRelayCandidates(e.ctx, req(&adminv1.ListRelayCandidatesRequest{ViaNodeId: "nod_msk1"}))).Msg.Candidates {
+		if want := map[string]string{srv.Id: "3.1", wg.Id: "wg"}[c.InboundId]; c.AwgVersion != want {
+			t.Errorf("candidate %s: version %q, want %q", c.ProfileName, c.AwgVersion, want)
+		}
+	}
 	if r.Msg.Relay.Protocol != "awg" || r.Msg.Relay.Port != 443 || r.Msg.Relay.ExitPort != 1194 {
 		t.Fatalf("AWG relay did not prefer the free QUIC disguise port: %+v", r.Msg.Relay)
 	}

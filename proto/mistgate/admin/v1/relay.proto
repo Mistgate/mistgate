@@ -164,6 +164,8 @@ message Relay {
   // been alive for long enough (held on IPv6 for 6 hours, three passing probes of IPv4 30 minutes apart, IPv6 itself healthy). Off by
   // default. Whether the panel moves a relay by itself is the automation mode of the "relay_leg" proposals.
   bool leg_return = 39;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 40;
 }
 
 // The bridge of a reverse relay (agent.proto BridgeState), as the panel last had it from the two agents.
@@ -351,6 +353,8 @@ message RelayCandidate {
   // no address of that family); source "relay_check". Absent when unknown.
   RelayReachHint leg_v4 = 17;
   RelayReachHint leg_v6 = 18;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 19;
 }
 
 // The people a relay through this entry would serve.

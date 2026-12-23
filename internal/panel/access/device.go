@@ -716,6 +716,12 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 	if sc.dev.Route == awg.RouteRUDirect {
 		held[ruSigKey] = awg.RUDirectVersion // the version of the list this key holds, measured by markDNSStale
 	}
+	// Fetched again: a server that is off now gave no file, so the device still holds the older one. New keys have nothing recorded yet.
+	for node, pair := range sc.dev.DNSSig {
+		if _, ok := held[node]; !ok {
+			held[node] = pair
+		}
+	}
 	if markEpoch || recordDNS {
 		var epoch *int64
 		if markEpoch {

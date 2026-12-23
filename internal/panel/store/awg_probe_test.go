@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -975,5 +976,26 @@ func TestLinkAWGKeysLeaveTheDevicesOfTheMistgateApp(t *testing.T) {
 	}
 	if dropped, err := s.Access().RevokeLinkAWGCreds(ctx, plain.Device, linkNow); err != nil || dropped != 1 {
 		t.Fatalf("RevokeLinkAWGCreds on the plain device = %d, %v; want one", dropped, err)
+	}
+}
+
+// The open page of a profile counts its addresses every few seconds: the query searches by the profile and never reads the peers of
+// the others.
+func TestAWGTakenSearchesByTheProfile(t *testing.T) {
+	s := openTemp(t)
+	rows, err := s.R.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+awgTakenSQL("''"), "prf_1", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(detail, "SCAN ap") {
+			t.Errorf("reads every profile: %s", detail)
+		}
 	}
 }
