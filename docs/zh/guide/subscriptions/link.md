@@ -134,7 +134,7 @@ kl!ck 和其他 Mihomo 应用会在配置中与其他服务器一起获得 Amnez
 
 - 每个 Mihomo 应用在下次刷新时获得不含 AmneziaWG 服务器的订阅；
 - 在这次刷新时，该应用的 AmneziaWG 密钥会被删除，其在 AmneziaWG 网络中的地址随之释放。确认框 **从订阅类应用中移除 AmneziaWG？** 会显示应用目前持有多少密钥；如果一个也没有，开关会立即关闭；
-- AmneziaVPN 密钥、用户页面和其他格式不变。Mistgate 应用（尚未公开发布）在这里不算订阅类应用：它自行获得 AmneziaWG，无论此开关如何设置都会保留（它自己的开关是用户卡片中的 **Mistgate 应用**一行），它的密钥也不计入确认窗口的数量；
+- AmneziaVPN 密钥、用户页面和其他格式不变。Mistgate 应用在这里不算订阅类应用：它自行获得 AmneziaWG，无论此开关如何设置都会保留（它自己的开关是用户卡片中的 **Mistgate 应用**一行），它的密钥也不计入确认窗口的数量；
 - 只有 AmneziaWG 服务器的用户会在 Mihomo 应用中收到占位记录：参见[没有适用于此应用的服务器时](apps.md#没有适用于此应用的服务器时)。
 
 经[中转](../relays.md#amneziawg-经中转)时，Mihomo 应用会得到 AmneziaWG 服务器的副本（` · 经 RU`），带有自己的密钥；Mistgate 应用在下次同步时得到。链接列表中仍然没有 AmneziaWG。

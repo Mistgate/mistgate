@@ -51,7 +51,7 @@ The app talks to the panel only when it fetches its link. VPN traffic goes strai
 - **Panel.** One per installation. It holds the people, the protocol settings and the servers, and serves the admin, the subscriptions and the user pages.
 - **Node and agent.** A Linux server that carries the traffic, and the `mistgate-node` service on it.
 - **Profile.** A ready set of settings of a protocol. It does nothing until it is put on a node.
-- **Group.** A set of profiles. Every user is in one group and gets its profiles.
+- **Group.** A set of profiles. A user is in one or several groups and gets their profiles.
 - **User.** A person with access: a group, a traffic quota, a term and a device limit.
 - **Subscription link.** One secret link per person: an app gets its servers, a browser gets the person's page.
 

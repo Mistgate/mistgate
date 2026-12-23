@@ -35,11 +35,12 @@ const mirrorCaps = syncCaps + "; mirrors=2"
 
 type sealedEnv struct {
 	*syncEnv
-	key     *submirror.ClientKey
-	now     time.Time // the panel's clock stands
-	names   []string
-	nameErr error
-	onceErr error
+	key          *submirror.ClientKey
+	now          time.Time // the panel's clock stands
+	names        []string
+	nameErr      error
+	onceErr      error
+	base, public string
 }
 
 // failingOnce is a limiter whose memory of the sealed requests can fail.
@@ -58,7 +59,9 @@ func (l failingOnce) Record(ctx context.Context, w securitylimit.Window, key str
 func newSealedEnv(t *testing.T) *sealedEnv {
 	t.Helper()
 	e := &sealedEnv{key: submirror.NewClientKey(bytes.Repeat([]byte{7}, 32)), now: time.Now(), names: []string{"m1.example.com", "m2.example.org"}}
+	e.public = "https://sub.example.com/k3xq8/"
 	e.syncEnv = newSyncEnv(t, func(c *subs.Config) {
+		c.BaseURLFunc = func() string { return e.public }
 		c.Limiter = failingOnce{c.Limiter, e}
 		c.Now = func() time.Time { return e.now }
 		c.ClientMirrors = &subs.ClientMirrors{Key: e.key, Names: func(context.Context) ([]string, error) { return e.names, e.nameErr }}
@@ -83,6 +86,7 @@ func (e *sealedEnv) sealed(at time.Time, key string, headers map[string]string) 
 func (e *sealedEnv) passOn(method, path string, body []byte, hdr ...string) *httptest.ResponseRecorder {
 	e.t.Helper()
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Host = "mirror.example.net"
 	for i := 0; i+1 < len(hdr); i += 2 {
 		req.Header.Set(hdr[i], hdr[i+1])
 	}
@@ -112,7 +116,7 @@ func openSealed(t *testing.T, key []byte, rec *httptest.ResponseRecorder) (a sea
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/octet-stream" || rec.Header().Get("Cache-Control") != "no-store, no-transform" {
 		t.Fatalf("not a sealed answer: %d %v %.80q", rec.Code, rec.Header(), rec.Body.String())
 	}
-	for _, name := range []string{"Etag", "Retry-After"} {
+	for _, name := range []string{"Etag", "Retry-After", submirror.BaseHeader} {
 		if v := rec.Header().Get(name); v != "" {
 			t.Errorf("the node sees %s: %s", name, v)
 		}
@@ -133,14 +137,25 @@ func openSealed(t *testing.T, key []byte, rec *httptest.ResponseRecorder) (a sea
 func (e *sealedEnv) ask(at time.Time, key string, headers map[string]string) sealedAnswer {
 	e.t.Helper()
 	raw, answer := e.sealed(at, key, headers)
-	return openSealed(e.t, answer, e.passOn("POST", "/client/sealed", raw))
+	got := openSealed(e.t, answer, e.passOn("POST", "/client/sealed", raw))
+	if got.Headers[submirror.BaseHeader] != e.base {
+		e.t.Errorf("status %d: panel base %q, want %q", got.Status, got.Headers[submirror.BaseHeader], e.base)
+	}
+	return got
 }
 
 func TestSealedSyncIsTheSync(t *testing.T) {
 	e := newSealedEnv(t)
 	_, tok := e.person("alice", nil)
 	a := e.enrolDevice(tok, hwidA)
+	e.base = a.Base
+	if e.base != "https://sub.example.com/k3xq8/client" { // the setting ends in a slash
+		t.Fatalf("base %q", e.base)
+	}
 	direct := e.sync(a.Key, "X-Mistgate-Caps", mirrorCaps)
+	if direct.Header().Get(submirror.BaseHeader) != "" {
+		t.Fatal("direct sync exposed panel base")
+	}
 	headers := map[string]string{"X-Mistgate-Caps": mirrorCaps, "User-Agent": syncUA, "X-Ver-OS": "11"}
 	got := e.ask(time.Now(), a.Key, headers)
 	if direct.Code != 200 || got.Status != 200 || got.body != direct.Body.String() || got.Headers["Etag"] != direct.Header().Get("Etag") {
@@ -182,6 +197,7 @@ func TestSealedSyncRefusals(t *testing.T) {
 	e := newSealedEnv(t)
 	_, tok := e.person("alice", nil)
 	a := e.enrolDevice(tok, hwidA)
+	e.base = a.Base
 	good, answer := e.sealed(time.Now(), a.Key, nil)
 	stranger, _ := e.sealed(time.Now(), newKey(), nil)
 	mine := e.key
@@ -266,6 +282,13 @@ func TestSealedSyncRefusals(t *testing.T) {
 	}
 	e.onceErr = nil
 
+	// An oversized sync still identifies the panel in its fallback.
+	e.names = []string{strings.Repeat("x", 4<<20)}
+	if got := e.ask(time.Now(), a.Key, map[string]string{"X-Mistgate-Caps": mirrorCaps}); got.Status != 500 || len(got.Headers) != 1 {
+		t.Fatalf("oversized sync = %+v", got)
+	}
+	e.names = nil
+
 	// The budget is the device's, whichever way it asks.
 	var last sealedAnswer
 	for range 31 {
@@ -279,6 +302,16 @@ func TestSealedSyncRefusals(t *testing.T) {
 	}
 	if logs := e.logs.String(); strings.Contains(logs, a.Key) || strings.Contains(logs, "m1.example.com") {
 		t.Error("a key or an address of a mirror is in the log")
+	}
+}
+
+func TestSealedSyncWithoutPublicAddress(t *testing.T) {
+	e := newSealedEnv(t)
+	_, tok := e.person("alice", nil)
+	a := e.enrolDevice(tok, hwidA)
+	e.public = ""
+	if got := e.ask(time.Now(), a.Key, nil); got.Status != 200 {
+		t.Fatalf("sync without public address = %+v", got)
 	}
 }
 

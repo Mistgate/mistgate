@@ -5377,6 +5377,7 @@ body:has(.pn.an-solo.light){background:#f8f8f6 !important}
 .pn .uq-vl{font-size:12px;color:var(--muted)}
 .pn .uq-v>b{font-size:28px;line-height:32px;font-weight:500;letter-spacing:-.01em}
 .pn .uq-v.new>b{color:var(--acc)}
+.pn .uq-v:not(.new)>b{align-self:flex-start}
 .pn .uq-vm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .pn .uq-ch{display:inline-flex;align-items:center;gap:4px;height:24px;padding-block:0 0;padding-inline:8px 4px;border-radius:8px;background:var(--step);font-size:12px;font-weight:500;color:var(--sec)}
 .pn .uq-ch .i{width:14px;height:14px}.pn .uq-ch:hover{color:var(--text)}
@@ -5456,7 +5457,7 @@ body:has(.pn.an-solo.light){background:#f8f8f6 !important}
 .pn .uq-osn{margin-bottom:16px}
 @container (max-width:1000px){.pn .uq-two{grid-template-columns:1fr}.pn .uq-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.pn .uq-r.uq-h{display:none}.pn .uq-last{grid-column:1/-1}
 .pn .uq-os .uq-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 16px;gap:8px 16px;padding:12px 20px}.pn .uq-os .uq-r>.uq-n{grid-column:1}.pn .uq-os .uq-r>.uq-st{grid-column:2;grid-row:1;align-items:flex-start}.pn .uq-os .uq-r>.sb-chev{grid-column:3;grid-row:1}
-.pn .uq-os .uq-r>[data-l]{grid-column:auto}.pn .uq-os .uq-r>[data-l]::before{content:attr(data-l);font-size:12px;color:var(--muted);font-family:'Onest',sans-serif}.pn .uq-os .uq-r>[data-l="Система"]{display:flex;flex-direction:column;gap:2px;grid-column:1}}
+.pn .uq-os .uq-r>[data-l]{grid-column:auto}.pn .uq-os .uq-r>[data-l]::before{content:attr(data-l);font-size:12px;color:var(--muted);font-family:'Onest',sans-serif}.pn .uq-os .uq-r>[data-l]:nth-child(2){display:flex;flex-direction:column;gap:2px;grid-column:1}}
 @container (max-width:720px){.pn .uq-vs{padding:16px;gap:16px}.pn .uq-arr{transform:rotate(90deg)}.pn .uq-v,.pn .uq-ha{width:100%}.pn .uq-ha{margin-inline-start:0}.pn .uq-ha .btn{flex:1;justify-content:center}
 .pn .uq-run{padding:16px}.pn .uq-ro{padding:0 16px 16px}.pn .uq-hero .rc-pb,.pn .uq-ag .rc-pb{margin:0 16px 16px}
 .pn .uq-rel{grid-template-columns:1fr;padding:12px 16px}.pn .uq-rh{flex-direction:row;align-items:baseline;gap:8px}.pn .uq-rel li{grid-template-columns:1fr;gap:0}

@@ -229,7 +229,7 @@ func (s *syncEnv) setSettings(mut func(*adminv1.SubscriptionSettings)) {
 
 func assertDecoy(t *testing.T, what string, rec *httptest.ResponseRecorder) {
 	t.Helper()
-	if rec.Code != 404 || rec.Body.String() != decoyBody {
+	if rec.Code != 404 || rec.Body.String() != decoyBody || rec.Header().Get("Mistgate-Base") != "" {
 		t.Errorf("%s = %d %q, want the decoy", what, rec.Code, rec.Body.String())
 	}
 }

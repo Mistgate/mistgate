@@ -4,12 +4,18 @@ package app
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/hpke"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -87,8 +93,13 @@ func TestAssembledPanelTrustsAMirrorPass(t *testing.T) {
 				return rec
 			}
 			device := strings.Repeat("A", 43)
-			if rec := ask("POST", token+"/client/enrol", `{"hwid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","model":"PC","platform":"windows","os_version":"11","device_key":"`+device+`"}`, ""); rec.Code != 200 {
+			rec := ask("POST", token+"/client/enrol", `{"hwid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","model":"PC","platform":"windows","os_version":"11","device_key":"`+device+`"}`, "")
+			if rec.Code != 200 {
 				t.Fatalf("enrol = %d %s", rec.Code, rec.Body.String())
+			}
+			var enrol struct{ Base string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &enrol); err != nil || enrol.Base == "" {
+				t.Fatalf("enrol base = %q: %v", enrol.Base, err)
 			}
 			want := `"mirrors":{"key":"` + key + `","bases":["https://m1.example.net` + roleSubPrefix + `client"]}`
 			if rec := ask("GET", "client/sync", "", device); rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
@@ -116,14 +127,51 @@ func TestAssembledPanelTrustsAMirrorPass(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			answerKey, err := s.Export("mg-client-sealed/1 answer", 32)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for createdAt, want := range map[int64]int{7: 200, 8: 404} {
-				req := httptest.NewRequest("POST", "https://example.com"+roleSubPrefix+"client/sealed", bytes.NewReader(append(enc[:32:32], sealed...)))
+				req := httptest.NewRequest("POST", "https://mirror.example.net"+roleSubPrefix+"client/sealed", bytes.NewReader(append(enc[:32:32], sealed...)))
 				req.Header.Set(subclient.MirrorHeader, nodeID+" "+mirror.PassSecret(cfg.Vault.Derive(mirror.PassKeyLabel), nodeID, createdAt))
 				req.Header.Set(subclient.MirrorClientHeader, "203.0.113.5")
 				rec := httptest.NewRecorder()
 				p.Handler.ServeHTTP(rec, req)
 				if rec.Code != want {
 					t.Errorf("sealed, secret of %d: %d %q", createdAt, rec.Code, rec.Body.String())
+				}
+				if createdAt == 7 && rec.Code == 200 {
+					block, err := aes.NewCipher(answerKey)
+					if err != nil {
+						t.Fatal(err)
+					}
+					aead, err := cipher.NewGCM(block)
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw := rec.Body.Bytes()
+					if len(raw) < 12 {
+						t.Fatal("short sealed answer")
+					}
+					plain, err := aead.Open(nil, raw[:12], raw[12:], nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					zr, err := gzip.NewReader(bytes.NewReader(plain[4 : 4+binary.BigEndian.Uint32(plain)]))
+					if err != nil {
+						t.Fatal(err)
+					}
+					unpacked, err := io.ReadAll(zr)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var answer struct{ Headers map[string]string }
+					if err := json.Unmarshal(unpacked[4:4+binary.BigEndian.Uint32(unpacked)], &answer); err != nil {
+						t.Fatal(err)
+					}
+					if got := answer.Headers[submirror.BaseHeader]; got != enrol.Base {
+						t.Errorf("panel base = %q, want %q", got, enrol.Base)
+					}
 				}
 			}
 		})
