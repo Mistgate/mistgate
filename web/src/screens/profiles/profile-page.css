@@ -171,7 +171,7 @@
 /* L4301 */
 .pf .pf-save {
   position: sticky;
-  bottom: 16px;
+  bottom: var(--over-fab, 16px);
   z-index: 6;
   display: flex;
   align-items: center;
@@ -225,7 +225,7 @@
 /* L4312 */
 @media (max-width: 720px) {
   .pf .pf-save {
-    bottom: 88px;
+    bottom: var(--over-fab, 88px);
     flex-wrap: wrap;
   }
 }
@@ -234,10 +234,6 @@
   .pf .pf-save>span {
     flex: 1 1 100%;
   }
-}
-/* L4315 */
-.pf .pf-save {
-  bottom: 64px;
 }
 /* L4574 */
 .pf .pp-g {

@@ -152,13 +152,14 @@
     border-color 0.3s var(--e);
 }
 .sv-save.on {
-  max-height: 64px;
+  max-height: 96px; /* three lines of words */
   padding: 12px 24px;
   border-top-color: var(--border);
 }
 .sv-save > span {
   margin-inline-end: auto;
   font-size: 13px;
+  line-height: 18px;
   color: var(--warning);
 }
 .sv-save.ok > span {
@@ -886,6 +887,24 @@
   .sv-save.on {
     padding-inline: 16px;
     flex-wrap: wrap;
+  }
+  /* the words take a line of their own, the buttons (or "only the owner") stand under them */
+  .sv-save.on {
+    max-height: 192px;
+  }
+  .sv-save > span {
+    flex: 1 1 0;
+  }
+  .sv-save > span:first-child {
+    flex-basis: 100%;
+  }
+  .sv-save .dz-open {
+    margin-inline-start: 0;
+  }
+  /* "Saved" is one line, and the bar closes from it: no row for the buttons */
+  .sv-save.ok button,
+  .sv-save:not(.on) button {
+    display: none;
   }
   .sv-ch {
     grid-template-columns: 1fr;

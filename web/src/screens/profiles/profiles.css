@@ -1320,11 +1320,12 @@ button.pv-c:focus-visible {
   .pv-dr {
     position: sticky;
     inset-inline: auto;
-    bottom: 8px;
+    bottom: var(--over-fab, 8px);
     align-self: end;
     justify-self: stretch;
     width: auto;
-    max-height: 70vh;
+    /* as .rw-dr: a low window has less than 70vh over the assistant's button */
+    max-height: min(70vh, calc(100dvh - var(--over-fab, 0px) - var(--shell-bar-height, 0px) - 16px));
     overflow-y: auto;
     border-radius: 22px;
     margin: 0 0 8px;
@@ -1332,7 +1333,7 @@ button.pv-c:focus-visible {
 }
 @media (max-width: 720px) {
   .pv-dr {
-    bottom: 96px;
+    bottom: var(--over-fab, 96px);
   }
 }
 

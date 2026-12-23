@@ -531,6 +531,15 @@ body:has(.cat-fab) #main:not(:has(.pw)) {
     padding-bottom: 104px;
   }
 }
+/* and what sticks to the foot of the window stands 8px over it: bottom: var(--over-fab, <its place without the button>) */
+body:has(.cat-fab) {
+  --over-fab: 168px;
+}
+@media (width >= 45rem) {
+  body:has(.cat-fab) {
+    --over-fab: 96px;
+  }
+}
 
 /* horizontally scrollable strips (settings sub-nav) without a visible scrollbar */
 .no-scrollbar {
