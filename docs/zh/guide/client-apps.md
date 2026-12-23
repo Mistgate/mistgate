@@ -28,6 +28,7 @@ Mistgate 自己的应用目前只有 Windows 版，macOS 版正在开发中。�
 | v2rayNG、v2rayN 和其他基于 Xray 内核的应用 | 链接列表（base64），或按你设置的规则提供 Xray JSON | Hysteria2 和 VLESS 服务器。在链接列表中，应用能否读取 `hysteria2://` 和 `vless://`（REALITY、XHTTP）链接取决于其版本。在 Xray JSON 中，每台服务器一份配置；不含 AmneziaWG，也不含使用 Gecko 的 Hysteria2。 |
 | sing-box 应用（SFA、SFI、SFM） | sing-box JSON：它们的 User-Agent 以 `SFA (sing-box …`、`SFI (sing-box …` 或 `SFM (sing-box …` 开头，由默认规则 `sing-box` 匹配 | 一个选择器，包含 Hysteria2（Let's Encrypt，不含 Gecko）和 VLESS（TCP 或 WebSocket）服务器，并带有用户的 DNS。参见 [sing-box](#sing-box)。 |
 | AmneziaVPN、AmneziaWG 应用 | 不使用订阅：每台设备从用户页面获取一个密钥（`vpn://`、`.conf` 文件或二维码） | 仅 AmneziaWG。 |
+| WireGuard、路由器、NAS | 不使用订阅：每台设备一个 `.conf` 文件或二维码，在管理后台的用户卡片中发放 | 仅 [WireGuard](wireguard.md)。 |
 | Telegram | 不使用订阅：从用户页面或管理后台获取 `tg://proxy` 链接 | 仅 MTProto 服务器，每位用户一个密钥。参见 [Telegram](#telegram)。 |
 
 只有在用户开启 AmneziaVPN 连接方式（在用户卡片或分组中的**订阅中的应用**设置），且用户所在分组有部署到节点的 AmneziaWG 协议配置时，基于 mihomo 内核的应用才会收到 AmneziaWG 服务器。此类应用首次获取订阅时，会为它的设备发放 AmneziaWG 密钥。内核版本需要足够新：面板会在每个密钥旁标出 AmneziaWG 3.1 所需的 Mihomo 1.19.30 或更新版本，以及 2.0 所需的 1.19.14 或更新版本（参见[AmneziaWG](amneziawg.md)）。
