@@ -457,6 +457,9 @@ describe("a plain WireGuard profile", () => {
     await paste("[Interface]\nPrivateKey = x\nMTU = 1200\nJc = 5\nJmin = 30\nJmax = 80\nS1 = 20\nS2 = 21\nH1 = 10-20\nH2 = 30-40\nH3 = 50-60\nH4 = 70-80");
     expect(document.querySelector(".pp-save.on")).toBeNull(); // nothing changed
     expect(text()).toContain("This is AmneziaWG");
+    await click(button("Cancel"));
+    await click(button("Fill from .conf"));
+    expect(document.querySelector<HTMLTextAreaElement>(".pf-conf textarea")!.value).toBe(""); // the box forgets the text and the keys in it
   });
 
   it("before a new port says how many keys stop and whose, and after the save keeps the names until it is done", async () => {
