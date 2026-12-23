@@ -549,7 +549,7 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 	}
 	for _, p := range profs {
 		if gs.Holds(p.ID) {
-			ref := &adminv1.ProfileRef{Id: p.ID, Name: p.Name, Protocol: p.Protocol}
+			ref := &adminv1.ProfileRef{Id: p.ID, Name: p.Name, Protocol: p.Protocol, AwgVersion: protocols.AWGVersion(p.Protocol, []byte(p.SettingsJSON))}
 			if proto, ok := s.reg.Get(p.Protocol); ok {
 				if merged, err := s.mergedSettings(p); err == nil { // the formats are a hint: a profile that will not open still shows
 					ref.Formats = s.profileFormats(proto, merged)
@@ -566,6 +566,15 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 	full, err := a.InboundsFull(ctx, "")
 	if err != nil {
 		return nil, s.internal("inbounds", err)
+	}
+	// Only plain WireGuard keys: nobody but the owner can tell their person that the file on the device has an old DNS or an old list of Russian services.
+	if wgDevs := slices.DeleteFunc(awgDevs, func(d store.AccessAWGDevice) bool { return !wireGuard(d.ProfileSettingsJSON) }); len(wgDevs) > 0 {
+		s.markDNSStale(u, gs, full, s.newNodeDNS(ctx, u.ID), wgDevs)
+		for _, d := range resp.Devices {
+			if i := slices.IndexFunc(wgDevs, func(w store.AccessAWGDevice) bool { return w.ID == d.Id }); i >= 0 {
+				d.DnsStale, d.RouteStale = len(wgDevs[i].DNSStale) > 0, wgDevs[i].RouteStale
+			}
+		}
 	}
 	for _, n := range nodes {
 		na := &adminv1.NodeAccess{

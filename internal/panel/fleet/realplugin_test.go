@@ -106,6 +106,16 @@ func TestAddressChangeMarksAWGKeysStale(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	e.exec(`UPDATE profile SET settings_json = '{"version":"wg"}'`)
+	n, err := (nodeService{e.f}).GetNode(owner, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range n.Msg.Inbounds { // the node's page tells plain WireGuard from AmneziaWG
+		if want := map[string]string{"awg": "wg"}[in.Protocol]; in.AwgVersion != want {
+			t.Errorf("%s: awg_version = %q, want %q", in.Protocol, in.AwgVersion, want)
+		}
+	}
 	setAddress("de1.example.com")
 	if a, h := epoch("prf_awg"), epoch("prf_hysteria2"); a != 0 || h != 0 {
 		t.Errorf("the same address: epochs awg %d hysteria2 %d, want 0 0", a, h)

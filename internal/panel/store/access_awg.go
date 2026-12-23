@@ -24,12 +24,14 @@ const awgQuarantine = 24 * time.Hour
 // that was the person's own is free to them again: the quarantine keeps an address an old client may still use from other
 // people, and without this one person who makes and removes devices would use up the network for everybody. Only live device
 // peers have a unique index behind them, so every allocation reads its candidate from this and guards its write with
-// "?3 NOT IN (awgTakenSQL)". A rotation keeps the device's own index and does not allocate.
+// "?3 NOT IN (awgTakenSQL)". A rotation keeps the device's own index and does not allocate. The live and the released peers are
+// read apart because each has a partial index: an OR of the two reads the peers of every profile.
 func awgTakenSQL(user string) string {
 	return `
-	SELECT ap.idx FROM awg_peer ap
-	 WHERE ap.profile_id = ?1 AND (ap.released_at = 0 OR (ap.released_at > ?2
-	   AND NOT EXISTS (SELECT 1 FROM device_credential own WHERE own.id = ap.credential_id AND own.user_id = ` + user + `)))
+	SELECT ap.idx FROM awg_peer ap WHERE ap.profile_id = ?1 AND ap.released_at = 0
+	UNION
+	SELECT ap.idx FROM awg_peer ap WHERE ap.profile_id = ?1 AND ap.released_at > 0 AND ap.released_at > ?2
+	   AND NOT EXISTS (SELECT 1 FROM device_credential own WHERE own.id = ap.credential_id AND own.user_id = ` + user + `)
 	UNION
 	SELECT c.awg_idx FROM health_probe_cred c JOIN inbound i ON i.id = c.inbound_id
 	 WHERE i.profile_id = ?1 AND c.awg_idx > 0`
@@ -992,6 +994,19 @@ func (a Access) ProfileLiveAWG(ctx context.Context, profileID string, limit int)
 		}
 	}
 	return n, users, rows.Err()
+}
+
+// AWGUse is what the keys of an AWG profile take up.
+type AWGUse struct {
+	Addresses    int // not free for a new person, as the allocation counts them (awgTakenSQL)
+	Keys, Owners int // live keys issued by hand (ProfileLiveAWG) and the people who hold them
+}
+
+func (a Access) AWGProfileUse(ctx context.Context, profileID string, now time.Time) (u AWGUse, err error) {
+	err = a.s.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+awgTakenSQL("''")+`) taken), count(*), count(DISTINCT c.user_id)
+		FROM device_credential c JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
+		WHERE c.profile_id = ?1 AND c.path = '' AND c.revoked_at IS NULL`, profileID, unix(now.Add(-awgQuarantine))).Scan(&u.Addresses, &u.Keys, &u.Owners)
+	return u, err
 }
 
 // AWGDevicesPerProfile counts the live explicit AWG devices (AmneziaVPN keys) per profile, of the members of a group (groupID:

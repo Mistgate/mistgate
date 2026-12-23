@@ -11,6 +11,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -80,7 +81,8 @@ func (s *Service) impactOf(ctx context.Context, from, to []string, users int, aw
 		if was == will {
 			continue
 		}
-		ip := &adminv1.ImpactProfile{Id: p.ID, Name: p.Name, Protocol: p.Protocol, AwgDevices: uint32(awg[p.ID])}
+		ip := &adminv1.ImpactProfile{Id: p.ID, Name: p.Name, Protocol: p.Protocol, AwgDevices: uint32(awg[p.ID]),
+			AwgVersion: protocols.AWGVersion(p.Protocol, []byte(p.SettingsJSON))}
 		if was {
 			imp.Lost = append(imp.Lost, ip)
 		} else {

@@ -109,7 +109,7 @@ func ServerLabeler(lang string) func(cc, location string) string {
 // location, else "awg"). The panel's node name is in none of them: the user page shows these.
 func keyNames(title, brand, lang string, nodes []store.AccessNode) (servers, names, files []string) {
 	label := ServerLabeler(lang)
-	prefix := cmp.Or(slug(brand), "vpn")
+	prefix := fileHead(brand)
 	used := map[string]bool{}
 	for _, n := range nodes {
 		server := label(n.CountryCode, n.Location)
@@ -128,6 +128,32 @@ func keyNames(title, brand, lang string, nodes []store.AccessNode) (servers, nam
 		files = append(files, file+".conf")
 	}
 	return servers, names, files
+}
+
+// fileHead is what every file name of a key starts with.
+func fileHead(brand string) string { return cmp.Or(slug(brand), "vpn") }
+
+// wgNameMax: wg-quick and the official apps name the interface after the file, at most 15 of [a-zA-Z0-9_=+.-].
+const wgNameMax = 15
+
+// wgFileName is the .conf name of a plain WireGuard key, not yet in used (and put there). head is the brand, node what
+// tells the server ("-de"), suffix the path ("", "-ipv6", "-via-nl"). What does not fit is cut off the brand first,
+// then off the node; the path and the number that keeps the names apart are never cut.
+func wgFileName(head, node, suffix string, used map[string]bool) string {
+	for k := 1; ; k++ {
+		tail := suffix
+		if k > 1 {
+			tail += "-" + strconv.Itoa(k)
+		}
+		room := max(wgNameMax-len(tail), 0)
+		n := node[:min(len(node), room)]
+		h := head[:min(len(head), room-len(n))]
+		name := strings.Trim(strings.TrimRight(h, "-")+strings.TrimRight(n, "-")+tail, "-") + ".conf"
+		if !used[name] {
+			used[name] = true
+			return name
+		}
+	}
 }
 
 // clean drops control characters and collapses runs of whitespace: a node or brand name cannot break a line.

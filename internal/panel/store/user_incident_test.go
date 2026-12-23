@@ -52,6 +52,38 @@ func TestUserIncidentPlans(t *testing.T) {
 	}
 }
 
+// A plain WireGuard key is not a server of the person: one that works does not hide that their phone is cut off, and one that
+// falls does not tell them their servers are down.
+func TestUserIncidentLeavesOutWireGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name, version, down string
+		want                int
+	}{
+		{"a router key works, the phone is cut off", "wg", "nod_fg", 1},
+		{"an AmneziaWG key works", "3.1", "nod_fg", 0},
+		{"only the router key is cut off", "wg", "nod_fg4", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newScopeFleet(t, openTemp(t))
+			f.exec(`UPDATE profile SET settings_json = json_object('version', ?) WHERE id = 'prf_fg4'`, tc.version)
+			f.exec(`INSERT INTO user_extra_group (user_id, group_id) VALUES ('usr_fa', 'grp_fg4')`)
+			f.alert("alert_wg", tc.down)
+			f.run(0)
+			if n := f.count(`SELECT count(*) FROM user_incident WHERE user_id = 'usr_fa' AND soft = 0`); n != tc.want {
+				t.Errorf("incidents = %d, want %d", n, tc.want)
+			}
+		})
+	}
+	// With nothing but the router key the person has no server at all.
+	f := newScopeFleet(t, openTemp(t))
+	f.exec(`UPDATE profile SET settings_json = '{"version":"wg"}' WHERE id = 'prf_fg'`)
+	f.alert("alert_wg", "nod_fg")
+	f.run(0)
+	if n := f.count(`SELECT count(*) FROM user_incident WHERE user_id = 'usr_fa'`); n != 0 {
+		t.Errorf("a person with a router key alone: %d incidents", n)
+	}
+}
+
 func TestUserIncidentAppChannels(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

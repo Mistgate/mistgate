@@ -83,6 +83,8 @@ func TestKeyDownDatabase(t *testing.T) {
 	}
 }
 
+func TestKeyDownWireGuardOnSQLite(t *testing.T) { keyDownWireGuardProof(t, openTemp(t)) }
+
 func jsonInt(v int64) string { return strconv.FormatInt(v, 10) }
 
 // The recovery row of a sent alert: with message refs it edits them in Telegram (bit 1 only); without refs it exists for the app

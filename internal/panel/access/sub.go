@@ -510,6 +510,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 		}
 		if ad, ok := awgByID[d.ID]; ok {
+			if wireGuard(ad.ProfileSettingsJSON) {
+				continue // a key from the panel: it counts in the limit and is not on the person's page
+			}
 			sd.LastSeen = ad.LastSeenAt
 			sd.AWG = &SubAWG{
 				ProfileID: ad.ProfileID, ProfileName: ad.ProfileName, Version: awgVersion([]byte(ad.ProfileSettingsJSON)),
@@ -519,6 +522,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		}
 		v.Devices = append(v.Devices, sd)
 	}
+	awgDevs = slices.DeleteFunc(slices.Clone(awgDevs), func(d store.AccessAWGDevice) bool { return wireGuard(d.ProfileSettingsJSON) })
 	v.DevicesUsed, v.DevicesIdle, v.LinkMode = data.LimitCount(), data.IdleCount(), data.LinkMode // TrustTunnel keys count; the Telegram key does not
 	if v.Status != StatusActive {
 		// The app keeps fetching after access ended: the touch is what lets health notice that the person is trying.
@@ -551,7 +555,8 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	}
 
 	rd := requestDevice{dev: data.Device, creds: data.DeviceCreds, hash: hash}
-	gs, full := data.Groups, data.Inbounds
+	// WireGuard keys are given in the panel only: no format of the link, the page or the client API lists or issues them.
+	gs, full := data.Groups, slices.DeleteFunc(data.Inbounds, func(f store.AccessInboundFull) bool { return wireGuardProfile(f.Profile) })
 	format := opt.Format
 	if format == "" {
 		format = plugin.FormatURIList
@@ -1405,12 +1410,13 @@ func liveInbound(f store.AccessInboundFull) bool {
 }
 
 // accessOf is what the user's page offers by app (User.access_happ / access_amnezia): SubView's AccessHapp and
-// AccessAmnezia, without the status.
+// AccessAmnezia, without the status. A plain WireGuard profile is not on the page, so it gives no access here, whatever
+// keys the panel has given out for it.
 func (s *Service) accessOf(u store.AccessUser, gs store.AccessGroups, full []store.AccessInboundFull) (happ, amnezia, telegram, trustTunnel bool) {
 	for _, f := range full {
 		linkUsable := s.usable(f, gs, u)
 		ttUsable := s.usableForFormat(f, gs, u, plugin.FormatTTLink)
-		if !linkUsable && !ttUsable {
+		if !linkUsable && !ttUsable || wireGuardProfile(f.Profile) {
 			continue
 		}
 		if p, ok := s.reg.Get(f.Profile.Protocol); ok {

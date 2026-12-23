@@ -384,7 +384,7 @@ func TestDeviceLimitStillAllowsItsDevicesWithTheKey(t *testing.T) {
 		t.Errorf("devices_used = %d", u.DevicesUsed)
 	}
 	// the message of a refusal names the devices that fill the limit, not the key
-	if names := f.s.limitDevices(f.ctx, bob.Id); strings.Contains(names, "Telegram") || strings.Count(names, ",") != 1 {
+	if names := f.s.limitDevices(f.ctx, bob.Id, false); strings.Contains(names, "Telegram") || strings.Count(names, ",") != 1 {
 		t.Errorf("limit devices %q", names)
 	}
 }

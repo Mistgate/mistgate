@@ -65,6 +65,10 @@ const userStatusTail = `) t WHERE 1 ON CONFLICT (dedupe) DO NOTHING`
 const userStatusRecent = `COALESCE((SELECT sum(b.bytes_up + b.bytes_down) FROM traffic_bucket b
 	WHERE b.user_id = u.id AND b.hour_start >= max(c.first, ?1 - 86400) / 3600 * 3600), 0)`
 
+// userStatusNotWireGuard keeps out the keys of a plain WireGuard profile (p): the person's page does not have them, so no
+// notice sends them there for one.
+const userStatusNotWireGuard = `json_extract(p.settings_json, '$.version') IS NOT 'wg'`
+
 // intArgs makes the numeric parameters of a statement integers where they are used: D1 may hand a number over as a real, and a
 // real would make the integer division of the days a fraction and a key like "quota_warn:u:1:80.0".
 func intArgs(query string, params ...string) string {
@@ -131,6 +135,7 @@ var userStatusSQL = map[string]string{
 		JOIN user u ON u.id = d.user_id AND u.status = 'active' AND u.disabled = 0
 		` + userStatusAudience + `u.id
 		WHERE p.updated_at >= max(c.first, ?1 - 86400)
+			AND ` + userStatusNotWireGuard + `
 			AND ` + userStatusNotOff("u.id") + `
 			AND NOT EXISTS (SELECT 1 FROM user_notice x WHERE x.dedupe = 'awg_reconfig:' || u.id || ':' || p.id || ':' || p.critical_epoch)
 		GROUP BY u.id, p.id

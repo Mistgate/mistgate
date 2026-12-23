@@ -98,7 +98,7 @@ func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, i
 	}
 	var facts []Fact
 	taken, shared := map[uint32]bool{}, map[uint32]bool{}
-	awg, other, relayed := false, false, false
+	awg, wg, other, relayed := false, false, false, false
 	relays, err := c.cl.Relay.ListRelays(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.ListRelaysRequest{NodeId: node}))
 	if err != nil {
 		return nil, apiError(err)
@@ -138,9 +138,12 @@ func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, i
 			}
 		}
 		relayed = relayed || slices.ContainsFunc(relays.Msg.GetRelays(), func(r *adminv1.Relay) bool { return r.GetEnabled() && r.GetInboundId() == item.InboundID })
-		if now.GetProtocol() == "awg" {
+		switch {
+		case now.GetAwgVersion() == "wg":
+			wg = true
+		case now.GetProtocol() == "awg":
 			awg = true
-		} else {
+		default:
 			other = true
 		}
 	}
@@ -149,6 +152,9 @@ func planNodePorts(c *call, node string, items []nodePortArg, allowLossy bool, i
 	}
 	if awg {
 		facts = append(facts, codedFact("port_effect", "the server restarts; an AmneziaWG key connects to this node again only after it is downloaded again and added to the app; the panel marks every key of the profile as outdated, on its other nodes too: there the old keys keep working, but the person's page and the notices ask for a new one; apps with a subscription need only a refresh", "port_effect_awg"))
+	}
+	if wg {
+		facts = append(facts, codedFact("port_effect", "the server restarts; devices with plain WireGuard connect to this node again only after a new file is put on them: it is on the person's card in the panel; the files for the other nodes keep working", "port_effect_wg"))
 	}
 	if relayed { // the check of a relay is of the exit's port: with a new one it counts as unchecked
 		facts = append(facts, codedFact("port_effect", "the relays to this server leave the subscriptions until they are checked again; the panel does it itself within minutes, except for TrustTunnel and Mist: run relay_check for those; a relay that is in an app already keeps working", "port_effect_relay"))

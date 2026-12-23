@@ -71,7 +71,7 @@ func linkRotatedText(lang string, _ userParams) string {
 // deviceRemovedText names the device by its label when the producer put one in (the owner's switch), else by its type, and says
 // when it was last seen; either part is left out when it is not known.
 func deviceRemovedText(lang string, p userParams) string {
-	what := userDeviceType(p)
+	what := userDeviceType(lang, p)
 	if name := p.str("name"); name != "" {
 		open, shut := "“", "”"
 		if lang == "ru" || lang == "fa" {
@@ -114,7 +114,7 @@ func deviceRemovedText(lang string, p userParams) string {
 }
 
 // userDeviceType is the type of the device from its platform ("" when the panel does not know it: "other", or none).
-func userDeviceType(p userParams) string {
+func userDeviceType(lang string, p userParams) string {
 	switch p.str("platform") {
 	case "ios":
 		if p.num("pad") == 1 {
@@ -129,6 +129,12 @@ func userDeviceType(p userParams) string {
 		return "macOS"
 	case "linux":
 		return "Linux"
+	case "router":
+		return userText{ru: "роутер, NAS или приставка", en: "router, NAS or TV box", zh: "路由器、NAS 或电视盒子", tr: "yönlendirici, NAS veya TV kutusu", fa: "روتر، NAS یا تی‌وی باکس"}.in(lang)
+	case "computer":
+		return userText{ru: "компьютер", en: "computer", zh: "电脑", tr: "bilgisayar", fa: "رایانه"}.in(lang)
+	case "phone":
+		return userText{ru: "телефон", en: "phone", zh: "手机", tr: "telefon", fa: "تلفن"}.in(lang)
 	}
 	return ""
 }

@@ -30,10 +30,10 @@ type DeviceConfig struct {
 	ViaCountry, ViaNodeID                    string // a config through a relay's entry; empty for the direct and the IPv6 one
 	IPv6                                     bool   // the config goes to the node's IPv6 entry
 	Server                                   string // the public name of the node ("Germany 2"): the user page shows this, never NodeName
-	ProfileName, AWGVersion                  string // "3.1" | "2.0"
+	ProfileName, AWGVersion                  string // "3.1" | "2.0" | "wg" (plain WireGuard)
 	Conf                                     string // WireGuard-style .conf (AmneziaVPN and AmneziaWG import it)
-	VPNKey                                   string // the vpn:// key for AmneziaVPN
-	ConfFilename                             string // already safe, never derived from raw user input
+	VPNKey                                   string // the vpn:// key for AmneziaVPN; "" for plain WireGuard
+	ConfFilename                             string // already safe, never derived from raw user input; plain WireGuard: at most 15 + ".conf"
 	// Stale: the device held an older config of this profile that this one replaces.
 	Stale      bool
 	MinClients []protocols.ClientReq
@@ -41,7 +41,7 @@ type DeviceConfig struct {
 	Warnings []string
 }
 
-var devicePlatforms = []string{"ios", "android", "windows", "macos", "linux", "other"}
+var devicePlatforms = []string{"ios", "android", "windows", "macos", "linux", "router", "computer", "phone", "other"}
 
 // cleanDeviceInput validates the platform and the label of a new or renamed device. An empty label stays empty.
 func cleanDeviceInput(platform, label string, needPlatform bool) (string, string, error) {
@@ -96,12 +96,15 @@ func (s *Service) awgPlugin() (protocols.Protocol, error) {
 }
 
 // awgVersion reads the protocol version out of profile settings ("" when unreadable).
-func awgVersion(settings []byte) string {
-	var v struct {
-		Version string `json:"version"`
-	}
-	_ = json.Unmarshal(settings, &v)
-	return v.Version
+func awgVersion(settings []byte) string { return protocols.AWGVersion(awg.ID, settings) }
+
+// wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). For now its keys are given by the owner or
+// a helper (the admin calls), never by the person: their own calls do not find such a profile or device.
+func wireGuard(settings string) bool { return awgVersion([]byte(settings)) == awg.VersionWG }
+
+// wireGuardProfile: the person's link, page and calls do not have this profile at all.
+func wireGuardProfile(p store.AccessProfile) bool {
+	return p.Protocol == awg.ID && wireGuard(p.SettingsJSON)
 }
 
 // awgIssuer makes the store callback that issues the credential of a peer index: keys and addresses from the
@@ -174,7 +177,7 @@ type deviceScope struct {
 // other device is then "not found". Preconditions that make a config impossible are returned as FailedPrecondition.
 func (s *Service) loadDevice(ctx context.Context, owner, deviceID string) (*deviceScope, error) {
 	loaded, err := s.st.Access().AWGDeviceScope(ctx, deviceID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && loaded.Device.UserID != owner) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && (loaded.Device.UserID != owner || wireGuard(loaded.Profile.SettingsJSON))) {
 		return nil, notFound("device")
 	} else if err != nil {
 		return nil, s.internal("get device", err)
@@ -250,6 +253,9 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 	if p.Protocol != proto.ID() {
 		return store.AccessAWGDevice{}, nil, invalid("profile %q is not an AmneziaWG profile", p.Name)
 	}
+	if by == "user:"+userID && wireGuard(p.SettingsJSON) { // the person's own page
+		return store.AccessAWGDevice{}, nil, notFound("profile")
+	}
 	gs, err := a.UserGroups(ctx, u)
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, s.internal("get group", err)
@@ -306,7 +312,7 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 		if eventErr := s.st.RecordDeviceLimitReached(ctx, u.ID, limit.Used, limit.Limit, limit.Mode, true, limit.WasIdle, now); eventErr != nil {
 			s.log.Warn("access: device limit event", "code", "device_limit_event_write_failed", "user", u.ID, "err", eventErr)
 		}
-		return store.AccessAWGDevice{}, nil, failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, u.ID))
+		return store.AccessAWGDevice{}, nil, failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, u.ID, by == "user:"+userID))
 	case errors.Is(err, store.ErrAccessSubnetFull):
 		return store.AccessAWGDevice{}, nil, failed("subnet_full")
 	case errors.Is(err, store.ErrNotFound):
@@ -332,16 +338,27 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 // limitDevices says which devices fill a limit, for the message of the device_limit error: ": iPhone 15, Pixel 9, shared"
 // (the label of each device, the apps and the keys alike, "shared" for the common place; at most six, then "…"), or "" when
 // they cannot be read. It is the detail the admin's text puts in brackets, so it holds names and no words of a language.
-func (s *Service) limitDevices(ctx context.Context, userID string) string {
+// own: the person asks, and the WireGuard keys their page does not list are not named to them.
+func (s *Service) limitDevices(ctx context.Context, userID string, own bool) string {
 	devs, err := s.st.Access().Devices(ctx, userID, s.now())
 	if err != nil || len(devs) == 0 {
 		return ""
 	}
+	hidden := map[string]bool{}
+	if own {
+		keys, err := s.st.Access().AWGDevices(ctx, userID)
+		if err != nil {
+			return "" // no names rather than one the person must not see
+		}
+		for _, k := range keys {
+			hidden[k.ID] = wireGuard(k.ProfileSettingsJSON)
+		}
+	}
 	const shown = 6
 	names := make([]string, 0, shown+1)
 	for _, d := range devs {
-		if d.IsTelegramKey() {
-			continue // it fills no place
+		if d.IsTelegramKey() || hidden[d.ID] {
+			continue // a Telegram key fills no place
 		}
 		if len(names) == shown {
 			names = append(names, "…")
@@ -359,19 +376,23 @@ func (s *Service) limitDevices(ctx context.Context, userID string) string {
 		}
 		names = append(names, name)
 	}
+	if len(names) == 0 {
+		return ""
+	}
 	return ": " + strings.Join(names, ", ")
 }
 
 // DeviceConfigs renders the configs of a device for every usable node and marks the device as having received the
 // profile's current epoch (its "needs a new key" badge goes away). owner "" = an admin, else the user the device
 // must belong to. The returned device already shows the new epoch. Only the person's own fetch (owner set) counts as
-// the device holding the DNS of every server now: an admin who looks at the keys has not delivered them.
+// the device holding the DNS of every server now: an admin who looks at the keys has not delivered them. A plain WireGuard key is
+// the exception: the person's page does not have it, so the admin's fetch is the only way its file gets to the device.
 func (s *Service) DeviceConfigs(ctx context.Context, by, owner, deviceID string) (store.AccessAWGDevice, []DeviceConfig, error) {
 	sc, err := s.loadDevice(ctx, owner, deviceID)
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
-	cfgs, err := s.renderDeviceConfigs(ctx, sc, true, owner != "")
+	cfgs, err := s.renderDeviceConfigs(ctx, sc, true, owner != "" || wireGuardProfile(sc.profile))
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
@@ -424,7 +445,7 @@ func (s *Service) ownDevice(ctx context.Context, owner, deviceID string) (store.
 		return dev, nil, nil
 	}
 	ad, err := a.AWGDevice(ctx, deviceID)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && wireGuard(ad.ProfileSettingsJSON)) {
 		return store.AccessDevice{}, nil, notFound("device")
 	} else if err != nil {
 		return store.AccessDevice{}, nil, s.internal("get device", err)
@@ -545,6 +566,16 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 	var out []DeviceConfig
 	pathAdded, hidden := false, false
 	fileUsed := map[string]bool{}
+	wg := version == awg.VersionWG
+	var head string
+	var tails []string // of a plain WireGuard key's file names, before they are shortened: "-de", "-de-2"
+	if wg {
+		head = fileHead(brand)
+		for i := range files {
+			tails = append(tails, strings.TrimPrefix(strings.TrimSuffix(files[i], ".conf"), head))
+			files[i] = wgFileName(head, tails[i], "", fileUsed)
+		}
+	}
 	for _, name := range files {
 		fileUsed[name] = true
 	}
@@ -559,7 +590,10 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		// pair per server.
 		servers, splitLost := nodeDNS.awg(ctx, f.Node)
 		_, dnsFallback := awg.PickDNS(servers)
-		warnings := []string{"amnezia_desktop_mtu"}
+		warnings := []string{}
+		if !wg {
+			warnings = append(warnings, "amnezia_desktop_mtu")
+		}
 		if dnsFallback {
 			warnings = append(warnings, "dns_fallback")
 		}
@@ -579,7 +613,7 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		conf, ok1 := sc.proto.Render(in)
 		in.Format = plugin.FormatAmneziaVPN
 		key, ok2 := sc.proto.Render(in)
-		if !ok1 || !ok2 {
+		if !ok1 || !ok2 && !wg { // plain WireGuard has no vpn:// key
 			s.log.Error("access: cannot render a device config", "inbound", f.Inbound.ID, "device", sc.dev.ID)
 			continue
 		}
@@ -653,17 +687,22 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 			pathConf, confOK := sc.proto.Render(pathInput)
 			pathInput.Format = plugin.FormatAmneziaVPN
 			pathKey, keyOK := sc.proto.Render(pathInput)
-			if !confOK || !keyOK {
+			if !confOK || !keyOK && !wg {
 				s.log.Error("access: cannot render an AWG path config", "code", "awg_path_config_render_failed", "inbound", f.Inbound.ID, "device", sc.dev.ID, "path", path)
 				continue
 			}
 			// A second path of the same name gets a number.
-			base := strings.TrimSuffix(files[i], ".conf") + suffix
-			filename := base + ".conf"
-			for k := 2; fileUsed[filename]; k++ {
-				filename = base + "-" + strconv.Itoa(k) + ".conf"
+			var filename string
+			if wg {
+				filename = wgFileName(head, tails[i], suffix, fileUsed)
+			} else {
+				base := strings.TrimSuffix(files[i], ".conf") + suffix
+				filename = base + ".conf"
+				for k := 2; fileUsed[filename]; k++ {
+					filename = base + "-" + strconv.Itoa(k) + ".conf"
+				}
+				fileUsed[filename] = true
 			}
-			fileUsed[filename] = true
 			cfg.Server, cfg.Conf, cfg.VPNKey, cfg.ConfFilename = public[i]+mark, string(pathConf.Data), string(pathKey.Data), filename
 			out = append(out, cfg)
 		}
@@ -676,6 +715,15 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 	}
 	if sc.dev.Route == awg.RouteRUDirect {
 		held[ruSigKey] = awg.RUDirectVersion // the version of the list this key holds, measured by markDNSStale
+	}
+	// Fetched again: a server that is off now gave no file, so the device still holds the older one. New keys have nothing recorded yet.
+	// Plain WireGuard only: the marks of AmneziaWG keys stay as they were.
+	if wg {
+		for node, pair := range sc.dev.DNSSig {
+			if _, ok := held[node]; !ok {
+				held[node] = pair
+			}
+		}
 	}
 	if markEpoch || recordDNS {
 		var epoch *int64

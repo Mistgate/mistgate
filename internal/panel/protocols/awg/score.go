@@ -43,10 +43,11 @@ type Score struct {
 	Items []ScoreItem
 }
 
-// ScoreSettings scores a settings document; false when it does not parse or is not valid (nothing to rate).
+// ScoreSettings scores a settings document; false when it does not parse or is not valid (nothing to rate), and for
+// plain WireGuard, which hides nothing by design (the warning wg_visible says it instead).
 func ScoreSettings(raw json.RawMessage) (Score, bool) {
 	s, errs := parse(raw)
-	if errs != nil || len(validate(s)) > 0 {
+	if errs != nil || s.Version == VersionWG || len(validate(s)) > 0 {
 		return Score{}, false
 	}
 	return score(s), true

@@ -70,11 +70,15 @@ func userConds(now time.Time, sn *snapshot, signals store.HealthSignalBatch, act
 	}
 
 	for _, device := range signals.AWGDevices {
+		kind := "" // which key it is: the words of the two alerts name it
+		if device.WireGuard {
+			kind = "_wg"
+		}
 		if device.Status == "active" && device.LastHandshakeAt.IsZero() {
 			age := now.Sub(device.CreatedAt)
 			if age >= userNeverConnectedMinAge && age < userConnectionMaxAge {
 				add(cond{key: key{kUserConnection, "", device.DeviceID}, severity: sevInfo,
-					why:    "health.alert.user_connection.why.never_connected",
+					why:    "health.alert.user_connection.why.never_connected" + kind,
 					params: map[string]string{"user_name": device.UserName, "user_id": device.UserID}})
 			}
 		}
@@ -83,7 +87,7 @@ func userConds(now time.Time, sn *snapshot, signals store.HealthSignalBatch, act
 		if device.Status == "active" && !device.LastHandshakeAt.IsZero() && quiet > userStaleHandshakeWindow && quiet < userConnectionMaxAge &&
 			device.ConfigEpoch < device.CriticalEpoch {
 			add(cond{key: key{kUserConnection, "", device.DeviceID}, severity: sevInfo,
-				why:    "health.alert.user_connection.why.stale_key",
+				why:    "health.alert.user_connection.why.stale_key" + kind,
 				params: map[string]string{"user_name": device.UserName, "user_id": device.UserID}})
 		}
 	}

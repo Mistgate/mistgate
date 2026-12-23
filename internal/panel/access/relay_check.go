@@ -643,7 +643,8 @@ func (s *Service) ListRelayCandidates(ctx context.Context, req *connect.Request[
 				continue
 			}
 			c := &adminv1.RelayCandidate{InboundId: f.Inbound.ID, NodeId: n.ID, NodeName: n.Name, ProfileId: f.Profile.ID,
-				ProfileName: f.Profile.Name, Protocol: f.Profile.Protocol, RelayId: relayOf[f.Inbound.ID]}
+				ProfileName: f.Profile.Name, Protocol: f.Profile.Protocol, RelayId: relayOf[f.Inbound.ID],
+				AwgVersion: protocols.AWGVersion(f.Profile.Protocol, []byte(f.Profile.SettingsJSON))}
 			if merged, err := s.mergedSettings(f.Profile); err != nil {
 				return nil, s.internal("open profile secrets", err)
 			} else if spec, err := s.buildSpec(f, merged); err != nil {

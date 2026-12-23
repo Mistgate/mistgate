@@ -120,7 +120,7 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 	out := &adminv1.ProfileSummary{
 		Id: p.ID, Name: p.Name, Protocol: p.Protocol, Summary: proto.Summary(merged),
 		NodeCount: uint32(len(inbounds)), UserCount: uint32(len(users)), Version: p.Version,
-		Formats: s.profileFormats(proto, merged),
+		Formats: s.profileFormats(proto, merged), AwgVersion: protocols.AWGVersion(p.Protocol, merged),
 	}
 	for _, i := range inbounds {
 		if i.State == "failed" {
@@ -213,6 +213,16 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	sum.Engines = nodeEngines(engines).ofProfile(p.Protocol, ins)
 	resp := &adminv1.GetProfileResponse{Profile: sum, SettingsJson: string(masked)}
+	if p.Protocol == awg.ID {
+		use, err := a.AWGProfileUse(ctx, p.ID, s.now())
+		if err != nil {
+			return nil, s.internal("profile keys", err)
+		}
+		resp.AwgAddressesUsed, resp.AwgKeys, resp.AwgKeyOwners = uint32(use.Addresses), uint32(use.Keys), uint32(use.Owners)
+		if last, err := awg.MaxPeerIndex(merged); err == nil {
+			resp.AwgAddressesTotal = uint32(last - 1) // the peers are 2..last
+		}
+	}
 	full, err := a.InboundsFull(ctx, "")
 	if err != nil {
 		return nil, s.internal("inbounds", err)
@@ -353,7 +363,7 @@ func (s *Service) addReissue(ctx context.Context, impact *adminv1.ProfileImpact,
 	if err != nil {
 		return s.internal("profile devices", err)
 	}
-	impact.DevicesNeedReissue = uint32(n)
+	impact.DevicesNeedReissue, impact.KeyOwnerNames = uint32(n), users
 	for _, name := range users {
 		if len(impact.AffectedUserNames) >= 50 {
 			break
@@ -394,7 +404,15 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[adminv
 		var errs []protocols.FieldError
 		if newMerged, errs, err = s.resolveSettings(proto, *m.SettingsJson, oldMerged, true); err != nil {
 			return nil, err
-		} else if len(errs) > 0 {
+		}
+		// Plain WireGuard and AmneziaWG are never turned into each other: a key a person made for themself would become a
+		// WireGuard key nobody gave them, and WireGuard keys with a neutral block would leave with the link. Before the
+		// other field errors, so that this is what the owner reads.
+		if proto.ID() == awg.ID && wireGuard(string(oldMerged)) != wireGuard(string(newMerged)) {
+			return nil, fieldErrors([]protocols.FieldError{{Pointer: "/version", Code: "wg_convert",
+				Message: "WireGuard and AmneziaWG cannot be turned into each other. Make a new profile"}})
+		}
+		if len(errs) > 0 {
 			return nil, fieldErrors(errs)
 		}
 		if proto.ID() == awg.ID {
@@ -589,6 +607,9 @@ func (s *Service) PreviewProfile(ctx context.Context, req *connect.Request[admin
 	switch {
 	case protocols.IsPerDevice(proto): // an L3 protocol: Happ cannot carry it, the .conf is what Amnezia users import
 		format, resp.ClientLabel = plugin.FormatAWGConf, "AmneziaVPN · .conf"
+		if proto.ID() == awg.ID && wireGuard(string(merged)) {
+			resp.ClientLabel = "WireGuard · .conf"
+		}
 	case isTelegram(proto): // no subscription carries it: the person gets the link from their own page
 		format, resp.ClientLabel = plugin.FormatTelegramLink, "Telegram · tg://proxy link"
 	case s.mistgateConsumes(proto.ID()): // only the Mistgate app takes it: its path settings, the credential masked
@@ -749,6 +770,7 @@ func (s *Service) inboundProto(ctx context.Context, f store.AccessInboundFull, s
 		CertPinSha256: f.Inbound.CertPinSHA256, Port: uint32(f.Inbound.PortOverride), TlsServerName: f.Inbound.TLSServerNameOverride,
 		PortOverride: uint32(f.Inbound.PortOverride), TlsServerNameOverride: f.Inbound.TLSServerNameOverride, Enabled: f.Inbound.Enabled,
 		DirectInSubscriptions: f.Inbound.DirectInSubscriptions, RealityTargetOverride: f.Inbound.RealityTargetOverride,
+		AwgVersion: protocols.AWGVersion(f.Profile.Protocol, settings),
 	}
 	if !f.Inbound.CertNotAfter.IsZero() {
 		out.CertNotAfterUnix = f.Inbound.CertNotAfter.Unix()

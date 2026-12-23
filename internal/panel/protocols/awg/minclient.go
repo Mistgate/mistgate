@@ -38,10 +38,16 @@ var (
 	}
 )
 
-// MinClients implements protocols.ClientRequirements. Unparsable settings give the 3.1 list, the stricter one.
+// MinClients implements protocols.ClientRequirements. Unparsable settings give the 3.1 list, the stricter one; plain
+// WireGuard has none: every WireGuard client speaks it.
 func (*Protocol) MinClients(raw json.RawMessage) []protocols.ClientReq {
-	if s, errs := parse(raw); errs == nil && s.Version == Version20 {
-		return append([]protocols.ClientReq(nil), minClients20...)
+	if s, errs := parse(raw); errs == nil {
+		switch s.Version {
+		case Version20:
+			return append([]protocols.ClientReq(nil), minClients20...)
+		case VersionWG:
+			return nil
+		}
 	}
 	return append([]protocols.ClientReq(nil), minClients31...)
 }
