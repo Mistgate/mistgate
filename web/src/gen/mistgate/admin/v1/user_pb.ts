@@ -953,7 +953,7 @@ export type Device = Message<"mistgate.admin.v1.Device"> & {
   /**
    * A key of a plain WireGuard profile: on some node of it the DNS that applies now is not the one in the file the device was given.
    * The key works; it needs the new file. GetDeviceConfigs clears it. Always false for the other devices: an AmneziaWG key's
-   * person sees this on their own page.
+   * person sees this on their own page. Only GetUser fills it.
    *
    * @generated from field: bool dns_stale = 28;
    */
