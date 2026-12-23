@@ -53,7 +53,7 @@ The settings of an AmneziaWG profile are three cards: **Basics** (the name, the 
 
 **Protocol version** is two cards, 3.1 and 2.0. Picking the other one builds the whole block again for it.
 
-**Fill from .conf** (at the foot of the fold of the block): paste a config from AmneziaVPN or another AmneziaWG client, and the form takes its version, MTU and obfuscation values. This happens in the browser; the keys of the pasted config are neither used nor stored. A 1.5 or 1.0 config switches the form to 2.0; a plain WireGuard config has nothing to take.
+**Fill from .conf** (at the foot of the fold of the block): paste a config from AmneziaVPN or another AmneziaWG client, and the form takes its version, MTU and obfuscation values. This happens in the browser; the keys of the pasted config are neither used nor stored. A 1.5 or 1.0 config switches the form to 2.0; a plain WireGuard config fills nothing, and the form offers to make a [WireGuard](wireguard.md) profile instead.
 
 **Look of the first packets** decides what a handshake looks like to an observer:
 

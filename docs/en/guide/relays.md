@@ -203,6 +203,7 @@ A relay passes an [AmneziaWG](amneziawg.md) server on like any other: the entry 
 
 - **Apps on the subscription link** (Mihomo apps, the Mistgate app): the server through the entry, `🇩🇪 DE · AmneziaWG · via RU`, appears right after the direct one at the next refresh of the subscription. The app gets its key then; nobody has to do anything.
 - **AmneziaVPN keys:** the path through the entry is a separate config. It is in the device's card (**Show key**, the **Node** list: "de1 · via RU") and on the person's subscription page. It has to be imported into AmneziaVPN as a new server; the direct config stays as it was.
+- **WireGuard keys:** the same separate config, but only in the person's card: people do not see [WireGuard](wireguard.md) on their page. It is a second tunnel in the WireGuard app.
 - **Devices:** a key through an entry takes no place in the device limit.
 - **Port:** by default the entry first tries the port that suits the profile's look (443 for QUIC) when the entry can use it, then the exit's port, then any free one. After the port of a relay changes, download the AmneziaVPN config again.
 - **Removing:** when the last relay of a server through an entry is removed, the keys of that path are revoked by themselves.

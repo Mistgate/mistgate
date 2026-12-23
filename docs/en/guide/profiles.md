@@ -158,6 +158,7 @@ On the first step ("What is this profile for?") you pick the protocol by the tas
 | When something is blocked | **Telegram won’t open** (experimental) | MTProto |
 | For a specific app | **The TrustTunnel app** (experimental) | TrustTunnel |
 | For a specific app | **The Mistgate app** (experimental) | Mist |
+| For a specific app | **A device with plain WireGuard** | [WireGuard](wireguard.md) |
 
 1. **Next** opens the settings. They start from the plugin's defaults, with every secret already generated. The settings of the protocol are on its page, for example [MTProto](mtproto.md).
 2. **Settings**. Here are the name, the port (the DNS tunnel has a domain instead) and what the task needs: the CDN host or the AmneziaWG version. **All settings** opens the full form, **Change** goes back to the tasks. On the right are **How the client sees it** and **Apps**. Until you edit the name it follows the port ("Hysteria2 · 443"; for AmneziaWG "AWG 3.1"). It is up to 64 characters and must not repeat another; it shows in the panel's lists and, through `{profile}` of the name template, in the server names people see (see [Subscriptions](subscriptions.md)).
@@ -304,6 +305,7 @@ Some fields are critical: the node and the app must agree on them, so the config
 | Hysteria2 | Port, port hopping, domain (SNI), certificate, obfuscation type and password | The server stops working for every user of the profile until their app updates the subscription (up to the refresh interval, 12 h by default). The window says how many people it touches; **Show names** lists them. |
 | VLESS | Port, transport, REALITY target, server names, short IDs, XHTTP path, host header and padding | The server stops working for every user of the profile until their app updates the subscription, like Hysteria2. The window says the same and lists the names the same way. |
 | AmneziaWG | Protocol version, port, client networks, S1–S4, H1–H4, header protection key, random trailers | Every device of the profile stops working and is marked outdated: each needs its config again. The button reads **Change and reissue keys**. |
+| WireGuard | Port, client networks | Every issued key stops working until its device gets the new file; the key itself stays the same. The window says how many keys and whose, and the profile page keeps the names after the save. |
 
 For a Hysteria2 or VLESS change the window gives the two ways around it: ask people to update the subscription by hand, or make a copy of the profile on a new port and remove the old one later.
 
