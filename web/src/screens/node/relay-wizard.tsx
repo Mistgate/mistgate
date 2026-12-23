@@ -15,9 +15,10 @@ import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
 import { candidatesQuery, countryHint, isCut, reachHint, relaysQuery, seenHint, viaLabel, type Hint } from "@/lib/relay";
 import { bridgeNote } from "@/lib/relay-bridge";
+import { shownAs } from "@/lib/series";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
-import { dismissJob, isWatched, jobOf, retryItem, startJob, stopJob, useJob, watch, type Job } from "./relay-job";
+import { dismissJob, isWatched, jobOf, reachesPeople, retryItem, startJob, stopJob, useJob, watch, type Job } from "./relay-job";
 import type { Entry } from "./relay-run";
 import { Cb, glyph, info, link, serverRows, tick, type Row } from "./relay-servers";
 import { waysDemo } from "./ways-demo";
@@ -105,9 +106,15 @@ function Body({ data, w, start, demo, onClose }: { data: Data; w: WaysModel; sta
   const { rows, bridge } = serverRows(t, servers, relays);
   const picked = (r: Row) => !r.off && (offs[r.c.inboundId] === undefined ? !only || r.c.inboundId === only : !offs[r.c.inboundId]);
   const go = rows.filter(picked);
+  // plain WireGuard does not come to people by itself: only its keys that need a new file are told of
+  const given = go.filter((r) => shownAs(r.c) !== "wg");
+  const onlyWg = go.length > 0 && given.length === 0;
   // the people who are given any of the servers: each server's count has the same people in it, so the most of them, not their sum
-  const people = Math.max(0, ...go.map((r) => r.c.audience?.people ?? 0));
-  const awgDevices = go.reduce((a, r) => a + (r.c.audience?.staticAwgDevices ?? 0), 0);
+  const people = Math.max(0, ...given.map((r) => r.c.audience?.people ?? 0));
+  // the keys that need a new file: AmneziaVPN's, and plain WireGuard's under its own name
+  const keysOf = (wg: boolean) => go.reduce((a, r) => a + ((shownAs(r.c) === "wg") === wg ? (r.c.audience?.staticAwgDevices ?? 0) : 0), 0);
+  const awgDevices = keysOf(false);
+  const wgDevices = keysOf(true);
 
   // ---- the run: in the store, not here
   const running = job?.state === "running" || job?.state === "stopping";
@@ -260,29 +267,39 @@ function Body({ data, w, start, demo, onClose }: { data: Data; w: WaysModel; sta
                 </button>
               ))}
             </div>
-            <div className="wy-get">
-              <span className="wy-sl">{t("wy.wz.s3")}</span>
-              {go.length > 0 && (
-                <p>
-                  <i className="wy-gl ok" aria-hidden />
-                  <span>
-                    {people > 0
-                      ? t.n("wy.wz.get.people", people, { label: `${node.countryCode} · ${viaLabel(t, entry.cc)}`, servers: t.n("wy.wz.servers", go.length, { exit: node.name }), entry: entry.name })
-                      : t("wy.wz.get.nobody", { label: `${node.countryCode} · ${viaLabel(t, entry.cc)}`, entry: entry.name })}
-                  </span>
-                </p>
-              )}
-              <p>
-                <i className="wy-gl ok" aria-hidden />
-                <span>{t("wy.wz.get.keep")}</span>
-              </p>
-              {awgDevices > 0 && (
-                <p>
-                  <i className="wy-gl ok" aria-hidden />
-                  <span>{t.n("wy.wz.get.awg", awgDevices, { via: viaLabel(t, entry.cc) })}</span>
-                </p>
-              )}
-            </div>
+            {(!onlyWg || wgDevices > 0) && (
+              <div className="wy-get">
+                <span className="wy-sl">{t("wy.wz.s3")}</span>
+                {given.length > 0 && (
+                  <p>
+                    <i className="wy-gl ok" aria-hidden />
+                    <span>
+                      {people > 0
+                        ? t.n("wy.wz.get.people", people, { label: `${node.countryCode} · ${viaLabel(t, entry.cc)}`, servers: t.n("wy.wz.servers", given.length, { exit: node.name }), entry: entry.name })
+                        : t("wy.wz.get.nobody", { label: `${node.countryCode} · ${viaLabel(t, entry.cc)}`, entry: entry.name })}
+                    </span>
+                  </p>
+                )}
+                {!onlyWg && (
+                  <p>
+                    <i className="wy-gl ok" aria-hidden />
+                    <span>{t("wy.wz.get.keep")}</span>
+                  </p>
+                )}
+                {awgDevices > 0 && (
+                  <p>
+                    <i className="wy-gl ok" aria-hidden />
+                    <span>{t.n("wy.wz.get.awg", awgDevices, { via: viaLabel(t, entry.cc) })}</span>
+                  </p>
+                )}
+                {wgDevices > 0 && (
+                  <p>
+                    <i className="wy-gl ok" aria-hidden />
+                    <span>{t.n("wy.wz.get.wg", wgDevices, { via: viaLabel(t, entry.cc) })}</span>
+                  </p>
+                )}
+              </div>
+            )}
             <p className="wy-nt">
               {info}
               <span>{t("wy.foot.sees", { entry: entry.name })}</span>
@@ -443,7 +460,7 @@ function Run({ job, stopped, onOther, onTake }: { job: Job; stopped: boolean; on
       {over && job.state === "finished" && (
         <>
           <p className="wy-res">{job.on === n ? t("wy.wz.res.ok", { exit, entry }) : job.on > 0 ? t("wy.wz.res.part", { exit, k: job.on, n }) : t("wy.wz.res.bad", { exit })}</p>
-          {job.on > 0 && <p className="wy-lead">{t("wy.wz.res.next")}</p>}
+          {reachesPeople(job) && <p className="wy-lead">{t("wy.wz.res.next")}</p>}
           {job.on < n && (
             <div>
               <Button size="md" onClick={onOther}>

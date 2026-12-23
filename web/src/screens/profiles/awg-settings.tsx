@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { ObfuscationScore } from "@/gen/mistgate/admin/v1/profile_pb";
+import type { FieldError, ObfuscationScore } from "@/gen/mistgate/admin/v1/profile_pb";
 import { parseAwgConf, randomPort, versions, type ConfImport } from "@/lib/awg";
 import { cx } from "@/lib/cx";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
-import { useAwgBlock } from "./awg-panel";
+import { useAwgBlock, warnText } from "./awg-panel";
 import { ConfSwap } from "./conf-import";
 import { FieldRow } from "./page-fields";
 import { problemText } from "./problem-text";
@@ -92,7 +92,7 @@ function Fold({ title, tag, open, onToggle, changed, children }: { title: string
 }
 
 /** "Fill from a client .conf" (the board's .pf-conf): a button that opens a box, the box takes the text, reads it here and drops it; what it did is told under it. */
-function ConfFill({ busy, onApply, initialOpen }: { busy: boolean; onApply: (imp: ConfImport) => Promise<boolean>; initialOpen?: boolean }) {
+function ConfFill({ busy, wg, onApply, initialOpen }: { busy: boolean; /** The form is a plain WireGuard one, and takes such a .conf only. */ wg: boolean; onApply: (imp: ConfImport) => Promise<boolean>; initialOpen?: boolean }) {
   const t = useTx();
   const [open, setOpen] = useState(!!initialOpen);
   const [text, setText] = useState("");
@@ -106,18 +106,19 @@ function ConfFill({ busy, onApply, initialOpen }: { busy: boolean; onApply: (imp
     }
   };
   const list = (names: string[]) => names.join(", ");
-  const swap = parseAwgConf(text).version === "wg";
+  const { version } = parseAwgConf(text);
+  const swap = version !== null && (version === "wg") !== wg;
   return (
     <>
-      <button type="button" className="btn sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="btn sm" aria-expanded={open} onClick={() => (setOpen(!open), setText(""))}>
         {t("awg.conf.btn")}
       </button>
       {open && (
         <div className="pf-conf" style={{ flexBasis: "100%" }}>
-          <textarea className="an-i mono" rows={4} aria-label={t("awg.conf.btn")} placeholder={t("awg.import.ph")} spellCheck={false} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-          {swap && <ConfSwap to="wg" />}
+          <textarea className="an-i mono" rows={4} aria-label={t("awg.conf.btn")} dir={wg ? "ltr" : undefined} placeholder={wg ? "[Interface]\nAddress = 10.66.8.2/32\n…" : t("awg.import.ph")} spellCheck={false} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+          {swap && <ConfSwap to={wg ? "awg" : "wg"} />}
           <div>
-            <button type="button" className="btn sm" onClick={() => setOpen(false)}>
+            <button type="button" className="btn sm" onClick={() => (setOpen(false), setText(""))}>
               {t("common.cancel")}
             </button>
             <button type="button" className="btn sm pri" aria-disabled={busy || swap || text.trim() === "" || undefined} onClick={() => !busy && !swap && text.trim() !== "" && void apply()}>
@@ -129,7 +130,7 @@ function ConfFill({ busy, onApply, initialOpen }: { busy: boolean; onApply: (imp
       )}
       {report && (
         <div role="status" className="pf-conf-r" style={{ flexBasis: "100%" }}>
-          <b>{t.opt(`awg.import.kind.${report.kind}`)}</b>
+          <b>{t.opt(wg && report.kind === "none" ? "awg.import.kind.noneWg" : `awg.import.kind.${report.kind}`)}</b>
           {report.filled.length > 0 && <span>{t("awg.import.filled", { list: list(report.filled) })}</span>}
           {report.notes.map((n) => (
             <span key={n}>{t.opt(`awg.import.note.${n}`)}</span>
@@ -188,6 +189,10 @@ export type AwgSettingsProps = {
   lead: ReactNode;
   /** The profile is on a node: the client networks are kept. */
   locked: boolean;
+  /** How many addresses of the client network are taken (plain WireGuard says it; total 0: the panel did not). */
+  addresses?: { used: number; total: number };
+  /** What the server only warns about: plain WireGuard says it under the MTU and the keepalive too, as the wizard does. */
+  warnings?: readonly FieldError[];
   /** The warning under "WARP" (which nodes have none). */
   egressNote: (f: Field) => ReactNode;
   /** The window of a copy through WARP (or without it); off while there are unsaved changes. */
@@ -201,9 +206,17 @@ export type AwgSettingsProps = {
   scene?: ReadonlySet<string>;
 };
 
-export function AwgSettings({ fields, settings, base, problems, onChange, onRow, lead, locked, egressNote, twin, score, onGo, scene, register }: AwgSettingsProps) {
+export function AwgSettings({ fields, settings, base, problems, onChange, onRow, lead, locked, addresses, warnings, egressNote, twin, score, onGo, scene, register }: AwgSettingsProps) {
   const t = useTx();
   const awg = useAwgBlock(settings, onChange);
+  // plain WireGuard is this form without the version, the look and the keys of the block: the port, the exit, the MTU, the keepalive and the networks
+  const wg = awg.version === "wg";
+  const wgWords: Record<string, Record<string, string>> = {
+    port: { hint: t("awg.wg.portHint"), crit: `${t("pf.st.critTip")}: ${t("awg.wg.crit")}` },
+    egress: { title: t("node.profiles.egress"), "enum.direct": t("node.profiles.egress.direct"), "enum.warp": "WARP" },
+    mtu: { hint: t("wiz.wg.mtuHint") },
+    "obfuscation.persistent_keepalive": { hint: t("wiz.wg.keepaliveHint"), placeholder: "25" },
+  };
   const [scoreOpen, setScoreOpen] = useState(!!scene?.has("score"));
   const [fold, setFold] = useState({ look: !!scene?.has("adv"), net: !!scene?.has("net") });
   const [show, setShow] = useState(!!scene?.has("show"));
@@ -212,8 +225,17 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
   const errs = (f?: Field) => (f ? errorsOf(f, problems) : []);
   const row = (id: string, opts: { after?: ReactNode; below?: ReactNode; masked?: boolean } = {}) => {
     const f = byId.get(id);
-    return f ? <FieldRow key={f.key} protocol="awg" f={f} t={t} settings={settings} locked={locked && (f.id === "subnet4" || f.id === "subnet6")} below={opts.below} dirty={dirty(f)} problems={errs(f)} onChange={(path, value) => onRow(setAt(settings, path, value))} after={opts.after} masked={opts.masked} /> : null;
+    return f ? <FieldRow key={f.key} protocol="awg" words={wg ? wgWords[f.id] : undefined} f={f} t={t} settings={settings} locked={locked && (f.id === "subnet4" || f.id === "subnet6")} below={opts.below} dirty={dirty(f)} problems={errs(f)} onChange={(path, value) => onRow(setAt(settings, path, value))} after={opts.after} masked={opts.masked} /> : null;
   };
+  const warned = (pointer: string) =>
+    wg &&
+    warnings
+      ?.filter((w) => w.pointer === pointer)
+      .map((w) => (
+        <p key={w.code} className="pp-q1" role="status">
+          {warnText(t, w)}
+        </p>
+      ));
   const errorLines = (f?: Field) =>
     errs(f).length > 0 && (
       <span className="pp-fes">
@@ -278,7 +300,7 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
         <div className="pp-rows">
           {lead}
           {/* plain WireGuard has no version to choose: it and AmneziaWG cannot be turned into each other */}
-          {versionField && awg.version !== "wg" && (
+          {versionField && !wg && (
             <Row id="version" label={t("profiles.f.awg.version.title")} crit={crit(versionField)} dirty={dirty(versionField)} wide errors={errorLines(versionField)}>
               <div className="pf-opt pp-cards" role="radiogroup" aria-label={t("profiles.f.awg.version.title")}>
                 {versions.map((v) => (
@@ -317,7 +339,7 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
         </div>
       </section>
 
-      <section className="card pp-sec" data-group="obfuscation">
+      {!wg && <section className="card pp-sec" data-group="obfuscation">
         <Head mark="look" title={t("awg.sec.look")}>
           {score && (
             <button type="button" className={cx("pp-score", toneOf(score.value))} aria-expanded={scoreOpen} onClick={() => setScoreOpen(!scoreOpen)}>
@@ -373,14 +395,14 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
                     {awg.busy ? t("awg.generating") : t("awg.generate")}
                     <i className="pp-crit">{t("pf.st.crit")}</i>
                   </button>
-                  <ConfFill busy={awg.busy} onApply={awg.importConf} initialOpen={scene?.has("conf")} />
+                  <ConfFill wg={false} busy={awg.busy} onApply={awg.importConf} initialOpen={scene?.has("conf")} />
                 </div>
                 <p className="pp-q1">{t("awg.generateWarn")}</p>
               </div>
             </Fold>
           )}
         </div>
-      </section>
+      </section>}
 
       <section className="card pp-sec" data-group="net">
         <Head mark="net" title={t("awg.sec.net")} />
@@ -397,11 +419,11 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
               </>
             ),
           })}
-          {row("mtu")}
+          {row("mtu", { below: warned("/mtu") })}
           {netFields.length > 0 && (
             <Fold title={t(locked ? "awg.adv.netLocked" : "awg.adv.net")} tag={foldTag(netFields, locked)} open={netOpen} onToggle={() => setFold({ ...fold, net: !netOpen })} changed={netFields.some((f) => dirty(f))}>
               <div className="pp-advb">
-                {keepalive && row(keepalive.id)}
+                {keepalive && row(keepalive.id, { below: warned(keepalive.key) })}
                 {nets.length > 0 && (
                   <Row id="subnets" label={t("awg.nets.title")} hint={t(locked ? "awg.nets.locked" : "awg.subnet.auto")} dirty={nets.some((f) => dirty(f))} errors={nets.some((f) => errs(f).length > 0) && <>{nets.map((f) => errorLines(f))}</>}>
                     <div className="pf-nets">
@@ -427,7 +449,13 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
                         ),
                       )}
                     </div>
+                    {wg && !!addresses?.total && <p className="pp-q1">{t("awg.nets.used", addresses)}</p>}
                   </Row>
+                )}
+                {wg && (
+                  <div className="pp-advf">
+                    <ConfFill wg busy={awg.busy} onApply={awg.importConf} initialOpen={scene?.has("conf")} />
+                  </div>
                 )}
               </div>
             </Fold>

@@ -383,7 +383,7 @@ export function ServersTab(ctx: TabCtx) {
             </span>
             <h3>{t("ps.rl.title")}</h3>
           </div>
-          {data.profile.protocol === "awg" && <p className="pp-quiet">{t("ps.rl.awg")}</p>}
+          {data.profile.protocol === "awg" && <p className="pp-quiet">{t(ctx.wg ? "approval.value.path_keys_wg" : "ps.rl.awg")}</p>}
           {rl.map((r) => {
             const row = rows.find((x) => x.inbound.id === r.inboundId)!;
             const st = statePill[relayState(r)];
@@ -440,7 +440,7 @@ function WhyRow({ row, owner, onFix }: { row: ServerRow; owner: boolean; onFix: 
   const i = row.inbound;
   const kind = inboundErrorKind(i.lastError);
   const holders = usePortHolders(row.nodeId, kind === "port");
-  const text = inboundErrorText(tt, i.lastError, { port: i.port, protocol: i.protocol, process: holders[i.id] });
+  const text = inboundErrorText(tt, i.lastError, { port: i.port, protocol: i.protocol, awgVersion: i.awgVersion, process: holders[i.id] });
   return (
     <div className="rw-why pp-why">
       <div>

@@ -38,7 +38,7 @@ import { ShellLayout } from "./shell";
 // finds nobody) | open (alice's row open) | open-erin (a person over the quota) | select (selecting, two ticked: the bulk bar) |
 // select-ask (the bar asks "Sure?") | job-running | job-done | job-failed (the bar's batch states) | groups (the board's two groups) |
 // ten (ten places each, bars) | sorted (&sort=traffic&desc=1) | filter-expiring | filter-over | open-heidi (no devices) | open-ten (ten devices behind Show all) | groups-many (ten) | groups-none (a search that finds no group) | groups-empty (no group at all) | group-new (the window) |
-// group-edit (the edit window of a group; -lose: the panel says who loses a profile, -held: it refuses a node the owner holds back) |
+// group-edit (the edit window of a group; -lose: the panel says who loses a profile, -lose-wg: a plain WireGuard one, -held: it refuses a node the owner holds back) |
 // person-new | person-name (a name typed) | person-done | person-done-pw (with a page password).
 // Made-up data of the board: alice, bob, carol, dave, erin, frank, grace, heidi, ivan, judy; the groups family and friends; the nodes de1,
 // fi1, nl1, msk1; documentation addresses.
@@ -253,6 +253,7 @@ const bar = (state: string) => {
 export const editOf: Record<string, { group: G; demo?: GroupEditDemo }> = {
   "group-edit": { group: twoGroups[0]! },
   "group-edit-lose": { group: twoGroups[0]!, demo: { impact: { users: 6, lost: [{ id: "p_awg", name: "AmneziaWG 3.1", protocol: "awg", awgDevices: 3 }], gained: [], gainedNodeIds: [], lostNodeIds: [] } as never } },
+  "group-edit-lose-wg": { group: twoGroups[0]!, demo: { impact: { users: 6, lost: [{ id: "p_awg", name: "Routers and NAS", protocol: "awg", awgVersion: "wg", awgDevices: 3 }], gained: [], gainedNodeIds: [], lostNodeIds: [] } as never } },
   // msk1 is held back and this group was not given it: it is off here, and a save that switches it on is refused
   "group-edit-held": { group: { ...twoGroups[0]!, disabledNodeIds: ["nod_msk1"] }, demo: { held: "nod_msk1" } },
 };
@@ -392,6 +393,7 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "group-edit-light", state: "group-edit", title: "The edit-group window, light", w: 1440, h: 900, params: "&theme=light" },
   { id: "group-edit-phone", state: "group-edit", title: "The edit-group window on a phone (a sheet)", w: 400, h: 900 },
   { id: "group-edit-lose", state: "group-edit-lose", title: "The edit-group window: a profile taken away from six people, what they lose, the red button", w: 1440, h: 900 },
+  { id: "group-edit-lose-wg", state: "group-edit-lose-wg", title: "The edit-group window: a plain WireGuard profile taken away, its keys under its own name", w: 1440, h: 900 },
   { id: "group-edit-held", state: "group-edit-held", title: "The edit-group window: the panel refuses a node that is held back, and says where to give it", w: 1440, h: 900 },
   { id: "group-edit-held-phone", state: "group-edit-held", title: "The same on a phone", w: 400, h: 900 },
   { id: "person-new", state: "person-new", title: "The new-person window", w: 1440, h: 900 },

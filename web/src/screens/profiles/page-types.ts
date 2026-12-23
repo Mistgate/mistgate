@@ -1,6 +1,6 @@
 import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
 import type { Inbound } from "@/gen/mistgate/admin/v1/common_pb";
-import type { ProfileSummary, ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
+import type { GetProfileResponse, ProfileSummary, ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
 import type { ServerRow } from "./profiles-model";
 import type { DeployProfile } from "./deploy";
 
@@ -13,6 +13,8 @@ export type PageData = {
   inbounds: Inbound[];
   /** What the server holds: the name and the settings (secrets masked). */
   initial: { name: string; settingsJson: string };
+  /** Protocol "awg": the issued keys, the people who hold them, and the addresses of the client network. */
+  awg?: Pick<GetProfileResponse, "awgKeys" | "awgKeyOwners" | "awgAddressesUsed" | "awgAddressesTotal">;
 };
 
 /** The windows of the page: put on nodes, take off, copy through WARP / without it, delete. */
@@ -20,6 +22,8 @@ export type Dlg = "" | "put" | "take" | "twin" | "del";
 
 export type TabCtx = {
   data: PageData;
+  /** Plain WireGuard: the protocol is AmneziaWG's, the words are its own. */
+  wg: boolean;
   /** Only the owner changes what runs on the nodes (policy.go); a helper changes groups; an observer reads. */
   owner: boolean;
   /** Helper or owner: the day-to-day (groups). */

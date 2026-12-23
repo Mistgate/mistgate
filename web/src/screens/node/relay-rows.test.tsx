@@ -118,6 +118,15 @@ const text = () => document.body.textContent ?? "";
 const section = (id: string) => document.querySelector<HTMLElement>(`[data-testid=${id}]`)!;
 
 describe("the servers of a pair", () => {
+  it("a plain WireGuard relay wears its own tag and says every device needs a new file for another port", async () => {
+    listRelays.mockResolvedValue({ relays: [relay({ profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp" }), relay({ id: "rly_2", profileName: "AWG 3.1", protocol: "awg", awgVersion: "3.1", network: "udp" })] });
+    await mount(<Rows />);
+    expect(rowOf("Routers").querySelector(".proto, [data-protocol]")?.textContent ?? rowOf("Routers").textContent).toContain("WireGuard");
+    expect(rowOf("AWG 3.1").textContent).not.toContain("WireGuard");
+    await menuItem(rowOf("Routers"), en["wy.mn.port"]);
+    expect(rowOf("Routers").textContent).toContain("Changing the port: every device needs a new file");
+  });
+
   it("lists relays that work, are down and are off, each with its state, its port on the entry and why", async () => {
     const down = relay({ id: "rly_2", inboundId: "inb_h", profileName: "Hysteria2", protocol: "hysteria2", network: "udp", port: 8444, exitPort: 8444, check: check({ network: "udp", ok: false, stage: "path", path: stage({ status: "fail", code: "timeout", verdict: "" }) }) });
     const off = relay({ id: "rly_3", inboundId: "inb_f", profileName: "VLESS · Reality", enabled: false, state: InboundState.PENDING, check: check() });

@@ -12,6 +12,7 @@ import { errorCode, errorText } from "@/lib/errors";
 import { nodesQuery } from "@/lib/queries";
 import { relaysQuery, viaLabel, type RelayMsg } from "@/lib/relay";
 import { wantsReach } from "@/lib/relay-bridge";
+import { shownAs } from "@/lib/series";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 
 // Relays on the node page (relay.proto; the cascade plan §8 screens 1-3), the pieces the "Ways in" tab (ways.tsx) is made
@@ -195,7 +196,7 @@ export function ChangeRelayPort({ r, onClose }: { r: RelayMsg; onClose: () => vo
       }
     >
       <TextField label={t("wg.port.label")} mono inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, "").slice(0, 5))} />
-      {r.protocol === "awg" && <Notice tone="quiet">{t("relay.dlg.portAwg")}</Notice>}
+      {r.protocol === "awg" && <Notice tone="quiet">{t(shownAs(r) === "wg" ? "awg.wg.portHint" : "relay.dlg.portAwg")}</Notice>}
       {error != null && (
         <Notice tone="danger" className="items-start">
           {errorText(error, t)}

@@ -150,8 +150,9 @@ export function TwinDialog({ ctx, onClose }: { ctx: TabCtx; onClose: () => void 
           </p>
         )}
         {r.hopDropped && <p>{tt("twin.hop")}</p>}
-        {awg && <p>{tt("twin.awg")}</p>}
-        {r.groupIds.length > 0 && r.nodeIds.length > 0 && <p>{tt(result ? "twin.usersDone" : "twin.users")}</p>}
+        {awg && <p>{tt(ctx.wg ? "twin.wg" : "twin.awg")}</p>}
+        {/* no app gets WireGuard with a subscription, so nobody sees a node twice */}
+        {!ctx.wg && r.groupIds.length > 0 && r.nodeIds.length > 0 && <p>{tt(result ? "twin.usersDone" : "twin.users")}</p>}
       </>
     );
   };

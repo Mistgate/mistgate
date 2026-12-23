@@ -25,8 +25,8 @@ const SEND = "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z";
  * to the group's page and can be taken out; "Add to a group…" puts the profile into another one (UpdateGroup, the same call the group's
  * own page makes), or makes the first group when the panel has none. A helper changes groups; an observer reads.
  */
-export function PeopleTab(ctx: TabCtx) {
-  const { data, canGroups, groups, inGroups, variant } = ctx;
+export function PeopleTab({ top, ...ctx }: TabCtx & { /** What leads the tab: whom to give new keys after a save. */ top?: ReactNode }) {
+  const { data, wg, canGroups, groups, inGroups, variant } = ctx;
   const t = useTx();
   const tt = useT();
   const toast = useToast();
@@ -45,7 +45,7 @@ export function PeopleTab(ctx: TabCtx) {
     onError: (e) => toast.error(errorText(e, tt)),
   });
   const proto = profile.protocol;
-  const deliv = proto === "dnstunnel" ? t("dnst.onlyFull") : proto === "mist" ? t("wiz.deliv.mist") : proto === "trusttunnel" ? t("ps.pp.delivTt") : proto === "awg" ? t("ps.pp.delivAwg") : proto === "mtproto" ? t("ps.pp.delivTg") : t("ps.pp.delivSub");
+  const deliv = proto === "dnstunnel" ? t("dnst.onlyFull") : proto === "mist" ? t("wiz.deliv.mist") : proto === "trusttunnel" ? t("ps.pp.delivTt") : wg ? t("wiz.wg.leftSub") : proto === "awg" ? t("ps.pp.delivAwg") : proto === "mtproto" ? t("ps.pp.delivTg") : t("ps.pp.delivSub");
   const one = inGroups.length === 1 ? inGroups[0]!.id : "";
   const open = (
     <Lnk className="nd-lk" to="/users" search={one ? { group: one } : {}}>
@@ -54,6 +54,7 @@ export function PeopleTab(ctx: TabCtx) {
   );
   return (
     <div className="col pp-col">
+      {top}
       <section className="card pp-sec">
         <div className="pp-sh">
           <span className="pp-ic mint" aria-hidden>
@@ -61,7 +62,10 @@ export function PeopleTab(ctx: TabCtx) {
           </span>
           <h3>{t("ps.pp.title")}</h3>
         </div>
-        <p className="pp-quiet pp-b">{profile.userCount > 0 ? t.n("ps.pp.sum", profile.userCount, { g: inGroups.length }) : t("ps.pp.sumNone")}</p>
+        <p className="pp-quiet pp-b">
+          {profile.userCount > 0 ? t.n("ps.pp.sum", profile.userCount, { g: inGroups.length }) : t("ps.pp.sumNone")}
+          {wg && !!data.awg?.awgKeys && ` · ${t.n("ps.pp.wgKeys", data.awg.awgKeys, { who: t.n("ps.pp.wgOwners", data.awg.awgKeyOwners) })}`}
+        </p>
         {inGroups.map((g) => (
           <div key={g.id} className="pp-gr">
             <i className="ug-d" style={{ background: colorOf(g) }} aria-hidden />

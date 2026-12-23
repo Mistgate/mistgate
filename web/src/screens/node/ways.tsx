@@ -33,6 +33,7 @@ import { activeOf } from "@/lib/relay-bridge";
 import { isCut, relayState, relaysQuery, seenHint, viaLabel, type Hint, type RelayMsg } from "@/lib/relay";
 import { useNow } from "@/lib/time";
 import { ipv6Helps } from "@/lib/reachability";
+import { shownAs } from "@/lib/series";
 import { useIsOwner } from "@/lib/updates";
 import { entryOf, entryOffered, entryState, hintOf, ipv6FactOf, lanesOf, type Ipv6Entry, type Ipv6Fact, type Lane, type Ring, type WayId, type Ways } from "@/lib/ways";
 import { Glyph } from "@/screens/overview-parts";
@@ -540,7 +541,7 @@ export function WaysTab({ data, ways: w }: { data: Data; ways: WaysModel }) {
       {w.owner && <RelayWizard data={data} w={w} start={search.add} onClose={(way) => go({ way: way ?? search.way })} />}
       {w.owner && <RelayWizardEntry data={data} start={search.add} onClose={() => go({ way: search.way })} />}
       {w.owner && (
-        <EntryDialog open={search.add === "ipv6" && entryOffered(w.v6)} onClose={() => go({ way: "ipv6" })} node={node} v6={w.v6} awg={data.inbounds.some((i) => i.protocol === "awg")} />
+        <EntryDialog open={search.add === "ipv6" && entryOffered(w.v6)} onClose={() => go({ way: "ipv6" })} node={node} v6={w.v6} awg={data.inbounds.some((i) => shownAs(i) === "awg")} />
       )}
     </>
   );

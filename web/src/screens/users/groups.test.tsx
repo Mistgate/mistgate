@@ -107,7 +107,7 @@ describe("the Groups tab", () => {
     // the subscription works on two nodes; the AmneziaWG profile is in the group but runs on no node: said in warning colour
     expect(c.textContent).toContain("Happ · 2 nodes");
     expect(c.textContent).toContain("AmneziaVPN keys");
-    expect(c.textContent).toContain("no AmneziaWG of the group runs on an enabled node");
+    expect(c.textContent).toContain("no AmneziaWG or WireGuard of the group runs on an enabled node");
     expect(c.textContent).toContain("Hysteria2");
     expect(c.textContent).toContain("AmneziaWG");
     // the facts: people, profiles, nodes, DNS
@@ -254,6 +254,15 @@ describe("the window of a new group", () => {
 });
 
 describe("editing a group in its window", () => {
+  it("names the keys of a plain WireGuard profile that goes", async () => {
+    updateGroup.mockResolvedValue({ group: group(), impact: { users: 5, lost: [{ id: "p_awg", name: "Routers", protocol: "awg", awgVersion: "wg", awgDevices: 2 }], gained: [], gainedNodeIds: [], lostNodeIds: [] } });
+    await mount([group()], { children: <GroupEditModal group={group()} open onOpenChange={() => {}} /> });
+    await click(button("AWG 3.1"));
+    await click(button("Save"));
+    await settle();
+    expect(dialog().textContent).toContain("5 people lose: “Routers” (2 WireGuard keys stop working)");
+  });
+
   it("asks before taking a profile away from its people, with what they lose, and then saves", async () => {
     updateGroup.mockImplementation(async (r: { dryRun?: boolean }) =>
       r.dryRun

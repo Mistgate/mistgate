@@ -18,6 +18,7 @@ import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-err
 import { agentLinked } from "@/lib/node-status";
 import { portNotes } from "@/lib/port-check";
 import { nodesQuery } from "@/lib/queries";
+import { shownAs } from "@/lib/series";
 import { useT } from "@/i18n";
 import { asMode, AwgBackendFields, canPrepare } from "@/screens/node/awg-backend";
 import { useTx } from "@/screens/users/t";
@@ -94,7 +95,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
   const nodeIn = (n: (typeof cands)[number]) => ({ id: n.id, name: n.name, address: n.address, linked: agentLinked(n.status), entry: srv.entries.has(n.id), firstAwg: awg && !n.protocols.includes("awg"), awgMode: n.awgBackend });
   const view = cands.map((n, i) => {
     const ni = nodeIn(n);
-    const r: NodeRow = rowOf(askedOf(i), ni, { t, protocol: profile.protocol, fix: fix[n.id] ?? {} });
+    const r: NodeRow = rowOf(askedOf(i), ni, { t, protocol: profile.protocol, fix: fix[n.id] ?? {}, wg: ctx.wg });
     const on = !r.need && (picked[n.id] ?? (preselect ? preselect.map(idOf).includes(n.id) : r.on));
     const c = srv.country?.byNode.get(n.id);
     const k = c ? countryLook(tt, fmt, c).kind : "";
@@ -130,7 +131,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
       const linked = agentLinked(n.status);
       patch(id, { phase: linked ? "apply" : "off", inboundId: added.inbound?.id, text: linked ? "" : t("ps.pt.offline"), notes: portNotes(tt, added.warnings), mend: "" });
     } catch (e) {
-      const ref = refusalOf(e, t, n, profile.protocol);
+      const ref = refusalOf(e, t, n, shownAs(profile));
       // "already" says the inbound is there, not that it runs (a node that failed to start it, say): `follow` reads which
       if (ref.kind === "already") {
         const linked = agentLinked(n.status);
@@ -160,7 +161,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
       if (i?.state === InboundState.ACTIVE) patch(id, { phase: "ok", text: t("pf.st.works") });
       else if (i?.state === InboundState.FAILED) {
         const kind = i.lastError ? inboundErrorKind(i.lastError) : "other";
-        patch(id, { phase: "bad", inboundId: i.id, text: t("ps.pt.failed", { why: inboundErrorText(tt, i.lastError, { port: i.port, protocol: profile.protocol }) }), mend: kind === "port" ? "port" : nameFixes(kind) ? "domain" : "" });
+        patch(id, { phase: "bad", inboundId: i.id, text: t("ps.pt.failed", { why: inboundErrorText(tt, i.lastError, { port: i.port, protocol: profile.protocol, awgVersion: i.awgVersion }) }), mend: kind === "port" ? "port" : nameFixes(kind) ? "domain" : "" });
       } else if (Date.now() - r.since > PATIENCE_MS) patch(id, { phase: "off", text: t("ps.pt.slow") });
     }
     return Object.values(live.current).some((r) => r.phase === "apply");
@@ -359,7 +360,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
                       {settled && r.backend && on && (
                         <div className="flex min-w-0 flex-1 flex-col gap-2">
                           <span>
-                            {t("where.awgFirst", { node: n.name, mode: tt(`awg.backend.${f.backend ?? asMode(n.awgBackend)}`) })}{" "}
+                            {ctx.wg ? `${t("wiz.res.wgFirst", { mode: tt(`awg.backend.${f.backend ?? asMode(n.awgBackend)}`) })}.` : t("where.awgFirst", { node: n.name, mode: tt(`awg.backend.${f.backend ?? asMode(n.awgBackend)}`) })}{" "}
                             {!backendOpen[n.id] && (
                               <button type="button" className="an-lk" onClick={() => setBackendOpen((x) => ({ ...x, [n.id]: true }))}>
                                 {t("where.awgChange")}

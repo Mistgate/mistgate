@@ -55,9 +55,9 @@ const sentence: Record<InboundErrorKind, MessageKey> = {
 /**
  * The sentence for a profile's last_error. `port` is the profile's port on the node (else the one the text names),
  * `process` what holds it when the node's doctor knows ("caddy"), `protocol` the profile's, whose network ("tcp" or "udp")
- * the port is named with; without one the text's own "listen tcp" decides, and "udp" is the last guess.
+ * the port is named with, `awgVersion` "wg" that it is plain WireGuard; without a protocol the text's own "listen tcp" decides, and "udp" is the last guess.
  */
-export function inboundErrorText(t: T, error: string, ctx: { port?: number; process?: string; protocol?: string } = {}): string {
+export function inboundErrorText(t: T, error: string, ctx: { port?: number; process?: string; protocol?: string; awgVersion?: string } = {}): string {
   const kind = inboundErrorKind(error);
   const port = ctx.port || inboundErrorPort(error);
   if (kind === "port" && port) {
@@ -65,5 +65,5 @@ export function inboundErrorText(t: T, error: string, ctx: { port?: number; proc
     const vars = { port: `${net}/${port}`, process: ctx.process ?? "" };
     return t(ctx.process ? "node.inbound.err.portProcess" : "node.inbound.err.port", vars);
   }
-  return t(sentence[kind]);
+  return t(kind === "awg" && ctx.awgVersion === "wg" ? "node.inbound.err.wg" : sentence[kind]);
 }

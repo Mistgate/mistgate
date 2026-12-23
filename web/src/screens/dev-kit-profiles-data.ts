@@ -215,7 +215,7 @@ export function connectionsOf(versions: Versions = "") {
 export function relaysOf() {
   return PROFILES.flatMap((p) =>
     Object.entries(p.relay ?? {}).map(([exit, via]) => ({
-      id: `rel_${p.id}_${exit}`, inboundId: `inb_${p.id.replace("prf_", "")}_${exit}`, exitNodeId: nid(exit), exitNodeName: exit, profileId: p.id, profileName: p.name, protocol: p.protocol, viaNodeId: nid(via), viaNodeName: via,
+      id: `rel_${p.id}_${exit}`, inboundId: `inb_${p.id.replace("prf_", "")}_${exit}`, exitNodeId: nid(exit), exitNodeName: exit, profileId: p.id, profileName: p.name, protocol: p.protocol, awgVersion: p.awgVersion ?? "", viaNodeId: nid(via), viaNodeName: via,
       network: p.protocol === "hysteria2" || p.protocol === "awg" ? "udp" : "tcp", port: p.port, exitPort: p.port, enabled: true, state: InboundState.ACTIVE, lastError: "", toIp: "203.0.113.40", appliedUnix: NOW - 3600, exitLive: true, agentSupported: true,
       createdUnix: NOW - 7200, bytes: 0, packets: 0, countedUnix: 0,
     })),

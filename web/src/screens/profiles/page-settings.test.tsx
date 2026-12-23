@@ -7,7 +7,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
-import { hy2, vless } from "./schema.fixtures";
+import { awg as awgFull, hy2, vless } from "./schema.fixtures";
 import { ProfileEditorScreen } from "./page";
 
 const createProfile = vi.fn();
@@ -18,6 +18,7 @@ const navigate = vi.fn();
 let params: Record<string, string> = {};
 let search: Record<string, string> = {};
 let profileProtocol = "hysteria2";
+let awgVersion = "";
 let role = Role.OWNER;
 let savedElsewhere = false; // the profile was saved from another window: version 2, port 8443
 let qc: QueryClient;
@@ -36,7 +37,24 @@ const awgSchema = JSON.stringify({
 });
 const mtprotoSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Port", "x-group": "basics", "x-order": 10, "x-critical": true } } });
 const vlessDefaults = JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", target: "", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { path: "", host: "", mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" });
+const wgSettings = JSON.stringify({ version: "wg", port: 51842, mtu: 1420, egress: "direct", subnet4: "10.66.8.0/22", subnet6: "fd66:66:0:2::/64", obfuscation: { preset: "custom", jc: 0, h1: "1", h2: "2", h3: "3", h4: "4", persistent_keepalive: "31" } });
 const awgDefaults = JSON.stringify({ version: "3.1", port: 10819, mtu: 1280, subnet4: "10.66.4.0/22", subnet6: "fd66:66:0:1::/64", obfuscation: { preset: "dns" } });
+
+// what the server says of a plain WireGuard draft
+const wgSays = (settingsJson: string) => {
+  const s = JSON.parse(settingsJson) as { version?: string; mtu: number; obfuscation: { persistent_keepalive: string } };
+  if (s.version !== "wg") return { errors: [], warnings: [] };
+  const ka = s.obfuscation.persistent_keepalive;
+  const pointer = "/obfuscation/persistent_keepalive";
+  return {
+    errors: /^\d{1,4}$/.test(ka) ? [] : [{ code: "invalid", pointer, message: "", params: {} }],
+    warnings: [
+      { code: "wg_visible", pointer: "/version", message: "easy to see", params: {} },
+      ...(s.mtu < 1280 ? [{ code: "mtu_ipv6_min", pointer: "/mtu", message: "", params: { mtu: String(s.mtu) } }] : []),
+      ...(Number(ka) > 30 ? [{ code: "keepalive_over_nat", pointer, message: "", params: { max: ka } }] : []),
+    ],
+  };
+};
 
 // what the server says of a draft: VLESS over XHTTP is not in sing-box, everything else works in the four formats
 const formatsOf = ({ protocol, settingsJson }: { protocol: string; settingsJson: string }) => {
@@ -51,17 +69,18 @@ vi.mock("@/lib/api", async (orig) => ({
   profiles: {
     listProtocols: () => Promise.resolve({ protocols: [
       { id: "hysteria2", displayName: "Hysteria2", settingsSchemaJson: schema, defaultSettingsJson: defaults, apps: [App.HAPP] },
-      { id: "awg", displayName: "AmneziaWG", settingsSchemaJson: awgSchema, defaultSettingsJson: awgDefaults, apps: [App.AMNEZIA] },
+      { id: "awg", displayName: "AmneziaWG", settingsSchemaJson: awgVersion === "wg" ? awgFull : awgSchema, defaultSettingsJson: awgDefaults, apps: [App.AMNEZIA] },
       { id: "mtproto", displayName: "MTProto", settingsSchemaJson: mtprotoSchema, defaultSettingsJson: JSON.stringify({ port: 443 }), apps: [App.TELEGRAM] },
       { id: "vless", displayName: "VLESS", settingsSchemaJson: vless, defaultSettingsJson: vlessDefaults, apps: [App.HAPP] },
     ] }),
     listProfiles: () => Promise.resolve({ profiles: [{ id: "p_old", name: "hy2 · 443", protocol: "hysteria2" }] }),
     previewProfile: (r: { protocol: string; settingsJson: string }) =>
-      Promise.resolve({ errors: [], warnings: [], clientPreview: "hysteria2://…", clientLabel: "Subscription link · URI list", formats: formatsOf(r) }),
+      Promise.resolve({ ...wgSays(r.settingsJson), clientPreview: "hysteria2://…", clientLabel: "Subscription link · URI list", formats: formatsOf(r) }),
     getProfile: () =>
       Promise.resolve({
-        profile: { id: "p_old", name: "hy2 · 443", protocol: profileProtocol, version: savedElsewhere ? 2 : 1, nodeCount: 2, userCount: 12, summary: "", warnings: [], engines: [], formats: [] },
-        settingsJson: profileProtocol === "vless" ? vlessDefaults : savedElsewhere ? defaults.replace('"port":443', '"port":8443') : defaults,
+        profile: { id: "p_old", name: "hy2 · 443", protocol: profileProtocol, awgVersion, version: savedElsewhere ? 2 : 1, nodeCount: 2, userCount: 12, summary: "", warnings: [], engines: [], formats: [] },
+        awgKeys: 3, awgKeyOwners: 2, awgAddressesUsed: 6, awgAddressesTotal: 1021,
+        settingsJson: awgVersion === "wg" ? wgSettings : profileProtocol === "vless" ? vlessDefaults : savedElsewhere ? defaults.replace('"port":443', '"port":8443') : defaults,
         inbounds: [],
       }),
     createProfile: (...a: unknown[]) => createProfile(...a),
@@ -117,6 +136,7 @@ beforeEach(() => {
   params = {};
   search = {};
   profileProtocol = "hysteria2";
+  awgVersion = "";
   role = Role.OWNER;
   savedElsewhere = false;
 });
@@ -350,5 +370,114 @@ describe("a port change the UDP check refuses", () => {
     await click(button("Take 4443"));
     expect(portField().value).toBe("4443");
     expect(text()).not.toContain("loses 37 %");
+  });
+});
+
+describe("a plain WireGuard profile", () => {
+  const keepalive = () => document.querySelector<HTMLInputElement>("[data-k='obfuscation.persistent_keepalive'] input")!;
+  const inDialog = (label: string) => [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent?.trim() === label);
+  const paste = async (conf: string) => {
+    await click(button("Fill from .conf"));
+    await act(async () => {
+      const ta = document.querySelector<HTMLTextAreaElement>(".pf-conf textarea")!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(ta, conf);
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(button("Fill in"));
+    await settle();
+  };
+  /** What a save sent for real (not the question what it touches). */
+  const sent = () => JSON.parse((updateProfile.mock.calls.map((c) => c[0] as { validateOnly?: boolean; dryRun?: boolean; settingsJson: string }).at(-1)!).settingsJson) as Record<string, unknown>;
+  const openNet = () => click([...document.querySelectorAll(".pp-advh")].at(-1));
+  beforeEach(() => {
+    params = { id: "p_old" };
+    profileProtocol = "awg";
+    awgVersion = "wg";
+  });
+
+  it("has the bar over the tabs, and no version, look or key of the obfuscation but the keepalive", async () => {
+    await mount();
+    await openNet();
+    expect(document.querySelector(".wg-bar")?.textContent).toContain("Make an AmneziaWG profile");
+    expect(document.querySelectorAll("[data-k='version']")).toHaveLength(0);
+    expect([...document.querySelectorAll("[data-k^='obfuscation']")].map((e) => (e as HTMLElement).dataset.k)).toEqual(["obfuscation.persistent_keepalive"]);
+    expect(document.querySelector(".pp-rem")?.textContent ?? "").not.toContain("easy to see"); // said once, in the bar
+    expect(text()).toContain("6 of 1021 addresses taken");
+    expect(document.querySelector(".nd-meta")?.textContent).toContain("3 keys");
+  });
+
+  it("an observer has the bar without its button", async () => {
+    role = Role.READONLY;
+    await mount();
+    expect(document.querySelector(".wg-bar")).not.toBeNull();
+    expect(document.querySelector(".wg-bar a, .wg-bar button")).toBeNull();
+  });
+
+  it.each([
+    ["typed over", async () => type(keepalive(), "25"), { mtu: 1420 }],
+    ["left empty, as the 25 it stands for", async () => type(keepalive(), ""), { mtu: 1420 }],
+    ["taken from a .conf", async () => paste("[Interface]\nPrivateKey = x\nAddress = 10.66.8.2/32\nMTU = 1380\n[Peer]\nPublicKey = y\nPersistentKeepalive = 25"), { mtu: 1380 }],
+  ])("a keepalive of 31 goes back to 25 when it is %s, with the whole block around it", async (_, change, rest) => {
+    updateProfile.mockResolvedValue({ impact: { criticalFields: [], deployedNodes: 0, usersOnline: 0, devicesNeedReissue: 0, affectedUserNames: [], keyOwnerNames: [] } });
+    await mount();
+    await openNet();
+    expect(keepalive().value).toBe("31");
+    await change();
+    await settle();
+    await click(button("Save"));
+    await settle();
+    await click(inDialog("Apply"));
+    await settle();
+    expect(sent()).toMatchObject({ version: "wg", port: 51842, ...rest, obfuscation: { preset: "custom", jc: 0, h1: "1", h4: "4", persistent_keepalive: "25" } });
+  });
+
+  it("says what the server warns of and refuses under the MTU and the keepalive, the bar's sentence not among them", async () => {
+    await mount();
+    await openNet();
+    const under = (k: string) => document.querySelector(`[data-k='${k}']`)!.textContent;
+    expect(keepalive().placeholder).toBe("25");
+    await type(document.querySelector<HTMLInputElement>("[data-k='mtu'] input")!, "1200");
+    await type(keepalive(), "60");
+    await act(async () => void (await new Promise((r) => setTimeout(r, 400))));
+    await settle();
+    expect(under("mtu")).toContain("MTU 1200 is below 1280");
+    expect(under("obfuscation.persistent_keepalive")).toContain("Keepalive 60 s is longer than the UDP timeout");
+    // not a number: one number, not a range; too big a number: the server's own answer
+    for (const [v, words] of [["20-30", "WireGuard takes one number of seconds, not a range"], ["99999", "up to 65535"]] as const) {
+      await type(keepalive(), v);
+      await act(async () => void (await new Promise((r) => setTimeout(r, 400))));
+      await settle();
+      expect(under("obfuscation.persistent_keepalive")).toContain(words);
+    }
+  });
+
+  it("an AmneziaWG .conf fills nothing", async () => {
+    await mount();
+    await openNet();
+    await paste("[Interface]\nPrivateKey = x\nMTU = 1200\nJc = 5\nJmin = 30\nJmax = 80\nS1 = 20\nS2 = 21\nH1 = 10-20\nH2 = 30-40\nH3 = 50-60\nH4 = 70-80");
+    expect(document.querySelector(".pp-save.on")).toBeNull(); // nothing changed
+    expect(text()).toContain("This is AmneziaWG");
+    await click(button("Cancel"));
+    await click(button("Fill from .conf"));
+    expect(document.querySelector<HTMLTextAreaElement>(".pf-conf textarea")!.value).toBe(""); // the box forgets the text and the keys in it
+  });
+
+  it("before a new port says how many keys stop and whose, and after the save keeps the names until it is done", async () => {
+    updateProfile.mockResolvedValue({ impact: { criticalFields: ["/port"], deployedNodes: 2, usersOnline: 1, devicesNeedReissue: 3, affectedUserNames: ["alice", "bob", "carol"], keyOwnerNames: ["alice", "bob"] } });
+    await mount();
+    expect(text()).toContain("Changing the port: every device needs a new file");
+    await type(portField(), "51999");
+    await click(button("Save"));
+    await settle();
+    const dialog = document.querySelector("[role=dialog]")!;
+    expect(dialog.textContent).toContain("3 WireGuard keys stop working: every WireGuard device needs a new file");
+    await click(inDialog("Show names"));
+    expect(dialog.textContent).toContain("alice, bob");
+    expect(dialog.textContent).not.toContain("carol"); // online, but with no key
+    await click(inDialog("Apply changes"));
+    await settle();
+    expect(document.querySelector(".pp-sent")?.textContent).toContain("Get the new WireGuard files on the cards of: alice, bob");
+    await click(button("Done, everyone knows"));
+    expect(document.querySelector(".pp-sent")).toBeNull();
   });
 });

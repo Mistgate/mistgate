@@ -1,6 +1,7 @@
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
 import type { AccessImpact } from "@/gen/mistgate/admin/v1/user_pb";
+import { shownAs } from "@/lib/series";
 import { useTx } from "./t";
 
 // The Groups tab of the users screen and the pieces every screen shows about a group: what it gives (the two ways,
@@ -26,7 +27,7 @@ export function wayOf(protocol: string, protocols: readonly ProtocolApps[] | und
  */
 export function ImpactText({ impact, who, nodeName }: { impact: AccessImpact; who?: string; nodeName?: (id: string) => string }) {
   const t = useTx();
-  const name = (p: AccessImpact["lost"][number]) => `${t("common.quoted", { name: p.name })}${p.awgDevices > 0 ? ` (${t.n("users.impactKeys", p.awgDevices)})` : ""}`;
+  const name = (p: AccessImpact["lost"][number]) => `${t("common.quoted", { name: p.name })}${p.awgDevices > 0 ? ` (${t.n(shownAs(p) === "wg" ? "users.impactKeysWg" : "users.impactKeys", p.awgDevices)})` : ""}`;
   const nodes = (ids: readonly string[]) => ids.map((id) => nodeName?.(id) ?? id).join(", ");
   return (
     <span className="flex flex-col gap-1">

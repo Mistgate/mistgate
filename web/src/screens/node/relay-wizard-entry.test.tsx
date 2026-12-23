@@ -354,6 +354,40 @@ describe("what people get", () => {
     expect(taken("Hysteria2")).toContain("port: the panel picks a free one on msk1");
   });
 
+  it("counts the keys that need a new file, AmneziaVPN's and plain WireGuard's each under its own name", async () => {
+    const awg = (v: string, n: number) => cand("de1", { inboundId: `inb_de1_${v}`, profileName: v, protocol: "awg", awgVersion: v, network: "udp", port: 4000 + n, audience: { people: 14, staticAwgDevices: n } });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [awg("3.1", 2), awg("wg", 3)] });
+    await mount(msk1());
+    await pickNodes("de1");
+    await next();
+    expect(group("de1").textContent).toContain("AmneziaVPN: 2 devices");
+    expect(group("de1").textContent).toContain("WireGuard: 3 devices, get the new file “via RU” on the person’s card");
+  });
+
+  it("does not say that people get plain WireGuard by themselves: not counted, and alone it leaves only its keys, or nothing", async () => {
+    const wg = (exit: string, n: number) => cand(exit, { inboundId: `inb_${exit}_wg`, profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp", port: 51842, audience: { people: 20, staticAwgDevices: n } });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [cand("de1", {}), wg("de1", 3), wg("fi1", 0)] });
+    await mount(msk1());
+    await pickNodes("de1", "fi1");
+    await next();
+    const got = (exit: string) => [...group(exit).querySelectorAll(".wy-ez-get p")].map((p) => p.textContent);
+    const sum = () => dialog().querySelector(".wy-ez-sum")!.textContent;
+    expect(got("de1")).toEqual(["14 people get de1 through msk1", "WireGuard: 3 devices, get the new file “via RU” on the person’s card"]);
+    expect(group("fi1").querySelector(".wy-ez-get")).toBeNull();
+    // fi1 sends only plain WireGuard: no way to each node, but de1's lists and keys do get one
+    expect(sum()).not.toContain("Auto");
+    expect(sum()).toContain("AmneziaVPN keys");
+    await click(serverBox("fi1", "Routers"));
+    expect(sum()).toContain("Auto picks the fastest one itself");
+    await click(serverBox("fi1", "Routers"));
+    await click(serverBox("de1", "VLESS"));
+    expect(got("de1")).toEqual(["WireGuard: 3 devices, get the new file “via RU” on the person’s card"]);
+    expect(sum()).not.toContain("Auto");
+    expect(sum()).not.toContain("AmneziaVPN");
+    await click(serverBox("de1", "Routers"));
+    expect(got("de1")).toEqual(["No servers: de1 stays as it is"]);
+  });
+
   it("says how many people get each node and what a node with no server left stays", async () => {
     await mount(msk1());
     await pickNodes("de1");
@@ -394,6 +428,29 @@ describe("the run", () => {
     expect(buttonIn(dialog(), "Done")).toBeDefined();
     const bar = dialog().querySelector("[role=progressbar]")!;
     expect(bar.getAttribute("aria-valuenow")).toBe("100");
+  });
+
+  it.each([
+    ["plain WireGuard alone", false, false],
+    ["plain WireGuard and VLESS", true, true],
+    ["plain WireGuard is on, VLESS is not", true, false],
+  ])("the end promises the next subscription update only when it brings something: %s", async (_name, vless, says) => {
+    serversGo();
+    const wg = cand("de1", { inboundId: "inb_de1_wg", profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp", port: 51842 });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [...(vless ? [cand("de1", {})] : []), wg] });
+    if (vless && !says) {
+      const { ConnectError, Code } = await import("@connectrpc/connect");
+      createRelay.mockRejectedValueOnce(new ConnectError("timeout", Code.Unavailable)); // VLESS goes first
+    }
+    await mount(msk1());
+    await pickNodes("de1");
+    await next();
+    await click(buttonIn(dialog(), "Check and turn on"));
+    await settle();
+    const rows = [...dialog().querySelectorAll("[role=group][aria-label=de1] [data-state]")].map((r) => r.getAttribute("data-state"));
+    expect(rows).toEqual(vless ? [says ? "ok" : "bad", "ok"] : ["ok"]);
+    expect(dialog().textContent).toContain("msk1 now carries 1 more node");
+    expect([...dialog().querySelectorAll(".wy-lead")].map((p) => p.textContent)).toEqual(says ? ["People get the new ways with the next subscription update"] : []);
   });
 
   it("a node that did not come up is said in its own line, and the end counts the nodes that are on", async () => {

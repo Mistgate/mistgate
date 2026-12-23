@@ -16,9 +16,10 @@ import { checksQuery, countryColumn } from "@/lib/health";
 import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
 import { candidatesQuery, isCut, relaysQuery, viaLabel } from "@/lib/relay";
+import { shownAs } from "@/lib/series";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
-import { batchKey, batchOf, batchStats, dismissBatch, isWatched, partJob, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
+import { batchKey, batchOf, batchStats, dismissBatch, isWatched, partJob, reachesPeople, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
 import type { Entry } from "./relay-run";
 import { Cb, info, portOf, serverRows, tick, type Row } from "./relay-servers";
 import { waysDemo } from "./ways-demo";
@@ -73,7 +74,7 @@ function endOf(t: T, b: Batch): { text: string; sub: string; part: boolean; fail
   const n = b.parts.length - skipped.length || b.parts.length;
   const failed = b.parts.filter((_, i) => (partJob(b, i)?.on ?? 0) === 0 && partJob(b, i)).map((p) => p.exit.name);
   if (b.state === "stopped") return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.stopS"), part: true, failed, skipped };
-  if (exitsOn === n && skipped.length === 0) return { text: t.n("wy.ez.res.ok", exitsOn, { entry: b.entry.name }), sub: t("wy.ez.res.okS"), part: false, failed, skipped };
+  if (exitsOn === n && skipped.length === 0) return { text: t.n("wy.ez.res.ok", exitsOn, { entry: b.entry.name }), sub: b.parts.some((_, i) => reachesPeople(partJob(b, i))) ? t("wy.ez.res.okS") : "", part: false, failed, skipped };
   return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.partS"), part: true, failed, skipped };
 }
 
@@ -152,6 +153,11 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
     }),
   }));
   const goN = plan.reduce((a, g) => a + g.srv.filter((x) => x.on).length, 0);
+  // plain WireGuard does not come to people by itself: only its keys that need a new file are told of
+  const comesItself = (r: Row) => shownAs(r.c) !== "wg";
+  const onlyWg = goN > 0 && !plan.some((g) => g.srv.some((x) => x.on && comesItself(x.r)));
+  // "a way to each node" is not true of a node that sends only plain WireGuard
+  const wgNode = plan.some((g) => g.srv.some((x) => x.on) && !g.srv.some((x) => x.on && comesItself(x.r)));
   const nodesN = plan.filter((g) => g.srv.some((x) => x.on)).length;
 
   // ---- the run: in the store, not here
@@ -352,8 +358,12 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       </div>
       {plan.map(({ p, srv }) => {
         const k = srv.filter((x) => x.on).length;
-        const people = Math.max(0, ...srv.filter((x) => x.on).map((x) => x.r.c.audience?.people ?? 0));
-        const awg = srv.filter((x) => x.on).reduce((a, x) => a + (x.r.c.audience?.staticAwgDevices ?? 0), 0);
+        const own = srv.filter((x) => x.on && comesItself(x.r));
+        const people = Math.max(0, ...own.map((x) => x.r.c.audience?.people ?? 0));
+        // the keys that need a new file: AmneziaVPN's, and plain WireGuard's under its own name
+        const keysOf = (wg: boolean) => srv.reduce((a, x) => a + (x.on && (shownAs(x.r.c) === "wg") === wg ? (x.r.c.audience?.staticAwgDevices ?? 0) : 0), 0);
+        const awg = keysOf(false);
+        const wg = keysOf(true);
         return (
           <div key={p.node.id} className={cx("wy-pl wy-ez-pl", k === 0 && "none")}>
             <div className="h">
@@ -371,37 +381,51 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
                 <em className={cx(r.warn && "warn")}>{r.why}</em>
               </label>
             ))}
-            <div className="wy-ez-get">
-              <p className={cx(k === 0 && "mut")}>
-                <i className={cx("wy-gl", k > 0 && "ok")} aria-hidden />
-                <span>
-                  {k === 0
-                    ? t("wy.ez.get.none", { exit: p.node.name })
-                    : people > 0
-                      ? t.n("wy.ez.get", people, { exit: p.node.name, entry: entry.name })
-                      : t("wy.ez.get.nobody", { exit: p.node.name, entry: entry.name })}
-                </span>
-              </p>
-              {awg > 0 && (
-                <p className="up-nt">
-                  {info}
-                  <span>{t.n("wy.wz.get.awg", awg, { via: viaLabel(t, entry.cc) })}</span>
-                </p>
-              )}
-            </div>
+            {(k === 0 || own.length > 0 || wg > 0) && (
+              <div className="wy-ez-get">
+                {(k === 0 || own.length > 0) && (
+                  <p className={cx(k === 0 && "mut")}>
+                    <i className={cx("wy-gl", k > 0 && "ok")} aria-hidden />
+                    <span>
+                      {k === 0
+                        ? t("wy.ez.get.none", { exit: p.node.name })
+                        : people > 0
+                          ? t.n("wy.ez.get", people, { exit: p.node.name, entry: entry.name })
+                          : t("wy.ez.get.nobody", { exit: p.node.name, entry: entry.name })}
+                    </span>
+                  </p>
+                )}
+                {awg > 0 && (
+                  <p className="up-nt">
+                    {info}
+                    <span>{t.n("wy.wz.get.awg", awg, { via: viaLabel(t, entry.cc) })}</span>
+                  </p>
+                )}
+                {wg > 0 && (
+                  <p className="up-nt">
+                    {info}
+                    <span>{t.n("wy.wz.get.wg", wg, { via: viaLabel(t, entry.cc) })}</span>
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         );
       })}
       <div className="wy-ez-sum">
         <b>{t("wy.ez.sum", { entry: entry.name, servers: t.n("ways.servers", goN), nodes: t.n("wy.pass.nodes", nodesN) })}</b>
-        <p>
-          <i className="wy-gl ok" aria-hidden />
-          <span>{t("wy.ez.auto", { entry: entry.name })}</span>
-        </p>
-        <p>
-          <i className="wy-gl" aria-hidden />
-          <span>{t("wy.ez.manual")}</span>
-        </p>
+        {!wgNode && (
+          <p>
+            <i className="wy-gl ok" aria-hidden />
+            <span>{t("wy.ez.auto", { entry: entry.name })}</span>
+          </p>
+        )}
+        {!onlyWg && (
+          <p>
+            <i className="wy-gl" aria-hidden />
+            <span>{t("wy.ez.manual")}</span>
+          </p>
+        )}
       </div>
       <p className="wy-nt">
         {info}
@@ -586,7 +610,7 @@ function Run({ batch, relays, over, retrying, onTake }: { batch: Batch; relays: 
           <p className={cx("wy-res wy-ez-res", end.part && "part")} role="status">
             {end.text}
           </p>
-          <p className="wy-lead">{end.sub}</p>
+          {end.sub && <p className="wy-lead">{end.sub}</p>}
         </>
       )}
     </div>

@@ -158,7 +158,7 @@ export function useRun(onCreated: (profileId: string) => void) {
       if (i?.state === InboundState.ACTIVE) row(n.id, { phase: "ok", text: t("wiz.run.ok") });
       else if (i?.state === InboundState.FAILED) {
         const kind = i.lastError ? inboundErrorKind(i.lastError) : "other";
-        row(n.id, { phase: "bad", inboundId: i.id, text: t("wiz.run.failed", { why: inboundErrorText(t, i.lastError, { port: i.port, protocol }) }), mend: kind === "port" ? "port" : nameFixes(kind) ? "domain" : "" });
+        row(n.id, { phase: "bad", inboundId: i.id, text: t("wiz.run.failed", { why: inboundErrorText(t, i.lastError, { port: i.port, protocol, awgVersion: i.awgVersion }) }), mend: kind === "port" ? "port" : nameFixes(kind) ? "domain" : "" });
       } else if (Date.now() - n.since > PATIENCE_MS) row(n.id, { phase: "off", text: t("wiz.run.slow") });
     }
     return live.current.nodes.some((n) => n.phase === "apply");

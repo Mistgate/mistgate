@@ -391,7 +391,7 @@ describe("the Access tab", () => {
     expect(hy.getAttribute("aria-checked")).toBe("true");
     expect(awg.getAttribute("aria-checked")).toBe("false");
     expect(text()).toContain("Subscription (Happ) · 2 nodes");
-    expect(text()).toContain("AmneziaVPN keys · no AmneziaWG of the group runs on an enabled node");
+    expect(text()).toContain("AmneziaVPN keys · no AmneziaWG or WireGuard of the group runs on an enabled node");
     // nothing changed yet: the bar is shut
     expect(button("Save", true)?.closest("[inert]")).toBeTruthy();
     expect(button("Save")).toBeUndefined();

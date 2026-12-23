@@ -70,7 +70,7 @@ export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fi
   if (a.state === "error") return { ...base, verdict: "none", text: n.linked ? t("wiz.res.unchecked") : t("wiz.res.offline") };
   if (a.state === "refused") {
     const msg = ConnectError.from(a.error).rawMessage;
-    const ref: Refusal = refusalOf(a.error, t, n, protocol);
+    const ref: Refusal = refusalOf(a.error, t, n, o.wg ? "wg" : protocol);
     // the DNS tunnel answers on port 53 alone: a taken port is a reason, not a field to fill (the panel refuses another port)
     if (ref.kind === "port" && !isDnsTunnel(protocol)) {
       const free = ref.free && Number(ref.free) > 0 ? ref.free : "";

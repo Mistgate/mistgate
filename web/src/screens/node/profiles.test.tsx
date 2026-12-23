@@ -664,6 +664,15 @@ describe("removing a profile from the node", () => {
     expect(text()).toContain("3 AmneziaVPN devices on de1 stop working; if you put the profile back on de1, their keys work again.");
   });
 
+  it("says it of WireGuard keys for a plain WireGuard profile", async () => {
+    listProfiles.mockResolvedValue({ profiles: [] });
+    await mount(data({ inbounds: [{ id: "inb_3", profileId: "prf_3", profileName: "wg", protocol: "awg", awgVersion: "wg", state: InboundState.ACTIVE, port: 51842, lastError: "", awg: { peers: 3, peersOnline: 0 } }] }));
+    await click(button("Remove"));
+    await settle();
+    expect(text()).toContain("3 WireGuard keys on de1 stop working; if you put the profile back on de1, they work again");
+    expect(document.querySelector("[role=dialog]")?.textContent).not.toContain("AmneziaVPN");
+  });
+
   it("keeps the dialog open with the reason when the removal fails", async () => {
     listProfiles.mockResolvedValue({ profiles: [] });
     deleteInbound.mockRejectedValue(new ConnectError("boom", Code.Unavailable));
