@@ -451,7 +451,7 @@ func externalReadArgs() map[string]map[string]any {
 		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {}, "subscription_mirrors_list": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
-		"node_check_sources": {},
+		"node_check_sources": {}, "resolver_rules_get": {},
 	}
 }
 
