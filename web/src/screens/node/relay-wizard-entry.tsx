@@ -19,7 +19,7 @@ import { candidatesQuery, isCut, relaysQuery, viaLabel } from "@/lib/relay";
 import { shownAs } from "@/lib/series";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
-import { batchKey, batchOf, batchStats, dismissBatch, isWatched, partJob, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
+import { batchKey, batchOf, batchStats, dismissBatch, isWatched, partJob, reachesPeople, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
 import type { Entry } from "./relay-run";
 import { Cb, info, portOf, serverRows, tick, type Row } from "./relay-servers";
 import { waysDemo } from "./ways-demo";
@@ -74,7 +74,7 @@ function endOf(t: T, b: Batch): { text: string; sub: string; part: boolean; fail
   const n = b.parts.length - skipped.length || b.parts.length;
   const failed = b.parts.filter((_, i) => (partJob(b, i)?.on ?? 0) === 0 && partJob(b, i)).map((p) => p.exit.name);
   if (b.state === "stopped") return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.stopS"), part: true, failed, skipped };
-  if (exitsOn === n && skipped.length === 0) return { text: t.n("wy.ez.res.ok", exitsOn, { entry: b.entry.name }), sub: t("wy.ez.res.okS"), part: false, failed, skipped };
+  if (exitsOn === n && skipped.length === 0) return { text: t.n("wy.ez.res.ok", exitsOn, { entry: b.entry.name }), sub: b.parts.some((_, i) => reachesPeople(partJob(b, i))) ? t("wy.ez.res.okS") : "", part: false, failed, skipped };
   return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.partS"), part: true, failed, skipped };
 }
 
@@ -608,7 +608,7 @@ function Run({ batch, relays, over, retrying, onTake }: { batch: Batch; relays: 
           <p className={cx("wy-res wy-ez-res", end.part && "part")} role="status">
             {end.text}
           </p>
-          <p className="wy-lead">{end.sub}</p>
+          {end.sub && <p className="wy-lead">{end.sub}</p>}
         </>
       )}
     </div>
