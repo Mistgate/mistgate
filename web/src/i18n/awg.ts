@@ -403,7 +403,7 @@ export const en = {
   "wiz.wg.conf": "Client .conf",
   "wiz.wg.confHint": "Paste a plain WireGuard .conf. The MTU and the keepalive are read here in the browser; the keys of the file are neither used nor stored",
   "wiz.wg.left": "One step left: issue a key",
-  "wiz.wg.leftSub": "People can’t get this key themselves. Issue it in the person’s card, Devices tab",
+  "wiz.wg.leftSub": "People can’t get this key themselves. Issue it on the person’s card, Devices tab",
   "wiz.wg.toUsers": "To users",
   "wiz.wg.others": "{n} more person|{n} more people",
   "wiz.res.wgFirst": "First WireGuard: backend “{mode}”",

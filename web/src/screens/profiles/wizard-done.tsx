@@ -161,6 +161,8 @@ export function DoneStep({ t, proto, glyph, tone, name, port, net, run, ccOf, de
   // the port stands beside the name: the name the wizard gave ends with it
   const tail = ` · ${port}`;
   const next = nextOf(proto, deliv, t);
+  // with no group, no node or none that took it nobody gets the server: the first card has said why, and there is nothing to do next
+  const reaches = done && made && g.phase === "ok" && run.nodes.some((n) => n.phase !== "bad");
   const flag = (id: string) => (ccOf(id) ? <Flag code={ccOf(id)} size={14} /> : <i className="pw-fl" aria-hidden="true" />);
   return (
     <>
@@ -205,7 +207,7 @@ export function DoneStep({ t, proto, glyph, tone, name, port, net, run, ccOf, de
                   {t("wiz.open")}
                 </Lnk>
               )}
-              {made && !wg && (
+              {made && !(wg && reaches) && (
                 <Button variant="primary" size="lg" onClick={onDone}>
                   {t("wiz.done")}
                 </Button>
@@ -254,7 +256,7 @@ export function DoneStep({ t, proto, glyph, tone, name, port, net, run, ccOf, de
           </ul>
         )}
       </section>
-      {done && made && (
+      {reaches && (
         <section className="pw-card pw-dk">
           <header>
             <div>
@@ -267,8 +269,8 @@ export function DoneStep({ t, proto, glyph, tone, name, port, net, run, ccOf, de
               </Lnk>
             )}
           </header>
-          {/* the server gives no key while the profile runs on no node, or is in none of the person's groups */}
-          {wg && ok > 0 && g.phase === "ok" && <KeyPeople t={t} groupIds={g.list.flatMap((x) => x.id || [])} />}
+          {/* the server gives no key while the profile runs on no node */}
+          {wg && ok > 0 && <KeyPeople t={t} groupIds={g.list.flatMap((x) => x.id || [])} />}
         </section>
       )}
     </>

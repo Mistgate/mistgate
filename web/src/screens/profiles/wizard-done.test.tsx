@@ -91,13 +91,30 @@ it("names four people and counts the rest, those past the first page too", async
 it("asks for nobody while the run goes on, with no running node, with no group, or for another protocol", async () => {
   await show(runOf({ nodes: [node("de1"), node("nl1", { phase: "apply" })] }));
   await show(runOf({ nodes: [node("de1", { phase: "off" })] }));
-  await show(runOf({ groups: { phase: "none", list: [], text: "" } }));
-  expect(host.textContent).toContain("One step left: issue a key");
+  expect(host.textContent).toContain("One step left: issue a key"); // it starts when it is back
   await show(runOf({ groups: { phase: "bad", list: [friends], text: "the panel did not answer" } }));
   expect(host.querySelector(".pw-dn-b .bad")?.textContent).toContain("the panel did not answer");
   await show(runOf(), "awg");
   expect(host.textContent).toContain("issue a key on the person’s card, or they can get it themselves on their own page");
   expect(listUsers).not.toHaveBeenCalled();
+});
+
+it.each(["wg", "hysteria2", "awg"])("says nothing of what comes next when nobody gets the server, and is closed with Done (%s)", async (proto) => {
+  await show(runOf(), proto);
+  expect(host.querySelector(".pw-dk")).not.toBeNull();
+  expect(!!find("Done")).toBe(proto !== "wg"); // there the next step is the people
+  for (const over of [
+    { groups: { phase: "none", list: [], text: "" } },
+    { groups: { phase: "bad", list: [friends], text: "the panel did not answer" } },
+    { nodes: [] },
+    { nodes: [node("de1", { phase: "bad", text: "Port taken" })] },
+  ] satisfies Partial<RunState>[]) {
+    await show(runOf(over), proto);
+    expect(host.querySelector(".pw-dk")).toBeNull();
+    expect(find("Done")).toBeTruthy();
+    expect(find("Open profile")).toBeTruthy();
+  }
+  expect(host.textContent).toContain("Runs on 0 nodes of 1: de1 — failed");
 });
 
 it("leaves the list out when the people cannot be read", async () => {
