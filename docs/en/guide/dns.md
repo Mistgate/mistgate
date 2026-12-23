@@ -375,7 +375,7 @@ Routing by country or by suffix never reaches an AmneziaVPN key: a key holds add
 ## When a change reaches people
 
 - **Apps on the link** (Happ, apps on the mihomo core, Xray JSON and sing-box apps) get it with their next subscription update: within the refresh interval, 12 hours by default. A person can refresh the subscription by hand.
-- **AmneziaVPN and WireGuard** only in new keys: the DNS is written into the key, so a person gets the new servers when they download their key again and import it (or a new one).
+- **AmneziaVPN and WireGuard** only in new keys: the DNS is written into the key, so a person gets the new servers when they download their key again and import it (or a new one). A WireGuard file comes from you.
 
 Every DNS select (the default, a group's, a user's) says the same under it: "When it arrives: the apps on the link (Happ) with the next subscription update; AmneziaVPN and WireGuard only in new keys." The brackets name the link apps of the **User page** tab.
 

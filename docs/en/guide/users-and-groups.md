@@ -283,7 +283,7 @@ A device is one place in the limit.
 
 What happens when the limit is full depends on the mode in **Subscriptions → Who gets what → Device limit for apps on the link**: **Only count**, **Limit** or **Strict**. See [Subscriptions](subscriptions/apps.md#device-limit-for-apps-on-the-link). In short: **Only count** refuses nobody, **Limit** refuses a new device over the limit, **Strict** also refuses apps without a device ID.
 
-- A link device that stays silent for 30 days gives its place to a new app with a device ID, when a place is needed. This happens in **Limit** and **Strict** only. An AmneziaVPN or WireGuard key is never replaced. The event "a new device took the place of one silent for 30 days" is written.
+- A link device that stays silent for 30 days gives its place to a new app with a device ID, when a place is needed. This happens in **Limit** and **Strict** only. An AmneziaVPN key is never replaced. The event "a new device took the place of one silent for 30 days" is written.
 - A key cannot be made when the limit is full, by you or by the person on their page. Raise the limit or delete a device the person no longer uses.
 - A device you delete is cleaned up from the database after 90 days. A blocked device is kept, so the block holds.
 - The refused app is told why: see [What the app shows when a device is refused](subscriptions/apps.md#what-the-app-shows-when-a-device-is-refused).

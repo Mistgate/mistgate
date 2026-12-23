@@ -59,7 +59,7 @@ Open the person's card → **Devices** → **WireGuard keys** → **Add a key**.
 - **Device**: a router, NAS or TV box, a computer, a phone, or other. It decides what the next window puts first, the file or the QR code.
 - **Route**: everything through the VPN, or [Russian services direct](amneziawg.md#key-russian-services-direct). The second one has no QR code, because the list of networks does not fit into it, and no IPv6.
 
-One key is for one device. On two at once they disconnect each other. A key takes a place in the person's [device limit](users-and-groups.md). The speed limits of the group and the person do not apply to it.
+One key is for one device. On two at once they disconnect each other. A key takes a place in the person's [device limit](users-and-groups.md). The speed limits, per person and per device, do not apply to it.
 
 > **Warning:** the file holds the device's private key. Send it only to its owner.
 
@@ -96,14 +96,15 @@ The key stays the same, and nothing changes in the panel.
 
 ## When a key needs a new file
 
-A `.conf` does not update itself. The panel marks the key when the settings changed after you last took its file, all but the MTU and the keepalive:
+A `.conf` does not update itself. What changed decides whether the device still works and whether the panel marks the key:
 
-| What changed | Does the device still work |
-|:--|:--|
-| The port or the node's address | No, until it gets the new file |
-| The DNS | Yes, with the old DNS |
-| The list of Russian services | Yes, with the old list |
-| The MTU or the keepalive | Yes, with the old values. The panel does not mark the key |
+| What changed | Does the device still work | Mark at the key |
+|:--|:--|:--|
+| The server's port or the node's address | No, until it gets the new file | Yes |
+| A relay's port, the address of the entry node or of the IPv6 entry | Not on that path, until it gets the new file for it | No |
+| The DNS | Yes, with the old DNS | Yes |
+| The list of Russian services | Yes, with the old list | Yes |
+| The MTU or the keepalive | Yes, with the old values | No |
 
 Open the key, download the file and put it on the device. The key inside is the same, so you do not need **Replace key**. The mark goes away as soon as you open the key: the panel does not know whether the file reached the device. Before you save a profile whose change breaks issued keys, the panel says how many stop working and whose they are.
 
@@ -116,7 +117,7 @@ WireGuard has no split DNS: if the person's [DNS preset](dns.md) sends some doma
 ## If it does not connect
 
 - **The key has never connected.** The file may not be on the device yet, or the network blocks WireGuard. Try another network, for example a phone's mobile internet. If it works there, the first network blocks it: give the person an AmneziaWG key.
-- **It worked and stopped.** Look for the mark at the key: it may need a new file.
+- **It worked and stopped.** The key may need a new file, sometimes with no mark on it: see [When a key needs a new file](#when-a-key-needs-a-new-file).
 - **Connected, but some sites do not open.** Lower the MTU on the device to 1280 if it was changed there.
 - **Two devices drop each other.** They use one key. Issue a separate key for the second one.
 
