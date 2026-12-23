@@ -23,6 +23,7 @@ import { setTheme, useTheme } from "@/lib/theme";
 import { dnsPresetsQuery, settingsQuery } from "@/screens/subscriptions/queries";
 import { seeded } from "./dev-kit-nodes";
 import { notifyDemoOf, seedNotify, withAppStates } from "./dev-kit-user-notify";
+import { fakeWgCalls, wgAct, wgKeysOf, withWgProfiles } from "./dev-kit-user-wg";
 import { Shot } from "./dev-kit-redesign";
 import { ShellLayout } from "./shell";
 import type { DetailN } from "./users/model";
@@ -35,7 +36,8 @@ import { GoneCard, UserDetail, userTabs, type UserTab } from "./users/user-detai
 // state: ok (alice: active, 38 GB of 100) | over (the quota is used up) | exp (the term ended) | off (disabled) | new (never connected) | full (every place
 //   is taken) | groups (ten groups) | tt-off | tt-none | tt-nol (a key and no link) | tt-paused (a key on hold) | track (over the limit, only counted) |
 //   pw-removed (alice's page password was removed) | pw-off (the instance asks for no page password) | alert (an open alert about alice) | logs (devices of the Mistgate app and what came of their logs) |
-//   router (a Keenetic router at home beside the apps and a key) | routers (its other states: offline, not renamed, on two nodes, the link changed, inactive) | gone (the person was just deleted)
+//   router (a Keenetic router at home beside the apps and a key) | routers (its other states: offline, not renamed, on two nodes, the link changed, inactive) | gone (the person was just deleted) |
+//   wg… (the plain WireGuard keys and everything that can happen to them: dev-kit-user-wg.ts, with its own ui=wg-…)
 // ui: dirty (a limit changed: the save bar) | group | newgroup | dns | menu | qr (the TrustTunnel QR) | link-qr | pw (the page password shown) | pw-change | pw-remove (the question in the block) | pw-changed (a change made: the new password) | pw-restored (brought back) |
 //   reset | delete | add (add a key) | hover (a day of the chart) | tgqr | extra-add (the list of groups to add) | extra-menu (the menu of a chip) |
 //   extra-confirm-add | extra-confirm-remove | extra-confirm-main | extra-confirm-none (the window of a change of groups, on made-up impact)
@@ -199,6 +201,7 @@ export function detailOf(state: string): DetailN {
         ...(full ? [dev({ id: "dev_sh", kind: DeviceKind.LINK_SHARED, platform: "", model: "", client: "Happ/3.3.0", lastSeenUnix: NOW - 5 * D, lastOnlineUnix: 0 })] : []),
         dev({ id: "dev_ipad", kind: DeviceKind.KEY, platform: "ios", model: "iPad Alice", osVersion: "iPadOS 19", protocols: ["awg"], awgProfileId: "p_awg", awgProfileName: "AmneziaWG 3.1", awgVersion: "3.1", address: "10.66.4.2", lastHandshakeUnix: NOW - 420, firstSeenUnix: NOW - 20 * D }),
         ...(ttKey ? [dev({ id: "dev_tt", kind: DeviceKind.KEY, protocols: ["trusttunnel"], model: "TrustTunnel key", firstSeenUnix: NOW - 5 * D })] : []),
+        ...wgKeysOf(state).map(dev),
       ];
   const idle = state === "routers" ? 1 : 0;
   const used2 = devices.length - idle;
@@ -207,8 +210,8 @@ export function detailOf(state: string): DetailN {
     ...(state === "extra"
       ? { extraGroupIds: ["grp_colleagues", "grp_friends"], extraGroupNames: ["colleagues", "friends"], extraGroupColors: ["lavender", "sky"] }
       : { extraGroupIds: [], extraGroupNames: [], extraGroupColors: [] }),
-    apps: { happ: true, amnezia: true, telegram: true, mistgate: true, trustTunnel: state !== "tt-off" },
-    via: [], devicesUsed: isNew ? 0 : full ? 5 : used2, deviceLimit: 5, devicesIdle: idle, usedBytes: used * GB, quotaBytes: 100 * GB, quotaReset: QuotaReset.MONTH, nextResetUnix: NOW + 17 * D,
+    apps: { happ: true, amnezia: state !== "wg-off", telegram: true, mistgate: true, trustTunnel: state !== "tt-off" },
+    via: [], devicesUsed: isNew ? 0 : full ? 5 : used2, deviceLimit: state === "wg-full" ? used2 : state.startsWith("wg") ? 12 : 5, devicesIdle: idle, usedBytes: used * GB, quotaBytes: 100 * GB, quotaReset: QuotaReset.MONTH, nextResetUnix: NOW + 17 * D,
     expiresUnix: NOW + days * D, lastSeenUnix: isNew ? 0 : NOW - (off || exp || over ? 2 * D : 60), online: !isNew && !off && !exp && !over, currentNodeId: id("de1"), currentNodeName: "de1", speedLimitBps: 0, deviceSpeedLimitBps: 0,
     nodes: { all: true, nodeIds: [] as string[] }, pageOpen: state === "pw-removed", createdUnix: NOW - 28 * D, dnsPresetId: "", effectiveDnsPresetId: "dns_builtin_standard", effectiveDnsPresetName: "Cloudflare + Google", dnsSource: 3,
     accessHapp: true, accessAmnezia: true, accessTelegram: true, telegramIssued: true,
@@ -225,7 +228,7 @@ export function detailOf(state: string): DetailN {
           { nodeId: id("nl1"), nodeName: "nl1", protocol: "hysteria2", bytes: Math.round(((6.4 * used) / 38) * GB) },
           { nodeId: id("fi1"), nodeName: "fi1", protocol: "vless", bytes: Math.round(((3.5 * used) / 38) * GB) },
         ],
-    profiles: profiles as never,
+    profiles: withWgProfiles(state, profiles) as never,
     nodeAccess: nodeAccess as never,
     blocked: isNew || home ? [] : [{ id: "dev_blk", platform: "android", model: "Galaxy S21", osVersion: "Android 14", client: "Happ/3.2.0", blockedUnix: NOW - 2 * D, fingerprint: "778899" } as never],
   };
@@ -273,6 +276,7 @@ export function cacheOf(s: Scene) {
   // the page password: pw-removed (alice's was removed) and pw-off (the instance asks for none) give the link no password to show
   c.setQueryData(["users", "link", "usr_alice"], { url: "https://sub.example.com/s/alice-7f3k9q", password: s.state === "pw-removed" || s.state === "pw-off" ? "" : "lake-2718-moss" });
   fakePasswordCalls(s);
+  fakeWgCalls(s.state);
   c.setQueryData(["users", "dns-choices", "usr_alice"], {
     choices: [{ nodeId: id("de1"), nodeName: "de1", presetId: "dns_builtin_standard", presetName: "Cloudflare + Google", offered: true, effectivePresetId: "dns_builtin_standard", effectivePresetName: "Cloudflare + Google", updatedUnix: 0 }],
     link: { nodeId: "", nodeName: "", presetId: "dns_builtin_standard", presetName: "Cloudflare + Google", offered: true, effectivePresetId: "dns_builtin_standard", effectivePresetName: "Cloudflare + Google", updatedUnix: 0 },
@@ -356,7 +360,7 @@ function useUi(ui: string) {
       add: () => press(q("[data-testid=add-key]")),
       hover: () => q(".up-ch > span:nth-child(7)")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
     };
-    const t = window.setTimeout(() => act[ui]?.(), 700);
+    const t = window.setTimeout(() => (act[ui] ? act[ui]() : wgAct(ui, press)), 700);
     return () => window.clearTimeout(t);
   }, [ui]);
 }
@@ -441,6 +445,38 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "user-dv-tt-helper", state: "ok", title: "TrustTunnel and the page for a helper", w: 1440, h: 1500, params: "&tab=devices&role=helper" },
   { id: "user-dv-tt-readonly", state: "ok", title: "An observer: the TrustTunnel line, no buttons", w: 1440, h: 1500, params: "&tab=devices&role=readonly" },
   { id: "user-dv-tg-qr", state: "ok", title: "Telegram link: the QR window", w: 1440, h: 900, params: "&tab=devices&ui=tgqr" },
+  { id: "user-wg", state: "wg", title: "WireGuard keys: a group of their own after the AmneziaVPN keys", w: 1440, h: 1700, params: "&tab=devices" },
+  { id: "user-wg-light", state: "wg", title: "WireGuard keys on the light theme", w: 1440, h: 1700, params: "&tab=devices&theme=light" },
+  { id: "user-wg-phone", state: "wg", title: "WireGuard keys on a phone", w: 360, h: 2800, params: "&tab=devices" },
+  { id: "user-wg-fa", state: "wg", title: "WireGuard keys right to left", w: 1440, h: 1700, params: "&tab=devices&lang=fa" },
+  { id: "user-wg-empty", state: "wg-empty", title: "The group has the profile, no key yet", w: 1440, h: 1500, params: "&tab=devices" },
+  { id: "user-wg-only", state: "wg-only", title: "The group has WireGuard and no AmneziaWG", w: 1440, h: 1600, params: "&tab=devices" },
+  { id: "user-wg-gone", state: "wg-gone", title: "Keys whose profile left the group", w: 1440, h: 1700, params: "&tab=devices" },
+  { id: "user-wg-readonly", state: "wg", title: "An observer: the keys and nothing to press", w: 1440, h: 1700, params: "&tab=devices&role=readonly" },
+  { id: "user-wg-menu", state: "wg", title: "The menu of a key", w: 1440, h: 1700, params: "&tab=devices&ui=wg-menu-0" },
+  { id: "user-wg-add", state: "wg", title: "A new key", w: 1440, h: 900, params: "&tab=devices&ui=wg-add" },
+  { id: "user-wg-add-phone", state: "wg-many", title: "A new key on a phone, two profiles", w: 360, h: 800, params: "&tab=devices&ui=wg-add" },
+  { id: "user-wg-add-many", state: "wg-many", title: "A new key, two profiles", w: 1440, h: 900, params: "&tab=devices&ui=wg-add" },
+  { id: "user-wg-add-full", state: "wg-full", title: "A new key: no free place", w: 1440, h: 900, params: "&tab=devices&ui=wg-add" },
+  { id: "user-wg-add-off", state: "wg-off", title: "A new key: the keys are off", w: 1440, h: 900, params: "&tab=devices&ui=wg-add" },
+  { id: "user-wg-add-node", state: "wg-new-no_inbound", title: "A new key: the profile is on no node", w: 1440, h: 900, params: "&tab=devices&ui=wg-create" },
+  { id: "user-wg-add-node-helper", state: "wg-new-no_inbound", title: "The same for a helper", w: 1440, h: 900, params: "&tab=devices&ui=wg-create&role=helper" },
+  { id: "user-wg-add-subnet", state: "wg-new-subnet_full", title: "A new key: no address left", w: 1440, h: 900, params: "&tab=devices&ui=wg-create" },
+  { id: "user-wg-add-agent", state: "wg-new-agent_too_old", title: "A new key: the agent is too old", w: 1440, h: 900, params: "&tab=devices&ui=wg-create" },
+  { id: "user-wg-add-net", state: "wg-new-net", title: "A new key: the panel did not answer", w: 1440, h: 900, params: "&tab=devices&ui=wg-create" },
+  { id: "user-wg-key", state: "wg", title: "The key of a router: the file first", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-0" },
+  { id: "user-wg-key-phone", state: "wg", title: "The key of a phone: the QR code first", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-1" },
+  { id: "user-wg-key-360", state: "wg", title: "The key of a phone on a phone", w: 360, h: 800, params: "&tab=devices&ui=wg-key-1" },
+  { id: "user-wg-key-stale", state: "wg", title: "An old file: the settings, the DNS, the list of services", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-2" },
+  { id: "user-wg-key-ru", state: "wg", title: "Around the Russian services: no QR code", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-3" },
+  { id: "user-wg-key-via", state: "wg", title: "The path through nl1, a DNS that cannot be split", w: 1440, h: 900, params: "&tab=devices&ui=wg-via" },
+  { id: "user-wg-key-fa", state: "wg", title: "The window right to left", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-1&lang=fa" },
+  { id: "user-wg-key-load", state: "wg-open-load", title: "The window while the key is on its way", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-0" },
+  { id: "user-wg-key-net", state: "wg-open-net", title: "The window: the panel did not answer", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-0" },
+  { id: "user-wg-key-node", state: "wg-open-no_inbound", title: "The window: no node serves the key", w: 1440, h: 900, params: "&tab=devices&ui=wg-key-0" },
+  { id: "user-wg-rotate", state: "wg", title: "Replace the key?", w: 1440, h: 900, params: "&tab=devices&ui=wg-rotate" },
+  { id: "user-wg-delete", state: "wg", title: "Delete the key?", w: 1440, h: 900, params: "&tab=devices&ui=wg-delete" },
+  { id: "user-wg-access", state: "wg", title: "Access: one switch for both kinds of keys, the Mistgate app without WireGuard", w: 1440, h: 1600, params: "&tab=access" },
   { id: "user-ac", state: "ok", title: "Access and limits (1440)", w: 1440, h: 1600, params: "&tab=access" },
   { id: "user-ac-light", state: "ok", title: "Access on the light theme", w: 1440, h: 1600, params: "&tab=access&theme=light" },
   { id: "user-ac-phone", state: "ok", title: "Access on a phone", w: 400, h: 3000, params: "&tab=access" },

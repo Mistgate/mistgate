@@ -125,7 +125,7 @@ const viaRu = {
   conf: "[Interface]\nPrivateKey = BBBB\nAddress = 10.66.4.12/32\n\n[Peer]\nEndpoint = msk1.example.com:51820\n",
 } as unknown as DeviceConfig;
 const nl1 = { ...direct, inboundId: "inb_awg_nl1", nodeId: "nod_nl1", nodeName: "nl1", countryCode: "NL", confFilename: "nl1-31.conf" } as unknown as DeviceConfig;
-const phone: DeviceRef = { id: "dev_k", label: "Pixel 7", platform: "android", profileName: "AWG 3.1", version: "3.1", address: "10.66.4.9", stale: false, route: "" };
+const phone: DeviceRef = { id: "dev_k", userId: "usr_alice", profileId: "p1", label: "Pixel 7", platform: "android", profileName: "AWG 3.1", version: "3.1", address: "10.66.4.9", stale: false, route: "" };
 
 const connRow = (over: object) => ({
   deviceId: "dev_k", nodeId: "nod_de1", nodeName: "de1", inboundId: "inb_awg_de1", profileName: "AWG 3.1", protocol: "awg", connects: 14, rejects: 0, drops: 0, stalls: 0, onlineS: 7200, lastHourUnix: now - 40 * min,

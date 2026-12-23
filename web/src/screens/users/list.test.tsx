@@ -291,9 +291,9 @@ describe("the people table", () => {
     const chips = (name: string) => [...via(name)!.querySelectorAll<HTMLElement>(".tone-chip")].map((c) => `${c.dataset.tone}:${c.title}:${c.textContent}`);
     expect(chips("alice")).toEqual(["sky:Subscription link:"]);
     expect(via("alice")!.getAttribute("aria-label")).toBe("Subscription link");
-    expect(chips("bob")).toEqual(["mint:AmneziaVPN keys:"]);
-    expect(chips("carol")).toEqual(["sky:Subscription link:", "mint:AmneziaVPN keys:"]);
-    expect(via("carol")!.getAttribute("aria-label")).toBe("Link + AmneziaVPN keys");
+    expect(chips("bob")).toEqual(["mint:AmneziaVPN and WireGuard keys:"]);
+    expect(chips("carol")).toEqual(["sky:Subscription link:", "mint:AmneziaVPN and WireGuard keys:"]);
+    expect(via("carol")!.getAttribute("aria-label")).toBe("Link + AmneziaVPN and WireGuard keys");
     expect(via("dave")).toBeUndefined();
   });
 

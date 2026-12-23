@@ -12,7 +12,7 @@ import { GoneCard, userTabs, UserDetail, type UserTab } from "./users/user-detai
 // The scenes of /dev-kit?only=pn-user draw the real page on made-up data: every state a frame names must draw, in every language and
 // for every role, and each tab shows its own cards.
 
-vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, users: {}, userNotify: {} }));
+vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, users: {}, userNotify: {}, devices: {}, instance: {} }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, className }: { children?: ReactNode; className?: string }) => <a className={className}>{children}</a>,
   useBlocker: () => ({ status: "idle" }),

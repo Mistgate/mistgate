@@ -21,6 +21,9 @@ const protocolNames: Record<string, string> = { hysteria2: "Hysteria2", vless: "
  */
 export const shownAs = (p: { protocol: string; awgVersion?: string }) => (p.protocol === "awg" && p.awgVersion === "wg" ? "wg" : p.protocol);
 
+/** Every "awg" profile here is plain WireGuard: only then may an "awg" that comes without its version (a node's list, the traffic) be shown as "wg". */
+export const onlyWireGuard = (profiles: readonly { protocol: string; awgVersion?: string }[]) => profiles.some((p) => shownAs(p) === "wg") && !profiles.some((p) => shownAs(p) === "awg");
+
 /** Display name of a protocol plugin id: "hysteria2" -> "Hysteria2"; an unknown id is shown as it is. */
 export const protocolName = (id: string) => protocolNames[id] ?? id;
 

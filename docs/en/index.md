@@ -184,6 +184,7 @@ You know it works when a device appears in the user's **Devices** list, the pers
 - [TrustTunnel](guide/trusttunnel.md): a VPN over ordinary HTTPS with official apps on every platform (experimental): what it needs, the settings, the person's `tt://` key, and its limits.
 - [DNS tunnel](guide/dns-tunnel.md): an emergency channel inside DNS queries for networks where only DNS gets out (experimental): the domain it needs, the two records at the registrar and their check, the settings, and who receives it.
 - [AmneziaWG](guide/amneziawg.md): AmneziaWG 2.0 and 3.1 profiles, userspace or the kernel module, devices and keys.
+- [WireGuard](guide/wireguard.md): plain WireGuard for routers, NAS and TV boxes, a file or a QR code per device.
 - [WARP](guide/warp.md): sending a profile's traffic out through Cloudflare WARP.
 - [Relays through an entry node](guide/relays.md): when a relay helps people whose network blocks a node, what it cannot solve, what the entry sees, and how to add one.
 

@@ -260,6 +260,7 @@ mistgate edge deploy --host panel.example.com --rollback
 Before an update uploads anything, the command notes in the key file the active version of each of the six scripts and its cron schedule. `--rollback` puts them back through Cloudflare's deployments, the front Worker first and then the others in the reverse order of the upload, and restores the schedules. It uses the same token, takes no bundle and uploads nothing; with `--dry-run` it only lists what it would restore. A script that the last update created has no earlier version and stays as it is.
 
 - The D1 database is not rolled back. A release is meant to change its schema only by adding to it, so the version before the update still runs on it.
+- Before you go back to a version that has no [WireGuard](../guide/wireguard.md) profiles, delete them. That version cannot run them; the other profiles keep working.
 - It goes back one update: the key file keeps the versions before the last new bundle. After the first deploy there is nothing to go back to.
 - The next `mistgate edge deploy` uploads all six scripts again.
 

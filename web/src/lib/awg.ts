@@ -58,6 +58,8 @@ export const withWgKeepalive = (settings: Json, seconds: string): Json => ({ ...
 
 /** Platforms the "add a device" dialogs offer (device.proto: CreateAwgDeviceRequest.platform). */
 export const platforms = ["ios", "android", "windows", "macos", "linux", "other"] as const;
+/** The same for a plain WireGuard key, which knows its device only by kind: a phone scans the QR code, the rest take the file. */
+export const wgDevices = ["router", "computer", "phone", "other"] as const;
 export type DevicePlatform = (typeof platforms)[number];
 
 /** The platform a browser runs on, for a sensible default in "add a device". */

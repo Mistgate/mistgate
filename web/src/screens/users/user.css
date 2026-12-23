@@ -2304,6 +2304,32 @@ a.up-gtag:hover {
   .up-dv.up-key {
     grid-template-columns: 36px minmax(0, 1fr) auto auto;
   }
+  /* a WireGuard key: the name needs the width, so the button and when the key was last used go under it */
+  .up-dv.up-wg {
+    grid-template-columns: 36px auto minmax(0, 1fr) auto;
+  }
+  .up-dv.up-wg > div:not(.up-mw) {
+    grid-area: 1 / 2 / auto / span 2;
+  }
+  .up-dv.up-wg > button {
+    grid-area: 2 / 2;
+  }
+  .up-dv.up-wg > .up-seen {
+    display: inline-flex;
+    grid-area: 2 / 3 / auto / -1;
+    line-height: 16px;
+    white-space: normal; /* the longest one takes two lines at 360 */
+  }
+  .up-dv.up-wg > .up-seen i {
+    flex: none;
+  }
+  /* an observer has no button */
+  .up-dv.up-wg:not(:has(> button)) > .up-seen {
+    grid-column-start: 2;
+  }
+  .up-dv.up-wg > .up-mw {
+    grid-area: 1 / 4;
+  }
   .up-tg {
     padding: 0 16px 8px;
   }

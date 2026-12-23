@@ -26,6 +26,7 @@ Each person gets one subscription link, and each app gets the format it reads:
 
 - **Hysteria2 and VLESS**: a subscription app such as Happ (a list of URIs), or an app on the mihomo core, such as kl!ck, Clash Verge or FlClash (a Mihomo YAML profile). A browser that opens the link gets the person's page with instructions.
 - **AmneziaWG**: the AmneziaVPN app, with a key per device; kl!ck and the other apps on the mihomo core get it through the subscription.
+- **WireGuard**: the WireGuard app, or a router, NAS or TV box that has it built in, with a file or a QR code per device that you issue on the person's card.
 - **Mist and the DNS tunnel** (experimental): the Mistgate app for Windows only.
 - **MTProto** (experimental): the Telegram app, with a `tg://proxy` link from the person's page; no subscription carries it.
 - **TrustTunnel** (experimental): the official TrustTunnel apps (all platforms and routers), with a `tt://` link or a QR code from the person's page; no subscription carries it. The Mistgate app takes it directly.

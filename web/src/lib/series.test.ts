@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldDays, niceCeil, protocolName, protocolShort, shownAs, sortProtocols, tail, toSeries } from "./series";
+import { foldDays, niceCeil, onlyWireGuard, protocolName, protocolShort, shownAs, sortProtocols, tail, toSeries } from "./series";
 
 describe("protocolShort", () => {
   it("writes the tags the owner uses, never a cut word", () => {
@@ -18,6 +18,13 @@ describe("shownAs", () => {
     expect(shownAs({ protocol: "vless", awgVersion: "" })).toBe("vless");
     expect(sortProtocols(["mtproto", "wg", "awg", "hysteria2"])).toEqual(["hysteria2", "awg", "wg", "mtproto"]);
   });
+});
+
+it("onlyWireGuard: an \"awg\" of the panel can only be plain WireGuard", () => {
+  const wg = { protocol: "awg", awgVersion: "wg" };
+  expect(onlyWireGuard([wg, { protocol: "vless" }])).toBe(true);
+  expect(onlyWireGuard([wg, { protocol: "awg", awgVersion: "3.1" }])).toBe(false);
+  expect(onlyWireGuard([{ protocol: "vless" }])).toBe(false);
 });
 
 const hour = (unix: number, ...values: [string, number][]) => ({ startUnix: unix, values: values.map(([protocol, value]) => ({ protocol, value })) });

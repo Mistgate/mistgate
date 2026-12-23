@@ -28,6 +28,7 @@ vi.mock("@/lib/api", async (orig) => ({
         profiles: [
           { id: "p_hy", name: "hy2 · 443", protocol: "hysteria2" },
           { id: "p_awg", name: "AWG 3.1", protocol: "awg" },
+          { id: "p_wg", name: "WG home", protocol: "awg", awgVersion: "wg" },
         ],
       }),
     listProtocols: () => Promise.resolve({ protocols: [{ id: "hysteria2", apps: [App.HAPP] }, { id: "awg", apps: [App.AMNEZIA] }] }),
@@ -116,6 +117,18 @@ describe("the Groups tab", () => {
     expect(card("test").textContent).toContain("No profiles: the group gives nothing");
   });
 
+  it("names the keys by what the group has: AmneziaVPN, WireGuard or both", async () => {
+    await mount([
+      group({ id: "g1", name: "awg", profileIds: ["p_awg"], amneziaNodes: 1 }),
+      group({ id: "g2", name: "wg", profileIds: ["p_wg"], amneziaNodes: 1 }),
+      group({ id: "g3", name: "both", profileIds: ["p_awg", "p_wg"], amneziaNodes: 1 }),
+    ]);
+    expect(card("awg").textContent).toContain("AmneziaVPN keys");
+    expect(card("wg").textContent).toContain("WireGuard keys");
+    expect(card("wg").textContent).not.toContain("Amnezia");
+    expect(card("both").textContent).toContain("AmneziaVPN and WireGuard keys");
+  });
+
   it("offers a dashed tile for a new group, and a click on it opens the window", async () => {
     const opened = vi.fn();
     await mount([group()], { children: <GroupsTab creating={false} onCreatingChange={opened} /> });
@@ -142,7 +155,7 @@ describe("the Groups tab", () => {
     expect(text()).toContain("No groups yet");
     await click(button("Create “Everyone” with all profiles"));
     await settle();
-    expect(createGroup).toHaveBeenCalledWith({ name: "Everyone", profileIds: ["p_hy", "p_awg"] });
+    expect(createGroup).toHaveBeenCalledWith({ name: "Everyone", profileIds: ["p_hy", "p_awg", "p_wg"] });
   });
 
   it("shows no actions to a read-only admin: no Delete, no tile", async () => {
@@ -218,7 +231,7 @@ describe("the window of a new group", () => {
     await type(d.querySelector<HTMLInputElement>("input")!, "colleagues");
     expect(create().getAttribute("aria-disabled")).toBe("false");
     // both ways start on; switching the keys off takes the AmneziaWG profile out
-    const awg = [...d.querySelectorAll<HTMLElement>("[role=switch]")].find((s) => s.getAttribute("aria-label") === "AmneziaVPN")!;
+    const awg = [...d.querySelectorAll<HTMLElement>("[role=switch]")].find((s) => s.getAttribute("aria-label") === "AmneziaVPN and WireGuard keys")!;
     expect(awg.getAttribute("aria-checked")).toBe("true");
     await click(awg);
     expect(awg.getAttribute("aria-checked")).toBe("false");
