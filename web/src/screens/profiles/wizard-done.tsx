@@ -259,7 +259,7 @@ export function DoneStep({ t, proto, glyph, tone, name, port, net, run, ccOf, de
           <header>
             <div>
               <h3>{wg ? t("wiz.wg.left") : next[0]}</h3>
-              {wg ? <p>{t("wiz.wg.leftSub")}</p> : next.slice(1).map((x) => <p key={x}>{x}</p>)}
+              {wg ? <p>{deliv}</p> : next.slice(1).map((x) => <p key={x}>{x}</p>)}
             </div>
             {wg && (
               <Lnk to="/users" className={buttonClass("primary", "lg")}>

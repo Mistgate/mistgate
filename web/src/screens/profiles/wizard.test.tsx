@@ -962,7 +962,7 @@ describe("plain WireGuard", () => {
     await next();
     const ticked = (name: string) => [...document.querySelectorAll("[role=checkbox]")].find((x) => x.textContent?.includes(name))?.getAttribute("aria-checked");
     expect([ticked("friends"), ticked("family")]).toEqual(["true", "false"]);
-    expect(text()).toContain("People cannot get this key themselves");
+    expect(text()).toContain("People can’t get this key themselves");
     expect(text()).not.toContain("get nothing");
   });
 
