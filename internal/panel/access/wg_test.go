@@ -416,6 +416,13 @@ func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 	want("the second server is back", true)
 	fetch()
 	want("both files fetched", false)
+
+	// New keys start a new record: what the old file of a server that is off held is of no use to anyone.
+	e.offer("nod_nl1", "dns_builtin_adblock", "dns_builtin_adblock", "dns_builtin_standard")
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE id = ?`, nl.Id)
+	must(e.s.RotateDeviceKeys(e.ctx, req(&adminv1.RotateDeviceKeysRequest{DeviceId: plain})))
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE id = ?`, nl.Id)
+	want("replaced while the second server is off", false)
 }
 
 // The same for the list of Russian services a "ru-direct" key holds.

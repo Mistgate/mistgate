@@ -343,7 +343,7 @@ func (c *call) relayCreatePlan(a relayArgs) (*planned, error) {
 	}
 	switch {
 	case cand.GetAwgVersion() == "wg":
-		facts = append(facts, codedFact("awg_path_keys", "People allowed to use both nodes get their own AmneziaWG relay key. AmneziaVPN users must download and import the new config; apps using a subscription link get it on refresh.", "path_keys_wg"))
+		facts = append(facts, codedFact("awg_path_keys", "each WireGuard device has a separate key for the path through the relay; the new file is on the person's card in the panel", "path_keys_wg"))
 	case cand.GetProtocol() == "awg":
 		facts = append(facts, Fact{Key: "awg_path_keys", Value: "People allowed to use both nodes get their own AmneziaWG relay key. AmneziaVPN users must download and import the new config; apps using a subscription link get it on refresh."})
 	}

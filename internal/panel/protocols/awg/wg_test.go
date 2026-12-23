@@ -168,7 +168,7 @@ func TestWireGuardNormalize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := parse(out); got.Obfuscation.PersistentKeepalive != "20" || len(validate(got)) != 0 {
+	if got, _ := parse(out); got.Obfuscation.PersistentKeepalive != "20" || got.Obfuscation.HeaderProtectionKey != merged.Obfuscation.HeaderProtectionKey || len(validate(got)) != 0 {
 		t.Errorf("a keepalive alone: %+v %v", got.Obfuscation, validate(got))
 	}
 }

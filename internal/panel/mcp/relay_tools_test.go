@@ -605,7 +605,7 @@ func TestAWGRelayPlanExplainsPerEntryKeysAndDisguisePort(t *testing.T) {
 	// A plain WireGuard server has a note of its own: its keys are not on the person's page and in no subscription.
 	e.w.relay.cands[len(e.w.relay.cands)-1].AwgVersion = "wg"
 	p = planOf(t, e.session(secret), "relay", map[string]any{"action": "create", "node": "nl1", "inbound_id": "inb_awg"})
-	if fact := factOf(t, p, "awg_path_keys"); fact.Code != "path_keys_wg" {
+	if fact := factOf(t, p, "awg_path_keys"); fact.Code != "path_keys_wg" || strings.Contains(fact.Value, "Amnezia") {
 		t.Errorf("awg_path_keys of plain WireGuard = %+v", fact)
 	}
 }
