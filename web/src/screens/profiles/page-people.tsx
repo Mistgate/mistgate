@@ -45,7 +45,7 @@ export function PeopleTab({ top, ...ctx }: TabCtx & { /** What leads the tab: wh
     onError: (e) => toast.error(errorText(e, tt)),
   });
   const proto = profile.protocol;
-  const deliv = proto === "dnstunnel" ? t("dnst.onlyFull") : proto === "mist" ? t("wiz.deliv.mist") : proto === "trusttunnel" ? t("ps.pp.delivTt") : wg ? t("wiz.deliv.wg") : proto === "awg" ? t("ps.pp.delivAwg") : proto === "mtproto" ? t("ps.pp.delivTg") : t("ps.pp.delivSub");
+  const deliv = proto === "dnstunnel" ? t("dnst.onlyFull") : proto === "mist" ? t("wiz.deliv.mist") : proto === "trusttunnel" ? t("ps.pp.delivTt") : wg ? t("wiz.wg.leftSub") : proto === "awg" ? t("ps.pp.delivAwg") : proto === "mtproto" ? t("ps.pp.delivTg") : t("ps.pp.delivSub");
   const one = inGroups.length === 1 ? inGroups[0]!.id : "";
   const open = (
     <Lnk className="nd-lk" to="/users" search={one ? { group: one } : {}}>
