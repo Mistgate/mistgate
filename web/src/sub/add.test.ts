@@ -203,7 +203,7 @@ describe("step way: how the device connects", () => {
   it("the owner issues the keys, no profile, the preview: the key way says why; without support there is no 'Write'", () => {
     const off = (name: string, support?: string) => dialog(data(name), { support }).box.querySelector(".a-way.off")!;
     expect(text(off("amnezia-off").querySelector(".d"))).toBe("Ключи AmneziaVPN выдаёт владелец — напишите, для какого устройства нужен.");
-    expect(text(off("amnezia-none").querySelector(".d"))).toBe("Сервер ещё настраивается — напишите администратору.");
+    expect(text(off("amnezia-none").querySelector(".d"))).toBe("Сервер ещё настраивается — напишите в поддержку.");
     const preview = off("preview");
     expect(text(preview.querySelector(".d"))).toBe("В предпросмотре ключи не создаются.");
     expect(preview.querySelector("a")).toBeNull();

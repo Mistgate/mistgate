@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/reqid"
@@ -32,12 +33,15 @@ var (
 // and a read pool; the D1 backend uses the same binding for both pools.
 type Store struct {
 	W, R           *sql.DB
+	path           string        // the SQLite file ("" on D1)
 	readGate       chan struct{} // admits read batches in arrival order; nil: plain transactions on R
 	readMu         sync.Mutex
 	readers        []*reader // idle read-batch connections; the last one was used most recently
 	writeStmtCache batchStmtCache
 	batchRetry     chan struct{} // Serializes local retries after concurrent batches fail their guards.
 	batchRetryOnce sync.Once
+
+	loginFailureSwept atomic.Int64 // unix time RecordLoginFailure last dropped stale rows
 }
 
 func (s *Store) lockBatchRetry(ctx context.Context) error {
@@ -274,6 +278,18 @@ func (s *Store) Setting(ctx context.Context, key string) (string, error) {
 func (s *Store) SetSettingIfChanged(ctx context.Context, key, value string) error {
 	_, err := s.W.ExecContext(ctx, `INSERT INTO setting (k, v) VALUES (?, ?)
 		ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE setting.v <> excluded.v`, key, value)
+	return err
+}
+
+// SwapSetting stores value only while the setting still is old ("" also stands for a setting that is not there), so that of
+// two writers who read the same value one is refused: ErrConflict, and nothing is written.
+func (s *Store) SwapSetting(ctx context.Context, key, old, value string) error {
+	_, err := s.batch(ctx,
+		guard(`coalesce((SELECT v FROM setting WHERE k = ?), '') = ?`, key, old),
+		Stmt{Query: `INSERT INTO setting (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, Args: []any{key, value}})
+	if errors.Is(err, errGuard) {
+		return ErrConflict
+	}
 	return err
 }
 

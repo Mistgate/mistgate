@@ -111,7 +111,7 @@ func (a *Agent) collectLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		a.retrySubHost()
+		a.retryRoles()
 		end := a.now()
 		a.push(&pb.ConnectRequest{Message: &pb.ConnectRequest_Stats{Stats: a.buildBatch(ctx, last, end)}})
 		last = end
@@ -127,9 +127,10 @@ func (a *Agent) buildBatch(ctx context.Context, start, end time.Time) *pb.StatsB
 	if a.nets != nil {
 		networksSHA = a.nets.LoadedSHA()
 	}
-	b := &pb.StatsBatch{IntervalStartUnix: start.Unix(), IntervalEndUnix: end.Unix(), NetworksDbSha256: networksSHA, Bridges: a.bridgeResults(), SharedPorts: a.sharedPortStats(), SubHost: a.subHostStatus()}
+	b := &pb.StatsBatch{IntervalStartUnix: start.Unix(), IntervalEndUnix: end.Unix(), NetworksDbSha256: networksSHA, Bridges: a.bridgeResults(), SharedPorts: a.sharedPortStats(), SubHost: a.subHostStatus(), SubMirror: a.subMirrorStatus()}
 	b.SubHostMoveReceipt = a.subHostAccess().GetMoveReceipt()
 	off := time.Duration(a.offset.Load()) * time.Second
+	b.Resolver, b.ResolverCounters = a.resolverReport(off), a.resolverCounters(end)
 	var links []plugin.LinkStat
 	for _, p := range a.protocols {
 		e := a.engines[p]

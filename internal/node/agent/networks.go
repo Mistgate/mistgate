@@ -35,15 +35,18 @@ type networkTableTarget struct {
 	sha  string
 }
 
-type limitedNetworkBuffer struct {
-	bytes.Buffer
+// limitedBuffer collects a download of at most max bytes; one byte more is an error, never a cut file. The buffer is not
+// embedded: its ReadFrom would let io.Copy, which the link download uses, go around Write.
+type limitedBuffer struct {
+	max int
+	buf bytes.Buffer
 }
 
-func (b *limitedNetworkBuffer) Write(p []byte) (int, error) {
-	if len(p) > maxNetworksFile-b.Len() {
-		return 0, errors.New("network table file exceeds size limit")
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if len(p) > b.max-b.buf.Len() {
+		return 0, errors.New("file exceeds size limit")
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
 
 // configureNetworks updates the target and wakes the table loader; file I/O stays on networkTableLoop.
@@ -272,12 +275,12 @@ func (a *Agent) fetchNetworkTable(runCtx context.Context, target *networkTableTa
 		cancel()
 	}()
 
-	var body limitedNetworkBuffer
+	body := limitedBuffer{max: maxNetworksFile}
 	_, err := (updSource{a: a}).Fetch(fetchCtx, target.name, 0, &body)
 	if err != nil {
 		return fmt.Errorf("network table fetch failed: %w", err)
 	}
-	raw := body.Bytes()
+	raw := body.buf.Bytes()
 	if fileSHA(raw) != target.sha {
 		return errNetworksSHA
 	}

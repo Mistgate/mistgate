@@ -118,6 +118,25 @@ message Inbound {
   // The caller is an API token the owner has not allowed to see node addresses: cert_pin_sha256 is left empty, and so is tls_server_name
   // when it is the node's own address.
   bool address_hidden = 24;
+  // What the node runs this server with; only GetProfile fills it. For AmneziaWG it is what the server itself runs on.
+  EngineVersion engine = 25;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 26;
+}
+
+// What a node runs one protocol with, read from the line its agent sends (agent.v1.EngineInfo).
+message EngineVersion {
+  // Plugin id: "hysteria2"; "resolver" for the node's own DNS resolver.
+  string protocol = 1;
+  // "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "1.0.0-rc.1" (Mist). Empty: the software has no number of its
+  // own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
+  // has not said one that could be read.
+  string version = 2;
+  // Where there is no release to name: the date of Mist's library "2026-12-22", the upstream commit our MasterDnsVPN is based on
+  // "b996849".
+  string build = 3;
+  // AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
+  bool kernel = 4;
 }
 
 // AmneziaWG interface state of one inbound (agent.v1.AwgHealth).

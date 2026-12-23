@@ -1,6 +1,6 @@
 # Hysteria core, patched for Mistgate
 
-A copy of `github.com/apernet/hysteria/core/v2` **v2.14.0** (MIT, `LICENSE.md`), used through a `replace` in Mistgate's
+A copy of `github.com/apernet/hysteria/core/v2` **v2.14.1** (MIT, `LICENSE.md`), used through a `replace` in Mistgate's
 `go.mod`. Everything is upstream except a few small patches, meant to go upstream as pull requests:
 
 - `server/config.go`: `ConnEventLogger`, an optional extension of `EventLogger` with `Accepted(conn)`,
@@ -29,6 +29,12 @@ frozen path (the node keeps sending, nothing comes back) from a client that simp
 name a connection because it moves with port hopping (`DisablePathManager`). See
 `design/connection-diagnostics-gaps.md` (B1, B2, step S2). `ConnContext` gives the reason a handshake failed (links/3: timeouts,
 TLS alerts sent and received), which tells a path that drops the answer from a client that refuses the certificate.
+
+Upstream v2.14.1 over v2.14.0 touched `client/client.go` (the body of a refused authentication is closed; the stream limit no longer
+counts as a closed connection, next to our `ConnectionStats`, so that hunk needed `patch -F3`) and `internal/frag/frag.go` (a UDP message
+that would need more than 255 fragments is dropped: the count is one byte on the wire, and the old code wrapped it and wrote past the slice),
+and bumped `golang.org/x/exp` and `klauspost/compress`. quic-go did not move. The patches were carried over unchanged. In `extras/v2` the packages
+Mistgate imports did not change except `outbounds`: a `direct` outbound keeps the address it resolved for a run of UDP packets.
 
 Upstream v2.14.0 over v2.13.0 touched `server/udp.go` (one reused `UDPMessage` in `receiveLoop`), `server/config.go` (`Outbound.TCP`, `UDP` and `CheckUDP` now take a
 `*RequestInfo` first, with the `AuthID` and the `ClientAddr` of the QUIC connection; the new type is defined next to it), `server/server.go`

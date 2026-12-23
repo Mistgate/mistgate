@@ -164,7 +164,7 @@ The agent tries the new address and its current one in turn, and keeps the new o
 
 ## Agents that reach the panel only by the link
 
-Link-only agents still use the signed WebSocket link. An agent with `link-fetch/1` downloads update files and the network table with its link session token.
+Link-only agents still use the signed WebSocket link. An agent with `link-fetch/1` downloads update files, the network table and the ad block list with its link session token.
 
 *Subscription host*
 

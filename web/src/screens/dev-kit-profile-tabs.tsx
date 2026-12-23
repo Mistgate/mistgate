@@ -6,7 +6,7 @@ import { groups as groupsApi, health as healthApi, nodes as nodesApi, profiles a
 import { checksQuery } from "@/lib/health";
 import { nodesQuery } from "@/lib/queries";
 import { GROUPS, NODES, NOW, nid, nodeRows, PROFILES } from "@/screens/dev-kit-profiles-data";
-import type { Frame } from "@/screens/dev-kit-profile";
+import { versionsOf, type Frame } from "@/screens/dev-kit-profile";
 import type { PageData } from "@/screens/profiles/page-types";
 import { twinPlanKey } from "@/screens/profiles/twin";
 import { groupsQuery } from "@/screens/users/rpc";
@@ -16,7 +16,7 @@ import { groupsQuery } from "@/screens/users/rpc";
 // address is /dev-kit?only=profile-page&state=<profile>.<tab>[.<variant>…]; the variants of these parts are, by tab:
 //   servers: menu (the first row's ⋯ open) | ask (its "Take off" asked once more) | edit [port | sni] (its port and domain open) | load | err |
 //     nochecks | out (nl3 out of touch) | chk | chkd (the check walk, mid-way and just done) | apply | applied (the apply course) | own (a port of its
-//     own, a switched-off server, an address left out of the subscriptions) | cert (a certificate about to end) | warp (the profile exits through WARP)
+//     own, a switched-off server, an address left out of the subscriptions) | mix | upd | unk (different versions, a node being updated, a version not said) | cert (a certificate about to end) | warp (the profile exits through WARP)
 //   people: menu (the "Add to a group" menu open) | nogroups (the panel has no group at all)
 //   windows: put [many (36 nodes) | pchk | run [hang | fail] on-de2+nl3+fi2 (out: nl3 is out of touch)] | take [pick-de1+nl1] | del [typed | run | err-deployed | err-name | err-stale | err-gone |
 //     err-partial] | twin [done]
@@ -120,7 +120,7 @@ export function seedTabs(qc: QueryClient, state: string, _role: Role): void {
   const v = new Set(tokens(state));
   fakeCalls(state);
   // WARP is up on one node only: the others are named where a WARP exit lacks it
-  const nodes = nodeRows().map((n) => ({ ...n, awgBackend: "auto", warp: { state: n.name === "de1" ? WarpState.UP : WarpState.NOT_CONFIGURED }, ...(v.has("out") && n.name === "nl3" && { status: NodeStatus.DOWN }) }));
+  const nodes = nodeRows({ versions: versionsOf(state), out: v.has("out") }).map((n) => ({ ...n, awgBackend: "auto", warp: { state: n.name === "de1" ? WarpState.UP : WarpState.NOT_CONFIGURED } }));
   // "many": a long list, 36 nodes in all (the board's PnProfilePut36), two of the new ones with something to say (fr3 port taken, se3 old agent)
   const extra = v.has("many") ? manyNodes() : [];
   const fleet = { nodes: [...nodes, ...extra], expectedAgentVersion: "0.1.71" };
@@ -163,6 +163,15 @@ export const tabFrames: Frame[] = [
   f("srv-applied", "vl1.servers.applied", "Applied on every node", 1440, 1200),
   f("srv-aw1", "aw1.servers", "AmneziaWG: devices and the backend", 1440, 900),
   f("srv-aw1-warp", "aw1.servers.warp", "A WARP exit: the nodes that lack WARP are named", 1440, 900),
+  f("srv-mix", "hy1.servers.mix", "Different versions: de2 is older, nl3 is out of touch", 1440, 1200),
+  f("srv-mix-light", "hy1.servers.mix", "The same on the light theme", 1440, 1200, "&theme=light"),
+  f("srv-mix-phone", "hy1.servers.mix", "Different versions on a phone, 390 wide", 390, 2300),
+  f("srv-mix-360", "hy1.servers.mix", "The same, 360 wide", 360, 2300),
+  f("srv-mix-fa", "hy1.servers.mix", "Different versions right to left (fa)", 1440, 1200, "&lang=fa"),
+  f("srv-mix-helper", "hy1.servers.mix", "Different versions for a helper: no \"Update node\"", 1440, 1200, "&role=helper"),
+  f("srv-upd", "hy1.servers.upd", "de2 is being updated", 1440, 1200),
+  f("srv-unk", "hy1.servers.unk", "nl1 has not said its version", 1440, 1000),
+  f("srv-mi1", "mi1.servers", "Mist: the number and the day of its build", 1440, 800),
   f("srv-own", "hy1.servers.own", "A port of its own, a server switched off, an address left out", 1440, 1100),
   f("srv-cert", "hy1.servers.cert", "A certificate about to end", 1440, 900),
   f("srv-tt1", "tt1.servers", "TrustTunnel", 1440, 900),

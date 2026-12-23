@@ -120,7 +120,7 @@ describe("saved profile order", () => {
     await click(edit);
     expect(host.querySelector('[data-order-row="prf_b"]')).toBe(row);
     expect(document.activeElement?.textContent).toBe(en["pf.order.title"]);
-    expect(host.querySelector("input[type=search], .pv-chips, .pv-seg, .pv-lnk")).toBeNull();
+    expect(host.querySelector("input[type=search], .vp-p, .pq-at, .pv-seg, .pq-lnk, .pq-x")).toBeNull();
     expect(names()).toEqual(baseline);
     expect(button(save)?.disabled).toBe(true);
 
@@ -140,7 +140,8 @@ describe("saved profile order", () => {
     expect(names()).toEqual(["TCP B"]);
     expect(host.querySelector('[role="listitem"]')).toBe(row);
     expect(host.querySelector<HTMLInputElement>("input[type=search]")?.value).toBe("TCP");
-    expect(host.querySelectorAll('.pv-chips [aria-pressed="true"]')).toHaveLength(2);
+    expect(host.querySelector('.vp-p [aria-pressed="true"]')?.textContent).toContain("VLESS");
+    expect(host.querySelector('.pq-st [aria-checked="true"]')?.textContent).toContain(en["pf.state.none"]);
     expect(document.activeElement).toBe(button(edit));
     expect(navigate).not.toHaveBeenCalled();
     expect(api.setProfileOrder).not.toHaveBeenCalled();

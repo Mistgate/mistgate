@@ -8,6 +8,7 @@ import (
 	"errors"
 	"syscall/js"
 	"testing"
+	"time"
 )
 
 func testDB(t *testing.T) *sql.DB {
@@ -315,5 +316,27 @@ func TestD1RawRowsPreserveNullAndBlobValues(t *testing.T) {
 	}
 	if nullValue.Valid || string(blob) != string([]byte{0, 1, 255}) {
 		t.Fatalf("row = (null=%+v, blob=%v), want (NULL, [0 1 255])", nullValue, blob)
+	}
+}
+
+// A call D1 never answers ends by itself, whatever context its caller has: the caller may hold a lock others wait for.
+func TestD1CallThatNeverSettlesEnds(t *testing.T) {
+	db := testDB(t)
+	old := maxCall
+	maxCall = 20 * time.Millisecond
+	t.Cleanup(func() { maxCall = old })
+	if _, err := db.ExecContext(context.Background(), `CREATE TABLE d1driver_hung_values (value INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	var kept int
+	keep := js.FuncOf(func(js.Value, []js.Value) any { kept++; return nil })
+	js.Global().Set("mgKeepAlive", keep)
+	t.Cleanup(func() { js.Global().Delete("mgKeepAlive"); keep.Release() })
+	js.Global().Get("__d1").Call("__holdNextRun")
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO d1driver_hung_values (value) VALUES (1)`); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a call that never settles: %v", err)
+	}
+	if kept != 1 {
+		t.Fatalf("the shell was handed %d promises, want the one the call waits for", kept)
 	}
 }

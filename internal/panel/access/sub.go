@@ -81,6 +81,9 @@ type SubView struct {
 	DNSLink      dns.LinkDNS
 	DNSPresets   []SubDNSPreset
 	EffectiveDNS *dns.Preset // the preset of the link apps (Mihomo, Xray JSON, sing-box), already read with the node choices
+	// OnNodes puts the node's resolver into the DNS preset of the link apps where that preset hands it out, for the nodes of
+	// this view's servers (dns.Preset.ForNodes); it takes and returns a copy. nil = no server: the preset stays as it is.
+	OnNodes func(context.Context, dns.Preset) dns.Preset `json:"-"` // a view is compared and dumped as JSON by tests; a function cannot be
 	// Format is what Lines hold (FormatURIList unless the view was asked for another).
 	Format plugin.ClientFormat
 	// LinkMode is the mode of the device limit for the apps on the link (store.LinkModeTrack, LinkModeEnforce or LinkModeStrict):
@@ -90,6 +93,11 @@ type SubView struct {
 	// RefusalNoDeviceID or RefusalClientAPIEnrolled. "" for everyone served, for a person without access (Status says why) and for the page, which never
 	// registers a device. Lines and Servers are empty with it; the subscription handler answers with one entry that says why.
 	Refusal string
+	// SharedPlace: the app reported a HWID but was given the shared device (TRACK has no more places), so the credentials in Lines
+	// are that device's.
+	SharedPlace bool
+	// Mirrored: the panel has subscription mirrors, so the answer to an app is kept for them.
+	Mirrored bool
 	// Page is the state of the person's page password (the generation it is computed with, whether it was removed): the public
 	// handler decides the lock of the page and the cookie by it. It comes with the user's row, so it costs no read of its own.
 	Page PageState
@@ -249,7 +257,7 @@ type SubOptions struct {
 	// Name is the server name a Mihomo proxy carries; nil = "<node> · <profile>".
 	Name func(SubServer) string
 	// NoTouch: the view is for the page, not for an app, so it writes nothing: no device, no credentials, no mark that the
-	// subscription was fetched. A server the person has no credentials for yet is shown with a throwaway secret.
+	// subscription was fetched (but see ttLinks). A server the person has no credentials for yet is shown with a throwaway secret.
 	NoTouch bool
 	// NoPageData: the view is for an app, so it leaves out what only the user page shows (the DNS of each node, the
 	// presets they name, the keys that hold an older DNS) and does not read it.
@@ -263,6 +271,11 @@ type SubOptions struct {
 	EnrolledDevice *store.AccessDevice
 	// Capabilities are the parsed X-Mistgate-Caps values used only by the Mistgate settings renderer.
 	Capabilities []string
+
+	// ttLinks: the view shows TrustTunnel links to be taken (the person's page, the admin's card), and no app fetches them later:
+	// so the mark of their nodes is stored here, as for an app's fetch. It is written once in the life of a node.
+	// preview: an admin's preview of a profile, which shows what the person would get and writes nothing.
+	ttLinks, preview bool
 }
 
 // Subscription resolves a token. The lookup is by sha256(token), so the comparison never sees the token
@@ -300,6 +313,7 @@ func (s *Service) SubscriptionWith(ctx context.Context, token string, opt SubOpt
 		return SubView{}, err
 	}
 	s.tokens.add(k)
+	opt.ttLinks = opt.IncludeTrustTunnel
 	return s.subView(ctx, u, !opt.NoTouch, opt)
 }
 
@@ -335,7 +349,7 @@ func (s *Service) PreviewSubscriptionWith(ctx context.Context, userID string, op
 	} else if err != nil {
 		return SubView{}, err
 	}
-	opt.NoTouch, opt.NoPageData = true, true
+	opt.NoTouch, opt.NoPageData, opt.preview = true, true, true
 	return s.subView(ctx, u, false, opt)
 }
 
@@ -432,7 +446,7 @@ func sortSubscriptionInbounds(inbounds []store.AccessInboundFull, nodeOrder, pro
 }
 
 // subView builds the view of one user; touch is an app's fetch: it makes the request's device and its credentials and
-// records the fetch on the device. The page and the preview (touch false) write nothing.
+// records the fetch on the device. The page and the preview (touch false) write nothing, except the mark of SubOptions.ttLinks.
 func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, opt SubOptions) (SubView, error) {
 	a := s.st.Access()
 	now := s.now()
@@ -454,6 +468,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	if err != nil {
 		return SubView{}, err
 	}
+	v.Mirrored = data.Mirrored
 	if hook := s.snapshotHookForTest; hook != nil {
 		hook()
 	}
@@ -606,9 +621,10 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if changed {
 			s.notify.StateChanged()
 		}
+		v.SharedPlace = rd.hash == nil && opt.Device.HWID != ""
 		if rd.dev.ID != "" && now.Sub(rd.dev.LastSeenAt) >= deviceTouchEvery {
 			m := opt.Device.meta()
-			if rd.hash == nil && opt.Device.HWID != "" {
+			if v.SharedPlace {
 				m.OSVersion = "" // the app took the shared place: its OS is not the place's
 			}
 			s.touchDevice(rd.dev.ID, now, m, deviceTouchEvery)
@@ -672,6 +688,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	dnsOf := func() *nodeDNS {
 		if nd == nil {
 			nd = s.newNodeDNS(ctx, u.ID)
+			nd.mark = s.viewMark(touch, opt)
 		}
 		return nd
 	}
@@ -760,7 +777,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			// An AmneziaWG proxy carries a resolver of its own: the DNS of its node. (Hysteria2 has none; the URI list has no AWG.)
 			var dnsServers []string
 			if format == plugin.FormatMihomo || format == plugin.FormatMistgate {
-				dnsServers, _ = dnsOf().awg(f.Node.ID)
+				dnsServers, _ = dnsOf().awg(ctx, f.Node)
 			}
 			in.Peer, in.DNS, in.NodeAddr = json.RawMessage(secret), dnsServers, f.Node.Address
 		}
@@ -863,7 +880,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if err != nil {
 			return SubView{}, err
 		}
-		v.TrustTunnel, err = s.trustTunnelServers(ctx, u, gs, full, data.Relays, string(pt), opt)
+		v.TrustTunnel, err = s.trustTunnelServers(ctx, u, gs, full, data.Relays, string(pt), s.viewMark(touch || opt.ttLinks, opt), opt)
 		if err != nil {
 			return SubView{}, err
 		}
@@ -871,6 +888,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	for i := range v.Nodes {
 		v.Nodes[i].Online = liveByNode[v.Nodes[i].ID].Connected
 	}
+	v.OnNodes = s.linkResolver(full, v.Servers, s.viewMark(touch, opt))
 	if opt.NoPageData {
 		if format != plugin.FormatURIList && opt.IncludeEffectiveDNS && nd != nil {
 			if preset, ok := nd.linkApps(); ok {

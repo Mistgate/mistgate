@@ -146,7 +146,8 @@ package mistgate.agent.v1;
 //     while a run is in progress is answered with DoctorReport{error: "busy"}.
 //   - WHAT A REPORT HOLDS. A full run (RunDoctor.checks empty, or the periodic run) has exactly one
 //     DoctorResult per check id in the CHECK IDS list below, in that order, so the panel replaces its stored
-//     set. A partial run (RunDoctor.checks non-empty, or the re-check after a fix) has partial = true and
+//     set. A partial run (RunDoctor.checks non-empty, the re-check after a fix, or what the agent sends by
+//     itself when it sees a change, of node_resolver or warp_path for one) has partial = true and
 //     only those ids; the panel merges by id. An unknown id in RunDoctor.checks yields
 //     DoctorResult{status: SKIP, detail: "unknown check"}, never an error. A check that cannot run on this
 //     host (container virtualisation, no systemd, not root) is SKIP with a detail, never a false OK.
@@ -228,6 +229,10 @@ package mistgate.agent.v1;
 //                       (off | ufw | firewalld | unreadable). No fix. Params: ports; with UFW policy, ours, foreign, denied, closed
 //     ssh_guard         the agent's rate limit on new SSH connections (table inet mistgate_node, chain ssh) and the ports it
 //                       limits. WARN: off (fix apply_baseline) | no_nft; OK: on | unreadable. Params: ports
+//     node_resolver     the node's own DNS resolver by its last report (ResolverHealth), nothing is asked anew: OK (ok | ok_servers |
+//                       standby), WARN fallback, FAIL down | tunnels_down (fix restart_resolver), SKIP pending, or off (switched off
+//                       and not marked, or a build without it). Params: mode self | servers | standby, latency_ms, error_code,
+//                       hint fallback | tunnels_down
 //   FIX IDS (stable; all avoid data loss; only enable_security_updates and install_nftables install a package, after
 //   owner confirmation). allow_forwarding is the only fix that edits
 //   a host-owned FORWARD chain: after owner confirmation, it inserts tagged ACCEPT rules only for new traffic from
@@ -265,6 +270,8 @@ package mistgate.agent.v1;
 //                       fails) and installs nothing else. The agent is not restarted: every firewall step looks nft up
 //                       again at its next sweep (30 s). The check shows installing while the unit runs. Offered by
 //                       nftables, only by an agent that can launch the unit, on a Debian or Ubuntu host with apt-get.
+//     restart_resolver  start the node resolver again with its sockets and the tunnels' rules; the VPN keeps running and the
+//                       owner's switch stays as it is. No params. Offered by node_resolver when it fails.
 //
 // UPDATE (agent self-update; additive, protocol api_version stays 1)
 //   The panel hands the agent a release manifest signed by the owner's release key; the agent verifies it
@@ -324,8 +331,10 @@ package mistgate.agent.v1;
 //   - FetchUpdate is a server-streaming RPC on AgentService (mTLS like Connect, same agent SNI). The panel
 //     streams the named file of its bundle directory in chunks of at most 256 KiB, from the byte offset asked
 //     for, so an interrupted download resumes. It serves only a file name listed in the panel's current
-//     manifest, to any valid node certificate, at most 4 live downloads. A same-file resume can take over its node's
-//     live slot while the previous handler finishes its write; RESOURCE_EXHAUSTED means retry.
+//     manifest, and "mistgate-adblock-data-any", the ad block list the panel builds itself (no manifest needed;
+//     NodeSettings.resolver_blocklist_sha256), to any valid node certificate, at most 4 live downloads. A same-file
+//     resume can take over its node's live slot while the previous handler finishes its write; RESOURCE_EXHAUSTED means
+//     retry.
 //   - LAST_UPDATE. Hello.last_update carries the outcome of the most recent self-update that this node has not
 //     reported yet (ok after a commit, rolled_back / failed after a rollback). The agent keeps it on disk and
 //     repeats it in every Hello until a HelloAck for that Hello arrives; then it forgets it (one report per
@@ -880,6 +889,27 @@ package mistgate.agent.v1;
 //   - STOP. DebugCapture{request_id, stop: true, capture_id of the running capture} ships what is buffered now and ends the capture; the
 //     CommandResult comes after the last chunk. A stop for an unknown capture is answered ok with detail "none".
 //
+// SUBSCRIPTION MIRROR (additive; capability "sub-mirror/1"; design/adr/0020-subscription-mirrors.md)
+//   A node the owner chose as a subscription mirror keeps the panel's signed records (internal/submirror: sealed snapshots of
+//   subscription answers, and tombstones that revoke them). The node pulls them and holds the cursor; the panel stores nothing
+//   per node, so one ConnectRequest is answered alone, also by a panel that keeps no process between frames.
+//   - ROLE. NodeSettings.sub_mirror_key, the panel's Ed25519 public key of the records, makes the node a mirror. It is sent only
+//     to agents with "sub-mirror/1". Empty (also what an older panel sends) means the node is no mirror: the agent deletes
+//     everything it kept. Another key deletes it too and starts from 0.
+//   - PULL. ConnectRequest.sub_mirror_sync{have_seq} (seq = 0) asks for the records after have_seq: on connect, then every
+//     minute. The panel answers with at most one ConnectResponse.sub_mirror_records; nothing new means no answer at all, and it
+//     answers at most once a second per session. After an answer with more or reset the agent asks again after 2 s.
+//   - CURSOR. The agent ignores an answer whose after_seq is not its cursor. It applies the records in order, skips one it
+//     cannot verify, and moves the cursor to last_seq only when all of them are on disk.
+//   - RESET. The panel's newest seq is below have_seq (the panel was restored from an older backup): the agent drops everything
+//     and asks again from 0.
+//   - SERVE. An agent with "sub-mirror-serve/1" and NodeSettings.sub_mirror (beside the key: no key = no role) serves
+//     https://<name>/ on TCP 443, as a route of the front beside its inbounds (internal/plugin SubMirrorRoutesOn), with its
+//     own certificate. A request under the path of base_url goes to the panel first, with pass_secret; when the panel cannot be
+//     asked, the agent answers from its records. It keeps the role with its cursor on disk, so it serves again
+//     after a restart without the panel. A reset and another key drop the records and keep the role of the settings. A role
+//     the node's inbounds do not fit installs nothing and they run as before; StatsBatch.sub_mirror says why.
+//
 
 // Bootstrap and certificate renewal.
 service EnrollmentService {
@@ -1058,7 +1088,28 @@ message ConnectRequest {
     OsStatus os_status = 20;
     // The records of a debug capture (seq = 0, see "DEBUG CAPTURE"). Sent only by agents that list "debug/1".
     DebugCaptureReport debug_report = 40;
+    // Asks for mirror records (seq = 0, see "SUBSCRIPTION MIRROR"). Sent only by a node that has NodeSettings.sub_mirror_key.
+    SubMirrorSync sub_mirror_sync = 41;
   }
+}
+
+message SubMirrorSync {
+  // The node holds everything up to this seq; 0 = nothing.
+  uint64 have_seq = 1;
+}
+
+message SubMirrorRecords {
+  // have_seq of the question this answers.
+  uint64 after_seq = 1;
+  // The records in the order of seq, each the bytes of internal/submirror.
+  repeated bytes records = 2;
+  // Everything the panel had after after_seq up to this seq is in records.
+  uint64 last_seq = 3;
+  // There are further records after last_seq.
+  bool more = 4;
+  // The panel's newest seq is below have_seq: the node drops everything and asks again from 0. Nothing else is set but
+  // after_seq.
+  bool reset = 5;
 }
 
 message UpdateProgress {
@@ -1115,10 +1166,15 @@ message Hello {
   // by an agent that can also run OS jobs; the panel sends UpdateOs only when it is listed.
   // "panel-link/1" (NodeSettings.panel_link_url: a link node moves to a new panel link address on its own); only a link node
   // lists it, an mTLS node ignores the address.
-  // "link-fetch/1": a link-only agent fetches update files and the network table over the link with HelloAck.fetch_token
-  // (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
+  // "link-fetch/1": a link-only agent fetches update files, the network table and the ad block list over the link with
+  // HelloAck.fetch_token (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
   // cannot fetch; a VPS panel that serves the route reads "link-fetch/1" with "update-link/1" as both.
   // "sub-host/1": the agent can be the subscription host (NodeSettings.sub_host, StatsBatch.sub_host; see "SUBSCRIPTION HOST").
+  // "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
+  // ads and the agent fetches the list, NodeSettings.resolver_blocklist_sha256).
+  // "node-resolver/2" (NodeSettings.node_resolver_standby; StatsBatch.resolver and resolver_counters).
+  // "sub-mirror-serve/1": the agent can serve a subscription mirror (NodeSettings.sub_mirror, StatsBatch.sub_mirror;
+  // "sub-mirror/1" alone only keeps the records).
   repeated string capabilities = 11;
   // Unix time of the source commit this binary was built from (buildinfo.Built), 0 for a build without it.
   // Orders releases (the version string does not); the panel compares it with the bundle manifest.
@@ -1223,6 +1279,110 @@ message StatsBatch {
   SubHostStatus sub_host = 16;
   // Echoes the move receipt from the latest subscription host access saved on disk, including on non-host nodes.
   string sub_host_move_receipt = 17;
+  // The subscription mirror's state (agents with "sub-mirror-serve/1" that have the role); unset when the node has none.
+  SubMirrorStatus sub_mirror = 18;
+  // How the node resolver is doing (agents with "node-resolver/2"). Present only while the agent serves the resolver's
+  // addresses (the resolver is on, or node_resolver_standby holds them): absent = it serves none, and the panel drops what
+  // it had. A full snapshot, newest batch wins (a coalescer keeps the last).
+  ResolverHealth resolver = 19;
+  // What the node resolver did since the previous batch that carried this field (agents with "node-resolver/2"): increments,
+  // never totals, sent once a minute; the other batches have none. A coalescer adds them field by field. A restart of the
+  // agent loses at most the last minute; after a long break of the link the agent's queue drops its oldest batches (see
+  // "RELIABLE MESSAGES"), and their counts are lost with them.
+  ResolverCounters resolver_counters = 20;
+}
+
+// The node resolver as the node itself sees it (StatsBatch.resolver). No name and no client is in it.
+message ResolverHealth {
+  ResolverMode mode = 1;
+  // The last self check: a random name asked past the cache, once a minute and right after a switch. A bad result is reported
+  // only when a second check 5 seconds later is bad too.
+  ResolverCheck check = 2;
+  // How long that check took; 0 = none.
+  uint32 latency_ms = 3;
+  // What is wrong. With check = FAILED it is always "probe_timeout" or "probe_failed" (the self check); else
+  // "listen_failed" (no socket could be opened for the tunnel interfaces) or "firewall_failed" (their nft or UFW rules could
+  // not be set); empty = nothing.
+  string error_code = 4;
+  // When the check ran (corrected agent time); 0 = not yet.
+  int64 checked_unix = 5;
+  // Names in the block list the node blocks with now, and when the agent got that list; 0 = none.
+  uint32 block_names = 6;
+  int64 block_updated_unix = 7;
+  // The node is marked: the latch of NodeSettings.node_resolver_standby as the agent holds it (a subscription may carry the
+  // address of this node's resolver; that does not say anybody has it). The panel stores the mark again when it does not have it
+  // (after a restore of an older backup).
+  bool address_given = 8;
+}
+
+// How the node resolver answers now.
+enum ResolverMode {
+  RESOLVER_MODE_UNSPECIFIED = 0;
+  // Switched on, it resolves names itself (recursion).
+  RESOLVER_MODE_SELF = 1;
+  // Switched on, it forwards to NodeSettings.dns_resolvers.
+  RESOLVER_MODE_SERVERS = 2;
+  // Switched off, but marked: it only forwards (see NodeSettings.node_resolver_standby).
+  RESOLVER_MODE_STANDBY = 3;
+}
+
+// The result of the self check.
+enum ResolverCheck {
+  RESOLVER_CHECK_UNSPECIFIED = 0;
+  // No check has finished yet.
+  RESOLVER_CHECK_PENDING = 1;
+  RESOLVER_CHECK_OK = 2;
+  // It answers, but through the fallback servers: recursion failed or is switched away from for now.
+  RESOLVER_CHECK_FALLBACK = 3;
+  // No answer.
+  RESOLVER_CHECK_FAILED = 4;
+}
+
+// What the node resolver did in an interval (StatsBatch.resolver_counters). Counts only: no name and no client.
+message ResolverCounters {
+  uint64 queries = 1;
+  // Of them, answered from the cache.
+  uint64 cache_hits = 2;
+  // Of them, blocked by the list.
+  uint64 blocked = 3;
+  // Times the fallback servers were asked, cache refreshes included (so not a share of queries). 0 in STANDBY, where
+  // forwarding is the normal way.
+  uint64 fallbacks = 4;
+  // Of them, answered SERVFAIL.
+  uint64 servfail = 5;
+}
+
+// What a subscription mirror reports (StatsBatch.sub_mirror). Counters since the agent started. Never an address, a token
+// or an id of anybody.
+message SubMirrorStatus {
+  // Why the site does not run ("" = it runs): role_invalid, role_not_saved, plugin.SubMirrorRoutesOn's codes (names_invalid,
+  // reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken), front_down (TCP 443 is taken by another
+  // process) or site_certificate_unavailable. With role_not_saved the site may still run by the role it had before.
+  string error = 1;
+  // The site has a certificate issued by ACME (publicly trusted), not its self-signed one.
+  bool cert_public = 2;
+  // Why it has none yet, "" when it has one or no try has failed: the ACME problem type ("rateLimited", "connection", ...)
+  // when the error names one, "validation_failed" when no challenge worked (the ACME library drops the CA's reason then),
+  // else "failed".
+  string cert_error = 3;
+  // When the agent last applied an answer of the panel (records or a reset), 0 = none since it started. A panel with nothing
+  // new says nothing, so an old time alone is no failure: have_seq says how far the node is.
+  int64 last_sync_unix = 4;
+  // Everything up to this seq is on disk.
+  uint64 have_seq = 5;
+  // Snapshots kept now, and what they take on disk (each rounded up to 4 KiB).
+  uint32 snapshots = 6;
+  uint64 bytes = 7;
+  // Requests answered with a snapshot.
+  uint64 served = 8;
+  // Requests of a known link for which the node holds no snapshot (a new device or format).
+  uint64 refused_devices = 9;
+  // When the panel last answered a passed request (0 = never since it started), and the passes it did not answer.
+  int64 last_pass_unix = 10;
+  uint64 pass_failed = 11;
+  // The name of the role the report is about (SubMirrorRole.name). The panel keeps a report only about the name the mirror has
+  // now: one queued before a rename says nothing of the new name.
+  string name = 12;
 }
 
 // One TCP port shared between services by SNI, as the agent's front counts it since the agent started.
@@ -1842,6 +2002,8 @@ message ConnectResponse {
     ManageFirewall manage_firewall = 43;
     // Only sent to agents with "ip-region/1" (check ip_region) or "site-reach/1" (check site_reach).
     NodeCheck node_check = 44;
+    // The answer to ConnectRequest.sub_mirror_sync (see "SUBSCRIPTION MIRROR").
+    SubMirrorRecords sub_mirror_records = 45;
   }
 }
 
@@ -2172,12 +2334,50 @@ message NodeSettings {
   SubHostAccess sub_host_access = 19;
   // The panel could not load the stored roles yet. Keep the previously saved role and access routes until it can.
   bool sub_host_pending = 20;
-  // true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53 and to port 53 of the
-  // tunnel addresses. false (the default, and what a panel that predates the field sends) = it is off: nothing answers
-  // there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by agents with "node-resolver/1".
+  // true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53, to 192.0.2.54 (the same
+  // with ads blocked) and to port 53 of the tunnel addresses. false (the default, and what a panel that predates the field
+  // sends) = it is off: nothing answers there, and the agent opens no socket and sets no nft or UFW rule for it (unless
+  // node_resolver_standby). Read only by agents with "node-resolver/1".
   bool node_resolver_enabled = 21;
+  // The panel's Ed25519 public key of mirror records, 32 bytes: the node is a subscription mirror (see "SUBSCRIPTION MIRROR").
+  // Empty = it is not. Sent only to agents with "sub-mirror/1".
+  bytes sub_mirror_key = 22;
+  // SHA-256, lowercase hex, of the ad block list the panel serves as "mistgate-adblock-data-any": gzip of the text that
+  // mistgate-dns reads (header "# mistgate blocklist 1"), at most 16 MiB, 64 MiB unpacked. The agent fetches it like the
+  // network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
+  // agent keeps the one it has. Read only by agents with "resolver-block/1".
+  string resolver_blocklist_sha256 = 23;
+  // The node serves a subscription mirror (see "SUBSCRIPTION MIRROR", SERVE). Unset = it does not. Sent only to agents with
+  // "sub-mirror-serve/1", together with sub_mirror_key.
+  SubMirrorRole sub_mirror = 24;
+  // true = the node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands
+  // the address out, so it does not say that anybody has it. A marked node keeps answering at the resolver's addresses also
+  // after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public resolvers), blocks
+  // nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings and never takes it
+  // back, so a false that follows a true is ignored. The panel sends it as soon as the mark is stored, also while the resolver
+  // is on: it has to be on the node's disk before the switch goes off. false (the default, and what a panel that predates the
+  // field sends) on a node that never had true changes nothing. Read only by agents with "node-resolver/2".
+  bool node_resolver_standby = 25;
   // Test builds of an earlier design read field 16.
   reserved 16;
+}
+
+// What a subscription mirror serves (see "SUBSCRIPTION MIRROR").
+message SubMirrorRole {
+  // The mirror's DNS name: lower case, with a dot, no trailing dot.
+  string name = 1;
+  // The panel's public subscription address with its secret prefix, https://host/prefix.
+  string base_url = 2;
+  // The node's pass to the panel. A secret: never logged.
+  string pass_secret = 3;
+  // The owner's format rules, in their order.
+  repeated SubMirrorRule rules = 4;
+}
+
+message SubMirrorRule {
+  string ua_contains = 1;
+  // The number of admin.v1.SubFormat.
+  uint32 format = 2;
 }
 
 // A node's subscription host role (see "SUBSCRIPTION HOST").
@@ -2515,7 +2715,7 @@ message RunDoctor {
 
 // Node -> panel. seq = 0 (snapshot, not reliable).
 message DoctorReport {
-  // Echo of RunDoctor.request_id; empty for the periodic/start report and for the re-check after a fix.
+  // Echo of RunDoctor.request_id; empty for the periodic/start report, for the re-check after a fix and after a change.
   string request_id = 1;
   repeated DoctorResult results = 2;
   // true: only a subset of checks ran; merge by id instead of replacing the stored set.
@@ -2591,7 +2791,7 @@ message RollbackAgent {
 }
 
 message FetchUpdateRequest {
-  // File name exactly as in the manifest files[].name (no path).
+  // File name exactly as in the manifest files[].name (no path), or "mistgate-adblock-data-any" (the ad block list).
   string name = 1;
   // Byte offset to start from (resume); 0 = from the start.
   uint64 offset = 2;

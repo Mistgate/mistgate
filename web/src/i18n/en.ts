@@ -57,9 +57,13 @@ import { en as aspageEn } from "./aspage";
 import { en as nodeshareEn } from "./nodeshare";
 import { en as channelEn } from "./channel";
 import { en as countrynowEn } from "./countrynow";
+import { en as dnspageEn } from "./dnspage";
 import { en as sniEn } from "./sni";
 import { en as peoplenotifyEn } from "./peoplenotify";
 import { en as guardEn } from "./guard";
+import { en as nodepresetEn } from "./nodepreset";
+import { en as resolverEn } from "./resolver";
+import { en as adblockEn } from "./adblock";
 import { en as overviewEn } from "./overview";
 import { en as windowsEn } from "./windows";
 import { en as nodepageEn } from "./nodepage";
@@ -73,6 +77,7 @@ import { en as usersextraEn } from "./usersextra";
 import { en as decoysitesEn } from "./decoysites";
 import { en as planwordsEn } from "./planwords";
 import { en as profilespageEn } from "./profilespage";
+import { en as profileversionsEn } from "./profileversions";
 import { en as healthpageEn } from "./healthpage";
 import { en as reachpageEn } from "./reachpage";
 import { en as updatespageEn } from "./updatespage";
@@ -292,9 +297,17 @@ const core = {
   "err.stale_version": "The profile was changed in another tab. Reload the page.",
   "err.stale_inbound": "The server's settings were changed somewhere else a moment ago. The list is refreshed: check it and repeat the change.",
   "err.stale_user": "This person was changed somewhere else a moment ago (switched off, extended or edited). Reload the page, check the person and repeat the change.",
+  "err.resolver_rule_invalid": "{domain} is not a site name. Write one like example.com.",
+  "err.resolver_rules_too_many": "One list takes at most 1000 sites.",
+  "err.resolver_rules_stale": "The rules were changed somewhere else. Reload the page.",
+  "err.adblock_retry_too_soon": "The lists were retried a moment ago. Wait a minute.",
+  "err.adblock_domain_invalid": "This is not a site name. Write one like example.com.",
+  "err.adblock_list_not_ready": "No list is downloaded yet.",
+  "err.adblock_check_busy": "Another check is running. Try again in a moment.",
   "err.node_offline": "The node is not connected. Try again when its agent is back.",
   "err.agent_too_old": "The node’s agent is too old for this. Update it on the Updates page.",
   "err.node_retired": "The node is retired from the fleet.",
+  "err.node_resolver_country_unconfirmed": "The node is in Russia: confirm that you want to switch its resolver on.",
   "err.sub_address_missing": "The subscription address is not ready. Check Settings → Domains.",
   "err.preset_is_default": "This is the default preset. Make another one the default first.",
   "err.preset_builtin": "A built-in preset cannot be deleted.",
@@ -351,7 +364,7 @@ const core = {
 
 export type CoreMessages = typeof core;
 export { core as coreEn };
-export const en = { ...core, ...opsEn, ...usersEn, ...securityEn, ...profilesEn, ...subsEn, ...healthEn, ...updatesEn, ...awgEn, ...warpEn, ...integrationsEn, ...telegramEn, ...portsEn, ...editionEn, ...checksEn, ...decoyEn, ...bulkEn, ...countryEn, ...probesEn, ...connectionsEn, ...journalEn, ...relayEn, ...waysEn, ...tgproxyEn, ...clientcompatEn, ...protocolsEn, ...aiEn, ...graphEn, ...waysgraphEn, ...fleetmapEn, ...observabilityEn, ...debugEn, ...resourcesEn, ...tasksEn, ...followupEn, ...osupdatesEn, ...fleetuiEn, ...clientlogsEn, ...trusttunnelEn, ...dnstunnelEn, ...mistEn,...tcpshareEn, ...subhostEn, ...shellEn, ...overviewEn, ...nodesviewEn, ...windowsEn, ...nodepageEn, ...userslistEn, ...userspageEn, ...usersgroupEn, ...usersextraEn, ...decoysitesEn, ...planwordsEn, ...nodeswaysEn, ...nodewaysEn, ...profilespageEn, ...healthpageEn, ...reachpageEn, ...profilesrvEn, ...profilenewEn, ...subspnEn, ...subshxEn, ...subsrtEn, ...subsdnsEn, ...updatespageEn, ...settingspageEn, ...aipageEn, ...igpageEn, ...igregEn, ...aspageEn, ...nodeshareEn, ...channelEn, ...countrynowEn, ...sniEn, ...peoplenotifyEn, ...guardEn };
+export const en = { ...core, ...opsEn, ...usersEn, ...securityEn, ...profilesEn, ...subsEn, ...healthEn, ...updatesEn, ...awgEn, ...warpEn, ...integrationsEn, ...telegramEn, ...portsEn, ...editionEn, ...checksEn, ...decoyEn, ...bulkEn, ...countryEn, ...probesEn, ...connectionsEn, ...journalEn, ...relayEn, ...waysEn, ...tgproxyEn, ...clientcompatEn, ...protocolsEn, ...aiEn, ...graphEn, ...waysgraphEn, ...fleetmapEn, ...observabilityEn, ...debugEn, ...resourcesEn, ...tasksEn, ...followupEn, ...osupdatesEn, ...fleetuiEn, ...clientlogsEn, ...trusttunnelEn, ...dnstunnelEn, ...mistEn,...tcpshareEn, ...subhostEn, ...shellEn, ...overviewEn, ...nodesviewEn, ...windowsEn, ...nodepageEn, ...userslistEn, ...userspageEn, ...usersgroupEn, ...usersextraEn, ...decoysitesEn, ...planwordsEn, ...nodeswaysEn, ...nodewaysEn, ...profilespageEn, ...profileversionsEn, ...healthpageEn, ...reachpageEn, ...profilesrvEn, ...profilenewEn, ...subspnEn, ...subshxEn, ...subsrtEn, ...subsdnsEn, ...updatespageEn, ...settingspageEn, ...aipageEn, ...igpageEn, ...igregEn, ...aspageEn, ...nodeshareEn, ...channelEn, ...countrynowEn, ...sniEn, ...peoplenotifyEn, ...guardEn, ...dnspageEn, ...resolverEn, ...nodepresetEn, ...adblockEn };
 
 export type Messages = typeof en;
 export type MessageKey = keyof Messages;

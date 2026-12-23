@@ -87,6 +87,8 @@ func (d *Doctor) ApplyWithRefreshAck(ctx context.Context, fixID string, dryRun b
 		return fixEnableSecurityUpdates(ctx, e, dryRun, params)
 	case FixInstallNftables:
 		return fixInstallNftables(ctx, e, dryRun, params)
+	case FixRestartResolver:
+		return fixRestartResolver(ctx, e, dryRun, params)
 	case FixSetResolver:
 		return fixResolver(ctx, e, dryRun, params)
 	default:

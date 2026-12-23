@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 
@@ -29,7 +30,7 @@ func profileTools() []toolDef { return slices.Concat(profileReadTools(), profile
 func profileReadTools() []toolDef {
 	return []toolDef{
 		readTool("protocols_list", ProfileReadonly, procs(adminv1connect.ProfileServiceListProtocolsProcedure),
-			"List protocol plugins, their client apps, compact settings schemas, and default settings. Secret fields in schemas and defaults are masked.",
+			"List protocol plugins, their client apps, compact settings schemas, and default settings. Secret fields in schemas and defaults are masked. engine_version is what this release puts on a node.",
 			func(c *call, _ struct{}) (any, error) {
 				r, err := c.cl.Profile.ListProtocols(c.ctx, connect.NewRequest(&adminv1.ListProtocolsRequest{}))
 				if err != nil {
@@ -45,7 +46,7 @@ func profileReadTools() []toolDef {
 					if err != nil {
 						return nil, errors.New("the protocol defaults are unavailable")
 					}
-					pv := protocolV{ID: clean(p.GetId(), 40), Name: nm(p.GetDisplayName()), Apps: []string{}, SettingsSchema: compactSchema(schema), DefaultSettings: defaults, Experimental: p.GetExperimental()}
+					pv := protocolV{ID: clean(p.GetId(), 40), Name: nm(p.GetDisplayName()), Apps: []string{}, SettingsSchema: compactSchema(schema), DefaultSettings: defaults, Experimental: p.GetExperimental(), EngineVersion: engineText(p.GetEngine())}
 					for _, app := range p.GetApps() {
 						pv.Apps = append(pv.Apps, protocolAppName(app))
 					}
@@ -54,12 +55,12 @@ func profileReadTools() []toolDef {
 				return out, nil
 			}),
 		readTool("profiles_list", ProfileReadonly, procs(adminv1connect.ProfileServiceListProfilesProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"List profiles with their protocol, summary, deployment and user counts, warnings, subscription formats, version, and groups that give access.",
+			"List profiles with their protocol, summary, deployment and user counts, warnings, subscription formats, version (its revision), engine_versions (which Hysteria, Xray or Mist its nodes run, the newest first), and groups that give access.",
 			func(c *call, _ struct{}) (any, error) {
 				return c.profileList()
 			}),
 		readTool("profile_get", ProfileReadonly, procs(adminv1connect.ProfileServiceGetProfileProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"Get one profile's summary, masked settings, inbounds with node names, effective and override ports and server names, enabled state, direct_in_subscriptions and cdn, and groups that give access.",
+			"Get one profile's summary, masked settings, inbounds with node names, effective and override ports and server names, enabled state, direct_in_subscriptions and cdn, engine_version (what the node runs the server with), and groups that give access.",
 			func(c *call, in profileGetArgs) (any, error) {
 				if err := validID("profile_id", in.ProfileID); err != nil {
 					return nil, err
@@ -97,6 +98,7 @@ func profileReadTools() []toolDef {
 						Enabled: ib.GetEnabled(), State: enumName("INBOUND_STATE_", ib.GetState().String()),
 						DirectInSubscriptions: ib.GetDirectInSubscriptions(), CDN: ib.GetCdn(),
 						RealityTarget: clean(ib.GetRealityTarget(), 300), RealityTargetOverride: clean(ib.GetRealityTargetOverride(), 300),
+						EngineVersion: engineText(ib.GetEngine()),
 					})
 				}
 				return profileGetV{Profile: profileSummaryView(p, groups[p.GetId()]), Settings: settings, Inbounds: inbounds,
@@ -120,6 +122,7 @@ type protocolV struct {
 	SettingsSchema  []map[string]any `json:"settings_schema"`
 	DefaultSettings json.RawMessage  `json:"default_settings"`
 	Experimental    bool             `json:"experimental,omitempty"` // new and not proven in the field yet
+	EngineVersion   string           `json:"engine_version,omitempty"`
 }
 
 type profileSummaryV struct {
@@ -132,7 +135,14 @@ type profileSummaryV struct {
 	Warnings  []profileWarningV `json:"warnings"`
 	Formats   []profileFormatV  `json:"formats"`
 	Version   uint32            `json:"version"`
+	Engines   []profileEngineV  `json:"engine_versions,omitempty"`
 	GroupIDs  []string          `json:"group_ids"`
+}
+
+// profileEngineV is one version of the protocol's software and the nodes of the profile that run it.
+type profileEngineV struct {
+	Version string   `json:"version"`
+	NodeIDs []string `json:"node_ids,omitempty"` // only while there is more than one version: else it is every node
 }
 
 type profileWarningV struct {
@@ -168,6 +178,20 @@ type profileInboundV struct {
 	// target of the node's own, tls_server_name is that site's name, not a domain of the owner's: nothing to point a DNS record at.
 	RealityTarget         string `json:"reality_target,omitempty"`
 	RealityTargetOverride string `json:"reality_target_override,omitempty"`
+	EngineVersion         string `json:"engine_version,omitempty"`
+}
+
+// engineText is an engine's version in one line: "2.14.1", "1.0.0-rc.1, build 2026-12-22", "kernel module". Empty when there is none.
+func engineText(e *adminv1.EngineVersion) string {
+	switch {
+	case e.GetKernel():
+		return "kernel module"
+	case e.GetBuild() == "":
+		return clean(e.GetVersion(), 40)
+	case e.GetVersion() == "":
+		return "build " + clean(e.GetBuild(), 40)
+	}
+	return clean(e.GetVersion(), 40) + ", build " + clean(e.GetBuild(), 40)
 }
 
 func profileSummaryView(p *adminv1.ProfileSummary, groups []string) profileSummaryV {
@@ -178,6 +202,13 @@ func profileSummaryView(p *adminv1.ProfileSummary, groups []string) profileSumma
 	}
 	for _, f := range p.GetFormats() {
 		v.Formats = append(v.Formats, profileFormatV{Format: subFormat(f.GetFormat()), OK: f.GetOk(), Note: clean(f.GetNote(), 60)})
+	}
+	for _, e := range p.GetEngines() {
+		ev := profileEngineV{Version: clean(e.GetVersion(), 40)}
+		if len(p.GetEngines()) > 1 {
+			ev.NodeIDs = e.GetNodeIds()
+		}
+		v.Engines = append(v.Engines, ev)
 	}
 	return v
 }
@@ -240,6 +271,20 @@ func protocolAppName(a adminv1.App) string {
 	default:
 		return enumName("APP_", a.String())
 	}
+}
+
+// defaultSettings is what a new profile of the protocol holds when nothing is chosen, secrets masked.
+func (c *call) defaultSettings(protocol string) (map[string]any, error) {
+	r, err := c.cl.Profile.ListProtocols(c.ctx, connect.NewRequest(&adminv1.ListProtocolsRequest{}))
+	if err != nil {
+		return nil, apiError(err)
+	}
+	for _, p := range r.Msg.GetProtocols() {
+		if p.GetId() == protocol {
+			return decodeSettings(p.GetDefaultSettingsJson())
+		}
+	}
+	return nil, errors.New("unknown protocol")
 }
 
 func parseSettingsSchema(raw string) (map[string]any, error) {
@@ -503,18 +548,6 @@ func findGroup(groups []*adminv1.Group, id string) *adminv1.Group {
 	return nil
 }
 
-func (c *call) groupProfileIDs(id string) ([]string, error) {
-	groups, err := c.getGroups()
-	if err != nil {
-		return nil, err
-	}
-	g := findGroup(groups, id)
-	if g == nil {
-		return nil, failure("changed_since_plan", "a selected group no longer exists; make a new plan")
-	}
-	return slices.Clone(g.GetProfileIds()), nil
-}
-
 func profileFormatsFacts(formats []*adminv1.ProfileFormat) []Fact {
 	out := make([]Fact, 0, len(formats))
 	for _, f := range formats {
@@ -720,6 +753,17 @@ var profileCreate = changeSpec[profileCreateArgs]{
 		if slices.ContainsFunc(preview.Msg.GetWarnings(), func(w *adminv1.FieldError) bool { return w.GetCode() == "wg_visible" }) {
 			facts = append(facts, Fact{Key: "warnings", Value: "wg_visible"})
 		}
+		defaults, err := c.defaultSettings(a.Protocol)
+		if err != nil {
+			return nil, err
+		}
+		// mergePatch builds new maps along the way, so defaults stay as they were
+		chosen, _ := mergePatch(defaults, settingsObj).(map[string]any)
+		changed, err := settingChanges(schema, defaults, chosen)
+		if err != nil {
+			return nil, err
+		}
+		facts = append(facts, changed...)
 		for _, id := range nodeIDs {
 			validated, err := c.cl.Profile.CreateInbound(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.CreateInboundRequest{
 				NodeId: id, Protocol: a.Protocol, SettingsJson: string(settingsJSON), PortOverride: portOverrides[id],
@@ -788,17 +832,12 @@ var profileCreate = changeSpec[profileCreateArgs]{
 			inboundIDs = append(inboundIDs, added.Msg.GetInbound().GetId())
 		}
 		for _, groupID := range a.GroupIDs {
-			ids, err := c.groupProfileIDs(groupID)
-			if err != nil {
-				return done{}, rollback(err)
-			}
-			// Group membership has no version; write the requested membership over current IDs, like the SPA and twin tool.
-			if !slices.Contains(ids, profileID) {
-				ids = append(ids, profileID)
-			}
 			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{
-				GroupId: groupID, ProfileIds: &adminv1.ProfileIds{Values: ids},
+				GroupId: groupID, AddProfileIds: []string{profileID},
 			})); err != nil {
+				if isNotFound(err) {
+					return done{}, rollback(failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
+				}
 				return done{}, rollback(apiError(err))
 			}
 		}
@@ -934,7 +973,11 @@ var profileUpdate = changeSpec[profileUpdateArgs]{
 			changes = append(changes, profileTextChange("name", profile.GetName(), *a.Name))
 		}
 		if len(a.SettingsPatch) > 0 {
-			changes = append(changes, settingChanges(schema, before, after)...)
+			changed, err := settingChanges(schema, before, after)
+			if err != nil {
+				return nil, err
+			}
+			changes = append(changes, changed...)
 		}
 		if len(changes) == 0 {
 			return nil, errors.New("the profile update does not change any fields")
@@ -1040,10 +1083,11 @@ func profileTextChange(key, before, after string) Fact {
 	return f
 }
 
-func settingChanges(schema map[string]any, before, after map[string]any) []Fact {
+// settingChanges is one line per setting that differs, the values whole (see settingChange).
+func settingChanges(schema map[string]any, before, after map[string]any) ([]Fact, error) {
 	var out []Fact
-	var walk func(map[string]any, map[string]any, map[string]any, string)
-	walk = func(s map[string]any, old, next map[string]any, prefix string) {
+	var walk func(map[string]any, map[string]any, map[string]any, string) error
+	walk = func(s map[string]any, old, next map[string]any, prefix string) error {
 		props, _ := s["properties"].(map[string]any)
 		keys := map[string]bool{}
 		for k := range old {
@@ -1073,21 +1117,46 @@ func settingChanges(schema map[string]any, before, after map[string]any) []Fact 
 				}
 				continue
 			}
-			if oldObj, ok := oldValue.(map[string]any); ok {
-				if newObj, ok := newValue.(map[string]any); ok {
-					walk(child, oldObj, newObj, path)
-					continue
+			// an object, also one that appears or disappears, is read field by field: secrets inside it stay masked
+			oldObj, oldIsObj := oldValue.(map[string]any)
+			newObj, newIsObj := newValue.(map[string]any)
+			if (oldIsObj || !oldOK) && (newIsObj || !newOK) && len(oldObj)+len(newObj) > 0 {
+				if err := walk(child, oldObj, newObj, path); err != nil {
+					return err
 				}
+				continue
 			}
-			from, to := settingValue(oldValue, oldOK), settingValue(newValue, newOK)
-			f := changeFact("setting:"+path, from+" -> "+to, from, to)
-			f.Untrusted = true
-			f.UntrustedParams = []string{"from", "to"}
-			out = append(out, f)
+			facts, err := settingChange("setting:"+path, settingValue(oldValue, oldOK), settingValue(newValue, newOK))
+			if err != nil {
+				return err
+			}
+			out = append(out, facts...)
 		}
+		return nil
 	}
-	walk(schema, before, after, "")
-	return out
+	if err := walk(schema, before, after, ""); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// settingChange is "from -> to" of one value in one line when it fits, else the old and the new value in parts. Nothing is
+// cut off: a new value the card cannot show is refused. What looks like a key (a random seed, a long path of a URL) reads
+// [token] or [redacted] there: such a setting is not a secret by its schema, and a person could not read it anyway.
+func settingChange(key, from, to string) ([]Fact, error) {
+	to = scrub(to)
+	if _, err := fullApprovalText(to); err != nil { // hidden characters, or a key that hides behind joiners
+		return nil, fmt.Errorf("%s cannot be shown whole in approval: %w", key, err)
+	}
+	from = scrub(removeFormatCharacters(from))
+	line := from + " -> " + to
+	if utf8.RuneCountInString(line) > approvalFactMaxRunes {
+		return approvalTextChangeFacts(key, from, to)
+	}
+	f := changeFact(key, line, from, to)
+	f.Untrusted = true
+	f.UntrustedParams = []string{"from", "to"}
+	return []Fact{f}, nil
 }
 
 func escapeJSONPointer(value string) string {
@@ -1098,18 +1167,18 @@ func settingValue(v any, present bool) string {
 	if !present {
 		return "<missing>"
 	}
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return "<unavailable>"
 	}
-	return clean(string(b), 180)
+	return string(b)
 }
 
 type profileDeployArgs struct {
 	ReasonField
 	ProfileID      string            `json:"profile_id" jsonschema:"profile id from profiles_list"`
 	AddNodeIDs     []string          `json:"add_node_ids,omitempty" jsonschema:"nodes to add the profile to"`
-	PortOverrides  map[string]uint32 `json:"port_overrides,omitempty" jsonschema:"node id to port override for added nodes"`
+	PortOverrides  map[string]uint32 `json:"port_overrides,omitempty" jsonschema:"node id to port override for added nodes; for a node that has the profile already use node_update"`
 	SNIOverrides   map[string]string `json:"sni_overrides,omitempty" jsonschema:"node id to the node's own Domain (SNI) of the added inbound; services that share a TCP port (443) are told apart by it, so each needs a name no other has, and a DNS A record for it"`
 	AllowLossyPort bool              `json:"allow_lossy_port,omitempty" jsonschema:"accept a lossy UDP port check for added nodes; this requires owner approval"`
 	RemoveNodeIDs  []string          `json:"remove_node_ids,omitempty" jsonschema:"nodes to remove the profile from"`
@@ -1129,7 +1198,7 @@ var profileDeployProcs = procs(adminv1connect.ProfileServiceGetProfileProcedure,
 
 var profileDeploy = changeSpec[profileDeployArgs]{
 	name: "profile_deploy", min: ProfileAdmin, danger: true, procs: profileDeployProcs,
-	desc: "Add or remove a profile on nodes and in groups. The plan checks additions and counts users affected by removals; every change needs the owner's approval.",
+	desc: "Add or remove a profile on nodes and in groups; to change the port of a profile on a node that has it already use node_update. The plan checks additions and counts users affected by removals; every change needs the owner's approval.",
 	plan: func(c *call, a profileDeployArgs) (*planned, error) {
 		if err := validID("profile_id", a.ProfileID); err != nil {
 			return nil, err
@@ -1212,7 +1281,7 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 				return nil, errors.New("node not found")
 			}
 			if byNode[id] != nil {
-				return nil, errors.New("profile is already on a selected node")
+				return nil, errors.New("profile is already on a selected node; node_update changes its port there (port)")
 			}
 		}
 		for _, id := range removes {
@@ -1231,9 +1300,8 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 			if !slices.Contains(g.GetProfileIds(), a.ProfileID) {
 				return nil, errors.New("profile is not in a selected group")
 			}
-			ids := slices.DeleteFunc(slices.Clone(g.GetProfileIds()), func(id string) bool { return id == a.ProfileID })
 			dry, err := c.cl.Group.UpdateGroup(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.UpdateGroupRequest{
-				GroupId: snap.ID, ProfileIds: &adminv1.ProfileIds{Values: ids}, DryRun: true,
+				GroupId: snap.ID, RemoveProfileIds: []string{a.ProfileID}, DryRun: true,
 			}))
 			if err != nil {
 				return nil, apiError(err)
@@ -1276,7 +1344,9 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 		a.AddNodeIDs, a.RemoveNodeIDs, a.AddGroupIDs, a.RemoveGroupIDs = adds, removes, addGroups, removeGroups
 		a.PortOverrides, a.SNIOverrides = portOverrides, sniOverrides
 		stored := profileDeployStored{profileDeployArgs: a, ExpectedVersion: profile.GetVersion(), RemovalIDs: removalIDs}
-		return &planned{Summary: "Change the node and group placements of one profile.", Facts: facts, Danger: []string{dangerFleet}, Params: stored}, nil
+		return &planned{Summary: "Change the node and group placements of one profile.", Facts: facts, Danger: []string{dangerFleet}, Params: stored,
+			AuditParams: map[string]any{"profile_id": a.ProfileID, "add_node_ids": adds, "remove_node_ids": removes,
+				"add_group_ids": addGroups, "remove_group_ids": removeGroups}}, nil
 	},
 	applyStored: func(c *call, pl Plan) (done, error) {
 		var a profileDeployStored
@@ -1304,19 +1374,12 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 			progress.AddedNodes++
 		}
 		for _, groupID := range a.AddGroupIDs {
-			ids, err := c.groupProfileIDs(groupID)
-			if err != nil {
-				return fail("add_group", err)
-			}
-			// Groups have no version; keep current links and apply this membership last-write-wins, like the SPA and twin tool.
-			if !slices.Contains(ids, a.ProfileID) {
-				ids = append(ids, a.ProfileID)
-				if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, ProfileIds: &adminv1.ProfileIds{Values: ids}})); err != nil {
-					if isNotFound(err) {
-						return fail("add_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
-					}
-					return fail("add_group", apiError(err))
+			// this one link alone is written, so what else changed in the group since the plan is kept
+			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, AddProfileIds: []string{a.ProfileID}})); err != nil {
+				if isNotFound(err) {
+					return fail("add_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
 				}
+				return fail("add_group", apiError(err))
 			}
 			progress.AddedGroups++
 		}
@@ -1333,19 +1396,11 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 			progress.RemovedNodes++
 		}
 		for _, groupID := range a.RemoveGroupIDs {
-			ids, err := c.groupProfileIDs(groupID)
-			if err != nil {
-				return fail("remove_group", err)
-			}
-			// Groups have no version; keep current links and apply this membership last-write-wins, like the SPA and twin tool.
-			if slices.Contains(ids, a.ProfileID) {
-				ids = slices.DeleteFunc(ids, func(id string) bool { return id == a.ProfileID })
-				if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, ProfileIds: &adminv1.ProfileIds{Values: ids}})); err != nil {
-					if isNotFound(err) {
-						return fail("remove_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
-					}
-					return fail("remove_group", apiError(err))
+			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, RemoveProfileIds: []string{a.ProfileID}})); err != nil {
+				if isNotFound(err) {
+					return fail("remove_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
 				}
+				return fail("remove_group", apiError(err))
 			}
 			progress.RemovedGroups++
 		}
@@ -1382,8 +1437,12 @@ func profileDeployFailure(step string, err error, completed profileDeployProgres
 	if out.Code == "" {
 		out.Code = "profile_deploy_failed"
 	}
+	code := out.Code
+	if (code == "port_lossy" || code == "port_taken") && completed.completed() > 0 {
+		out.Code = "profile_deploy_failed" // the words of the port alone would hide from the owner that a part is applied
+	}
 	out.Params = map[string]string{"step": step, "completed_steps": strconv.Itoa(completed.completed())}
-	msg := "Profile deployment failed during " + step + " (panel code " + out.Code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
+	msg := "Profile deployment failed during " + step + " (panel code " + code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
 	if out.Code == "changed_since_plan" {
 		msg = "Profile deployment stopped during " + step + " (panel code " + out.Code + ") because a planned target changed or disappeared after " + strconv.Itoa(completed.completed()) + " completed steps."
 	}

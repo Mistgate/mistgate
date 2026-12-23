@@ -25,6 +25,7 @@ import (
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/decoy"
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/edition"
 	"github.com/mistgate/mistgate/internal/panel/nodeshare"
@@ -347,11 +348,13 @@ func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, t
 		Id: n.ID, Name: n.Name, CountryCode: n.CountryCode, Location: n.Location, Provider: n.Provider, Address: n.Address, Notes: n.Notes, PublicLabel: n.PublicLabel, LinkSealed: n.LinkSealed,
 		Status: st.status, Reason: st.reason, Protocols: protos, TrafficTodayBytes: todayBytes, RelayTodayBytes: relayTodayBytes, AgentVersion: n.AgentVersion,
 		LastSeenUnix: fleetUnix(live.LastSeenAt), AwgBackend: n.AwgBackend, TorrentBlockerEnabled: n.TorrentBlockerEnabled,
-		BandwidthMbps: uint32(n.BandwidthMbps), ClientIpv6: n.ClientIPv6, Sharing: shareMsg(n, enabled, share, now),
+		BandwidthMbps: uint32(n.BandwidthMbps), ClientIpv6: n.ClientIPv6, NodeResolverEnabled: n.NodeResolver, Sharing: shareMsg(n, enabled, share, now),
 	}
 	caps := live.AgentCaps
 	out.TorrentBlockerSupported = store.CapabilityPresent(caps, agentcap.TorrentGuard)
 	out.ClientIpv6Supported = store.CapabilityPresent(caps, agentcap.ClientIPv6)
+	out.NodeResolverSupported = store.CapabilityPresent(caps, agentcap.NodeResolverStandby)
+	out.Resolver = resolverMsg(n, live, now)
 	out.UserRateLimitSupported = store.CapabilityPresent(caps, agentcap.UserRateLimit)
 	out.BridgePort = uint32(n.BridgePort)
 	out.BridgePortReason, out.BridgePortProfileId = f.bridgePortReason(ctx, n)
@@ -640,6 +643,11 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 		return nil, internalErr(f.log.Error, "node relay entries", err)
 	}
 	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, relayEntries[n.ID], now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
+	days, err := f.st.NodeResolverDays(ctx, n.ID, now)
+	if err != nil {
+		return nil, internalErr(f.log.Error, "node resolver counters", err)
+	}
+	resp.Node.Resolver.Day = resolverDayMsg(days[n.ID], now)
 	if n.State == "pending" {
 		if exp, err := f.st.PendingEnrollmentExpiry(ctx, n.ID, now); err == nil {
 			resp.EnrollmentExpiresUnix = fleetUnix(exp)
@@ -655,6 +663,8 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 				v = awgNow
 			}
 			nf.Engines = append(nf.Engines, e.Protocol+": "+v)
+			read := enginever.Parse(e.Protocol, v)
+			nf.EngineVersions = append(nf.EngineVersions, &adminv1.EngineVersion{Protocol: e.Protocol, Version: read.Version, Build: read.Build, Kernel: read.Kernel})
 		}
 		if auth.HidesNodeAddresses(ctx) {
 			nf.Hostname = "" // the server's own name usually resolves to its address
@@ -779,7 +789,7 @@ func inboundStateMsg(s string) adminv1.InboundState {
 func (f *Fleet) inboundMsg(ctx context.Context, n store.NodeRow, row store.FleetInboundRow) *adminv1.Inbound {
 	out := &adminv1.Inbound{
 		Id: row.ID, ProfileId: row.ProfileID, ProfileName: row.ProfileName, Protocol: row.Protocol, NodeId: n.ID, NodeName: n.Name,
-		Port: uint32(row.PortOverride), TlsServerName: row.TLSNameOverride, State: inboundStateMsg(row.State), LastError: row.LastError,
+		Port: uint32(row.PortOverride), PortOverride: uint32(row.PortOverride), TlsServerName: row.TLSNameOverride, State: inboundStateMsg(row.State), LastError: row.LastError,
 		CertPinSha256: row.CertPin, CertNotAfterUnix: fleetUnix(row.CertNotAfter), Awg: awgStatusMsg(row),
 		DirectInSubscriptions: row.DirectInSubscriptions, Enabled: row.Enabled, RealityTargetOverride: row.RealityTargetOverride,
 	}
@@ -1192,6 +1202,39 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 		}
 		p.ClientIPv6 = m.ClientIpv6
 	}
+	resolverWas := false
+	// The resolver decides where the node's DNS questions go: the owner's call. Moving a node that has it on into Russia
+	// needs the same confirmation as switching it on there.
+	if toRussia := p.CountryCode != nil && *p.CountryCode == "RU"; m.NodeResolverEnabled != nil || toRussia {
+		a, ok := auth.AdminFrom(ctx)
+		owner := ok && a.Role == store.RoleOwner
+		if m.NodeResolverEnabled != nil && !owner {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner can switch the node resolver"))
+		}
+		cur, err := f.st.Node(ctx, m.NodeId)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("node not found"))
+		}
+		if err != nil {
+			return nil, internalErr(f.log.Error, "update node", err)
+		}
+		resolverWas = cur.NodeResolver
+		on, news := cur.NodeResolver, toRussia && cur.CountryCode != "RU"
+		if m.NodeResolverEnabled != nil {
+			on, news = *m.NodeResolverEnabled, true
+			if on && !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolverStandby) { // switching it off is always fine
+				return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent too old"))
+			}
+		}
+		country := cur.CountryCode
+		if p.CountryCode != nil { // the country this same request sets
+			country = *p.CountryCode
+		}
+		if on && news && country == "RU" && !(owner && m.NodeResolverCountryConfirmed) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("node_resolver_country_unconfirmed"))
+		}
+		p.NodeResolver = m.NodeResolverEnabled
+	}
 	if m.BandwidthMbps != nil {
 		if *m.BandwidthMbps > 1_000_000 {
 			return nil, invalid("bandwidth_mbps must be between 0 and 1000000")
@@ -1245,14 +1288,15 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 			return nil, internalErr(f.log.Error, "mark devices stale", err)
 		}
 	}
-	f.audit(ctx, "node.update", nodeUpdateAudit(n, m))
+	f.audit(ctx, "node.update", nodeUpdateAudit(n, m, resolverWas))
 	f.StateChanged() // address, DNS, timeouts and node settings feed the desired state
 	return connect.NewResponse(&adminv1.UpdateNodeResponse{Node: f.nodeCardAfterWrite(ctx, n)}), nil
 }
 
 // nodeUpdateAudit is the audit record of an UpdateNode: the names of the fields the request carried and, for the
-// short non-secret settings, their new values (addresses, resolvers and free text stay out).
-func nodeUpdateAudit(n store.NodeRow, m *adminv1.UpdateNodeRequest) map[string]string {
+// short non-secret settings, their new values (addresses, resolvers and free text stay out). The node resolver switch
+// also records what it was.
+func nodeUpdateAudit(n store.NodeRow, m *adminv1.UpdateNodeRequest, resolverWas bool) map[string]string {
 	onOff := func(v bool) string { return map[bool]string{true: "on", false: "off"}[v] }
 	var fields []string
 	add := func(present bool, name string) bool {
@@ -1284,6 +1328,9 @@ func nodeUpdateAudit(n store.NodeRow, m *adminv1.UpdateNodeRequest) map[string]s
 	}
 	if add(m.ClientIpv6 != nil, "client_ipv6") {
 		audit["client_ipv6"] = onOff(n.ClientIPv6)
+	}
+	if add(m.NodeResolverEnabled != nil, "node_resolver") {
+		audit["node_resolver"], audit["node_resolver_was"] = onOff(n.NodeResolver), onOff(resolverWas)
 	}
 	audit["fields"] = strings.Join(fields, ",")
 	return audit

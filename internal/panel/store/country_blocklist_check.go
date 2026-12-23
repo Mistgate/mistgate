@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 )
 
@@ -15,15 +14,13 @@ type BlocklistCheck struct {
 	At, ListsAt                                         time.Time
 }
 
-// InsertBlocklistChecks stores the rows of one check in one statement. A row for the same node and second is replaced.
+// InsertBlocklistChecks stores the rows of one check in one batch. A row for the same node and second is replaced.
 func (s *Store) InsertBlocklistChecks(ctx context.Context, rows []BlocklistCheck) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	values := make([]string, 0, len(rows))
-	args := make([]any, 0, len(rows)*8)
+	values := make([][]any, 0, len(rows))
 	for _, r := range rows {
-		values = append(values, "(?, ?, ?, ?, ?, ?, ?, ?)")
 		inRKN := 0
 		if r.InRKN {
 			inRKN = 1
@@ -32,11 +29,10 @@ func (s *Store) InsertBlocklistChecks(ctx context.Context, rows []BlocklistCheck
 		if !r.ListsAt.IsZero() {
 			listsAt = unix(r.ListsAt)
 		}
-		args = append(args, r.NodeID, unix(r.At), inRKN, r.RKNSubnet, r.ListedBy, r.CDNProvider, r.CDNRegion, listsAt)
+		values = append(values, []any{r.NodeID, unix(r.At), inRKN, r.RKNSubnet, r.ListedBy, r.CDNProvider, r.CDNRegion, listsAt})
 	}
-	_, err := s.W.ExecContext(ctx, `INSERT OR REPLACE INTO country_blocklist_check
-		(node_id, at, in_rkn, rkn_subnet, listed_by, cdn_provider, cdn_region, lists_at) VALUES `+strings.Join(values, ", "), args...)
-	return err
+	return s.insertRows(ctx, `INSERT OR REPLACE INTO country_blocklist_check
+		(node_id, at, in_rkn, rkn_subnet, listed_by, cdn_provider, cdn_region, lists_at)`, values)
 }
 
 // RecentBlocklistChecks reads the newest check of every node (or of the given nodes), ordered by node id.

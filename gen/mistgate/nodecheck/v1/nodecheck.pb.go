@@ -695,6 +695,7 @@ type Reputation struct {
 	ListsMatched   uint32                 `protobuf:"varint,2,opt,name=lists_matched,json=listsMatched,proto3" json:"lists_matched,omitempty"`
 	ListNames      []string               `protobuf:"bytes,3,rep,name=list_names,json=listNames,proto3" json:"list_names,omitempty"`
 	InRuBlocklists string                 `protobuf:"bytes,4,opt,name=in_ru_blocklists,json=inRuBlocklists,proto3" json:"in_ru_blocklists,omitempty"` // yes | no | empty
+	ListsUnknown   bool                   `protobuf:"varint,5,opt,name=lists_unknown,json=listsUnknown,proto3" json:"lists_unknown,omitempty"`        // the panel's lists were not all loaded and fresh: an empty list_names says nothing
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -755,6 +756,13 @@ func (x *Reputation) GetInRuBlocklists() string {
 		return x.InRuBlocklists
 	}
 	return ""
+}
+
+func (x *Reputation) GetListsUnknown() bool {
+	if x != nil {
+		return x.ListsUnknown
+	}
+	return false
 }
 
 type CountryChange struct {
@@ -3268,7 +3276,7 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x12\n" +
 	"\x04good\x18\x03 \x01(\tR\x04good\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x9a\x01\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xbf\x01\n" +
 	"\n" +
 	"Reputation\x12\x1e\n" +
 	"\n" +
@@ -3277,7 +3285,8 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\rlists_matched\x18\x02 \x01(\rR\flistsMatched\x12\x1d\n" +
 	"\n" +
 	"list_names\x18\x03 \x03(\tR\tlistNames\x12(\n" +
-	"\x10in_ru_blocklists\x18\x04 \x01(\tR\x0einRuBlocklists\"\x82\x01\n" +
+	"\x10in_ru_blocklists\x18\x04 \x01(\tR\x0einRuBlocklists\x12#\n" +
+	"\rlists_unknown\x18\x05 \x01(\bR\flistsUnknown\"\x82\x01\n" +
 	"\rCountryChange\x12\x16\n" +
 	"\x06family\x18\x01 \x01(\rR\x06family\x12\x17\n" +
 	"\aat_unix\x18\x02 \x01(\x03R\x06atUnix\x12\x1f\n" +

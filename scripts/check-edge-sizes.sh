@@ -40,7 +40,16 @@ entries=(
   # 53 MiB with the per-device key-down notice (52.03 MiB measured, 31 KiB over 52): its rule, reads and texts are code of
   # the people's tick, which every role that runs Telegram links; each deployed Worker is within its own limit below, and
   # this entry is their sum and ships nowhere.
-  "mistgate-edge:53"
+  # 54 MiB with a queue for admin messages that Telegram could not be given and held alerts on a failed read (53.0005 MiB
+  # measured, 483 bytes over 53): the alert sender and the evaluator's sources are wireCore code that each deployed Worker
+  # already carries within its own limit below; this entry is their sum and ships nowhere.
+  # The same MiB holds group profiles changed by id, their names in the audit log and the bounds on what a node reports
+  # (13.5 KiB over 53 on their own, admin and fleet code).
+  # It also holds the snapshots for the subscription mirrors (35 KiB over 53 on their own): keeping an answer is code of the
+  # public Worker, revoking it of the jobs Worker, each within its own limit below.
+  # 55 with the sealed sync of the Mistgate client through a mirror (54.0 MiB measured, 3 KiB over 54): it is the public Worker's code,
+  # which stays within its own limit below; this entry is the sum and ships nowhere.
+  "mistgate-edge:55"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
@@ -54,7 +63,10 @@ entries=(
   # 135 bytes over): the seven new alert kinds (the AlertKind enum, their Telegram texts and the health kinds) and the NodeCheck
   # command of the agent contract are generated and panel code that every wireCore Worker links; nothing of the checks runs here.
   # They cannot move to another role: the Telegram texts are one switch for every kind.
-  "mistgate-edge-public:31"
+  # 32 MiB with the sealed sync of the Mistgate client through a mirror (30.98 MiB measured, 16 KiB left under 31, too little for
+  # the next change): crypto/hpke with all its suites, opening the request and sealing the answer, 104 KiB. It cannot move to
+  # another role: this Worker answers the sync of the apps, and a sealed one is the same sync.
+  "mistgate-edge-public:32"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
   # proto package and its health code are VPS-only and are not linked), but the fields a probe point adds to the shared
@@ -103,7 +115,11 @@ entries=(
   # 51 MiB in December 2026 (50.33 MiB measured, 343 KiB over 50): the announcements (table, store, four owner RPCs) and the
   # people's page feeds (announcements, what's new, the FAQ) are the subscription service's and the public page's code, and the
   # admin Worker serves the subscription service and previews the page; the node-check feed is an interface here and costs nothing.
-  "mistgate-edge-admin:51"
+  # 52 MiB in December 2026 (50.83 MiB measured, 172 KiB left): the node resolver's own steps need about 145 KiB of that, the
+  # owner's rules (GetResolverRules, SetResolverRules: about 93 KiB) and the state of the resolvers with its counters
+  # (GetResolverFleet: about 52 KiB), with the preset and the domain check still to come. All are owner RPCs with their adminv1
+  # messages, which is this Worker's job.
+  "mistgate-edge-admin:52"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   # 36 MiB in December 2026 (35.0 MiB measured, 1.6 KiB over 35, with 3 KiB left before this change; the limit had not been raised

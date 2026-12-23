@@ -51,9 +51,9 @@ for (const f of readdirSync(join(BRAND, "fonts"))) if (/\.(woff2|txt)$/.test(f))
 const VIDEOS = join(ROOT, "..", "docs", "images", "video");
 for (const f of readdirSync(VIDEOS)) if (/^[a-z]+-(poster-)?[a-z]+\.(mp4|webp)$/.test(f) && (f.endsWith(".mp4") || f.includes("-poster-"))) { mkdirSync(join(DIST, "video"), { recursive: true }); copyFileSync(join(VIDEOS, f), join(DIST, "video", f)); }
 out("install.sh", readFileSync(INSTALLER));
-// the loops of the admin (docs/images/readme): shown on the docs pages in the reader's theme
+// the loops of the admin (docs/images/readme), shown on the docs pages: one file, or an older pair for the reader's theme
 const CLIPS = join(ROOT, "..", "docs", "images", "readme");
-for (const f of readdirSync(CLIPS)) if (/^[a-z0-9-]+-(dark|light)-[a-z]+\.webp$/.test(f)) { mkdirSync(join(DIST, "img", "readme"), { recursive: true }); copyFileSync(join(CLIPS, f), join(DIST, "img", "readme", f)); }
+for (const f of readdirSync(CLIPS)) if (/^[a-z0-9-]+\.webp$/.test(f)) { mkdirSync(join(DIST, "img", "readme"), { recursive: true }); copyFileSync(join(CLIPS, f), join(DIST, "img", "readme", f)); }
 // the QR pictures (docs/images/qr), the same file for every language
 const QRS = join(ROOT, "..", "docs", "images", "qr");
 for (const f of readdirSync(QRS)) if (/^[a-z0-9-]+\.svg$/.test(f)) { mkdirSync(join(DIST, "img", "qr"), { recursive: true }); copyFileSync(join(QRS, f), join(DIST, "img", "qr", f)); }

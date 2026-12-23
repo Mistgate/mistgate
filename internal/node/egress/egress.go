@@ -70,13 +70,24 @@ func directOutbound(mode outbounds.DirectOutboundMode) outbounds.PluggableOutbou
 
 // Direct dials the internet from this host. Safe for concurrent use.
 type Direct struct {
-	ad *outbounds.PluggableOutboundAdapter
+	ad   *outbounds.PluggableOutboundAdapter
+	info *server.RequestInfo
 }
 
 var _ engine.Egress = (*Direct)(nil)
 
 // Option tunes New.
 type Option func(*stage)
+
+// NameLookup finds the addresses of a name for a person ("" = unknown). on false: it is switched off. known false: it has no
+// answer. known without addresses: there is no such name.
+type NameLookup func(host, user string) (ips []netip.Addr, known, on bool)
+
+// Names is asked first for a destination given as a name; while it is off or has no answer, the servers are asked. nil asks
+// only the servers.
+func Names(lookup NameLookup) Option {
+	return func(s *stage) { s.res.names = lookup }
+}
 
 // AllowPrivate permits loopback, private and link-local destinations and the node's own addresses (tests, dev).
 func AllowPrivate() Option { return func(s *stage) { s.allowPrivate = true } }
@@ -115,19 +126,23 @@ func New(resolvers func() []string, opts ...Option) *Direct {
 			s.next = directOutbound(mode)
 		}
 	}
-	return &Direct{ad: &outbounds.PluggableOutboundAdapter{PluggableOutbound: s}}
+	return &Direct{ad: &outbounds.PluggableOutboundAdapter{PluggableOutbound: s}, info: noInfo}
 }
 
-// noInfo is the RequestInfo (hysteria v2.14.0 Outbound) handed to the adapter: egress has no per-client context and
-// none of its stages reads it.
+// noInfo is used when the person is unknown.
 var noInfo = &server.RequestInfo{}
 
-func (d *Direct) TCP(addr string) (net.Conn, error) { return d.ad.TCP(noInfo, addr) }
+// ForUser shares the adapter and its caches for all people.
+func (d *Direct) ForUser(id string) engine.Egress {
+	return &Direct{ad: d.ad, info: &server.RequestInfo{AuthID: id}}
+}
 
-func (d *Direct) CheckUDP(addr string) error { return d.ad.CheckUDP(noInfo, addr) }
+func (d *Direct) TCP(addr string) (net.Conn, error) { return d.ad.TCP(d.info, addr) }
+
+func (d *Direct) CheckUDP(addr string) error { return d.ad.CheckUDP(d.info, addr) }
 
 func (d *Direct) UDP(addr string) (engine.EgressUDP, error) {
-	c, err := d.ad.UDP(noInfo, addr)
+	c, err := d.ad.UDP(d.info, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +204,7 @@ func (s *stage) UDP(a *outbounds.AddrEx) (outbounds.UDPConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &udpConn{UDPConn: c, s: s}, nil
+	return &udpConn{UDPConn: c, s: s, info: a.Info}, nil
 }
 
 func isIP(host string) bool {
@@ -202,6 +217,7 @@ func isIP(host string) bool {
 type udpConn struct {
 	outbounds.UDPConn
 	s          *stage
+	info       *server.RequestInfo
 	quic       destblock.QUICGuard
 	reported   atomic.Bool // onBlock ran for this session
 	dnsMu      sync.Mutex
@@ -209,6 +225,9 @@ type udpConn struct {
 }
 
 func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
+	if a.Info == nil {
+		a.Info = c.info
+	}
 	if err := c.s.prepare(a); err != nil {
 		if err == errNameBlocked {
 			c.report()
@@ -222,7 +241,8 @@ func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
 			return len(b), nil
 		}
 	}
-	if a.Port == dnsPort {
+	// A longer datagram is no DNS query a resolver would take; it goes out unchecked rather than staying in the table.
+	if a.Port == dnsPort && len(b) <= maxDNSQueryBytes {
 		var msg dnsmessage.Message
 		if msg.Unpack(b) == nil && !msg.Response && len(msg.Questions) == 1 {
 			ip := a.ResolveInfo.IPv4
@@ -281,7 +301,11 @@ func (s *stage) prepare(a *outbounds.AddrEx) error {
 		}
 	} else {
 		var err error
-		if v4, v6, err = s.res.lookup(a.Host); err != nil {
+		user := ""
+		if a.Info != nil {
+			user = a.Info.AuthID
+		}
+		if v4, v6, err = s.res.lookup(a.Host, user); err != nil {
 			return fmt.Errorf("resolve %s: %w", a.Host, err)
 		}
 	}
@@ -301,17 +325,52 @@ func (s *stage) prepare(a *outbounds.AddrEx) error {
 	return nil
 }
 
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnat = netip.MustParsePrefix("100.64.0.0/10")
+	// Refused although Go calls them public: "this network", the carrier's own network, reserved class E, the address Azure
+	// answers its own machines on, Teredo, and local-use NAT64, where the place of the IPv4 address is the operator's choice
+	// (RFC 6052), so that nothing tells where such an address leads.
+	refused = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), cgnat, netip.MustParsePrefix("240.0.0.0/4"),
+		netip.MustParsePrefix("168.63.129.16/32"), netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("64:ff9b:1::/48")}
+	// IPv6 that leads to the IPv4 address it carries: the well-known NAT64 prefix and 6to4.
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
+)
+
+// embedded4 is the IPv4 address inside a NAT64 or 6to4 address.
+func embedded4(a netip.Addr) (netip.Addr, bool) {
+	b := a.As16()
+	switch {
+	case nat64.Contains(a):
+		return netip.AddrFrom4([4]byte(b[12:])), true
+	case sixToFour.Contains(a):
+		return netip.AddrFrom4([4]byte(b[2:6])), true
+	}
+	return netip.Addr{}, false
+}
+
+func public(a netip.Addr) bool {
+	if !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	for _, p := range refused {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	// NAT64 is how a node without IPv4 reaches IPv4 at all, so the address inside is judged, not the prefix.
+	v4, ok := embedded4(a)
+	return !ok || public(v4)
+}
 
 // vet returns ip when it is public unicast, else nil.
-// Documentation/benchmark ranges (192.0.2.0/24, 198.18.0.0/15) and NAT64 are not filtered.
+// Documentation/benchmark ranges (192.0.2.0/24, 198.18.0.0/15) are not filtered.
 func vet(ip net.IP) net.IP {
 	a, ok := netip.AddrFromSlice(ip)
 	if !ok {
 		return nil
 	}
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() || a.IsPrivate() || cgnat.Contains(a) {
+	if !public(a.Unmap()) {
 		return nil
 	}
 	return ip
@@ -375,7 +434,11 @@ func (s *selfAddrs) has(ip netip.Addr) bool {
 // vet is the package-level vet plus the own-address check.
 func (s *selfAddrs) vet(ip net.IP) net.IP {
 	ip = vet(ip)
-	if a, ok := netip.AddrFromSlice(ip); ok && s.has(a) {
+	a, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return nil
+	}
+	if v4, inside := embedded4(a.Unmap()); s.has(a) || inside && s.has(v4) {
 		return nil
 	}
 	return ip
@@ -385,6 +448,7 @@ func (s *selfAddrs) vet(ip net.IP) net.IP {
 // chains, retries, A+AAAA in parallel); only its transport is pointed at our server.
 type resolver struct {
 	servers func() []string
+	names   NameLookup // Names
 
 	mu    sync.Mutex
 	cache map[string]cacheEntry
@@ -395,7 +459,7 @@ type cacheEntry struct {
 	exp    time.Time
 }
 
-func (r *resolver) lookup(host string) (v4, v6 net.IP, err error) {
+func (r *resolver) lookup(host, user string) (v4, v6 net.IP, err error) {
 	key := strings.ToLower(strings.TrimSuffix(host, "."))
 	if key == "" {
 		return nil, nil, errors.New("empty host")
@@ -407,32 +471,58 @@ func (r *resolver) lookup(host string) (v4, v6 net.IP, err error) {
 		return e.v4, e.v6, nil
 	}
 
+	cacheKey := key
 	var ips []net.IPAddr
-	var servers []string
-	if r.servers != nil {
-		servers = r.servers()
+	if r.names != nil {
+		// What the servers say in its place is kept for this person only: one who is over the limits must not put the answer of
+		// the host's DNS, which may forge, into everybody's cache.
+		cacheKey = user + "\x00" + key
+		r.mu.Lock()
+		e, ok = r.cache[cacheKey]
+		r.mu.Unlock()
+		if ok && time.Now().Before(e.exp) {
+			return e.v4, e.v6, nil
+		}
+		addrs, known, on := r.names(key, user)
+		if known || !on {
+			cacheKey = key
+		}
+		if known {
+			if len(addrs) == 0 {
+				return nil, nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+			}
+			for _, addr := range addrs {
+				ips = append(ips, net.IPAddr{IP: net.IP(addr.AsSlice())})
+			}
+		}
 	}
-	if len(servers) == 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*perServerTimeout)
-		defer cancel()
-		ips, err = net.DefaultResolver.LookupIPAddr(ctx, key)
-		if isNotFound(err) {
-			if confirmed, confirmErr := lookupTCP(key, ""); confirmErr == nil && len(confirmed) > 0 {
-				ips, err = confirmed, nil
-			} else {
-				for _, server := range []string{"9.9.9.9:53", "1.1.1.1:53"} {
-					if confirmed, confirmErr := lookupTCP(key, server); confirmErr == nil && len(confirmed) > 0 {
-						ips, err = confirmed, nil
-						break
+	if ips == nil {
+		var servers []string
+		if r.servers != nil {
+			servers = r.servers()
+		}
+		if len(servers) == 0 {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*perServerTimeout)
+			defer cancel()
+			ips, err = net.DefaultResolver.LookupIPAddr(ctx, key)
+			if isNotFound(err) {
+				if confirmed, confirmErr := lookupTCP(key, ""); confirmErr == nil && len(confirmed) > 0 {
+					ips, err = confirmed, nil
+				} else {
+					for _, server := range []string{"9.9.9.9:53", "1.1.1.1:53"} {
+						if confirmed, confirmErr := lookupTCP(key, server); confirmErr == nil && len(confirmed) > 0 {
+							ips, err = confirmed, nil
+							break
+						}
 					}
 				}
 			}
+		} else {
+			ips, err = lookupVia(servers, key)
 		}
-	} else {
-		ips, err = lookupVia(servers, key)
-	}
-	if err != nil {
-		return nil, nil, err
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	for _, ia := range ips {
 		a, ok := netip.AddrFromSlice(ia.IP)
@@ -456,7 +546,7 @@ func (r *resolver) lookup(host string) (v4, v6 net.IP, err error) {
 	if len(r.cache) >= cacheMax {
 		r.cache = map[string]cacheEntry{}
 	}
-	r.cache[key] = cacheEntry{v4, v6, time.Now().Add(cacheTTL)}
+	r.cache[cacheKey] = cacheEntry{v4, v6, time.Now().Add(cacheTTL)}
 	r.mu.Unlock()
 	return v4, v6, nil
 }
@@ -549,7 +639,7 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 		}
 		return netip.Addr{}, fmt.Errorf("%s is not an IPv4 address", host)
 	}
-	v4, _, err := (&resolver{servers: func() []string { return servers }, cache: map[string]cacheEntry{}}).lookup(host)
+	v4, _, err := (&resolver{servers: func() []string { return servers }, cache: map[string]cacheEntry{}}).lookup(host, "")
 	if err != nil {
 		return netip.Addr{}, err
 	}
@@ -563,10 +653,12 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 // dnsPort is the DNS port the NXDOMAIN check watches; a variable only so tests can use an unprivileged port.
 var dnsPort uint16 = 53
 
-// A session keeps at most maxDNSQueries queries waiting for an answer; one unanswered for dnsQueryTTL is dropped first.
+// A session keeps at most maxDNSQueries queries of at most maxDNSQueryBytes waiting for an answer, some 50 KiB; one
+// unanswered for dnsQueryTTL is dropped first. A stub resolver has a handful on one socket at a time.
 const (
-	maxDNSQueries = 256
-	dnsQueryTTL   = 10 * time.Second
+	maxDNSQueries    = 32
+	maxDNSQueryBytes = 1232 // the EDNS size resolvers agree on; a real query is far below it
+	dnsQueryTTL      = 10 * time.Second
 )
 
 type dnsQuery struct {
@@ -588,7 +680,8 @@ type tcpDNSKey struct {
 var tcpDNSDown = struct {
 	sync.Mutex
 	entries map[tcpDNSKey]time.Time
-}{entries: make(map[tcpDNSKey]time.Time)}
+	probing map[tcpDNSKey]bool
+}{entries: make(map[tcpDNSKey]time.Time), probing: make(map[tcpDNSKey]bool)}
 
 const tcpDNSDownFor = 5 * time.Minute
 
@@ -613,6 +706,39 @@ func markTCPDNSDown(key tcpDNSKey) {
 		}
 	}
 	tcpDNSDown.entries[key] = now.Add(tcpDNSDownFor)
+}
+
+// rootNS asks for the name servers of the root, which any resolver answers at once.
+var rootNS = []byte{0x6d, 0x67, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1}
+
+// probeTCP marks a server down when it does not answer the node's own question over TCP. A check that failed for a
+// client's name proves nothing about the server: the owner of that name decides how long its answer takes, and the mark
+// holds for everyone who asks this server.
+func (s *stage) probeTCP(key tcpDNSKey, server outbounds.AddrEx) {
+	tcpDNSDown.Lock()
+	busy := tcpDNSDown.probing[key]
+	tcpDNSDown.probing[key] = true
+	tcpDNSDown.Unlock()
+	if busy {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, err := ExchangeTCP(ctx, s.tcpTo(server), key.server, rootNS); err != nil {
+			markTCPDNSDown(key)
+		}
+		tcpDNSDown.Lock()
+		delete(tcpDNSDown.probing, key)
+		tcpDNSDown.Unlock()
+	}()
+}
+
+// tcpTo dials server through this egress whatever address it is asked for.
+func (s *stage) tcpTo(server outbounds.AddrEx) tcpDialFunc {
+	return func(string) (net.Conn, error) {
+		return s.TCP(&outbounds.AddrEx{Host: server.Host, Port: server.Port})
+	}
 }
 
 type tcpDialFunc func(string) (net.Conn, error)
@@ -644,15 +770,14 @@ func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
 	if tcpDNSIsDown(key) {
 		return n, from, err
 	}
-	// ponytail: the check is synchronous. A resolver that fails over TCP costs one stall of at most 1 s per 5 minutes (the
-	// negative cache); one that answers costs a TCP round trip per NXDOMAIN. Make delivery async if that is ever measured.
+	// ponytail: the check is synchronous. A resolver that fails over TCP costs stalls of at most 1 s until the probe has
+	// marked it, then none for 5 minutes; one that answers costs a TCP round trip per NXDOMAIN. Make delivery async if
+	// that is ever measured.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	answer, e := ExchangeTCP(ctx, tcpDialFunc(func(string) (net.Conn, error) {
-		return c.s.TCP(&outbounds.AddrEx{Host: from.Host, Port: from.Port})
-	}), key.server, query.wire)
+	answer, e := ExchangeTCP(ctx, c.s.tcpTo(*from), key.server, query.wire)
 	if e != nil {
-		markTCPDNSDown(key)
+		c.s.probeTCP(key, *from)
 		return n, from, err
 	}
 	var msg, request dnsmessage.Message

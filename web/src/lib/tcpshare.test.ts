@@ -72,7 +72,10 @@ describe("the warnings of a profile that does stand beside another", () => {
     expect(plain[0]).toContain("443");
     expect(restarts[0]!.length).toBeGreaterThan(plain[0]!.length); // who restarts is added when the panel says so
     expect(faces[0]).toContain("Other site");
-    for (const text of [...plain, ...restarts, ...faces]) expect(text).not.toMatch(/[{}]/);
+    const lost = portNotes(t, [{ code: "share_default_lost", params: { node: "de1", port: "443", profiles: "Other site, Telegram" } }]);
+    expect(lost[0]).toContain("Other site, Telegram");
+    expect(dict(lang)["approval.value.warn.share_default_lost"]).toBeTruthy();
+    for (const text of [...plain, ...restarts, ...faces, ...lost]) expect(text).not.toMatch(/[{}]/);
     expect(dict(lang)["approval.value.warn.tcp_port_shared"]).toBeTruthy();
     expect(dict(lang)["approval.value.warn.share_two_faces"]).toBeTruthy();
     expect(dict(lang)["approval.fact.sni"]).toBeTruthy();

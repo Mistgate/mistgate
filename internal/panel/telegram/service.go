@@ -3,9 +3,10 @@
 // site and takes no inbound webhook), sendMessage for everything else.
 //
 // What goes out is decided by the callers (cmd/mistgate wires them): health alert transitions, a new panel release, agents
-// behind a release, a failed backup, an MCP plan waiting for the owner, an AWG kernel build that failed, and sign-in
+// behind a release, an MCP plan waiting for the owner, an AWG kernel build that failed, and sign-in
 // security events. This package owns the how: who receives it by role, never the same open alert twice, bursts coalesced
-// into one message, retries with backoff and Telegram's retry_after, and a clean stop.
+// into one message, retries with backoff and Telegram's retry_after, and a clean stop. What Telegram could not be given stays in
+// memory and is tried again; a restart of the panel forgets it, and an alert already open is not announced a second time.
 package telegram
 
 import (
@@ -18,6 +19,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +28,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 	"github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -39,6 +42,9 @@ const (
 
 	linkCodeTTL   = 10 * time.Minute
 	maxPending    = 200
+	queueKeep     = 24 * time.Hour // how long a message Telegram cannot be given waits (an open alert's waits while it is open)
+	retryFirst    = time.Minute    // the pause after a round that left something unsent, doubled up to retryCap
+	retryCap      = 5 * time.Minute
 	minSeverity   = 2 // warning and up; info-level alerts are never sent
 	maxMessage    = 3500
 	ipSeenFor     = 30 * 24 * time.Hour
@@ -80,7 +86,7 @@ type Config struct {
 	Window      time.Duration // how long a burst is gathered into one message; default 30 s
 	PollTimeout int           // getUpdates long-poll seconds; default 30
 	RetryBase   time.Duration // first wait after a failed send, doubled each time; default 2 s
-	RetryMax    int           // sends tried before a message is dropped; default 6
+	RetryMax    int           // sends tried in one round before the message waits for the next; default 6
 	WatchEvery  time.Duration // release / agent check period; default 5 min
 	WatchFirst  time.Duration // first check after Run starts; default 1 min
 	// UserBotTestEvery is the minimum interval between the owner's tests of the people's bot; default 10 s. It stays a Go default,
@@ -102,8 +108,10 @@ type Service struct {
 	log   *slog.Logger
 	now   func() time.Time
 
+	flushMu    sync.Mutex // one flush at a time (the edge starts one after many a response): messages keep their order
 	mu         sync.Mutex
 	pending    []item
+	sending    bool                 // a flush holds items it took from pending
 	announcing map[string]struct{}  // watcher notices queued or being delivered
 	open       map[string]time.Time // health alerts announced as open and not yet resolved
 	seenIP     map[string]time.Time // admin id + address -> last sign-in seen from it
@@ -134,6 +142,11 @@ type item struct {
 	text          func(l L, brand string) string
 	noticeKey     string
 	noticeVersion string
+	at            time.Time // when it was queued
+	// alert is the key of the health alert the line speaks of ("" for anything else, and for the alerts that are told once a day);
+	// ends marks the line about its end, silent an end that says nothing and only takes back what still waits.
+	alert        string
+	ends, silent bool
 }
 
 func (it item) noticeID() string {
@@ -168,6 +181,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{}
 	}
+	cfg.HTTPClient = httpheaders.Redirects(cfg.HTTPClient, httpheaders.SameHost) // the bot token is in the URL
 	for p, d := range map[*time.Duration]time.Duration{&cfg.Window: 30 * time.Second, &cfg.RetryBase: 2 * time.Second, &cfg.WatchEvery: 5 * time.Minute, &cfg.WatchFirst: time.Minute} {
 		if *p <= 0 {
 			*p = d
@@ -634,19 +648,72 @@ func (s *Service) nodeName(ctx context.Context, id string) string {
 
 func (s *Service) enqueue(it item) {
 	s.mu.Lock()
-	if len(s.pending) >= maxPending {
-		if id := s.pending[0].noticeID(); id != "" {
-			delete(s.announcing, id)
-		}
-		s.pending = s.pending[1:]
-	}
+	it.at = s.now()
 	s.pending = append(s.pending, it)
+	s.settleLocked()
 	s.mu.Unlock()
 	select {
 	case s.notify <- struct{}{}:
 	default:
 	}
 	s.flushAfterResponse() // the edge has no send loop; a no-op on the VPS
+}
+
+// takeBack drops what still waits about an alert that ended with nothing to say. A flush that is out with the items gets a
+// silent line to meet them when it puts them back.
+func (s *Service) takeBack(alert string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pending = append(s.pending, item{to: everyone, alert: alert, ends: true, silent: true, at: s.now(), text: func(L, string) string { return "" }})
+	s.settleLocked()
+	if n := len(s.pending); !s.sending && n > 0 && s.pending[n-1].silent && s.pending[n-1].alert == alert {
+		s.pending = s.pending[:n-1]
+	}
+}
+
+// settleLocked keeps the queue true to the alerts it speaks of (s.mu is held):
+//   - a later opening of an alert, or a silent end, replaces what still waits about it;
+//   - an end gives the opening still waiting its own age: the two are sent or dropped together, "resolved" never without "broken";
+//   - what has waited queueKeep is dropped, but not the opening of an alert that is still open (VPS only: on the edge another
+//     isolate may hear the end, so nothing is kept for ever);
+//   - over maxPending the oldest goes, with everything about the same alert.
+func (s *Service) settleLocked() {
+	now := s.now()
+	replaced, ended := map[string]bool{}, map[string]time.Time{}
+	kept := make([]item, 0, len(s.pending))
+	for i := len(s.pending) - 1; i >= 0; i-- { // newest first
+		it := s.pending[i]
+		open := false
+		if it.alert != "" {
+			switch {
+			case replaced[it.alert]:
+				continue
+			case it.silent:
+				replaced[it.alert] = true
+			case it.ends:
+				ended[it.alert] = it.at
+			default:
+				replaced[it.alert] = true
+				if at, ok := ended[it.alert]; ok {
+					it.at = at
+				} else {
+					open = !s.cfg.Edge
+				}
+			}
+		}
+		if !open && now.Sub(it.at) >= queueKeep {
+			delete(s.announcing, it.noticeID())
+			continue
+		}
+		kept = append(kept, it)
+	}
+	slices.Reverse(kept)
+	for len(kept) > maxPending { // ponytail: an end that comes after its opening was pushed out goes alone
+		old := kept[0]
+		delete(s.announcing, old.noticeID())
+		kept = slices.DeleteFunc(kept[1:], func(it item) bool { return old.alert != "" && it.alert == old.alert })
+	}
+	s.pending = kept
 }
 
 func (s *Service) enqueueNotice(key, version string, it item) {
@@ -705,8 +772,8 @@ func (s *Service) AlertTransition(a store.HealthAlert, resolved bool) {
 	if (a.Kind == "scheduled_check" || a.Kind == "scheduled_task_failing") && a.Params["telegram"] != "1" {
 		return
 	}
+	key := a.Kind + "/" + a.NodeID + "/" + a.Subject
 	if !s.cfg.Edge { // on the edge the alert row and the health-eval lease decide; a per-isolate map would drop a re-open
-		key := a.Kind + "/" + a.NodeID + "/" + a.Subject
 		s.mu.Lock()
 		now := s.now()
 		s.pruneOpenLocked(now)
@@ -721,15 +788,19 @@ func (s *Service) AlertTransition(a store.HealthAlert, resolved bool) {
 		}
 		s.mu.Unlock()
 	}
+	// a person is told once a day: the end of a quiet day is not a second message, and the opening is news like any other
+	daily := a.Kind == "torrent" || a.Kind == "device_limit"
 	if resolved {
+		silent := a.MutedUntil.After(s.now())
 		switch a.Resolution {
-		case "superseded", "accepted", "node_retired":
+		case "superseded", "accepted", "node_retired", "dismissed":
+			silent = true
+		}
+		if daily {
 			return
 		}
-		if a.Kind == "torrent" || a.Kind == "device_limit" {
-			return // a person is told once a day: the end of a quiet day is not a second message
-		}
-		if a.MutedUntil.After(s.now()) {
+		if silent {
+			s.takeBack(key)
 			return
 		}
 	}
@@ -738,34 +809,16 @@ func (s *Service) AlertTransition(a store.HealthAlert, resolved bool) {
 	}
 	node := s.nodeName(context.Background(), a.NodeID)
 	adminURL := s.cfg.AdminURL
-	s.enqueue(item{to: everyone, text: func(l L, _ string) string {
+	it := item{to: everyone, text: func(l L, _ string) string {
 		if resolved {
 			return alertResolved(l, a, node)
 		}
 		return alertOpened(l, a, node, adminURL)
-	}})
-}
-
-// BackupFailed announces a failed backup once; the next one that works resolves it. The scheduler retries with a growing
-// wait, and every retry that fails again would otherwise be a message.
-func (s *Service) BackupFailed(code string) {
-	if s.openOnce("backup") {
-		return
+	}}
+	if !daily {
+		it.alert, it.ends = key, resolved
 	}
-	adminURL := s.cfg.AdminURL
-	s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return backupFailedText(l, code, adminURL) }})
-}
-
-// BackupOK resolves a failure that was announced.
-func (s *Service) BackupOK() {
-	s.mu.Lock()
-	s.pruneOpenLocked(s.now())
-	_, was := s.open["backup"]
-	delete(s.open, "backup")
-	s.mu.Unlock()
-	if was {
-		s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return backupRecoveredText(l) }})
-	}
+	s.enqueue(it)
 }
 
 // PlanWaiting announces an MCP plan that waits for the owner's approval: the owner only, with a link to the screen where the
@@ -941,20 +994,31 @@ func (s *Service) WatchTick(ctx context.Context, now time.Time) {
 
 // ---- sending
 
-// sendLoop gathers a burst (the first queued item opens a Window) and sends it as one message per chat.
+// sendLoop gathers a burst (the first queued item opens a Window) and sends it as one message per chat. What could not be sent
+// is tried again after a growing pause, or with the next news.
 func (s *Service) sendLoop(ctx context.Context) {
+	var pause time.Duration // 0: nothing waits for another try
 	for {
-		select {
-		case <-ctx.Done():
+		if pause == 0 {
+			select {
+			case <-ctx.Done():
+				s.finalFlush(ctx)
+				return
+			case <-s.notify:
+			}
+		} else if !s.wait(ctx, pause, s.notify) {
 			s.finalFlush(ctx)
 			return
-		case <-s.notify:
 		}
 		if !s.sleepPlain(ctx, s.cfg.Window) {
 			s.finalFlush(ctx)
 			return
 		}
-		s.flush(ctx)
+		if s.flush(ctx) {
+			pause = min(max(2*pause, retryFirst), retryCap)
+		} else {
+			pause = 0
+		}
 	}
 }
 
@@ -981,32 +1045,39 @@ func (s *Service) finalFlush(ctx context.Context) {
 	s.flush(fctx)
 }
 
-func (s *Service) flush(ctx context.Context) {
+// flush sends what is queued; true: something is left to try again.
+func (s *Service) flush(ctx context.Context) (retry bool) {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
 	s.mu.Lock()
+	s.settleLocked()
 	items := s.pending
 	s.pending = nil
+	s.sending = len(items) > 0
 	s.mu.Unlock()
 	if len(items) == 0 {
-		return
+		return false
 	}
+	defer func() {
+		s.mu.Lock()
+		s.sending = false
+		s.mu.Unlock()
+	}()
 	tok, ok := s.token(ctx)
 	if !ok {
 		var retained map[string]struct{}
-		if ctx.Err() != nil {
-			retained = s.requeueUndelivered(items, nil, nil)
+		// no bot: nobody to tell, the queue is dropped; a read that failed keeps it
+		if _, err := s.st.TelegramBot(ctx); !errors.Is(err, store.ErrNotFound) || ctx.Err() != nil {
+			retained, retry = s.requeueUndelivered(items, nil, nil), true
 		}
 		s.finishNotices(items, retained)
-		return
+		return retry
 	}
 	links, err := s.st.TelegramLinks(ctx)
 	if err != nil {
 		s.log.Warn("telegram: read links", "code", "telegram_links_read_failed", "err", err)
-		var retained map[string]struct{}
-		if ctx.Err() != nil {
-			retained = s.requeueUndelivered(items, nil, nil)
-		}
-		s.finishNotices(items, retained)
-		return
+		s.finishNotices(items, s.requeueUndelivered(items, nil, nil))
+		return true
 	}
 	l, brand := s.panel(ctx)
 	finished := make([]map[string]struct{}, len(items))
@@ -1020,7 +1091,7 @@ func (s *Service) flush(ctx context.Context) {
 		if ctx.Err() != nil {
 			retained := s.requeueUndelivered(items, links, finished)
 			s.finishNotices(items, retained)
-			return
+			return true
 		}
 		if !link.Enabled {
 			continue
@@ -1049,18 +1120,17 @@ func (s *Service) flush(ctx context.Context) {
 			if ctx.Err() != nil {
 				retained := s.requeueUndelivered(items, links, finished)
 				s.finishNotices(items, retained)
-				return
+				return true
 			}
 			result := s.deliver(ctx, tok, link.ChatID, msg.text)
-			switch result {
-			case deliveryCanceled:
+			if result == deliveryCanceled {
 				retained := s.requeueUndelivered(items, links, finished)
 				s.finishNotices(items, retained)
-				return
-			case deliveryGaveUp:
-				if s.cfg.Edge {
-					continue // the next tick tries again; a VPS drops it
-				}
+				return true
+			}
+			if result == deliveryGaveUp {
+				retry = true
+				break // the rest of this chat waits too: a later line never overtakes an earlier one
 			}
 			for _, lineIndex := range msg.lineIndexes {
 				for _, itemIndex := range lineItems[lineIndex] {
@@ -1072,11 +1142,8 @@ func (s *Service) flush(ctx context.Context) {
 			}
 		}
 	}
-	var retained map[string]struct{}
-	if s.cfg.Edge {
-		retained = s.requeueUndelivered(items, links, finished)
-	}
-	s.finishNotices(items, retained)
+	s.finishNotices(items, s.requeueUndelivered(items, links, finished))
+	return retry
 }
 
 func (s *Service) requeueUndelivered(items []item, links []store.TelegramLinkRow, finished []map[string]struct{}) map[string]struct{} {
@@ -1113,10 +1180,8 @@ func (s *Service) requeueUndelivered(items []item, links []store.TelegramLinkRow
 		return retained
 	}
 	s.mu.Lock()
-	pending := make([]item, 0, len(remaining)+len(s.pending))
-	pending = append(pending, remaining...)
-	pending = append(pending, s.pending...)
-	s.pending = pending
+	s.pending = append(remaining, s.pending...)
+	s.settleLocked() // what was queued while these were on their way may replace them
 	s.mu.Unlock()
 	for _, it := range remaining {
 		if id := it.noticeID(); id != "" {
@@ -1162,13 +1227,13 @@ type deliveryResult uint8
 const (
 	deliverySent    deliveryResult = iota
 	deliveryRefused                // a 4xx or a refused token: retrying cannot help, dropped on both editions
-	deliveryGaveUp                 // retries used up: dropped on the VPS, requeued on the edge
+	deliveryGaveUp                 // retries used up: it goes back to the queue
 	deliveryCanceled
 )
 
 // deliver sends one message, trying again after a network failure or a server error with a doubling wait, and after 429 for
 // as long as Telegram asks. A chat that cannot be written to (the user blocked the bot) or a refused token ends it at once
-// (deliveryRefused); when the retries are used up the edge keeps the message for the next tick (deliveryGaveUp).
+// (deliveryRefused); when the retries are used up the caller keeps the message for a later round (deliveryGaveUp).
 func (s *Service) deliver(ctx context.Context, tok vault.Redacted, chat int64, text string) deliveryResult {
 	wait := s.cfg.RetryBase
 	attempt := 1
@@ -1218,7 +1283,6 @@ retry:
 			attempt++
 		}
 	}
-	s.log.Warn("telegram: message dropped after retries", "code", "telegram_message_dropped")
 	return deliveryGaveUp
 }
 

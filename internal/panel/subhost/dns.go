@@ -39,6 +39,12 @@ func (s *Service) checkDNS(ctx context.Context, n store.NodeRow, domain string) 
 	return s.compareDNS(ctx, addrs, domain, true), nil
 }
 
+// CheckDNS is checkDNS for the subscription mirrors (mirror.Admin): the name of one leads to its node in the same way.
+func (s *Service) CheckDNS(ctx context.Context, n store.NodeRow, name string) (matches bool, found, expected []string, err error) {
+	c, err := s.checkDNS(ctx, n, name)
+	return c.matches, c.found, c.expected, err
+}
+
 // addressesOf is a server's address as given (an IP, or a name that is resolved).
 func (s *Service) addressesOf(ctx context.Context, address string) []netip.Addr {
 	if a, err := netip.ParseAddr(strings.Trim(address, "[]")); err == nil {

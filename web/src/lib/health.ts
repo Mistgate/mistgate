@@ -1123,6 +1123,8 @@ export function manualSteps(i: DoctorItem): ManualStep[] {
       return p.hint === "no_nft" ? [{ text: "hl.manual.nftables", command: "apt-get install -y nftables" }] : [];
     case "dstate_tasks":
       return [{ text: "hl.manual.reboot" }];
+    case "node_resolver": // an agent that cannot restart the resolver alone
+      return i.fixId || i.status !== DoctorStatus.FAIL ? [] : [{ text: "hl.manual.node_resolver", command: "systemctl restart mistgate-node" }];
     case "cert_expiry":
       return p.inbound_id ? [{ text: "hl.manual.cert", open: { tab: "profiles", label: "hl.alerts.openProfiles" } }] : [];
     case "reality_target":

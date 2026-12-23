@@ -13,11 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mistgate/mistgate/edge/d1driver"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
@@ -103,6 +105,7 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 		Remote: remote, AfterResponse: runner.Run, ProposalAPI: proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
+		SubMirrorAPI:  mirrorrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -171,9 +174,9 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	// the signal batch, the active alerts, the interval setting, the update rollout and the country settings. Telegram's pending
 	// code check adds one read on every tick, and so do the check for a chat of a person, the check for a draft that waits for the owner (or a card that is open) and the check for a notice to a person that is due. The updates job adds the active rollout read, and its history prune at minute 17.
 	// The evaluator pass reads both external-source settings in one batched call, even while those sources are off. The proposals
-	// work adds its read of the proposals that apply, and the retention one prune of the proposals that ended 90 days ago.
-	if got := retentionCounts.Get("sequentialQueries").Int(); got != 44 {
-		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 44 (5 tick + 2 updates + Telegram code check + people's chat check + incident work check + drafts check + app texts check + people's notices check + one cheburcheck and one bsbord settings read + 21 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count and the proposals prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
+	// work adds its read of the proposals that apply, and the retention one prune of the proposals that ended 90 days ago and one of the resolver counters older than 48 hours.
+	if got := retentionCounts.Get("sequentialQueries").Int(); got != 45 {
+		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 45 (5 tick + 2 updates + Telegram code check + people's chat check + incident work check + drafts check + app texts check + people's notices check + one cheburcheck and one bsbord settings read + 22 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count, the proposals prune and the resolver counters prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
 	}
 	// Three batches: the node-down sweep's live read (every tick), the evaluator's signal batch and the daily rollup; the
 	// prunes are single statements.
@@ -262,6 +265,7 @@ func TestCronConcurrentTicksShareOneCountryRound(t *testing.T) {
 		Remote: &cronTestRemote{}, AfterResponse: afterResponse, ProposalAPI: proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
+		SubMirrorAPI:  mirrorrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -359,5 +363,32 @@ func awaitCronPromise(t *testing.T, promise js.Value) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("cron waitUntil did not resolve")
+	}
+}
+
+// The timer that starts after-response work is set in whichever invocation is running, which may be one that is about to
+// end: the shell is handed a promise that settles when the timer has fired.
+func TestAfterResponseStartIsHandedToTheShell(t *testing.T) {
+	var kept []js.Value
+	keep := js.FuncOf(func(_ js.Value, args []js.Value) any { kept = append(kept, args[0]); return nil })
+	js.Global().Set("mgKeepAlive", keep)
+	t.Cleanup(func() { js.Global().Delete("mgKeepAlive"); keep.Release() })
+
+	runner := newEdgeTaskRunner()
+	started := make(chan struct{})
+	runner.Run(func() { close(started) })
+	runner.release()
+	if len(kept) != 1 {
+		t.Fatalf("the shell was handed %d promises, want one", len(kept))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := d1driver.Await(ctx, kept[0]); err != nil {
+		t.Fatalf("the promise of the start: %v", err)
+	}
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("the work did not start")
 	}
 }

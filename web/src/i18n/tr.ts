@@ -55,9 +55,13 @@ import { tr as aspageTr } from "./aspage";
 import { tr as nodeshareTr } from "./nodeshare";
 import { tr as channelTr } from "./channel";
 import { tr as countrynowTr } from "./countrynow";
+import { tr as dnspageTr } from "./dnspage";
 import { tr as sniTr } from "./sni";
 import { tr as peoplenotifyTr } from "./peoplenotify";
 import { tr as guardTr } from "./guard";
+import { tr as nodepresetTr } from "./nodepreset";
+import { tr as resolverTr } from "./resolver";
+import { tr as adblockTr } from "./adblock";
 import { tr as overviewTr } from "./overview";
 import { tr as windowsTr } from "./windows";
 import { tr as nodepageTr } from "./nodepage";
@@ -71,6 +75,7 @@ import { tr as usersextraTr } from "./usersextra";
 import { tr as decoysitesTr } from "./decoysites";
 import { tr as planwordsTr } from "./planwords";
 import { tr as profilespageTr } from "./profilespage";
+import { tr as profileversionsTr } from "./profileversions";
 import { tr as healthpageTr } from "./healthpage";
 import { tr as reachpageTr } from "./reachpage";
 import { tr as updatespageTr } from "./updatespage";
@@ -279,9 +284,17 @@ const core: CoreMessages = {
   "err.stale_version": "Profil başka bir sekmede değiştirildi. Sayfayı yenile.",
   "err.stale_inbound": "Sunucunun ayarları az önce başka bir yerde değiştirildi. Liste yenilendi: kontrol et ve değişikliği tekrarla.",
   "err.stale_user": "Bu kişi az önce başka bir yerde değiştirildi (kapatıldı, uzatıldı veya düzenlendi). Sayfayı yenile, kişiyi kontrol et ve değişikliği tekrarla.",
+  "err.resolver_rule_invalid": "{domain} bir site adı değil. example.com gibi yaz.",
+  "err.resolver_rules_too_many": "Bir listede en fazla 1000 site olabilir.",
+  "err.resolver_rules_stale": "Kurallar başka bir yerde değiştirildi. Sayfayı yenile.",
+  "err.adblock_retry_too_soon": "Listeler az önce yeniden denendi. Bir dakika bekle.",
+  "err.adblock_domain_invalid": "Bu bir site adı değil. example.com gibi yaz.",
+  "err.adblock_list_not_ready": "Henüz hiçbir liste indirilmedi.",
+  "err.adblock_check_busy": "Başka bir denetim sürüyor. Biraz sonra yeniden dene.",
   "err.node_offline": "Düğümle bağlantı yok. Ajan geri gelince yeniden dene.",
   "err.agent_too_old": "Düğümdeki ajan bunun için çok eski. Güncellemeler sayfasından güncelle.",
   "err.node_retired": "Düğüm kullanımdan kaldırıldı.",
+  "err.node_resolver_country_unconfirmed": "Düğüm Rusya’da: çözümleyicisini açmak istediğini onayla.",
   "err.sub_address_missing": "Abonelik adresi henüz hazır değil. Ayarlar → Alan adları bölümünü kontrol et.",
   "err.preset_is_default": "Bu varsayılan ön ayar. Önce başka birini varsayılan yap.",
   "err.preset_builtin": "Yerleşik ön ayar silinemez.",
@@ -334,4 +347,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "IP adresi için Let’s Encrypt sertifikası henüz yok: bir alan adı ya da kendi imzalı sertifikayı seç",
 };
 
-export const tr: Messages = { ...core, ...opsTr, ...usersTr, ...securityTr, ...profilesTr, ...subsTr, ...healthTr, ...updatesTr, ...awgTr, ...warpTr, ...integrationsTr, ...telegramTr, ...portsTr, ...editionTr, ...checksTr, ...decoyTr, ...bulkTr, ...countryTr, ...probesTr, ...connectionsTr, ...journalTr, ...relayTr, ...waysTr, ...tgproxyTr, ...clientcompatTr, ...protocolsTr, ...aiTr, ...graphTr, ...waysgraphTr, ...fleetmapTr, ...observabilityTr, ...debugTr, ...resourcesTr, ...tasksTr, ...followupTr, ...osupdatesTr, ...fleetuiTr, ...clientlogsTr, ...trusttunnelTr, ...dnstunnelTr, ...mistTr,...tcpshareTr, ...subhostTr, ...shellTr, ...overviewTr, ...nodesviewTr, ...windowsTr, ...nodepageTr, ...userslistTr, ...userspageTr, ...usersgroupTr, ...usersextraTr, ...decoysitesTr, ...planwordsTr, ...nodeswaysTr, ...nodewaysTr, ...profilespageTr, ...healthpageTr, ...reachpageTr, ...profilesrvTr, ...profilenewTr, ...subspnTr, ...subshxTr, ...subsrtTr, ...subsdnsTr, ...updatespageTr, ...settingspageTr, ...aipageTr, ...igpageTr, ...igregTr, ...aspageTr, ...nodeshareTr, ...channelTr, ...countrynowTr, ...sniTr, ...peoplenotifyTr, ...guardTr };
+export const tr: Messages = { ...core, ...opsTr, ...usersTr, ...securityTr, ...profilesTr, ...subsTr, ...healthTr, ...updatesTr, ...awgTr, ...warpTr, ...integrationsTr, ...telegramTr, ...portsTr, ...editionTr, ...checksTr, ...decoyTr, ...bulkTr, ...countryTr, ...probesTr, ...connectionsTr, ...journalTr, ...relayTr, ...waysTr, ...tgproxyTr, ...clientcompatTr, ...protocolsTr, ...aiTr, ...graphTr, ...waysgraphTr, ...fleetmapTr, ...observabilityTr, ...debugTr, ...resourcesTr, ...tasksTr, ...followupTr, ...osupdatesTr, ...fleetuiTr, ...clientlogsTr, ...trusttunnelTr, ...dnstunnelTr, ...mistTr,...tcpshareTr, ...subhostTr, ...shellTr, ...overviewTr, ...nodesviewTr, ...windowsTr, ...nodepageTr, ...userslistTr, ...userspageTr, ...usersgroupTr, ...usersextraTr, ...decoysitesTr, ...planwordsTr, ...nodeswaysTr, ...nodewaysTr, ...profilespageTr, ...profileversionsTr, ...healthpageTr, ...reachpageTr, ...profilesrvTr, ...profilenewTr, ...subspnTr, ...subshxTr, ...subsrtTr, ...subsdnsTr, ...updatespageTr, ...settingspageTr, ...aipageTr, ...igpageTr, ...igregTr, ...aspageTr, ...nodeshareTr, ...channelTr, ...countrynowTr, ...sniTr, ...peoplenotifyTr, ...guardTr, ...dnspageTr, ...resolverTr, ...nodepresetTr, ...adblockTr };

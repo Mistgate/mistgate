@@ -55,7 +55,7 @@ const page = (id: string, words: string): Place => ({
   words,
   go: { to: "/settings/$section", params: { section: id } },
 });
-const tab = (section: "subscriptions" | "health", id: string, label: MessageKey, words: string, first: boolean): Place => ({
+const tab = (section: "subscriptions" | "dns" | "health", id: string, label: MessageKey, words: string, first: boolean): Place => ({
   id: `${section}-${id}`,
   label,
   crumb: `nav.${section}`,
@@ -63,13 +63,14 @@ const tab = (section: "subscriptions" | "health", id: string, label: MessageKey,
   go: { to: `/${section}`, search: first ? {} : { tab: id } },
 });
 
-// Every menu section, the Settings pages and the parts of Integrations, Subscriptions and Health.
+// Every menu section, the Settings pages and the parts of Integrations, Subscriptions, DNS and Health.
 export const places: readonly Place[] = [
   { id: "overview", label: "nav.overview", words: "главная home dashboard 首页 总览 仪表盘", go: { to: "/" } },
   { id: "nodes", label: "nav.nodes", words: "серверы флот servers fleet 节点 服务器 集群 主机", go: { to: "/nodes" } },
   { id: "users", label: "nav.users", words: "люди друзья группы people friends groups 用户 人员 朋友 分组 群组", go: { to: "/users" } },
   { id: "profiles", label: "nav.profiles", words: "протоколы protocols 协议 协议配置 配置 入站", go: { to: "/profiles" } },
   { id: "subscriptions", label: "nav.subscriptions", words: "ссылки links 订阅 链接 订阅链接", go: { to: "/subscriptions" } },
+  { id: "dns", label: "nav.dns", words: "днс резолвер resolver 域名解析 解析器", go: { to: "/dns" } },
   { id: "decoys", label: "nav.decoys", words: "ширма сайт заглушка маскировка decoy site masquerade cover 伪装 网站 伪装站点", go: { to: "/decoys" } },
   { id: "health", label: "nav.health", words: "健康 状态 监控 告警 检测", go: { to: "/health" } },
   {
@@ -96,7 +97,9 @@ export const places: readonly Place[] = [
   tab("subscriptions", "rules", "subs.tab.rules", "правила user-agent rules 规则 下发规则", false),
   tab("subscriptions", "texts", "subs.tab.texts", "тексты названия texts names 文本 名称 显示名称", false),
   tab("subscriptions", "page", "subs.tab.page", "страница друга page 页面 用户页面 订阅页面", false),
-  tab("subscriptions", "dns", "subs.tab.dns", "днс пресеты presets 预设 解析 分流", false),
+  tab("dns", "presets", "dn.tab.presets", "днс пресеты сплит presets split 预设 解析 分流", true),
+  tab("dns", "resolver", "dn.tab.resolver", "днс резолвер ноды состояние версия resolver nodes state 解析器 节点 状态", false),
+  tab("dns", "blocking", "dn.tab.blocking", "днс реклама трекеры списки домен правила ads adblock trackers lists domain rules 广告 拦截 跟踪 规则 域名", false),
   tab("health", "alerts", "hl.tab.alerts", "алерты проблемы alerts problems 告警 警报 问题", true),
   tab("health", "checks", "hl.tab.checks", "проверки checks 检测 检查 探测", false),
   tab("health", "doctor", "hl.tab.doctor", "доктор doctor 诊断 医生", false),

@@ -25,6 +25,8 @@ type Options struct {
 	Settings Settings
 	// DNS is the node's resolver list (engine.Env.DNS); the WARP egress resolves names like the direct one.
 	DNS func() []string
+	// Names is asked before those servers (egress.Names); nil = only the servers.
+	Names egress.NameLookup
 	// Emit receives state-change events; nil drops them.
 	Emit func(Event)
 	Now  func() time.Time
@@ -738,16 +740,21 @@ func (m *Manager) ladderStepLocked(ctx context.Context, now time.Time) {
 // Egress is the engine.Egress for inbounds with egress "warp". Every dial goes through the tunnel device; while
 // the node has no WARP, it is paused or unavailable, every dial fails with ErrNotActive, and a dead tunnel fails
 // in the kernel ("no route to host"): never a silent direct exit.
-func (m *Manager) Egress() engine.Egress { return tunnelEgress{m} }
+func (m *Manager) Egress() engine.Egress { return tunnelEgress{m: m} }
 
-type tunnelEgress struct{ m *Manager }
+type tunnelEgress struct {
+	m    *Manager
+	user string
+}
+
+func (e tunnelEgress) ForUser(id string) engine.Egress { e.user = id; return e }
 
 func (e tunnelEgress) TCP(addr string) (net.Conn, error) {
 	eg, err := e.m.gated()
 	if err != nil {
 		return nil, err
 	}
-	return eg.TCP(addr)
+	return engine.ForUser(eg, e.user).TCP(addr)
 }
 
 func (e tunnelEgress) UDP(addr string) (engine.EgressUDP, error) {
@@ -755,7 +762,7 @@ func (e tunnelEgress) UDP(addr string) (engine.EgressUDP, error) {
 	if err != nil {
 		return nil, err
 	}
-	return eg.UDP(addr)
+	return engine.ForUser(eg, e.user).UDP(addr)
 }
 
 func (e tunnelEgress) CheckUDP(addr string) error {
@@ -763,7 +770,7 @@ func (e tunnelEgress) CheckUDP(addr string) error {
 	if err != nil {
 		return err
 	}
-	return eg.CheckUDP(addr)
+	return engine.ForUser(eg, e.user).CheckUDP(addr)
 }
 
 func (m *Manager) gated() (*egress.Direct, error) {
@@ -792,6 +799,9 @@ func (m *Manager) egressLocked() *egress.Direct {
 
 func (m *Manager) egressOpts() []egress.Option {
 	opts := []egress.Option{egress.WithDevice(m.s.Iface)}
+	if m.o.Names != nil {
+		opts = append(opts, egress.Names(m.o.Names))
+	}
 	if m.o.AllowPrivate {
 		opts = append(opts, egress.AllowPrivate())
 	}

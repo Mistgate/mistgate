@@ -8,7 +8,7 @@ import { EmptyState, Notice } from "@/components/ui/notice";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
-import type { GetNodeResponse } from "@/gen/mistgate/admin/v1/node_pb";
+import { NodeResolverState, type GetNodeResponse } from "@/gen/mistgate/admin/v1/node_pb";
 import { useT } from "@/i18n";
 import { useEdition } from "@/lib/edition";
 import type { Plain } from "@/lib/plain";
@@ -43,7 +43,8 @@ export function NodeScreen() {
     if (byName && byName !== id) void navigate({ to: "/nodes/$id", params: { id: byName }, search, replace: true });
   }, [byName, id, navigate, search]);
 
-  if (q.data) return <NodeDetail data={q.data} />;
+  // keyed by node: a window left open ("remove this profile?") must not carry over to another node with Back
+  if (q.data) return <NodeDetail key={q.data.node!.id} data={q.data} />;
   return (
     <div className="flex flex-col gap-4">
       <Link to="/nodes" aria-label={t("node.back")} className={buttonClass("secondary", "md") + " w-fit"}>
@@ -105,7 +106,7 @@ export function NodeDetail({ data }: { data: Plain<GetNodeResponse> }) {
       value: "doctor",
       label: t("node.tab.doctor"),
       badge: issues,
-      content: search.tab === "doctor" ? <NodeDoctorTab nodeId={node.id} nodeName={node.name} /> : null,
+      content: search.tab === "doctor" ? <NodeDoctorTab nodeId={node.id} nodeName={node.name} oldResolver={node.resolver?.state === NodeResolverState.AGENT_OLD ? { agent: node.agentVersion, on: node.nodeResolverEnabled } : undefined} /> : null,
     },
     { value: "server", label: t("node.tab.server"), content: search.tab === "server" ? <ServerTab data={data} section={search.sv ?? "node"} onSection={setSection} /> : null },
   ];

@@ -15,6 +15,7 @@ type TSPUState struct {
 	Vantage string
 	MaxAge  time.Duration
 	Run     *adminv1.TspuProbeRun
+	Unknown bool // the settings could not be read: the country alerts are held
 }
 
 func (s *Service) tspuState(ctx context.Context) TSPUState {

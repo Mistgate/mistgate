@@ -46,6 +46,17 @@ type Host interface {
 	Cleanup(ctx context.Context) error
 }
 
+// TableRestorer is implemented by a host that can tell that something else on the server removed the agent's nft tables
+// ("nft flush ruleset", at the top of the usual /etc/nftables.conf, does) and puts them back. gone are the tables found
+// missing. The stub does not implement it.
+type TableRestorer interface {
+	RestoreTables(ctx context.Context) (gone []string, err error)
+}
+
+// Retrier is implemented by a host that waits before it asks nft or UFW again for what they refused. RetryNow ends the waits
+// for the tunnels' DNS table and the inbound rules: the next call asks at once. What went through is not done again.
+type Retrier interface{ RetryNow() }
+
 // Fixer is the part of the host the doctor's safe fixes need beyond Host. The Linux host implements it, the
 // stub returns ErrUnsupported; a caller type-asserts (`fx, ok := host.(Fixer)`). Cleanup undoes SetResolver.
 type Fixer interface {
@@ -199,6 +210,13 @@ func ValidateHop(h Hop, reserved []uint16) error {
 	return nil
 }
 
+// What a port-hop rule matches besides the port: packets addressed to this node (RenderRuleset). hopAnyButTunnels is for a
+// kernel that refuses the first form (no nft fib, as in some containers): it leaves out only what tunnel clients send.
+const (
+	hopLocal         = "fib daddr type local"
+	hopAnyButTunnels = `iifname != "` + TunnelIfacePrefix + `*"`
+)
+
 // RenderHops renders the agent's table with only the port-hop redirects (no SSH guard).
 func RenderHops(hops []Hop) (string, error) { return RenderRuleset(hops, nil) }
 
@@ -209,7 +227,9 @@ func RenderHops(hops []Hop) (string, error) { return RenderRuleset(hops, nil) }
 // ports reserved.
 //
 // `redirect` (DNAT to the local address of the incoming interface) works for IPv4 and IPv6 in the inet
-// family (kernel >= 5.2) and needs no knowledge of the node's address.
+// family (kernel >= 5.2) and needs no knowledge of the node's address. Only packets addressed to this node are
+// redirected (`fib daddr type local`, the kernel's own list, IPv4 and IPv6, always current): a rule on the port alone
+// would also take what only passes through, such as a tunnel client's call to another server on that port.
 func RenderRuleset(hops []Hop, sshPorts []uint16) (string, error) {
 	hs := append([]Hop(nil), hops...)
 	sort.Slice(hs, func(i, j int) bool { return hs[i].InboundID < hs[j].InboundID })
@@ -237,7 +257,7 @@ func RenderRuleset(hops []Hop, sshPorts []uint16) (string, error) {
 	if len(hs) > 0 {
 		b.WriteString("\tchain hop {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 		for _, h := range hs {
-			fmt.Fprintf(&b, "\t\t%s dport %d-%d redirect to :%d comment \"hop:%s\"\n", h.Network, h.From, h.To, h.Port, h.InboundID)
+			fmt.Fprintf(&b, "\t\t%s %s dport %d-%d redirect to :%d comment \"hop:%s\"\n", hopLocal, h.Network, h.From, h.To, h.Port, h.InboundID)
 		}
 		b.WriteString("\t}\n")
 	}
@@ -294,3 +314,6 @@ func hasGlobalIPv6() bool {
 	}
 	return false
 }
+
+// ErrResolverRules marks a failure of SyncInboundPorts that may leave the node resolver's ports without their UFW rules.
+var ErrResolverRules = errors.New("the node resolver's ports may have no UFW rule")

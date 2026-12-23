@@ -58,7 +58,7 @@ export function world(lang = "en") {
 
   const node = ([id, name, cc, address, online, down, cpu]) => ({
     id, name, countryCode: cc, location: place[cc], provider: "Example Cloud", address, status: status(id), protocols: protos(online, id), online: onlineList(online),
-    trafficTodayBytes: String(Math.round(down * 0.42 * GB)), hasMetrics: id !== "nod_sg1" || state.sg1 === "online", cpuPct: cpu, ramPct: 31, agentVersion: "v0.1.71",
+    trafficTodayBytes: String(Math.round(down * 0.42 * GB)), hasMetrics: id !== "nod_sg1" || state.sg1 === "online", cpuPct: cpu, ramPct: 31, agentVersion: "v0.2.4",
     uptimeS: id === "nod_sg1" ? "40" : String(31 * DAY), lastSeenUnix: String(NOW - 4), awgBackend: "auto", bandwidthMbps: 1000, torrentBlockerEnabled: false,
     torrentBlockerSupported: true, decoyMode: "off", decoySupported: true, userRateLimitSupported: true, ...reason(id),
   });
@@ -78,7 +78,7 @@ export function world(lang = "en") {
     });
   const ev = (id, ago, code, who, params = {}, severity = "EVENT_SEVERITY_INFO") => ({ id, timeUnix: NOW - ago, severity, code, params, nodeId: who.node ?? "", nodeName: who.nodeName ?? "", userId: who.user ?? "", userName: who.userName ?? "", inboundId: "", profileName: "", protocol: "", source: "" });
   const events = () => [
-    ...(state.sg1 === "online" ? [ev(9, 20, "node_enrolled", { node: "nod_sg1", nodeName: "sg1" }, { agent_version: "v0.1.71" })] : []),
+    ...(state.sg1 === "online" ? [ev(9, 20, "node_enrolled", { node: "nod_sg1", nodeName: "sg1" }, { agent_version: "v0.2.4" })] : []),
     ev(8, 42 * M, "user_created", { user: "usr_carol", userName: "carol" }),
     ev(7, 3 * H, "node_recovered", { node: "nod_nl1", nodeName: "nl1" }, { span: "2 min", minutes: "2" }),
     ev(6, 9 * H, "cert_renewed", { node: "nod_de1", nodeName: "de1" }),
@@ -136,7 +136,7 @@ export function world(lang = "en") {
   const doctor = () => ({
     nowUnix: NOW,
     nodes: rows().map((r) => ({
-      nodeId: r[0], nodeName: r[1], nodeStatus: "NODE_STATUS_ONLINE", agentSupported: true, hasReport: true, receivedUnix: NOW - 5 * M, ageS: 300, stale: false, agentVersion: "v0.1.71", lastSeenUnix: NOW - 4,
+      nodeId: r[0], nodeName: r[1], nodeStatus: "NODE_STATUS_ONLINE", agentSupported: true, hasReport: true, receivedUnix: NOW - 5 * M, ageS: 300, stale: false, agentVersion: "v0.2.4", lastSeenUnix: NOW - 4,
       items: [
         item("disk_space"), item("time_sync"), item("memory_pressure"), item("security_updates"),
         r[1] === "de1" && !state.journalFixed ? item("journald_size", "DOCTOR_STATUS_WARN", { params: { journal_mb: "3870", cap_mb: "500" }, whyKey: "health.doctor.journald_size.why", fixId: "journald_vacuum" }) : item("journald_size"),
@@ -162,7 +162,7 @@ export function world(lang = "en") {
     })),
   });
 
-  const me = { admin: { id: "adm_1", displayName: "owner", role: "ROLE_OWNER" }, version: "v0.1.71", stepUpUntilUnix: String(NOW + DAY), sourceUrl: "", sourceStars: 0, edition: "", unavailable: [] };
+  const me = { admin: { id: "adm_1", displayName: "owner", role: "ROLE_OWNER" }, version: "v0.2.4", stepUpUntilUnix: String(NOW + DAY), sourceUrl: "", sourceStars: 0, edition: "", unavailable: [] };
   const groups = { groups: [
     { id: "grp_friends", name: groupNames[lang][0], profileIds: ["prf_vr", "prf_hy"], userCount: 2, color: "", happNodes: 4, amneziaNodes: 0, telegramNodes: 0, disabledNodeIds: [] },
     { id: "grp_family", name: groupNames[lang][1], profileIds: ["prf_vr", "prf_hy"], userCount: 1, color: "", happNodes: 4, amneziaNodes: 0, telegramNodes: 0, disabledNodeIds: [] },

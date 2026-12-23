@@ -321,13 +321,24 @@ export function memoizeRetry<A extends unknown[], T>(start: (...args: A) => Prom
   };
 }
 
+/** How often a request that waits for Go shows the platform that it is alive. */
+const BEAT_MS = 1_000;
+
 /**
- * Lets `work` run to its end after the client of the request is gone (Cloudflare keeps waitUntil work for up to 30 s). Work that
- * a cancelled request started and others share (the panel's start, a Go handler holding a lock) would otherwise never settle.
+ * Every call into the Go panel goes through this. It does two things until `work` settles.
+ *
+ * It lets `work` run to its end after the client of the request is gone (Cloudflare keeps waitUntil work for up to 30 s). Work
+ * that a cancelled request started and others share (the panel's start, a Go handler holding a lock) would otherwise never settle.
+ *
+ * It holds a timer of the request's own. One Go program serves every request of the isolate, and a request that waits for a
+ * lock held by another has no I/O of its own: the platform takes it for hung and cancels it.
+ *
  * A failure is the caller's to handle; here it is only not an unhandled rejection of the kept-alive copy. Returns `work`.
  */
 export function keepAlive<T>(ctx: Pick<ExecutionContext, "waitUntil">, work: Promise<T>): Promise<T> {
-  ctx.waitUntil(work.then(() => {}, () => {}));
+  const beat = setInterval(() => {}, BEAT_MS);
+  const stop = () => clearInterval(beat);
+  ctx.waitUntil(work.then(stop, stop));
   return work;
 }
 

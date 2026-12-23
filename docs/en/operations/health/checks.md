@@ -11,7 +11,7 @@ meta:
 - **Two pages through the tunnel.** The first proves the tunnel carries traffic, the second shows where it leaves for the internet.
 - **Three numbers.** Response, connection and time from scratch. All are measured on the panel server, not on the person's device.
 
-![The client-eye checks table: nodes against protocols with the delay through each tunnel, and a failing node opened to show why](../../../images/readme/health-dark-en.webp)
+![The client-eye checks table: nodes against protocols with the delay through each tunnel, and a failing node opened to show why](../../../images/readme/health.webp)
 
 *Device*
 
@@ -181,6 +181,6 @@ A green cell means that, within the last few minutes, a client from the panel's 
 
 ## Next steps
 
-- [Node doctor](doctor.md): 23 checks of the host and one-click fixes.
+- [Node doctor](doctor.md): 26 checks of the host and one-click fixes.
 - [Alerts](alerts.md): How they open, close and get muted.
 - [Troubleshooting](../troubleshooting.md): What to do when a check fails.

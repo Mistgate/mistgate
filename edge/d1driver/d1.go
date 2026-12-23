@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"sync"
 	"syscall/js"
+	"time"
 )
 
 var (
@@ -29,6 +30,16 @@ var (
 )
 
 const maxSafeInteger = int64(1<<53 - 1)
+
+// maxCall bounds one D1 call. D1 ends a query itself after 30 s, so a promise still unsettled after that never will be,
+// and its caller may be holding a lock that every request of the isolate needs. A variable so that a test can shorten it.
+var maxCall = 35 * time.Second
+
+func awaitD1(ctx context.Context, p js.Value) (js.Value, error) {
+	ctx, cancel := context.WithTimeout(ctx, maxCall)
+	defer cancel()
+	return await(ctx, p)
+}
 
 // Statement is one SQL statement sent as part of an atomic D1 batch.
 type Statement struct {
@@ -69,6 +80,16 @@ func (drv) Open(string) (driver.Conn, error) {
 // Await blocks the calling goroutine until a JavaScript promise settles; the edge shell's static-asset reader uses it
 // too. It returns as soon as the context is canceled, even if the promise remains pending.
 func Await(ctx context.Context, p js.Value) (js.Value, error) { return await(ctx, p) }
+
+// Keep hands a promise that Go started to the Worker shell (globalThis.mgKeepAlive), which keeps the invocation that is
+// running now alive until it settles. One Go program serves every request of an isolate, so a call of one request's
+// goroutine is often started while another request's invocation runs, and Cloudflare drops the I/O and the timers of an
+// invocation that has ended. Without the hook (a test under Node) nothing needs keeping.
+func Keep(p js.Value) {
+	if js.Global().Get("mgKeepAlive").Type() == js.TypeFunction {
+		_, _ = call(js.Global(), "mgKeepAlive", p)
+	}
+}
 
 // await returns as soon as the context is canceled, even if the JavaScript
 // promise remains pending. Its callbacks stay alive until that promise settles.
@@ -113,6 +134,7 @@ func await(ctx context.Context, p js.Value) (js.Value, error) {
 		reject.Release()
 		return js.Undefined(), err
 	}
+	Keep(p)
 	go func() {
 		<-settled
 		resolve.Release()
@@ -153,7 +175,7 @@ func BatchResults(ctx context.Context, db js.Value, statements []Statement) ([]B
 	if err != nil {
 		return nil, err
 	}
-	result, err = await(ctx, result)
+	result, err = awaitD1(ctx, result)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +350,7 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 	if err != nil {
 		return nil, err
 	}
-	response, err = await(ctx, response)
+	response, err = awaitD1(ctx, response)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +393,7 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	if err != nil {
 		return nil, err
 	}
-	response, err = await(ctx, response)
+	response, err = awaitD1(ctx, response)
 	if err != nil {
 		return nil, err
 	}

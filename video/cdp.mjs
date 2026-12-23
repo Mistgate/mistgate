@@ -15,10 +15,11 @@ export const CHROME =
 export async function launch(profileDir, port = Number(process.env.CDP_PORT || 9381)) {
   rmSync(profileDir, { recursive: true, force: true });
   mkdirSync(profileDir, { recursive: true });
+  // a sandboxed frame (the preview of a decoy site) stays in the page's process: one of its own does not know the emulated pixel ratio
   const child = spawn(CHROME, [
     ...(/headless-shell/i.test(CHROME) ? [] : ["--headless=old"]), `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}`, "--no-first-run", "--no-default-browser-check",
     "--hide-scrollbars", "--force-color-profile=srgb", "--disable-background-networking", "--disable-component-update", "--disable-sync",
-    "--disable-features=Translate,OptimizationHints,MediaRouter", "--font-render-hinting=none", "about:blank",
+    "--disable-features=Translate,OptimizationHints,MediaRouter,IsolateSandboxedIframes", "--font-render-hinting=none", "about:blank",
   ], { stdio: "ignore" });
   let list = [];
   for (let i = 0; i < 150; i++) {
@@ -75,8 +76,10 @@ export async function intercept(b, origins, mocks, log = () => {}, rewrite = nul
         let body = mocks[method];
         if (body === undefined && !missing.has(method)) (missing.add(method), log("unmocked " + method));
         if (typeof body === "function") body = await body(JSON.parse(p.request.postData || "{}"));
-        const json = Buffer.from(JSON.stringify(body ?? {})).toString("base64");
-        await b.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: json });
+        // { $error: "code", message } is a refusal of the panel, as Connect writes it
+        const refusal = body?.$error && { code: body.$error, message: body.message };
+        const json = Buffer.from(JSON.stringify(refusal || (body ?? {}))).toString("base64");
+        await b.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: refusal ? 409 : 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: json });
       } else if (origins.includes(url.origin) && !url.pathname.startsWith("/brand/")) {
         await b.send("Fetch.continueRequest", { requestId: p.requestId });
       } else if (url.protocol === "data:" || url.protocol === "blob:") {

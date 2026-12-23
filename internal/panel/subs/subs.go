@@ -38,7 +38,6 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/clientprobe"
 	"github.com/mistgate/mistgate/internal/panel/dns"
-	"github.com/mistgate/mistgate/internal/panel/httpserver/ratelimit"
 	"github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
@@ -46,6 +45,8 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 	"github.com/mistgate/mistgate/internal/plugin"
+	"github.com/mistgate/mistgate/internal/reqlimit"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // Source resolves a token; *access.Service implements it.
@@ -79,9 +80,10 @@ type FormatSource interface {
 	SubscriptionWith(ctx context.Context, token string, opt access.SubOptions) (access.SubView, error)
 }
 
-// Events receives the "link shared" signal; *store.Store implements it.
+// Events receives the "link shared" and "answer too large" signals; *store.Store implements it.
 type Events interface {
 	InsertEvent(ctx context.Context, e store.EventRow) error
+	RecordSubscriptionLarge(ctx context.Context, userID, format string, bytes int, gzip bool, now time.Time) error
 }
 
 // Routing supplies the Happ `routing` header value for a user (the effective DNS preset rendered as a Happ
@@ -92,6 +94,10 @@ type Routing interface {
 
 // EventSharedSuspect is the event code written when one link is used from many networks.
 const EventSharedSuspect = "subscription_shared_suspect"
+
+// largeAnswerBytes: some mobile networks cut a TLS connection to foreign hosts after 16 KB. The handshake with its certificates takes
+// 2 to 4 KB of them, so an answer over 12 KB may never arrive whole.
+const largeAnswerBytes = 12 << 10
 
 // Config of the handler. Zero values of the limits mean the defaults below; a negative value switches
 // that protection off.
@@ -146,6 +152,10 @@ type Config struct {
 	// returns the events of a client that announced "events=1" in X-Mistgate-Caps. Called only when the client said either; nil = the
 	// panel has none, sync is the same as before. An error is logged and sync goes on without the events.
 	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error)
+	// Mirror keeps the answers of the apps for the subscription mirrors; nil = none.
+	Mirror Mirror
+	// ClientMirrors lets the Mistgate client reach the panel through the mirror nodes; nil = sync names none.
+	ClientMirrors *ClientMirrors
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.
@@ -250,8 +260,6 @@ const (
 	// announceMax is the longest announcement Happ displays (characters).
 	announceMax = 200
 
-	tokenMin, tokenMax = 20, 64 // the issued tokens are 43 characters; anything outside is not ours
-
 	maxFetchesPerTokenHour = 600
 	maxWritesPerTokenHour  = 100
 	maxUnlocksPerToken     = 50
@@ -273,6 +281,7 @@ type tokenState struct {
 	day      int64               // unix day of nets
 	nets     map[uint64]struct{} // keyed hashes of the networks seen today, capped
 	reported bool                // the event for this day was written
+	largeDay int64               // unix day the subscription_large event was last handed to the store
 }
 
 // viewKey says whose view a cached fetch is. A device has credentials of its own, so a view is the device's: two HWIDs
@@ -310,7 +319,7 @@ type handler struct {
 	debugReaders chan struct{} // the places of the bodies being read (ClientDebugReaders)
 
 	seed   maphash.Seed
-	tokens *ratelimit.Map[*tokenState]
+	tokens *reqlimit.Map[*tokenState]
 }
 
 // Handler returns the subscription endpoint. decoy answers everything that is not a valid request for a
@@ -322,7 +331,7 @@ func Handler(src Source, decoy http.Handler, cfg Config) http.Handler {
 		common: c, src: src, decoy: decoy, cop: http.NewCrossOriginProtection(),
 		prefix: strings.TrimRight(cfg.Prefix, "/"),
 		seed:   maphash.MakeSeed(),
-		tokens: ratelimit.NewMap[*tokenState](cfg.MaxKeys),
+		tokens: reqlimit.NewMap[*tokenState](cfg.MaxKeys),
 	}
 	h.fsrc, _ = src.(FormatSource)
 	h.dev, _ = src.(Devices)
@@ -361,13 +370,21 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := h.cfg.ClientIP(r)
 	client := ""
 	if ip.IsValid() {
-		client = auth.SourceKey(ip)
+		client = auth.ClientKey(r.Context(), ip) // the key of every limit per client
 	}
+	behindMirror := auth.BehindMirror(r.Context())
 	if route := clientAPIRoute(r, h.prefix); route != "" {
-		h.serveClientAPI(w, r, route, client)
+		switch sealed := route == "sealed"; {
+		case sealed != behindMirror: // no client may send its key through a mirror in the open, and sealed requests come by no other way
+			h.clientAPIMiss(w, r, client, h.blocked(r.Context(), client))
+		case sealed:
+			h.serveClientSealed(w, r, client)
+		default:
+			h.serveClientAPI(w, r, route, client)
+		}
 		return
 	}
-	token, sub, ok := routeOf(r, h.prefix)
+	token, sub, ok := subclient.RouteOf(r, h.prefix)
 	checkedColdToken := false
 	var coldPage access.PageState // the page password state the cold lookup read
 	if client != "" && h.blocked(r.Context(), client) {
@@ -400,7 +417,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.decoy.ServeHTTP(w, r)
 		return
 	}
-	if IsLinkPreview(r.UserAgent()) {
+	if subclient.IsLinkPreview(r.UserAgent()) {
 		// A link pasted into a chat: the messenger's server opens it for a preview. It gets the decoy, and the person's
 		// subscription, devices and limits never see it.
 		h.decoy.ServeHTTP(w, r)
@@ -419,6 +436,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case sub == "telegram" || strings.HasPrefix(sub, "telegram/"):
 		h.serveTelegram(w, r, token, sub, client, now)
 		return
+	case sub == "client/enrol" && behindMirror: // the mirror would read the new key
+		h.decoy.ServeHTTP(w, r)
+		return
 	case sub == "client/enrol":
 		h.serveEnrol(w, r, token, client, now)
 		return
@@ -432,7 +452,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// credentials), everything else the URI list.
 	set := h.settings(r.Context())
 	_, sf, _ := Choose(set, r.UserAgent())
-	sf = formatParam(r, sf)
+	sf = adminv1.SubFormat(subclient.Param(r, subclient.Kind(sf)))
 	format := viewFormat(sf, h.fsrc != nil)
 	noLinkAWG := !subsettings.LinkAWG(set)
 
@@ -475,13 +495,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				view := *res
 				view.Page = page // the cached view may hold an older password state; the check above just read the current one
 				h.notSupported(w, r, hint, app)
-				h.respond(w, r, token, view, set, sf, format)
+				h.respondMeasured(w, r, token, view, set, sf, format, st, app, now)
 				return
 			}
 		}
 		admitted = true
 	}
 
+	made := h.cfg.Now()
 	v, err := h.fetch(r.Context(), token, format, hint, app, !app, noLinkAWG)
 	if errors.Is(err, access.ErrUnknownToken) {
 		h.tokens.Delete(token) // a rotated or deleted link stops being remembered
@@ -508,7 +529,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	st.remember(v, key, now, app, h.cfg.MinInterval)
 	h.notSupported(w, r, hint, app)
-	h.respond(w, r, token, v, set, sf, format)
+	h.respondMeasured(w, r, token, v, set, sf, format, st, app, now)
+	if app {
+		h.keepForMirrors(r, token, v, set, sf, format, hint, made)
+	}
 }
 
 // notSupported tells an app that sent an X-HWID header the panel cannot use (not [A-Za-z0-9=-]{10,64}) that it was taken for
@@ -521,7 +545,8 @@ func (h *handler) notSupported(w http.ResponseWriter, r *http.Request, hint acce
 }
 
 // fetch builds the view of a token in a format; a Source that cannot render formats gets the URI list. touch: an app
-// asked, so its device is made and marked as having received the subscription (the page view and its calls write nothing).
+// asked, so its device is made and marked as having received the subscription (the page view and its calls write nothing,
+// except that the TrustTunnel links of the page mark their nodes for the resolver).
 // device is what the app says about itself. page: the view carries the data only the page shows (the DNS of each server);
 // an app's fetch and the checks of a call do without it.
 func (h *handler) fetch(ctx context.Context, token string, format plugin.ClientFormat, device access.DeviceHint, touch, page, noLinkAWG bool) (access.SubView, error) {
@@ -531,8 +556,13 @@ func (h *handler) fetch(ctx context.Context, token string, format plugin.ClientF
 	var name func(access.SubServer) string
 	if page {
 		settings, lang := h.settings(ctx), h.brand(ctx).Language
-		template := pageNameTemplate(settings)
-		name = func(server access.SubServer) string { return remarks([]access.SubServer{server}, template, lang)[0] }
+		template, showNode := pageNameTemplate(settings), subsettings.ShowNodeNames(settings)
+		name = func(server access.SubServer) string {
+			if !showNode {
+				server.Node = "" // what a server without a country falls back to
+			}
+			return remarks([]access.SubServer{server}, template, lang)[0]
+		}
 	}
 	return h.fsrc.SubscriptionWith(ctx, token, access.SubOptions{
 		Format: format, Device: device, NoTouch: !touch, NoPageData: !page, NoLinkAWG: noLinkAWG,
@@ -570,6 +600,75 @@ func (st *tokenState) remember(v access.SubView, key viewKey, now time.Time, app
 	} else {
 		st.expire.Reset(keep) // a timer firing during this call may drop this view early: one more render, never a stale answer
 	}
+}
+
+// answerCounter captures the headers at the first write and counts bytes actually written.
+type answerCounter struct {
+	http.ResponseWriter
+	bytes       int
+	gzip        bool
+	wroteHeader bool
+}
+
+func (w *answerCounter) WriteHeader(status int) {
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		w.bytes = 17
+		for name, values := range w.Header() {
+			for _, value := range values {
+				w.bytes += len(name) + len(value) + 4
+			}
+		}
+		w.gzip = w.Header().Get(subhdr.ContentEncoding) == "gzip"
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *answerCounter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	n, err := w.ResponseWriter.Write(p)
+	w.bytes += n
+	return n, err
+}
+
+// respondMeasured is respond that, for an app's GET, counts the bytes on the wire (headers estimated, body as sent) and records the
+// subscription_large event above largeAnswerBytes. The store keeps it to one a day per person; largeDay only saves its queries.
+func (h *handler) respondMeasured(w http.ResponseWriter, r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings, sf adminv1.SubFormat, format plugin.ClientFormat, st *tokenState, app bool, now time.Time) {
+	if !app || r.Method != http.MethodGet || h.cfg.Events == nil {
+		h.respond(w, r, token, v, set, sf, format)
+		return
+	}
+	cw := &answerCounter{ResponseWriter: w}
+	h.respond(cw, r, token, v, set, sf, format)
+	if cw.bytes <= largeAnswerBytes {
+		return
+	}
+	st.mu.Lock()
+	day := now.UTC().Unix() / 86400
+	seen := st.largeDay == day
+	st.largeDay = day
+	st.mu.Unlock()
+	if seen {
+		return
+	}
+	name := "list"
+	switch format {
+	case plugin.FormatMihomo:
+		name = "mihomo"
+	case plugin.FormatXrayJSON:
+		name = "xray-json"
+	case plugin.FormatSingbox:
+		name = "sing-box"
+	}
+	h.after(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := h.cfg.Events.RecordSubscriptionLarge(ctx, v.UserID, name, cw.bytes, cw.gzip, now); err != nil && h.cfg.Log != nil {
+			h.cfg.Log.Warn("write subscription event", "code", "subscription_large_event_write_failed", "err", err)
+		}
+	})
 }
 
 // respond renders the answer for a valid token from its data, the settings and the brand of this moment
@@ -628,23 +727,6 @@ func viewFormat(sf adminv1.SubFormat, canFormat bool) plugin.ClientFormat {
 	return plugin.FormatURIList
 }
 
-// formatParam is the hidden ?format= of the link (xray-json, sing-box): it picks the JSON format for this request whatever the
-// User-Agent rules say, so that a format can be tried in an app that no rule names, before a rule is written for it. It grants
-// nothing beyond what a rule can: a decoy stays the decoy, an unknown value is ignored, and it is read only after the token was
-// found (an unknown token gets the decoy whatever the query says). The user page never shows a link with it.
-func formatParam(r *http.Request, sf adminv1.SubFormat) adminv1.SubFormat {
-	if r.URL.RawQuery == "" || sf == adminv1.SubFormat_SUB_FORMAT_DECOY {
-		return sf
-	}
-	switch r.URL.Query().Get("format") {
-	case "xray-json":
-		return adminv1.SubFormat_SUB_FORMAT_XRAY_JSON
-	case "sing-box":
-		return adminv1.SubFormat_SUB_FORMAT_SINGBOX_JSON
-	}
-	return sf
-}
-
 // appNote is the one entry an app gets instead of servers, "" while it gets servers: the reason the subscription does not work
 // (stateNote); for the link list the Mihomo-only servers; for the JSON formats, which never answer an active person with nothing,
 // that none of their servers work in this app (noServersNote).
@@ -661,10 +743,17 @@ func (h *handler) appNote(v access.SubView, lang string, format plugin.ClientFor
 	return mihomoOnlyNote(v, lang)
 }
 
-// linkPreset is the DNS preset the document of a link carries (Mihomo, Xray JSON, sing-box): the one read with the view, else the
-// preset of the user's link apps; nil when there is none (no DNS module, or it failed: the document has no dns section).
+// linkPreset is the DNS preset the document of a link carries (Xray JSON, sing-box, the Mistgate app, a routing profile): the one
+// read with the view, else the preset of the user's link apps, with the node's resolver where the preset hands it out; nil when
+// there is none (no DNS module, or it failed: the document has no dns section). A Mihomo profile takes linkPresetOf: its dns
+// section never has the address, so nothing is marked for it.
 func (h *handler) linkPreset(ctx context.Context, v access.SubView) *dns.Preset {
-	return linkPresetOf(ctx, v, h.cfg.DNS, h.cfg.Log)
+	pre := linkPresetOf(ctx, v, h.cfg.DNS, h.cfg.Log)
+	if pre == nil || v.OnNodes == nil {
+		return pre
+	}
+	p := v.OnNodes(ctx, *pre) // a copy: pre may point into the view, which is cached and shared
+	return &p
 }
 
 // linkPresetOf is linkPreset for whoever has the DNS module (e may be nil).
@@ -719,7 +808,7 @@ func (h *handler) headers(w http.ResponseWriter, r *http.Request, token string, 
 		// kl!ck sends the reports of its local server check only to a panel that says it takes them, and of what version.
 		hd.Set(subhdr.ProbeReport, strconv.Itoa(clientprobe.Version))
 	}
-	if clientCapsPresent(r) && h.cfg.Settings != nil && h.cfg.Settings.ClientAPIEnabled(ctx) {
+	if clientCapsPresent(r) && !auth.BehindMirror(ctx) && h.cfg.Settings != nil && h.cfg.Settings.ClientAPIEnabled(ctx) {
 		// This is written only by the app response writers; the public HTML page has its own writer above.
 		hd.Set(subhdr.MistgateClientAPI, "1")
 	}
@@ -793,7 +882,7 @@ func (h *handler) writeMihomo(w http.ResponseWriter, r *http.Request, token stri
 	ctx := r.Context()
 	b := h.brand(ctx)
 	p := mihomoProfileOf(v, set, h.title(set, b), b.Language, h.cfg.Now(), h.cfg.Log)
-	p.preset = h.linkPreset(ctx, v)
+	p.preset = linkPresetOf(ctx, v, h.cfg.DNS, h.cfg.Log)
 	var tplName, tplText string
 	if t := subsettings.MihomoTemplateFor(set, v.GroupID); t != nil {
 		tplName, tplText = t.Name, t.Yaml
@@ -823,7 +912,7 @@ func (h *handler) writeDocument(w http.ResponseWriter, r *http.Request, token st
 	} else {
 		hd[subhdr.Vary] = headerVaryAcceptEncoding[:1:1]
 	}
-	if acceptsGzip(r) {
+	if subclient.AcceptsGzip(r) {
 		body = gzipped(body)
 		hd[subhdr.ContentEncoding] = headerContentEncodingGzip[:1:1]
 	}
@@ -845,7 +934,18 @@ func (h *handler) writeList(w http.ResponseWriter, r *http.Request, token string
 		lines = append(lines[:len(lines):len(lines)], rt.Body)
 	}
 	w.Header()[subhdr.ContentType] = headerContentTypePlainText[:1:1]
-	w.Write([]byte(base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n")))))
+	body := []byte(base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n"))))
+	hd := w.Header()
+	if _, ok := hd[subhdr.Vary]; ok {
+		hd.Add(subhdr.Vary, "Accept-Encoding")
+	} else {
+		hd[subhdr.Vary] = headerVaryAcceptEncoding[:1:1]
+	}
+	if subclient.AcceptsGzip(r) {
+		body = gzipped(body)
+		hd[subhdr.ContentEncoding] = headerContentEncodingGzip[:1:1]
+	}
+	w.Write(body)
 }
 
 // lines are the share links with their remarks (server names) rendered from the template; a view without
@@ -1038,38 +1138,6 @@ func (h *handler) suspect(user string) {
 			h.cfg.Log.Warn("write subscription event", "code", "subscription_shared_event_write_failed", "err", err)
 		}
 	})
-}
-
-// routeOf splits a request under the prefix into the token and what follows it: GET/HEAD <prefix>/<token> is the
-// subscription itself (sub ""), POST <prefix>/<token>/devices[/<id>/<action>] a self-service call (sub "devices..."), POST <prefix>/<token>/dns the pick of a DNS (sub "dns"), POST <prefix>/<token>/telegram[/...] the notifications block (sub "telegram..."), POST <prefix>/<token>/unlock the page password,
-// POST <prefix>/<token>/probe a report of the kl!ck probe.
-// Anything else is not ours (ok false).
-func routeOf(r *http.Request, prefix string) (token, sub string, ok bool) {
-	p := r.URL.Path
-	if prefix != "" {
-		p = strings.TrimPrefix(p, prefix)
-	}
-	p, found := strings.CutPrefix(p, "/")
-	if !found {
-		return "", "", false
-	}
-	token, sub, _ = strings.Cut(p, "/")
-	if len(token) < tokenMin || len(token) > tokenMax {
-		return "", "", false
-	}
-	for i := 0; i < len(token); i++ {
-		c := token[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-			return "", "", false
-		}
-	}
-	switch {
-	case sub == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		return token, "", true
-	case r.Method == http.MethodPost && (sub == "unlock" || sub == "dns" || sub == "probe" || sub == "client/enrol" || sub == "devices" || sub == "telegram" || strings.HasPrefix(sub, "telegram/") || strings.HasPrefix(sub, "devices/")):
-		return token, sub, true
-	}
-	return "", "", false
 }
 
 // userinfo is the de-facto standard header: used traffic, quota (0 = unlimited) and term end (0 = never).

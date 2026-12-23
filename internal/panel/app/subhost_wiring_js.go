@@ -5,6 +5,7 @@ package app
 import (
 	"github.com/mistgate/mistgate/internal/panel/edition"
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
+	"github.com/mistgate/mistgate/internal/panel/mirror"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 )
 
@@ -16,6 +17,8 @@ const subHostServicePath = "/mistgate.subhost.v1.SubscriptionHostService/"
 func newSubHost(*core) subHostService { return nil }
 
 func (k *core) subHostProvision(*nodeprovision.Config) {}
+
+func (k *core) subHostMirror(*mirror.Admin) {}
 
 func (k *core) addSubHost(cfg *httpserver.Config, _ *nodeprovision.Service) {
 	refuseInEdition(cfg, subHostServicePath, edition.SubscriptionHost)

@@ -20,6 +20,7 @@ const (
 	eventBatch     = 2000
 	deviceKeep     = 90 * 24 * time.Hour                            // how long a revoked device (not a blocked one) stays as a row
 	linkKeep       = time.Duration(store.LinkKeepHours) * time.Hour // connection counters and their longest RPC window
+	resolverKeep   = 48 * time.Hour                                 // hourly resolver counters; the panel shows the last 24
 	proposalKeep   = 90 * 24 * time.Hour                            // how long a proposal that has ended stays (the limits' window is 48 h)
 )
 
@@ -87,6 +88,11 @@ func (s *Service) sweep(ctx context.Context) {
 		s.log.Warn("health: prune connection counters", "code", "prune_link_hours_failed", "err", err)
 	} else if n > 0 {
 		s.log.Info("health: pruned connection counters", "count", n)
+	}
+	if n, err := s.st.PruneNodeResolverHours(ctx, now.Add(-resolverKeep)); err != nil && ctx.Err() == nil {
+		s.log.Warn("health: prune resolver counters", "code", "prune_resolver_hours_failed", "err", err)
+	} else if n > 0 {
+		s.log.Info("health: pruned resolver counters", "count", n)
 	}
 	s.sweepProbes(ctx, now)        // path probes, 7 days; VPS only
 	s.sweepDebugCaptures(ctx, now) // debug captures of a node, 24 hours; VPS only

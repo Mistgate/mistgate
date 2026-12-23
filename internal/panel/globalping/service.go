@@ -25,6 +25,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
@@ -87,6 +88,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 20 * time.Second}
 	}
+	cfg.HTTPClient = httpheaders.Redirects(cfg.HTTPClient, httpheaders.SameHost) // a request carries the addresses of nodes
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
 	}
@@ -156,12 +158,12 @@ func (s *Service) client(tok vault.Redacted) *client {
 }
 
 // Country is health.Config.Country: the owner's choice and the source to measure with. While the integration is off (the
-// default, or any trouble reading the settings) it says so and returns no source.
+// default) it says so and returns no source; settings that cannot be read are Unknown, not off.
 func (s *Service) Country(ctx context.Context) (health.CountryConfig, health.CountrySource) {
 	st, err := s.load(ctx)
 	if err != nil {
 		s.log.Warn("globalping: read settings", "err", err)
-		return health.CountryConfig{}, nil
+		return health.CountryConfig{Unknown: true}, nil
 	}
 	cc := health.CountryConfig{Enabled: st.Enabled, Country: "RU", Interval: time.Duration(st.IntervalMin) * time.Minute, IPv6: st.IPv6}
 	if !st.Enabled {
@@ -241,6 +243,8 @@ func (r rpc) UpdateGlobalping(ctx context.Context, req *connect.Request[adminv1.
 		kv[settingEnabled] = "0"
 		if *m.Enabled {
 			kv[settingEnabled] = "1"
+		} else {
+			kv[health.CountryHoldSetting] = "" // switching off lifts a rate-limit hold
 		}
 	}
 	if err := s.cfg.StepUp(ctx); err != nil {
@@ -274,7 +278,7 @@ func (r rpc) DisconnectGlobalping(ctx context.Context, _ *connect.Request[adminv
 		return nil, err
 	}
 	s.guard.Stop() // first: nothing new may start while the settings change
-	if err := s.cfg.Store.SetSettings(ctx, map[string]string{settingEnabled: "0", settingToken: ""}); err != nil {
+	if err := s.cfg.Store.SetSettings(ctx, map[string]string{settingEnabled: "0", settingToken: "", health.CountryHoldSetting: ""}); err != nil {
 		s.log.Error("globalping: disconnect", "err", err)
 		return nil, errInternal
 	}

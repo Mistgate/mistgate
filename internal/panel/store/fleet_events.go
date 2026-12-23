@@ -40,9 +40,9 @@ var panelEventCodes = map[string]struct{}{
 	"traffic_stopped": {}, "traffic_resumed": {}, "check_failing": {}, "check_recovered": {},
 	"update_step_passed": {}, "update_step_failed": {}, "update_step_rolled_back": {}, "update_download_source": {},
 	"os_step_passed": {}, "os_step_failed": {}, "client_logs_declined": {}, "client_logs_received": {},
-	"subscription_shared_suspect": {},
-	"relay_mode_changed":          {},
-	"sub_host_ready":              {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
+	"subscription_shared_suspect": {}, "subscription_large": {},
+	"relay_mode_changed": {}, "link_downgrade_refused": {},
+	"sub_host_ready": {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
 	"proposal_created": {}, "proposal_applied": {}, "proposal_failed": {},
 }
 
@@ -91,6 +91,19 @@ func (s *Store) RecordDeviceLimitReached(ctx context.Context, userID string, use
 	return err
 }
 
+// RecordSubscriptionLarge adds the subscription_large event to a person's history unless they have one of the same UTC day: one
+// conditional insert, so a restart or another isolate does not repeat it. bytes is the size of the answer on the wire.
+func (s *Store) RecordSubscriptionLarge(ctx context.Context, userID, format string, bytes int, gzip bool, now time.Time) error {
+	params, _ := json.Marshal(map[string]string{"format": format, "bytes": strconv.Itoa(bytes), "gzip": strconv.FormatBool(gzip)})
+	ts := unix(now)
+	_, err := s.W.ExecContext(ctx, `
+		INSERT INTO event (ts, severity, code, source, user_id, params_json)
+		SELECT ?, 2, 'subscription_large', 'panel', ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM event WHERE user_id = ? AND code = 'subscription_large' AND ts >= ?)`,
+		ts, userID, string(params), userID, ts-ts%86400)
+	return err
+}
+
 // InsertEvent appends an event (for panel and admin events; other modules may use it too).
 func (s *Store) InsertEvent(ctx context.Context, e EventRow) error {
 	return insertEvent(ctx, s.W, e)
@@ -100,7 +113,8 @@ func (s *Store) InsertEvent(ctx context.Context, e EventRow) error {
 type EventFilter struct {
 	NodeID, UserID string
 	MinSeverity    int
-	BeforeID       int64 // events with id < BeforeID; 0 = newest
+	BeforeID       int64     // events with id < BeforeID; 0 = newest
+	Since          time.Time // events of this time and later; zero = any. Ids do not follow times: a node may report late
 	Limit          int
 	Match          *CodeMatch // nil = any code
 }
@@ -161,6 +175,10 @@ func (s *Store) Events(ctx context.Context, f EventFilter) (out []EventRow, hasM
 	if f.MinSeverity > 1 {
 		q += ` AND e.severity >= ?`
 		args = append(args, f.MinSeverity)
+	}
+	if !f.Since.IsZero() {
+		q += ` AND e.ts >= ?`
+		args = append(args, unix(f.Since))
 	}
 	if f.BeforeID > 0 {
 		q += ` AND e.id < ?`

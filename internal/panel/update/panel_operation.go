@@ -55,6 +55,14 @@ func ReadPanelOperationState(dataDir string, now time.Time) (state PanelOperatio
 	decoder := json.NewDecoder(io.LimitReader(f, 4<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&state); err != nil || !validPanelOperationState(state) {
+		// A file nobody has written for longer than a heartbeat may be silent was left half made (power lost between its
+		// creation and its content): stale like any silent lock, or it would stop backups, updates and restores for good.
+		if now.IsZero() {
+			now = time.Now()
+		}
+		if now.Sub(info.ModTime()).Abs() >= panelOperationStaleAfter {
+			return PanelOperationState{}, false, true, nil
+		}
 		return PanelOperationState{}, true, true, errors.New("panel operation lock is invalid")
 	}
 	last := state.HeartbeatUnix
@@ -64,7 +72,8 @@ func ReadPanelOperationState(dataDir string, now time.Time) (state PanelOperatio
 	if now.IsZero() {
 		now = time.Now()
 	}
-	return state, now.Sub(time.Unix(last, 0)) < panelOperationStaleAfter, true, nil
+	// a heartbeat far ahead was written by a clock that has been set back since: the next one of a running helper is right again
+	return state, now.Sub(time.Unix(last, 0)).Abs() < panelOperationStaleAfter, true, nil
 }
 
 // PanelOperationRunning reports a fresh or unreadable operation lock. A stale lock is ignored until a helper run
@@ -83,6 +92,7 @@ func panelOperationLockPath(dataDir string) string {
 
 type panelOperationLock struct {
 	dataDir string
+	mu      sync.Mutex // guards state and the order of its writes
 	state   PanelOperationState
 	stop    chan struct{}
 	done    chan struct{}
@@ -161,10 +171,18 @@ func (l *panelOperationLock) heartbeat() {
 		case <-l.stop:
 			return
 		case <-ticker.C:
-			l.state.HeartbeatUnix = time.Now().UTC().Unix()
-			_ = writePanelOperationState(l.dataDir, l.state)
+			_ = l.write(func(*PanelOperationState) {})
 		}
 	}
+}
+
+// write changes the state and stores it with a new heartbeat.
+func (l *panelOperationLock) write(change func(*PanelOperationState)) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	change(&l.state)
+	l.state.HeartbeatUnix = time.Now().UTC().Unix()
+	return writePanelOperationState(l.dataDir, l.state)
 }
 
 func (l *panelOperationLock) release() {

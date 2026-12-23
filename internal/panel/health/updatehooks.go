@@ -31,6 +31,9 @@ type ExtCond struct {
 	Kind, NodeID, Subject, Why string
 	Severity                   int
 	Params                     map[string]string
+	// Hold: the source could not read what it judges by. The open alerts of Kind (of one Subject, or all with "") stay as
+	// they are: a failed read is not the problem going away.
+	Hold bool
 }
 
 var extKinds = map[string]bool{kUpdateFailed: true, kOsUpdateFailed: true, kWarpReach: true, kScheduledCheck: true, kScheduledFailing: true, kIPCountryMismatch: true, kIPServiceFlagLost: true, kBackupFailed: true, kAdminBotDown: true, kPeopleBotDown: true, kSubHostDown: true, kReachSourceDown: true}
@@ -55,7 +58,7 @@ func (s *Service) extConds(ctx context.Context) []ExtCond {
 	var out []ExtCond
 	for _, f := range src {
 		for _, c := range f(ctx) {
-			if extKinds[c.Kind] && c.Severity >= sevInfo && c.Severity <= sevCritical {
+			if extKinds[c.Kind] && (c.Hold || c.Severity >= sevInfo && c.Severity <= sevCritical) {
 				out = append(out, c)
 			}
 		}

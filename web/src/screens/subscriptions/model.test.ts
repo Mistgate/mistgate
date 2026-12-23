@@ -161,6 +161,11 @@ describe("unicodeSuffix", () => {
     expect(unicodeSuffix("xn--bcher-kva.example")).toBe("bücher.example");
     expect(unicodeSuffix(".ru")).toBe(".ru");
     expect(unicodeSuffix("xn--")).toBe("xn--");
+    // not punycode: neither another name nor an error
+    expect(unicodeSuffix("xn--9.example")).toBe("xn--9.example");
+    expect(unicodeSuffix("xn--abc-.example")).toBe("xn--abc-.example");
+    expect(unicodeSuffix("xn--99999a.example")).toBe("xn--99999a.example");
+    expect(unicodeSuffix("xn--{a.example")).toBe("xn--{a.example");
   });
 });
 

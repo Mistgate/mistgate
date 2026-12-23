@@ -151,7 +151,6 @@ func TestProbeTLSTargetClassifiesLocalTargets(t *testing.T) {
 		timeout time.Duration
 		want    TargetFacts
 	}{
-		{"nothing listens", closedPort(t), 2 * time.Second, TargetFacts{Err: "unreachable"}},
 		{"never answers", hangingTarget(t), 150 * time.Millisecond, TargetFacts{Err: "unreachable"}},
 		{"TLS 1.2 only", srv(good, tls.VersionTLS12, tls.VersionTLS12, x25519), 3 * time.Second, TargetFacts{Err: "no_tls13"}},
 		{"X25519 only", srv(good, tls.VersionTLS13, tls.VersionTLS13, x25519), 3 * time.Second,
@@ -166,6 +165,8 @@ func TestProbeTLSTargetClassifiesLocalTargets(t *testing.T) {
 			TargetFacts{MLKEM: true, Cert: "expired", NotAfter: t0.Add(-time.Hour)}},
 		{"ends in 3 days", srv(ca.leaf(t, 72*time.Hour, shop), tls.VersionTLS13, tls.VersionTLS13, mlkem), 3 * time.Second,
 			TargetFacts{MLKEM: true, NotAfter: t0.Add(72 * time.Hour)}},
+		// Last: the port is closed once every server above has its own, or one of them would get it.
+		{"nothing listens", closedPort(t), 2 * time.Second, TargetFacts{Err: "unreachable"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), tc.timeout)

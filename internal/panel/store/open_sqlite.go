@@ -60,7 +60,7 @@ func openSQLite(ctx context.Context, path string, migrate bool) (*Store, error) 
 		w.Close()
 		return nil, err
 	}
-	s := &Store{W: w, R: r, readGate: make(chan struct{}, sqliteReaderPoolSize)}
+	s := &Store{W: w, R: r, path: path, readGate: make(chan struct{}, sqliteReaderPoolSize)}
 	if migrate {
 		if err := s.migrate(ctx); err != nil {
 			s.Close()
@@ -204,7 +204,8 @@ func SchemaVersions(ctx context.Context, path string) (db, binary int64, err err
 }
 
 // SnapshotDatabase creates a consistent SQLite snapshot at a new path. VACUUM INTO
-// includes committed WAL data without copying live -wal/-shm files.
+// includes committed WAL data without copying live -wal/-shm files. It runs on a connection of its own: it takes seconds
+// on a big database, and on the writer's one connection every write of the panel would wait for it.
 func (s *Store) SnapshotDatabase(ctx context.Context, path string) error {
 	if strings.TrimSpace(path) == "" {
 		return errors.New("store: snapshot path is empty")
@@ -214,7 +215,12 @@ func (s *Store) SnapshotDatabase(ctx context.Context, path string) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if _, err := s.W.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+	db, err := openDB(s.path, 1, false)
+	if err != nil {
+		return fmt.Errorf("snapshot database: %w", err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
 		return fmt.Errorf("snapshot database: %w", err)
 	}
 	if err := os.Chmod(path, 0o600); err != nil {

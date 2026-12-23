@@ -61,8 +61,8 @@ func (t toolDef) description() string {
 // for operators): a server takes the highest entry its profile reaches.
 var registry = slices.Concat(
 	readTools(), ownerReadTools(), changeTools(), nodeProvisionTools(), subscriptionTools(),
-	groupTools(), dnsTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
-	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
+	groupTools(), dnsTools(), resolverRulesTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
+	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), subscriptionMirrorTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
 	ipRegionTools(), siteReachTools(), checkSourcesTools(), tspuTools(), nodeSpeedTools(), integrationsTools(), announcementTools(),
 )
 
@@ -242,7 +242,7 @@ type call struct {
 func (c *call) done() { c.cancel() }
 
 // withAddresses is c.ctx for a read that needs a node's address to work (the IPv6 entry plan, the subscription host's site name, the
-// SSH host of a password rotation): a token the owner has not allowed to see addresses gets them from the API as empty, and this
+// SSH host of a password rotation, the names and the DNS of the subscription mirrors): a token the owner has not allowed to see addresses gets them from the API as empty, and this
 // context says that the MCP layer itself is asking. What it reads is never shown to the agent, except where the owner approves it.
 func (c *call) withAddresses() context.Context { return c.e.cfg.Auth.WithNodeAddresses(c.ctx) }
 

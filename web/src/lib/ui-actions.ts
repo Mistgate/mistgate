@@ -13,7 +13,7 @@ type PageSpec = { needsId: boolean; target: (id: string) => Target };
 
 const settingsPages = ["interface", "system", "security", "sessions", "audit", "admins", "domains", "backups"] as const;
 
-const pages: Record<string, PageSpec> = {
+export const pages: Record<string, PageSpec> = {
   overview: { needsId: false, target: () => ({ to: "/" }) },
   nodes: { needsId: false, target: () => ({ to: "/nodes" }) },
   node: { needsId: true, target: (id) => ({ to: "/nodes/$id", params: { id } }) },
@@ -28,6 +28,8 @@ const pages: Record<string, PageSpec> = {
   profiles: { needsId: false, target: () => ({ to: "/profiles" }) },
   profile: { needsId: true, target: (id) => ({ to: "/profiles/$id", params: { id } }) },
   subscriptions: { needsId: false, target: () => ({ to: "/subscriptions" }) },
+  dns: { needsId: false, target: () => ({ to: "/dns" }) },
+  dns_blocking: { needsId: false, target: () => ({ to: "/dns", search: { tab: "blocking" } }) },
   decoys: { needsId: false, target: () => ({ to: "/decoys" }) },
   decoy: { needsId: true, target: (id) => ({ to: "/decoys/$id", params: { id } }) },
   health: { needsId: false, target: () => ({ to: "/health" }) },

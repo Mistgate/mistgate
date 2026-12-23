@@ -53,6 +53,9 @@ func checkAPIs(c Config) error {
 	if c.FirewallAPI == nil {
 		return errNoFirewallAPI
 	}
+	if c.SubMirrorAPI == nil {
+		return errNoSubMirrorAPI
+	}
 	return nil
 }
 
@@ -134,6 +137,7 @@ func Build(c Config) (*Panel, error) {
 	if k.own != nil && k.in.ProbePrefix != "" {
 		cfg.PublicMounts[k.in.ProbePrefix] = k.own.PublicHandler(k.c.DecoyDir)
 	}
+	parts.serveMirrors(k.base, &cfg)
 	cfg.AgentSNI, cfg.AgentTLS, cfg.AgentHandler = k.in.AgentSNI, k.fl.AgentTLSConfig, k.fl.AgentHandler()
 	cfg.AgentLinkPrefix, cfg.AgentLinkHandler = k.in.LinkPrefix, link
 	return k.finish(cfg, prov, bkp, true)
@@ -249,6 +253,7 @@ func BuildPublic(c Config) (*Panel, error) {
 		PublicMounts:     map[string]http.Handler{b.in.SubPrefix: parts.mux(b, acc)},
 		ReservedPrefixes: []string{b.in.MuxPrefix(), b.in.LinkPrefix, b.in.ProbePrefix},
 	}
+	parts.serveMirrors(b, &cfg)
 	srv, err := httpserver.NewPublic(cfg, b.st)
 	if err != nil {
 		return nil, err
@@ -277,6 +282,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	subSvc.NotifyWith(k.fl)                         // a switch to STRICT revokes the shared devices
 	subSvc.RoutingWith(subs.HappRouting(parts.dns)) // the preview of what Happ and INCY receive
 	subSvc.PreviewWith(k.acc)                       // the preview of a Mihomo template reads the person's view, writes nothing
+	k.resolverRules(parts.dns)
 	// The kl!ck reports: the owner's switch (it rides with the subscription settings, hence their cache) and the counts.
 	probe := clientprobe.New(clientprobe.Config{Store: k.st, StepUp: k.authSvc.RequireStepUp, Invalidate: parts.cache.Invalidate, Log: k.log, Now: k.c.Clock})
 	clientAPI := clientapi.New(clientapi.Config{Store: k.st, StepUp: k.authSvc.RequireStepUp, Invalidate: parts.cache.Invalidate, Log: k.log, Now: k.c.Clock})
@@ -327,6 +333,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addProposals(&cfg)
 	path, handler := k.c.UserNotifyAPI(k.tg)
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
+	k.addSubMirror(&cfg)
 	path, handler = k.c.FirewallAPI(k.fl) // the owner's firewall of a node: the admin role alone, StepUp is the fleet's (Config.StepUp)
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	return cfg
@@ -340,7 +347,7 @@ func (k *core) provisionAndBackup() (*nodeprovision.Service, *backup.Service, er
 	}
 	bkp, err := backup.New(backup.Config{
 		Store: k.st, Vault: k.vlt, DataDir: k.c.DataDir, MasterKey: k.c.MasterKey,
-		Edge: k.edge, StepUp: k.authSvc.RequireStepUp, OnResult: backupResult(k.tg), Log: k.log,
+		Edge: k.edge, StepUp: k.authSvc.RequireStepUp, Log: k.log,
 		RestorePanelData: func(ctx context.Context, request backup.RestoreRequest, beforeStart func() error) error {
 			return k.upd.StartPanelRestore(ctx, update.PanelRestoreRequest{
 				StageDir: request.StageDir, Source: request.Source, FileName: request.FileName,
@@ -395,7 +402,7 @@ func (k *core) finish(cfg httpserver.Config, prov *nodeprovision.Service, bkp *b
 	if jobs {
 		p.proposals = k.proposals
 		p.BackgroundJobs = backgroundJobs(k.c, jobServices{fleet: k.fl, access: k.acc, health: k.hl, blocklist: k.bl, probe: k.cp,
-			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, store: k.st, log: k.log})
+			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, mirror: k.mirror, store: k.st, log: k.log})
 	}
 	return p, nil
 }

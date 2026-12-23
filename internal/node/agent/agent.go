@@ -37,6 +37,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	core "github.com/mistgate/mistgate-dns/resolver"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/agent/v1/agentv1connect"
@@ -61,8 +63,18 @@ import (
 // Config is what the caller (cmd/mistgate-node, or a test) provides.
 type Config struct {
 	// ResolverListen keeps the node resolver's sockets open on exactly these tunnel addresses (each with the length of its
-	// client subnet) and returns the ones it serves.
-	ResolverListen func([]netip.Prefix) ([]netip.Addr, error)
+	// client subnet), on these two ports (without and with ad blocking), and returns the addresses it serves.
+	ResolverListen func([]netip.Prefix, [2]uint16) ([]netip.Addr, error)
+	// ResolverCheck asks the node resolver a name of its own (core.Resolver.Check) and ResolverTake is what it did since the
+	// last call. nil = no resolver in this build: no check and no report.
+	ResolverCheck func(context.Context) (core.Check, error)
+	ResolverTake  func() core.Counters
+	// ResolverRestart drops the resolver's core and closes its sockets; the reconcile that follows opens them again. nil = the
+	// doctor does not offer the restart.
+	ResolverRestart func()
+	// SetBlocklist hands the node resolver the names to block at its blocking address; nil takes the list away. The agent
+	// fetches the list only when this is set.
+	SetBlocklist func(*core.Blocklist)
 	// ResolverVersion is the mistgate-dns version reported in Hello; empty omits it.
 	ResolverVersion string
 	// StateDir holds the identity and the persisted desired state (created by Enroll).
@@ -149,6 +161,7 @@ type Agent struct {
 	id               atomic.Pointer[identity]
 	awgKmodAttempted atomic.Bool
 	decoySite        *decoy.Site
+	mirror           *subMirror // the subscription mirror's records (sub_mirror.go)
 
 	// A new panel link address (panellink.go). meta.Link, meta.NextLink, meta.PrevLink, meta.PrevMTLS, meta.LinkSince and cfg.LinkURL
 	// change at run time and are guarded by metaMu, as are the persisted subscription host role and routes.
@@ -176,6 +189,10 @@ type Agent struct {
 	networkTarget      atomic.Pointer[networkTableTarget]
 	networkFetchMu     sync.Mutex
 	networkFetchCancel context.CancelFunc
+	blocklistWake      chan struct{}
+	blocklistAfter     func(time.Duration) <-chan time.Time // time.After; tests fire the pauses themselves
+	health             resolverHealth                       // the node resolver as the node sees it (resolver_health.go)
+	resolverAfter      func(time.Duration) <-chan time.Time // time.After; tests fire the checks themselves
 	osUpdateMonitor    *osupdate.Monitor
 	osStatusWake       chan struct{}
 	osStatusDelay      time.Duration
@@ -193,6 +210,7 @@ type Agent struct {
 	out                     *outbox
 	jobs                    chan job
 	settings                atomic.Pointer[pb.NodeSettings]
+	resolverGiven           atomic.Bool // NodeSettings.node_resolver_standby, latched (l3.go)
 	clientIPv6DoctorPending atomic.Bool
 	clientIPv6DoctorRunning atomic.Bool
 	linkAdvertised          atomic.Bool                                             // the last HelloAck advertised the signed link
@@ -261,10 +279,12 @@ type Agent struct {
 	replaced map[string]bool   // inbounds removed because their place changed, applied again next: not a new profile
 
 	// Owned by the worker goroutine (and by restore, which runs before the worker starts).
-	held    map[string]*held
-	hops    []hostctl.Hop
-	hopsSet bool
-	nft     nftmissing.Watch // the server has no nft command: said once when it goes, once when it is back (nft.go)
+	held       map[string]*held
+	hops       []hostctl.Hop
+	hopsSet    bool
+	nft        nftmissing.Watch // the server has no nft command: said once when it goes, once when it is back (nft.go)
+	restoreErr string           // why the last look for removed tables failed, as last logged (nft.go)
+	tablesGone string           // the tables the last look found removed, as last logged
 	// warm: the persisted state was restored (or there was none), so an inbound that starts now was asked for, not
 	// brought back by this process starting (the reason of engine_started). upMarker is the update marker of a new build.
 	warm               bool
@@ -280,10 +300,11 @@ type Agent struct {
 	// distinct message), and whether the tunnel table and the WARP subnet rules were ever installed (their removal is sent once).
 	blocked             map[string]string
 	warpErr, tunErr     string
-	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
-	resolverUp          bool   // it is served on some tunnel address
-	resolverUsed        bool   // sockets or the DNS table may be there; false = the resolver was never on, nothing to remove
-	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
+	resolverErr         string    // why DNS on the tunnel addresses does not work, as last logged
+	resolverUp          bool      // it is served on some tunnel address
+	resolverPorts       [2]uint16 // the pair its sockets were last on, tried first; zero = none yet
+	resolverUsed        bool      // sockets or the DNS table may be there; false = it never served, nothing to remove
+	tunV6               string    // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool
 	tunUsed, warpRouted bool
@@ -297,8 +318,9 @@ type Agent struct {
 	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
 	hostControlEntry    *nodebridge.Entry
 	hostAgentEntry      *nodebridge.Entry
-	hostMu              sync.Mutex // sh
+	hostMu              sync.Mutex // sh, sm
 	sh                  hostState
+	sm                  mirrorHost // the subscription mirror's site (sub_mirror_site.go)
 	bridgeDialer        *nodebridge.Dialer
 	bridgeSite          *bridgeSiteServer
 	bridgeServeError    string
@@ -312,6 +334,8 @@ type Agent struct {
 	renewEvery   time.Duration
 	doctorFirst  time.Duration // 0 = 30 s after connect
 	doctorEvery  time.Duration // 0 = 10 min
+	mirrorEvery  time.Duration // 0 = 1 min: how often a mirror node asks for records
+	mirrorAgain  time.Duration // 0 = 2 s: how soon it asks again when there are more
 	prepWatch    time.Duration // 0 = 5 s: how often the kernel-module job's status file is read
 	kmodWatch    time.Duration // 0 = 1 s: how often kmod-sync status is checked
 	sweepEvery   time.Duration
@@ -332,6 +356,7 @@ type Agent struct {
 	bridgeProbeTimeout     time.Duration                                           // 0 = dial timeout
 	bridgeWait             func(context.Context, time.Duration) bool               // deterministic seam for fallback/probe timing tests
 	directDialContext      func(context.Context, string, string) (net.Conn, error) // test seam for direct control-path failures
+	mirrorRoots            *x509.CertPool                                          // test seam: the roots of a mirror's panel; production uses the system's
 	sessionFn              func(context.Context) error                             // test seam: the direct control session
 	bridgedFn              func(context.Context, string) error                     // test seam: the control session through an entry's bridge
 	panelEntryFn           func() string                                           // test seam: the entry whose bridge is up
@@ -343,6 +368,9 @@ type Agent struct {
 	renewReply   chan *pb.RenewResponse // the link renewal waiting for its answer (identity.go), nil = none
 	renewTimeout time.Duration          // 0 = 2 min: how long a link renewal waits for the answer
 	renewRetry   time.Duration          // 0 = 20 s: how soon a link renewal that found no session is tried again
+	renewWake    chan struct{}          // ends renewLoop's wait: a session on the previous certificate is up
+
+	certRefusals atomic.Int32 // refusals of the node certificate since the last session (identity_previous.go)
 }
 
 const (
@@ -523,6 +551,8 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		decoySite:     site,
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
+		blocklistWake: make(chan struct{}, 1), blocklistAfter: time.After,
+		health: resolverHealth{wake: make(chan struct{}, 1), told: make(chan struct{})}, resolverAfter: time.After,
 		osStatusWake:  make(chan struct{}, 1),
 		osJobWake:     make(chan struct{}, 1),
 		osStatusDelay: osStatusConnectDelay,
@@ -538,7 +568,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		linkVolumes:   map[linkCounterKey]linkCounterVolume{},
 		linkWindow:    defaultLinkCounterWindow,
 		backoffMin:    time.Second, backoffMax: time.Minute,
-		renewEvery: time.Hour, sweepEvery: 30 * time.Second,
+		renewEvery: time.Hour, sweepEvery: 30 * time.Second, renewWake: make(chan struct{}, 1),
 		commitTick: commitTick, commitSettle: commitSettle, upd: cfg.Updater,
 	}
 	reader := cfg.OSUpdateReader
@@ -554,6 +584,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		a.log.Warn("persisted decoy site ignored", "code", "decoy_state_invalid", "err", siteErr)
 	}
 	a.id.Store(id)
+	a.mirror = openSubMirror(cfg.StateDir, a.log, a.now)
 	a.bridgeEntry = nodebridge.NewEntry()
 	a.bridgeEntry.SetLogger(a.log.With("source", "bridge"))
 	a.hostEntry = nodebridge.NewEntry()
@@ -676,6 +707,7 @@ func (a *Agent) closeEngines() {
 		}
 		a.hostMu.Lock()
 		a.stopHost("")
+		a.stopMirror("")
 		a.hostMu.Unlock()
 		a.hostTeardown()
 		if a.hostEntry != nil {
@@ -729,9 +761,12 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.warm = true
 
 	var wg sync.WaitGroup
-	loops := []func(context.Context){a.worker, a.collectLoop, a.renewLoop, a.sweepLoop, a.networkTableLoop, a.osStatusLoop}
+	loops := []func(context.Context){a.worker, a.collectLoop, a.renewLoop, a.sweepLoop, a.networkTableLoop, a.osStatusLoop, a.subMirrorSweepLoop}
 	if a.cfg.Warp != nil {
 		loops = append(loops, a.cfg.Warp.Run)
+	}
+	if a.cfg.SetBlocklist != nil {
+		loops = append(loops, a.blocklistLoop)
 	}
 	if a.cfg.AwgPrepare != nil {
 		loops = append(loops, a.prepareLoop)
@@ -776,15 +811,17 @@ func (a *Agent) restore(ctx context.Context) {
 			a.log.Warn("persisted state ignored", "code", "persisted_state_invalid", "err", err)
 		}
 	}
+	a.loadResolverGiven()
 	if m.settings != nil {
+		a.keepResolverGiven(m.settings)
 		a.settings.Store(m.settings)
 		a.configureNetworks(m.settings)
 	}
+	a.kickResolverHealth() // also with no settings saved: the mark alone puts a node on standby
 	a.startAwgKmod(ctx, m)
 	// A subscription host freshly installed over SSH has its role in agent.json and no state yet: it must route at once,
-	// since its first session runs through the role it serves.
-	_, host := a.hostRole()
-	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !host {
+	// since its first session runs through the role it serves. A mirror's role is kept apart from the state too.
+	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !a.ownFront() {
 		return
 	}
 	a.syncOwnedIPv6(ctx) // the addresses come back with the agent, without the panel
@@ -873,6 +910,7 @@ func (a *Agent) connectLoop(ctx context.Context) {
 	delay := a.backoffMin
 	path := &panelPath{since: time.Now()}
 	for ctx.Err() == nil {
+		a.tryOtherIdentity()
 		via := a.choosePanelPath(path)
 		started := time.Now()
 		epoch := a.sessionEpoch.Load()
@@ -1335,7 +1373,9 @@ type session struct {
 	switchMu    sync.Mutex // serializes starting a route switch with dispatch starting new work
 	routeSwitch atomic.Bool
 	routeWake   chan struct{}
-	workerJobs  atomic.Int32 // session jobs queued or running in the worker
+	// mirrorRecords hands the panel's answer to subMirrorSync: the receive loop does no disk work.
+	mirrorRecords chan *pb.SubMirrorRecords
+	workerJobs    atomic.Int32 // session jobs queued or running in the worker
 
 	mu   sync.Mutex
 	logs map[string]context.CancelFunc
@@ -1549,7 +1589,11 @@ func (a *Agent) mtlsSessionOnRoute(ctx context.Context, viaNodeID string, onEsta
 		connect.WithReadMaxBytes(64<<20)).Connect(sctx)
 	transport := &connectAgentTransport{ctx: sctx, stream: stream, client: client, hosted: access != nil,
 		routeAccess: preference, onEstablished: onEstablished}
-	return a.runSession(cancel, transport, viaNodeID)
+	err := a.runSession(cancel, transport, viaNodeID)
+	if certRefused(err) {
+		a.certRefusals.Add(1)
+	}
+	return err
 }
 
 // linkSession runs a session over the signed WebSocket link that dial opens.
@@ -1648,6 +1692,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		return errors.New("first panel message is not HelloAck")
 	}
 	a.sessionEpoch.Add(1)
+	a.certRefusals.Store(0)
 	a.sessionAckAt = time.Now()
 	switch t := stream.(type) {
 	case *websocketAgentTransport:
@@ -1692,10 +1737,17 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	s := &session{
 		a: a, ctx: ctx, cancel: cancel, stream: stream,
 		ctl: make(chan ctlMsg, 64), wake: make(chan struct{}, 1), logs: map[string]context.CancelFunc{}, recv: make(chan struct{}),
-		routeWake: make(chan struct{}, 1),
+		routeWake: make(chan struct{}, 1), mirrorRecords: make(chan *pb.SubMirrorRecords, 1),
 	}
 	a.cur.Store(s)
 	defer a.cur.CompareAndSwap(s, nil)
+	a.wakeBlocklist() // only now can the list be asked for: the settings of the HelloAck are in, and there is a session
+	if id := a.id.Load(); id != nil && id.previous {
+		select {
+		case a.renewWake <- struct{}{}: // the panel knows the previous certificate: give it a current one now
+		default:
+		}
+	}
 	if a.settings.Load().GetOsStatus() {
 		a.sendOsStatusSnapshot(s)
 		a.wakeOsStatusReader()
@@ -1709,6 +1761,8 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	go func() { defer wg.Done(); s.writer() }()
 	wg.Add(1)
 	go func() { defer wg.Done(); a.doctorSchedule(s) }()
+	wg.Add(1)
+	go func() { defer wg.Done(); a.subMirrorSync(s) }()
 	if holdFor > 0 {
 		wg.Add(1)
 		go func() { defer wg.Done(); a.endHeldSession(s, holdFor, &holdExpired) }()
@@ -1810,8 +1864,13 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 		// inbound hashes match, and the sweep is up to 30 s away. The tunnel firewall follows the switch at once.
 		changed := ack.Settings.GetClientIpv6Disabled() != a.settings.Load().GetClientIpv6Disabled() ||
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
+		a.keepResolverGiven(ack.Settings) // latched before the store: a switch-off that marks the node leaves no moment without DNS
 		a.settings.Store(ack.Settings)
+		a.kickResolverHealth()
 		a.configureNetworks(ack.Settings)
+		if a.mirror.set(ack.Settings.SubMirrorKey, ack.Settings.SubMirror) {
+			a.subHostChanged()
+		}
 		if changed {
 			a.clientIPv6DoctorPending.Store(true)
 		}
@@ -1837,6 +1896,11 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 	switch m := msg.Message.(type) {
 	case *pb.ConnectResponse_Ack:
 		a.out.ack(m.Ack.UpToSeq)
+	case *pb.ConnectResponse_SubMirrorRecords:
+		select {
+		case s.mirrorRecords <- m.SubMirrorRecords:
+		default: // still at the one before: the next question brings these again
+		}
 	case *pb.ConnectResponse_DesiredState:
 		a.dsIn.Add(1)
 		if !a.submit(s, job{ds: m.DesiredState}) {
@@ -1907,7 +1971,9 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 
 // push queues a reliable message and wakes the current stream's writer.
 func (a *Agent) push(m *pb.ConnectRequest) {
-	a.out.push(m)
+	if a.out.push(m) == 0 {
+		a.log.Warn("a message too large for the panel was dropped", "code", "panel_message_too_large", "bytes", proto.Size(m))
+	}
 	if s := a.cur.Load(); s != nil {
 		s.poke()
 	}
@@ -2107,6 +2173,8 @@ type job struct {
 	kmodReapply   bool // a boot or repair module unit ended and the kernel backend is available
 	retire        *pb.Retire
 	sweep         bool
+	// restartResolver makes a sweep start the node resolver again; res hears of its end.
+	restartResolver bool
 	// res, when set, receives the restart's CommandResult instead of the stream (the doctor's restart_inbound).
 	res chan *pb.CommandResult
 }
@@ -2185,6 +2253,7 @@ func (a *Agent) handle(ctx context.Context, j job) {
 	case j.retire != nil:
 		a.retire(ctx, j)
 	case j.sweep:
+		a.restoreTables(ctx)
 		if forwardFix, ok := a.host.(hostctl.ForwardExceptionReassertor); ok {
 			if err := forwardFix.ReassertForwardExceptions(ctx); err != nil {
 				a.log.Warn("doctor forwarding exceptions could not be reasserted", "code", "doctor_forwarding_sync_failed", "err", err)
@@ -2193,10 +2262,17 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.syncOwnedIPv6(ctx)
 		a.saveResolverSwitch()
 		a.persistModel(nil, true)
-		// at revision 0 only a subscription host has something to run (its role, before the panel sent anything)
+		if j.restartResolver { // here, so that the tunnels are without sockets only for as long as the reconcile takes
+			if r, ok := a.host.(hostctl.Retrier); ok {
+				r.RetryNow()
+			}
+			a.cfg.ResolverRestart()
+			a.health.restarts.Add(1) // after it: a check under the new number is of the new core
+		}
+		// at revision 0 only a subscription host or mirror has something to run (its role, before the panel sent anything)
 		if m := a.snapshotModel(); m != nil && m.revision != 0 {
 			a.reconcile(ctx, m, nil)
-		} else if _, host := a.hostRole(); host {
+		} else if a.ownFront() {
 			if m == nil {
 				m = &model{}
 			}
@@ -2205,6 +2281,10 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		}
 		if a.clientIPv6DoctorPending.Load() {
 			a.startClientIPv6Doctor(j.s)
+		}
+		if j.restartResolver {
+			a.kickResolverHealth()
+			j.res <- &pb.CommandResult{Ok: true}
 		}
 	}
 }
@@ -2279,6 +2359,10 @@ func (a *Agent) restartInbound(ctx context.Context, r *pb.RestartInbound) *pb.Co
 	return &pb.CommandResult{RequestId: r.RequestId, Ok: len(errs) == 0, Error: errString(errs), Affected: affected}
 }
 
+// Each UFW rule of the cleanup is a run of ufw of its own, a second or more each; the state directory is wiped right after, so
+// what is not removed in this time stays for good.
+const retireCleanupTimeout = 2 * time.Minute
+
 // retire stops the engines, removes what the agent installed on the host, answers, deletes its own state
 // and key material and makes Run return ErrRetired. It always runs to the end: the panel has already
 // revoked the certificate, so a half-retired node that keeps trying would only loop. Failures are
@@ -2289,7 +2373,7 @@ func (a *Agent) retire(ctx context.Context, j job) {
 	defer a.busy.Add(-1)
 	a.closeEngines()
 	var errs []error
-	hctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	hctx, cancel := context.WithTimeout(context.Background(), retireCleanupTimeout)
 	// The WARP tunnel, its routes and rules: an orphaned "unreachable default" would black-hole sockets. Only when this node
 	// has (or routes into) WARP: the cleanup removes only our rules and routes, but its routing table number may also be
 	// another tool's on the host (wg-quick: 51820), so a node that never had WARP does not run it on retire.
@@ -2305,6 +2389,8 @@ func (a *Agent) retire(ctx context.Context, j job) {
 			errs = append(errs, fmt.Errorf("firewall restore: %w", err))
 		}
 	}
+	cancel()
+	hctx, cancel = context.WithTimeout(context.Background(), retireCleanupTimeout) // its own time, however long the steps above took
 	if err := a.host.Cleanup(hctx); err != nil {
 		errs = append(errs, fmt.Errorf("host cleanup: %w", err))
 	}
@@ -2314,6 +2400,7 @@ func (a *Agent) retire(ctx context.Context, j job) {
 		j.s.sendSync(cmdResult(res), 10*time.Second)
 		j.s.drain(3 * time.Second)
 	}
+	a.mirror.close()
 	if err := wipeState(a.cfg.StateDir); err != nil {
 		a.log.Error("could not delete the state directory", "code", "state_directory_delete_failed", "err", err)
 	}
@@ -2331,6 +2418,7 @@ func wipeState(dir string) error {
 		return fmt.Errorf("%s does not look like an agent state directory", root)
 	}
 	_ = os.Remove(filepath.Join(root, fileIdentity))
+	_ = os.Remove(filepath.Join(root, filePrevIdentity))
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err

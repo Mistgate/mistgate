@@ -62,14 +62,15 @@ export function GroupScreen({ id: idProp, demo }: { id?: string; demo?: GroupDem
   const id = idProp ?? params.id ?? "";
   const groups = useQuery(groupsQuery);
   const manage = canManage(useQuery(meQuery).data?.admin?.role);
-  const [deleted, setDeleted] = useState(demo?.deleted ?? false);
+  // the id of the group just deleted here (the palette goes to another one without remounting this)
+  const [deleted, setDeleted] = useState(demo?.deleted ? id : null);
   const group = groups.data?.find((g) => g.id === id);
   let body;
-  if (deleted) body = <Gone done title={t("grp.deleted.title")} body={t("grp.deleted.body")} />;
+  if (deleted === id) body = <Gone done title={t("grp.deleted.title")} body={t("grp.deleted.body")} />;
   else if (groups.isPending) body = <Pending />;
   else if (groups.isError && !groups.data) body = <QueryError error={groups.error} onRetry={() => void groups.refetch()} />;
   else if (!group) body = <Gone title={t("grp.missing.title")} body={t("grp.missing.body")} />;
-  else body = <GroupPage key={group.id} group={group} groups={groups.data ?? []} manage={manage} onDeleted={() => setDeleted(true)} demo={demo} />;
+  else body = <GroupPage key={group.id} group={group} groups={groups.data ?? []} manage={manage} onDeleted={() => setDeleted(id)} demo={demo} />;
   return (
     <div className="flex flex-col gap-4">
       <Back />

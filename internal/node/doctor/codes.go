@@ -156,6 +156,16 @@ const (
 	CodeSSHGuardOff        = "ssh_guard.off"
 	CodeSSHGuardNoNft      = "ssh_guard.no_nft"
 	CodeSSHGuardUnreadable = "ssh_guard.unreadable"
+	// node_resolver: mode (self | servers | standby), latency_ms, error_code (probe_timeout | probe_failed | listen_failed |
+	// firewall_failed), hint (fallback | tunnels_down)
+	CodeNodeResolverOK       = "node_resolver.ok"
+	CodeNodeResolverServers  = "node_resolver.ok_servers" // through the servers the owner gave the node
+	CodeNodeResolverStandby  = "node_resolver.standby"    // off, forwards for those whose DNS it is
+	CodeNodeResolverFallback = "node_resolver.fallback"
+	CodeNodeResolverDown     = "node_resolver.down"
+	CodeNodeResolverTunnels  = "node_resolver.tunnels_down" // no way in from the AmneziaWG tunnels; the other protocols are fine
+	CodeNodeResolverPending  = "node_resolver.pending"
+	CodeNodeResolverOff      = "node_resolver.off"
 	// Any check: why it did not run. skip.unsupported has reason (English, from the host probe).
 	CodeSkipUnsupported = "skip.unsupported"
 	CodeSkipTimeout     = "skip.timeout"
@@ -188,5 +198,7 @@ var Codes = []string{
 	CodeRealityUntrusted, CodeRealityExpired, CodeRealityExpiring,
 	CodeFirewallOff, CodeFirewallUFW, CodeFirewallManaged, CodeFirewallBlocks, CodeFirewallFirewalld, CodeFirewallUnreadable,
 	CodeSSHGuardOn, CodeSSHGuardOff, CodeSSHGuardNoNft, CodeSSHGuardUnreadable,
+	CodeNodeResolverOK, CodeNodeResolverServers, CodeNodeResolverStandby, CodeNodeResolverFallback, CodeNodeResolverDown, CodeNodeResolverTunnels,
+	CodeNodeResolverPending, CodeNodeResolverOff,
 	CodeSkipUnsupported, CodeSkipTimeout, CodeSkipInternal, CodeSkipUnknown,
 }

@@ -601,3 +601,13 @@ func TestReachTextRemovesAddressesAndControls(t *testing.T) {
 		}
 	}
 }
+
+// Rows that cannot be read hold their alerts instead of clearing them.
+func TestConditionsHoldWhenTheStoreCannotBeRead(t *testing.T) {
+	e := newEnv(t)
+	e.st.R.Close()
+	got := e.svc.Conditions(context.Background())
+	if len(got) != 2 || !got[0].Hold || got[0].Kind != alertCountryMismatch || !got[1].Hold || got[1].Kind != alertFlagLost {
+		t.Fatalf("conditions %+v", got)
+	}
+}

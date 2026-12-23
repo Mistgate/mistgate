@@ -17,6 +17,8 @@ export type DnsDemo = {
   nowDefault?: string;
   /** What is typed in the form and not saved yet. */
   draft?: { name?: string; description?: string; servers?: DnsServerN[]; split?: SplitRuleN[]; blockAds?: boolean; splitDirect?: boolean; ipv4Only?: boolean; transport?: DnsTransport };
+  /** The question before the preset with the node's own resolver goes to everyone is open. */
+  askAll?: boolean;
   /** The catalog panel of the main servers is open. */
   catalog?: boolean;
   /** A save is on its way. */

@@ -162,9 +162,15 @@ func TestPageAnnouncementsFollowTheToggle(t *testing.T) {
 		t.Fatalf("toggle on: announcements = %v, want [a1]", got)
 	}
 	set := subsettings.Defaults()
-	set.UserPage.ShowAnnouncement = false
-	if _, err := r.cache.Update(r.ctx, set); err != nil {
-		t.Fatal(err)
+	set.Announcement = "One text"
+	for _, show := range []bool{true, false} {
+		set.UserPage.ShowAnnouncement = show
+		if _, err := r.cache.Update(r.ctx, set); err != nil {
+			t.Fatal(err)
+		}
+		if text, _ := page()["announcement"].(string); (text != "") != show {
+			t.Errorf("toggle %v: the one text is %q", show, text)
+		}
 	}
 	off := page()
 	if off["announcements"] == nil || len(arr(off["announcements"])) != 0 {
@@ -172,7 +178,7 @@ func TestPageAnnouncementsFollowTheToggle(t *testing.T) {
 	}
 }
 
-const notesEn ="## What's new\n" +
+const notesEn = "## What's new\n" +
 	"- Added **the speed check** to Moscow, see [the docs](https://github.com/Mistgate/mistgate/pull/182) by @someone in #182\n" +
 	"- Node `de1.example.com` got a new key at 203.0.113.7:443\n" +
 	"- Wrote to `/etc/mistgate/panel.toml` and ran `systemctl restart mistgate`\n" +

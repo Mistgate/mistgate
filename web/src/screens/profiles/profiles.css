@@ -1,6 +1,6 @@
 /*
  * The profile list of the redesign (screens/profiles/list*.tsx): what utilities cannot say, in the board's own numbers (PnProfiles +
- * pn.css: the pv-, rw-, fz-ch/fz-q and us-none rules; the last rule of a selector wins). A container query of the board (the whole
+ * pn.css: the pv-, pq-, vp-, vd-, vr-, rw-, fz-q and us-none rules; the last rule of a selector wins). A container query of the board (the whole
  * panel is its container) is a media query here; the table and the matrix are containers of their own, as on the board. Motion that
  * only plays under the effects switch hangs on .pf-fx.
  */
@@ -197,15 +197,7 @@
   color: var(--tone-sky);
 }
 
-/* ---- the line over the list: the count words, the search and the view ---- */
-.pv-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-top: 4px;
-}
+/* ---- a line of facts divided by dots (the servers tab) ---- */
 .pv-sum {
   display: flex;
   flex-wrap: wrap;
@@ -232,19 +224,12 @@
 .pv-sum > span.part {
   color: var(--warning-text);
 }
-.pv-tr {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
 .pv-q {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 260px;
-  min-width: 160px;
-  max-width: 320px;
+  flex: 0 0 208px;
+  min-width: 0;
   height: 36px;
   margin: 0;
   padding: 0 12px;
@@ -275,144 +260,511 @@
 .pv-q input::placeholder {
   color: var(--muted);
 }
-.pv-fl {
+/* ---- the head's two buttons ---- */
+.pq-hb {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  min-width: 0;
-}
-.pv-chips {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  min-width: 0;
-  max-width: 100%;
-}
-.pv-chips::-webkit-scrollbar {
-  display: none;
-}
-.pv-chips button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 16px;
-  border: 1px solid var(--pf-hair);
-  font-size: 13px;
-  color: var(--sec);
-  white-space: nowrap;
-  transition:
-    background-color 0.15s var(--e),
-    color 0.15s var(--e),
-    border-color 0.15s var(--e);
-}
-.pv-chips button .mono {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--muted);
-}
-.pv-chips button:hover {
-  color: var(--text);
-}
-.pv-chips button[aria-pressed="true"] {
-  background: var(--surface-2);
-  border-color: transparent;
-  color: var(--text);
-}
-.pv-chips .pv-t {
-  margin-inline-end: 2px;
-}
-.pv-dv {
-  flex: 0 0 1px;
-  width: 1px;
-  height: 20px;
-  margin: 0 6px;
-  background: var(--pf-hair);
 }
 
-/* ---- the table of profiles ---- */
-.pv-tb {
-  container: pvt / inline-size;
-  margin-top: 12px;
-  padding: 0;
-  overflow: visible;
+/* ---- what to fix (the board's pq-at) ---- */
+.pq-at {
+  padding: 4px 0 0;
+  overflow: hidden;
 }
-.pv-r {
-  display: grid;
-  grid-template-columns: minmax(260px, 1.4fr) minmax(280px, 1.4fr) minmax(140px, 0.7fr) 72px var(--pv-tail, 16px);
+.pq-at > header {
+  display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 64px;
-  padding: 8px 24px;
-  border-top: 1px solid var(--pf-hair);
-  color: inherit;
-  text-decoration: none;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
 }
-.pv-tb:not(.pv-order) .pv-r {
-  transition: background-color 0.15s var(--e);
+.pq-at h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
 }
-.pv-order {
-  --pv-tail: 66px;
-}
-.pv-r.pv-hd {
-  min-height: 40px;
-  border-top: 0;
+.pq-at > header .mono {
   font-size: 12px;
   color: var(--muted);
 }
-.pv-rows > .pv-r {
-  position: relative;
+.pq-at > header .an-lk {
+  margin-inline-start: auto;
 }
-.pv-tb:not(.pv-order) .pv-rows > .pv-r:hover {
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+.pq-at ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.pv-rows > .pv-r:has(.pv-lnk:focus-visible) {
-  background: color-mix(in srgb, var(--text) 3%, transparent);
-}
-/* the name is the row's link: its ::after covers the row; the remarks stay over it (their tooltip), the click goes the same way */
-.pv-lnk::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-.pv-lnk:focus-visible {
-  outline: none;
-}
-.pv-lnk:focus-visible::after {
-  outline: 2px solid var(--accent-mark);
-  outline-offset: -2px;
-}
-.pv-rows > .pv-r:last-child {
-  border-radius: 0 0 16px 16px;
-}
-.pv-rows > .pv-r:first-child {
+.pq-i {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding-block: 8px;
+  padding-inline: 20px 12px;
   border-top: 1px solid var(--pf-hair);
 }
-.pr-go {
+.pq-it {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.pq-it b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.pq-it b > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* a cross is wider than a dot: the titles stand in one line */
+.pq-it .rw-gl {
+  margin-inline: 2px;
+}
+.pq-it .rw-gl.bad {
+  margin-inline: 1px;
+}
+.pq-it > span {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pq-ia {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.pf .pq-ia .ug-d {
+  margin: 0;
+}
+
+/* ---- the protocols, then the states beside the search and the view ---- */
+.vp-p {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vp-p::-webkit-scrollbar,
+.pq-st::-webkit-scrollbar {
+  display: none;
+}
+.vp-p button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: var(--sec);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s var(--e),
+    color 0.15s var(--e);
+}
+.vp-p button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.vp-p button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--pf-hair);
+}
+/* the row scrolls: a ring outside it would be cut */
+.vp-p button:focus-visible {
+  outline-offset: -2px;
+}
+.vp-p .mono,
+.pq-st .mono {
+  font-size: 12px;
+  color: var(--muted);
+}
+.vp-p .pv-t {
   width: 16px;
   height: 16px;
+}
+.pq-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pq-st {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pq-st > * {
+  flex: none;
+  gap: 8px;
+}
+.pq-br {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+/* ---- the table of profiles (the board's pq-tb) ---- */
+.pq-tb {
+  container: pvt / inline-size;
+}
+.pq-r {
+  --pq-tail: 32px;
+  display: grid;
+  grid-template-columns: minmax(216px, 1fr) minmax(0, 1fr) 104px 144px var(--pq-tail);
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding-block: 8px;
+  padding-inline: 20px 16px;
+}
+.pq-tb.ord .pq-r {
+  --pq-tail: 72px;
+}
+.pq-r.pq-hd {
+  min-height: 40px;
+  padding-block: 0;
+  font-size: 12px;
   color: var(--muted);
-  transition:
-    transform 0.2s var(--e),
-    color 0.2s var(--e);
 }
-[dir="rtl"] .pr-go {
-  scale: -1 1;
+.pq-w {
+  position: relative;
+  border-top: 1px solid var(--pf-hair);
 }
-.pv-rows > .pv-r:hover .pr-go {
+.pq-w.pv-sk:first-child {
+  border-top: 0;
+}
+.pq-tb:not(.ord) .pq-w:not(.pv-sk) > .pq-r {
+  cursor: pointer;
+  transition: background-color 0.15s var(--e);
+}
+.pq-tb:not(.ord) .pq-w:not(.pv-sk) > .pq-r:hover {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.pq-w:last-child,
+.pq-w:last-child:not(.open) > .pq-r {
+  border-radius: 0 0 15px 15px;
+}
+.pq-lnk {
+  align-self: flex-start;
+  max-width: 100%;
+  color: inherit;
+}
+.pq-lnk:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+/* the nodes with their latency: one line, what does not fit is counted (list-row.tsx measures it) */
+.pq-n {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  overflow: hidden;
+}
+.pq-n > [data-chip] {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 20px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pq-n > .x {
+  position: absolute;
+  visibility: hidden;
+}
+.pq-n svg {
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+}
+.pq-n em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--sec);
+}
+.pq-n em:empty {
+  display: none;
+}
+.pq-n > :not(.ok) em {
+  font-family: inherit;
+}
+.pq-n > .bad em {
+  color: var(--danger-text);
+}
+.pq-n > .part em {
+  color: var(--warning-text);
+}
+.pq-n > .busy em {
+  color: var(--tone-sky);
+}
+.pq-n > .gone > *,
+.pq-n > .off > * {
+  color: var(--muted);
+}
+.pq-mr {
+  flex: none;
+  direction: ltr;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pq-no {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pq-c,
+.pq-g {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pq-c b,
+.pq-g b {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.pq-g > span:not(.pq-no) {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pq-g > span > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pq-g > span > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pq-g em {
+  font-style: normal;
+  direction: ltr;
+}
+.pf .pq-g .ug-d {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0;
+}
+.pq-x {
+  justify-self: end;
+}
+.pq-x svg {
+  transition: transform 0.2s var(--e);
+}
+.pq-x[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* ---- the opened row: the profile on its nodes ---- */
+.pq-d {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 0 20px;
+  padding-inline: 64px 20px;
+}
+.pf-fx .pq-d {
+  animation: pf-up 0.25s var(--e) both;
+}
+.vd-r {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) 132px;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  border-top: 1px solid var(--pf-hair);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.vd-n {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vd-n svg {
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+}
+.vd-n a {
   color: var(--text);
-  transform: translateX(2px);
 }
-[dir="rtl"] .pv-rows > .pv-r:hover .pr-go {
-  transform: translateX(-2px);
+.vd-n a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
+.vd-n > span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vd-v {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.vd-v em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--warning-text);
+}
+.vd-v.no {
+  color: var(--muted);
+}
+.vd-s {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vd-r.bad .vd-c {
+  color: var(--danger-text);
+}
+.vd-r.bad {
+  padding-block: 8px;
+}
+.vd-a {
+  justify-self: end;
+}
+.vd-err {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--pf-hair);
+  font-size: 13px;
+  color: var(--sec);
+}
+.pq-rm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.pq-rm li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pq-da {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--pf-hair);
+}
+.pq-da p {
+  flex: 1 1 280px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.pq-da > span {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---- the version of the protocol's software (the board's vr-) ---- */
+/* protocol names, ports and numbers are Latin in every language: the line runs left to right, so what is cut in Persian too is its end, not
+   the version at its start */
+.vr-w {
+  direction: ltr;
+}
+[dir="rtl"] .vr-w {
+  text-align: right;
+}
+.vr-n,
+.vr-mx {
+  color: color-mix(in srgb, var(--text) 82%, var(--bg));
+}
+.vr-mx {
+  font: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+.vr-mx:hover,
+.vr-mx[aria-expanded="true"] {
+  color: var(--text);
+}
+/* the line is cut at its end, so a ring around a word in it stays inside */
+.vr-mx:focus-visible {
+  outline-offset: -1px;
+}
+.vr-tip,
+.vr-tip > span {
+  display: flex;
+}
+.vr-tip {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.vr-tip > span {
+  gap: 12px;
+}
+.vr-tip bdi {
+  font-weight: 500;
+  color: var(--text);
+}
+.vr-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone-sky);
+}
+
+/* ---- the mark, the name and the words under it ---- */
 .pv-n {
   display: flex;
   align-items: center;
@@ -430,9 +782,6 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.pv-n .pv-lnk {
-  color: inherit;
-}
 .pv-n > span:last-child > span {
   font-size: 12px;
   line-height: 16px;
@@ -440,153 +789,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.pv-wh {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-.pv-wh > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  background: var(--step);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.pv-wh > span.off {
-  color: var(--muted);
-}
-.pv-wh > span.bad {
-  background: var(--danger-soft);
-  color: var(--danger-text);
-}
-.pv-wh > em {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--muted);
-}
-.pv-wh > u {
-  font-size: 12px;
-  color: var(--sec);
-  text-decoration-color: var(--pf-hair);
-  text-underline-offset: 4px;
-}
-.pv-2 {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.pv-2 > b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.pv-2 > em {
-  font-style: normal;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pv-2.warn > em {
-  color: var(--warning-text);
-}
-.pv-2.warn > b {
-  color: var(--muted);
-}
-.pv-rm {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  font-size: 13px;
-}
-.pv-rm > b {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 500;
-}
-.pv-rm.part > b {
-  color: var(--warning-text);
-}
-.pv-rm.part > b::before {
-  content: "!";
-}
-.pv-rm.bad > b {
-  color: var(--danger-text);
-}
-.pv-rm.bad > b::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  background:
-    linear-gradient(45deg, transparent 42%, var(--danger) 42% 58%, transparent 58%),
-    linear-gradient(-45deg, transparent 42%, var(--danger) 42% 58%, transparent 58%);
-}
-/* the tooltip of the remarks (the board's .pr-tip .pv-tip) */
-.pr-tip {
-  position: absolute;
-  inset-inline-start: -8px;
-  bottom: calc(100% - 12px);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 220px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--pf-hair);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-pop);
-  font-style: normal;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text);
-  white-space: nowrap;
-  opacity: 0;
-  transform: translateY(4px);
-  pointer-events: none;
-  transition:
-    opacity 0.15s var(--e),
-    transform 0.2s var(--e);
-}
-.pv-tip {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  min-width: 0;
-  white-space: normal;
-  width: 320px;
-}
-.pv-tip > span {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-weight: 400;
-}
-.pv-tip > span > .rw-gl {
-  margin-top: 5px;
-}
-.pv-rm:hover > .pv-tip,
-.pv-rm:focus-within > .pv-tip {
-  opacity: 1;
-  transform: none;
-  transition-delay: 0.2s;
-}
-.pv-rows > .pv-r:nth-child(-n + 2) .pv-tip {
-  bottom: auto;
-  top: calc(100% - 12px);
 }
 .pv-nf {
   display: flex;
@@ -599,7 +801,6 @@
 }
 .pv-card-nf {
   padding: 0;
-  margin-top: 12px;
 }
 .pv-card-nf .pv-nf {
   border-top: 0;
@@ -607,58 +808,77 @@
 .pv-nf p {
   margin: 0;
 }
-@container pvt (max-width: 980px) {
-  .pv-r {
-    grid-template-columns: minmax(220px, 1.4fr) minmax(170px, 1fr) 56px var(--pv-tail, 16px);
-  }
-  .pv-r > .pv-2,
-  .pv-hd > span:nth-child(3) {
+@container pvt (max-width: 900px) {
+  .pq-r.pq-hd,
+  .pq-r > .pq-c {
     display: none;
+  }
+  .pq-r {
+    grid-template-columns: minmax(0, 1fr) 132px var(--pq-tail);
+    row-gap: 8px;
+    padding-block: 12px;
+  }
+  .pq-r > .pv-n {
+    grid-area: 1 / 1;
+  }
+  .pq-r > .pq-g {
+    grid-area: 1 / 2;
+  }
+  .pq-r > .pq-n {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .pq-w:first-child {
+    border-top: 0;
+  }
+  .pq-d {
+    padding-inline-start: 20px;
+  }
+  .vd-r {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding-block: 12px;
+  }
+  /* why a server did not start stays: it is the one line of this column that asks for something */
+  .vd-r:not(.bad) > .vd-c {
+    display: none;
+  }
+  .vd-r.bad > .vd-c {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+  .vd-r > .vd-s {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .vd-r > .vd-v {
+    grid-area: 2 / 1;
+  }
+  .vd-r > .vd-a {
+    grid-area: 2 / 2;
   }
 }
-@container pvt (max-width: 760px) {
-  .pv-hd {
-    display: none;
+@container pvt (max-width: 560px) {
+  .pq-r {
+    grid-template-columns: minmax(0, 1fr) var(--pq-tail);
+    gap: 12px;
+    padding: 16px;
   }
-  .pv-r {
-    grid-template-columns: minmax(0, 1fr) auto var(--pv-tail, 16px);
-    gap: 8px 12px;
-    padding: 14px 16px;
-  }
-  .pv-r > .pv-n {
-    grid-column: 1 / 3;
-  }
-  .pv-r > .pr-go,
-  .pv-r > .pv-order-arrows {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .pv-r > .pv-wh {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-wrap: wrap;
-  }
-  .pv-r > .pv-2 {
-    display: flex;
+  .pq-r > .pq-g {
+    grid-area: 3 / 1 / 4 / -1;
     flex-direction: row;
-    gap: 6px;
     align-items: baseline;
-    grid-column: 1 / 3;
-    grid-row: 3;
+    gap: 12px;
   }
-  .pv-r > .pv-2 > em {
-    font-size: 13px;
+  .pq-n {
+    gap: 14px;
   }
-  .pv-r > .pv-rm {
-    grid-column: 3;
-    grid-row: 3;
-    justify-content: flex-end;
+  .pq-d {
+    padding: 0 16px 16px;
   }
-  .pv-tip {
-    display: none;
+  .pq-da > span {
+    flex: 1 1 100%;
   }
-  .pv-rows > .pv-r:first-child {
-    border-top: 0;
+  .pq-da > span > a {
+    flex: 1;
   }
 }
 
@@ -668,7 +888,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
-  margin-top: 12px;
 }
 .pv-wrap > * {
   grid-area: 1 / 1;
@@ -1097,23 +1316,25 @@ button.pv-c:focus-visible {
 .nd-lk:hover {
   color: var(--text);
 }
+/* .pf: the drawer is a .card too, and .pf .card says position: relative */
 @media (max-width: 1040px) {
-  .pv-dr {
+  .pf .pv-dr {
     position: sticky;
     inset-inline: auto;
-    bottom: 8px;
+    bottom: var(--over-fab, 8px);
     align-self: end;
     justify-self: stretch;
     width: auto;
-    max-height: 70vh;
+    /* as .rw-dr: a low window has less than 70vh over the assistant's button */
+    max-height: min(70vh, calc(100dvh - var(--over-fab, 0px) - var(--shell-bar-height, 0px) - 16px));
     overflow-y: auto;
     border-radius: 22px;
     margin: 0 0 8px;
   }
 }
 @media (max-width: 720px) {
-  .pv-dr {
-    bottom: 96px;
+  .pf .pv-dr {
+    bottom: var(--over-fab, 96px);
   }
 }
 
@@ -1155,7 +1376,7 @@ button.pv-c:focus-visible {
   line-height: 20px;
   color: var(--sec);
 }
-.pf-none > .btn,
+.pf-none > button,
 .pf-none > a {
   margin-top: 14px;
 }
@@ -1203,52 +1424,80 @@ button.pv-c:focus-visible {
   gap: 12px;
 }
 .pv-sk .pv-n > span,
-.pv-sk .pv-2 {
+.pv-sk .pq-g {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.pv-sk .pv-wh {
-  display: flex;
-  gap: 6px;
-}
-.pv-sk.mx .pv-wh .pf-sk.p {
+.pv-sk .pq-r.mx .pf-sk.p {
   width: 72px;
   height: 36px;
   border-radius: 8px;
 }
-.pv-skc > .pv-sk:first-child {
-  border-top: 0;
-}
-@media (max-width: 720px) {
-  .pv-sk .pv-wh {
-    display: none;
-  }
-}
 
 /* ---- narrow panels ---- */
 @media (max-width: 720px) {
-  .pv-top {
+  .pv-ph {
+    flex-wrap: wrap;
+  }
+  .pq-hb {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .pq-hb > * {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .pq-at > header {
+    padding: 0 16px;
+  }
+  .pq-i {
+    flex-wrap: wrap;
     gap: 12px;
+    padding: 12px 16px;
   }
-  .pv-ph .btn {
+  .pq-it {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .pq-it b {
+    align-items: baseline;
+  }
+  .pq-it b > span,
+  .pq-it > span {
+    white-space: normal;
+  }
+  .pq-it > span {
     flex: none;
+    padding-inline-start: 20px;
   }
-  .pv-fl {
+  .pq-ia {
+    flex-wrap: wrap;
+    padding-inline-start: 20px;
+  }
+  /* the row runs to the edges of the screen, so a cut name says there is more */
+  .vp-p {
+    margin-inline: -16px;
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+  }
+  .vp-p button {
+    height: 40px;
+  }
+  .pq-br {
+    flex: 1 1 100%;
     flex-wrap: wrap;
   }
-  .pv-tr {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-  }
-  .pv-tr .pv-q {
-    flex: 1 1 100%;
-    max-width: none;
-  }
-  .pv-tr .pv-seg {
+  .pq-br .pv-q {
     flex: 1 1 100%;
   }
-  .pv-tr .pv-seg > * {
+  .pq-br .pv-seg {
+    flex: 1;
+  }
+  .pq-br .pv-seg > * {
     flex: 1;
   }
 }
@@ -1262,7 +1511,8 @@ button.pv-c:focus-visible {
   .pf-sk {
     animation: none;
   }
-  .pf-fx .pv-dr {
+  .pf-fx .pv-dr,
+  .pf-fx .pq-d {
     animation: none;
   }
 }

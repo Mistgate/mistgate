@@ -16,7 +16,14 @@ const (
 	AWGPrepare = "awg-prepare/1"
 	// NodeResolver: the agent follows NodeSettings.node_resolver_enabled (DNS in process and on AWG tunnel addresses).
 	NodeResolver = "node-resolver/1"
-	VLESS        = "vless/1"
+	// NodeResolverStandby: the agent follows NodeSettings.node_resolver_standby, so it keeps answering at the resolver's
+	// addresses with the switch off, and reports how the resolver is doing (StatsBatch.resolver). Listed beside
+	// node-resolver/1. The panel switches the resolver on only for an agent that lists this one.
+	NodeResolverStandby = "node-resolver/2"
+	// ResolverBlock: the agent answers on 192.0.2.54 with ad blocking and fetches the list itself
+	// (NodeSettings.resolver_blocklist_sha256).
+	ResolverBlock = "resolver-block/1"
+	VLESS         = "vless/1"
 	// VLESSUnknownKeys marks agents that report VLESS unknown-user-ID attempts in links/1.
 	VLESSUnknownKeys = "vless-unknown-keys/1"
 	// VLESSHelloKex marks agents that count the key exchange the ClientHellos of REALITY connections offer, per key
@@ -47,6 +54,12 @@ const (
 	// DNSTunnel: the agent has the DNS tunnel engine (experimental; a MasterDnsVPN fork that answers a zone on UDP and TCP port 53 and
 	// carries a device's connections inside the DNS queries). The panel sends a dnstunnel inbound only to an agent that listed it.
 	DNSTunnel = "dnstunnel/1"
+	// SubMirror: the agent can keep the records of a subscription mirror (agent.proto "SUBSCRIPTION MIRROR"). The panel sends
+	// NodeSettings.sub_mirror_key and SubMirrorRecords only to an agent that listed it.
+	SubMirror = "sub-mirror/1"
+	// SubMirrorServe: the agent can also serve a subscription mirror on TCP 443 with a certificate of its own. The panel sends
+	// NodeSettings.sub_mirror only to an agent that listed it.
+	SubMirrorServe = "sub-mirror-serve/1"
 	// Mist: the agent has the experimental HTTP/2 session engine and a certificate source.
 	Mist = "mist/1"
 	// Warp: the agent can run WARP; the panel registers or imports an account only for a node that listed it.
@@ -142,7 +155,7 @@ const (
 	// PanelLink: a link node follows NodeSettings.panel_link_url to a new panel link address. Only a link node lists it: an mTLS
 	// node ignores the address.
 	PanelLink = "panel-link/1"
-	// LinkFetch: a link-only agent fetches updates and the network table over its authenticated link session.
+	// LinkFetch: a link-only agent fetches updates, the network table and the ad block list over its authenticated link session.
 	LinkFetch = "link-fetch/1"
 	// SubHost: the agent can route a subscription domain to the panel over the bridge.
 	SubHost = "sub-host/1"

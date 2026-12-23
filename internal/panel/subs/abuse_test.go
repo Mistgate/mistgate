@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -95,6 +96,12 @@ type fakeEvents struct{ ch chan store.EventRow }
 
 func (f fakeEvents) InsertEvent(_ context.Context, e store.EventRow) error {
 	f.ch <- e
+	return nil
+}
+
+func (f fakeEvents) RecordSubscriptionLarge(_ context.Context, userID, format string, bytes int, gzip bool, now time.Time) error {
+	f.ch <- store.EventRow{Time: now, Code: "subscription_large", UserID: userID, Params: map[string]string{
+		"format": format, "bytes": strconv.Itoa(bytes), "gzip": strconv.FormatBool(gzip)}}
 	return nil
 }
 

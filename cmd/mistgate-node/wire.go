@@ -32,6 +32,14 @@ type agentHooks struct {
 	noClientV6 func() bool
 	// resolverOn says the owner switched the node resolver on (NodeSettings.node_resolver_enabled).
 	resolverOn func() bool
+	// resolverStandby says a subscription may carry the resolver's address: switched off, it still forwards.
+	resolverStandby func() bool
+}
+
+// fill points the hooks at the agent.
+func (h *agentHooks) fill(a *agent.Agent) {
+	h.dns, h.awgMode, h.awgPeers, h.warpEmit = a.DNS, a.AwgBackend, a.AwgPeers, a.WarpEvent
+	h.noClientV6, h.resolverOn, h.resolverStandby = a.ClientIPv6Disabled, a.NodeResolverEnabled, a.NodeResolverStandby
 }
 
 // wire is the one place that knows which engines and host-side services this build contains. The agent core
@@ -43,16 +51,21 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 		}
 		return hooks.dns()
 	}
-	// Only the direct egress follows the switch: WARP's exit is Cloudflare's, not this node's uplink.
-	res := resolver.New(dns, func() bool { return hooks.resolverOn != nil && hooks.resolverOn() }, log.With("source", "resolver"))
-	direct := res.Wrap(egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() })))
+	resolverOn := func() bool { return hooks.resolverOn != nil && hooks.resolverOn() } // the hooks are filled after wire
+	res := resolver.New(dns, resolverOn,
+		func() bool { return hooks.resolverStandby != nil && hooks.resolverStandby() }, log.With("source", "resolver"))
+	// One count of each person's UDP sessions for both exits and all engines.
+	udp := egress.NewUDPLimit(egress.UDPPerPerson)
+	// Only the direct egress follows the switch of IPv6 for clients: WARP's exit is Cloudflare's, not this node's uplink.
+	// Names are looked up over the node's own uplink for WARP too, as the DNS servers always were.
+	direct := udp.Wrap(res.Wrap(egress.New(dns, egress.Names(res.Names), egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() }))))
 	cs := certs.New(filepath.Join(stateDir, "certs"))
 	cs.Log = log.With("source", "certs")
 
 	// The WARP manager owns the mgwarp device, its routing table and rules; the agent feeds it the WarpSpec of the
 	// desired state and hands its egress to the engines (egress "warp"). Without a WarpSpec it does nothing to the host.
 	wm, err := warp.New(warp.Options{
-		Log: log.With("source", "warp"), DNS: dns,
+		Log: log.With("source", "warp"), DNS: dns, Names: res.Names,
 		Emit: func(ev warp.Event) {
 			if hooks.warpEmit != nil {
 				hooks.warpEmit(ev)
@@ -62,10 +75,14 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	if err != nil {
 		return agent.Config{}, nil, fmt.Errorf("warp: %w", err)
 	}
-	warpEgress := res.Wrap(wm.Egress())
+	warpEgress := udp.Wrap(res.Wrap(wm.Egress()))
 	cfg := agent.Config{
 		ResolverVersion: resolver.Version(),
 		ResolverListen:  res.Listen,
+		ResolverCheck:   res.Check,
+		ResolverTake:    res.Take,
+		ResolverRestart: res.Restart,
+		SetBlocklist:    res.SetBlocklist,
 		StateDir:        stateDir,
 		Certs:           cs,
 		Warp:            wm,
@@ -90,7 +107,10 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 		ttengine.Protocol: ttengine.Factory,
 		mtproto.Protocol:  mtproto.Factory,
 		// Experimental. Listens on nothing until the panel sends an enabled dnstunnel inbound; its static key is made then.
-		dnstunnel.Protocol: dnstunnel.FactoryAt(filepath.Join(stateDir, "dnstunnel", "server.key")),
+		dnstunnel.Protocol: func(env engine.Env) (engine.Engine, error) {
+			env.NodeResolver = resolverOn
+			return dnstunnel.FactoryAt(filepath.Join(stateDir, "dnstunnel", "server.key"))(env)
+		},
 		awg.Protocol: func(env engine.Env) (engine.Engine, error) {
 			mode := func() string {
 				if hooks.awgMode == nil {

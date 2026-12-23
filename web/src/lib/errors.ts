@@ -24,11 +24,23 @@ export const errorCodes = [
   "stale_inbound",
   // a person (UpdateUser) who was changed by someone else (switched off, extended, edited) between its read and its write: nothing is written
   "stale_user",
+  // the owner's own rules of the node resolver (SetResolverRules): "resolver_rule_invalid: domain=<sent>&list=<block|allow>",
+  // "resolver_rules_too_many: list=<block|allow>", and rules changed since they were read. The sentences name no field: the
+  // screen shows each at the field "list" names
+  "resolver_rule_invalid",
+  "resolver_rules_too_many",
+  "resolver_rules_stale",
+  // the ad block lists (RetryAdblockLists, CheckAdblockDomain)
+  "adblock_retry_too_soon",
+  "adblock_domain_invalid",
+  "adblock_list_not_ready",
+  "adblock_check_busy",
   "node_offline",
   "agent_too_old",
   "node_retired",
   // a group's own form that would switch on a node the owner holds back from it (UpdateGroup, "node=<id>"): the node is given from its page
   "node_held",
+  "node_resolver_country_unconfirmed",
   "sub_address_missing",
   "preset_is_default",
   "preset_builtin",
@@ -376,6 +388,8 @@ export function errorText(e: unknown, t: T): string {
     case Code.Unavailable:
     case Code.DeadlineExceeded:
       return known(c, t) ?? t("err.network");
+    case Code.Unauthenticated:
+      return c.rawMessage === "not signed in" ? t("sess.ended") : generic(c, t);
     case Code.PermissionDenied:
       return permissionDenied(c, t);
     case Code.NotFound:

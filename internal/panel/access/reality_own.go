@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -47,8 +50,8 @@ func (o ownHosts) add(raw string) {
 	}
 }
 
-// ownHostsOf is the panel's own hosts: the panel's addresses, the address of every node of the fleet, and the name of every service of
-// a node that holds a certificate of its own (the node's site, TrustTunnel, Hysteria2, a TLS VLESS and its CDN host). The names REALITY
+// ownHostsOf is the panel's own hosts: the panel's addresses, the address of every node of the fleet and its name as a mirror, and the name of
+// every service of a node that holds a certificate of its own (the node's site, TrustTunnel, Hysteria2, a TLS VLESS and its CDN host). The names REALITY
 // accepts at another site are not in it: they are somebody else's. skip is the inbound that is being changed.
 func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error) {
 	own := ownHosts{}
@@ -58,14 +61,15 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 	}
 	nodes, err := s.st.Nodes(ctx, false)
 	if err != nil {
-		return nil, s.internal("nodes", err)
+		return nil, fmt.Errorf("nodes: %w", err)
 	}
 	for _, n := range nodes {
 		own.add(n.Address)
 		own.add(n.IPv6Entry)
+		own.add(n.SubMirrorName)
 		inbounds, err := s.st.Access().InboundsFull(ctx, n.ID)
 		if err != nil {
-			return nil, s.internal("inbounds", err)
+			return nil, fmt.Errorf("inbounds: %w", err)
 		}
 		for _, in := range inbounds {
 			if in.Inbound.ID == skip {
@@ -73,7 +77,7 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 			}
 			merged, err := s.mergedSettings(in.Profile)
 			if err != nil {
-				return nil, s.internal("open profile secrets", err)
+				return nil, fmt.Errorf("open profile secrets: %w", err)
 			}
 			spec, err := s.buildSpec(in, merged)
 			if err != nil {
@@ -88,6 +92,16 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 		}
 	}
 	return own, nil
+}
+
+// OwnHosts are the panel's own hosts (ownHostsOf), sorted: names and IP addresses without port or scheme. It logs nothing:
+// a background job asks, and says itself what went wrong, not every time.
+func (s *Service) OwnHosts(ctx context.Context) ([]string, error) {
+	own, err := s.ownHostsOf(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(own)), nil
 }
 
 // realityTargetOwnRefusal refuses a REALITY target set on a node (the inbound's override, already built into spec) whose host is one of
@@ -106,7 +120,7 @@ func (s *Service) realityTargetOwnRefusal(ctx context.Context, f store.AccessInb
 	}
 	own, err := s.ownHostsOf(ctx, f.Inbound.ID)
 	if err != nil {
-		return err
+		return s.internal("own hosts", err)
 	}
 	if own[hostKey(host)] {
 		return coded(connect.CodeInvalidArgument, "reality_target_own", "target", target, "node", f.Node.Name)

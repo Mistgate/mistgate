@@ -33,7 +33,7 @@ describe("the protocol on the profile screens", () => {
     expect(PK.dn.net).toBe("udp");
     expect(["dnstunnel", "hysteria2", "trusttunnel"].sort(byProtocol)).toEqual(["hysteria2", "trusttunnel", "dnstunnel"]);
     expect(taskOfProtocol("dnstunnel")).toBe("dns");
-    expect(tasks.find((k) => k.id === "dns")).toMatchObject({ protocol: "dnstunnel", apps: "G", mark: { tone: "part", key: "wiz.mark.exp" } });
+    expect(tasks.find((k) => k.id === "dns")).toMatchObject({ protocol: "dnstunnel", group: "blocked", apps: ["Mistgate"], mark: { tone: "part", key: "wiz.mark.exp" } });
   });
 
   it.each(langs)("is named in the reader's language in %s, the other protocols by their own names", (lang) => {

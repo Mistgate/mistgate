@@ -36,6 +36,9 @@ const (
 	// SubscriptionHost puts a panel behind NAT on a node's subdomain (internal/panel/subhost): the edge has a public address,
 	// and its Workers keep no connection open.
 	SubscriptionHost = "subscription_host"
+	// NodeBlocking is the block list of the node resolver: a Worker has no room to download and parse the ad block lists, so
+	// the edge builds none and saves no rules of the owner for it.
+	NodeBlocking = "node_blocking"
 )
 
 // Code is the refusal code of Refuse; the admin has a sentence for it ("err.unavailable_in_edition").
@@ -43,7 +46,7 @@ const Code = "unavailable_in_edition"
 
 // edgeUnavailable is the source of truth for the edge. internal/panel/app keeps a test that every deferred edge job
 // maps onto ids here and every id here has a job.
-var edgeUnavailable = []string{Backups, MCP, Assistant, HealthChecks, AgentLogs, PanelUpdate, DecoyOwn, TSPUProbe, OSUpdates, OwnProbes, SNIScan, TrustTunnel, SubscriptionHost, NodeChecks}
+var edgeUnavailable = []string{Backups, MCP, Assistant, HealthChecks, AgentLogs, PanelUpdate, DecoyOwn, TSPUProbe, OSUpdates, OwnProbes, SNIScan, TrustTunnel, SubscriptionHost, NodeChecks, NodeBlocking}
 
 // Unavailable is the feature ids the edition lacks: none on the VPS. The result is a copy.
 func Unavailable(isEdge bool) []string {

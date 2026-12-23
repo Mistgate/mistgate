@@ -44,6 +44,7 @@ API 定义位于 `proto/mistgate/admin/v1/`。生成的代码也在仓库中：G
 | `TelegramService` | `telegram.proto` | Telegram 机器人和各管理员的聊天（仅所有者和已登录的管理员可用；API 令牌和 MCP 无法访问） |
 | `UserNotifyService` | `usernotify.proto`（包 `mistgate.usernotify.v1`） | 向用户通知其访问情况的独立 Telegram 机器人，以及每位用户的聊天：绑定码、静音、解绑、聊天上限（已登录的管理员可用；机器人及其上限仅所有者可设置，更换或清除机器人需要再次验证；API 令牌和 MCP 无法访问） |
 | `FirewallService` | `firewall.proto`（包 `mistgate.firewall.v1`） | 通过 UFW 管理节点服务器的防火墙：计划、带已启动回滚的启用、确认、例外、停用、检查（仅所有者；API 令牌和 MCP 无法访问；启用、停用和更改例外需要再次验证） |
+| `SubscriptionMirrorService` | `submirror.proto`（包 `mistgate.submirror.v1`） | 面板无法访问时提供订阅的节点：带状态的列表、检查节点和域名、设置、移除（仅所有者；设置和移除需要再次验证）。管理员配置的令牌可读取列表，但不含镜像地址；MCP 工具只能通过所有者批准的计划更改镜像 |
 | `ApiTokenService`, `ApprovalService` | `integrations.proto` | API 令牌和所有者审批 |
 | `CheburcheckService`, `BsbordService` | `cheburcheck.proto`, `bsbord.proto` | [国家视角检测](../operations/reachability.md)的 cheburcheck 和 bsbord 来源：设置、状态和测试，bsbord 另有单元列表和价格查询（仅所有者；更改或断开来源以及价格查询需要再次验证；API 令牌和 MCP 无法访问） |
 
@@ -198,7 +199,7 @@ func main() {
 
 - TrustTunnel 的 `ProtocolInfo.experimental` 为 true，与 MTProto 相同。
 - `CreateUser` 和 `UpdateUser` 中的 `AppToggles.trust_tunnel` 是用户的 TrustTunnel 开关。用户处于活动状态时，开启会生成用户的密钥，关闭会吊销它。`happ` 和 `amnezia` 中至少要保留一个开启。
-- `GetTrustTunnelLinks` 读取用户的链接：`has_key`、`key_device_id`、`key_issued_unix` 以及 `tt://` 链接，每个节点和协议配置一条，其中 `ipv6`、`relay` 和 `via` 标出副本。无法生成的链接（自签名服务器）`url` 为空并带有 `note`。它不写入任何内容。
+- `GetTrustTunnelLinks` 读取用户的链接：`has_key`、`key_device_id`、`key_issued_unix` 以及 `tt://` 链接，每个节点和协议配置一条，其中 `ipv6`、`relay` 和 `via` 标出副本。无法生成的链接（自签名服务器）`url` 为空并带有 `note`。它不会创建设备或密钥，也不会记录订阅更新。首次读取可能会标记节点，此后该节点始终在其解析器地址上应答。
 - `IssueTrustTunnelKey` 在用户没有密钥时生成密钥（开关必须开启且用户处于活动状态；密钥占用设备上限中的一个名额，达到上限时调用会以 `device_limit` 失败），`RevokeTrustTunnelKey` 吊销密钥并保持开关开启。两者的应答与 `GetTrustTunnelLinks` 相同。
 
 `tt://` 链接带有用户的密钥，所以这三个调用都是管理员写入级别，对 API 令牌和 MCP 关闭，与其他返回凭据的调用一样。在 Cloudflare 版本中它们返回 `unavailable_in_edition`。

@@ -258,6 +258,130 @@ func (DnsClient) EnumDescriptor() ([]byte, []int) {
 	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{3}
 }
 
+type AdblockListState int32
+
+const (
+	AdblockListState_ADBLOCK_LIST_STATE_UNSPECIFIED AdblockListState = 0
+	// No node uses the list: nothing is downloaded.
+	AdblockListState_ADBLOCK_LIST_STATE_NOT_NEEDED AdblockListState = 1
+	// No copy is stored yet, or one is being downloaded.
+	AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING AdblockListState = 2
+	// The stored copy is in use and nothing is owed.
+	AdblockListState_ADBLOCK_LIST_STATE_READY AdblockListState = 3
+	// The last attempt failed (error_code). With names above 0 an older copy stays in use;
+	// after "store_failed" the nodes already have the new one, which is not kept.
+	AdblockListState_ADBLOCK_LIST_STATE_FAILED AdblockListState = 4
+)
+
+// Enum value maps for AdblockListState.
+var (
+	AdblockListState_name = map[int32]string{
+		0: "ADBLOCK_LIST_STATE_UNSPECIFIED",
+		1: "ADBLOCK_LIST_STATE_NOT_NEEDED",
+		2: "ADBLOCK_LIST_STATE_DOWNLOADING",
+		3: "ADBLOCK_LIST_STATE_READY",
+		4: "ADBLOCK_LIST_STATE_FAILED",
+	}
+	AdblockListState_value = map[string]int32{
+		"ADBLOCK_LIST_STATE_UNSPECIFIED": 0,
+		"ADBLOCK_LIST_STATE_NOT_NEEDED":  1,
+		"ADBLOCK_LIST_STATE_DOWNLOADING": 2,
+		"ADBLOCK_LIST_STATE_READY":       3,
+		"ADBLOCK_LIST_STATE_FAILED":      4,
+	}
+)
+
+func (x AdblockListState) Enum() *AdblockListState {
+	p := new(AdblockListState)
+	*p = x
+	return p
+}
+
+func (x AdblockListState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AdblockListState) Descriptor() protoreflect.EnumDescriptor {
+	return file_mistgate_admin_v1_dns_proto_enumTypes[4].Descriptor()
+}
+
+func (AdblockListState) Type() protoreflect.EnumType {
+	return &file_mistgate_admin_v1_dns_proto_enumTypes[4]
+}
+
+func (x AdblockListState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AdblockListState.Descriptor instead.
+func (AdblockListState) EnumDescriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{4}
+}
+
+type AdblockVerdict int32
+
+const (
+	AdblockVerdict_ADBLOCK_VERDICT_UNSPECIFIED         AdblockVerdict = 0
+	AdblockVerdict_ADBLOCK_VERDICT_NOT_BLOCKED         AdblockVerdict = 1
+	AdblockVerdict_ADBLOCK_VERDICT_BLOCKED_BY_LIST     AdblockVerdict = 2
+	AdblockVerdict_ADBLOCK_VERDICT_BLOCKED_BY_OWN_RULE AdblockVerdict = 3
+	// An exception of a list keeps the name free.
+	AdblockVerdict_ADBLOCK_VERDICT_ALLOWED_BY_LIST AdblockVerdict = 4
+	// The owner's "never block" covers the name.
+	AdblockVerdict_ADBLOCK_VERDICT_ALLOWED_BY_OWN_RULE AdblockVerdict = 5
+	// A name of the panel, a subscription or a node, or one that only their protection keeps from being blocked.
+	AdblockVerdict_ADBLOCK_VERDICT_PROTECTED AdblockVerdict = 6
+)
+
+// Enum value maps for AdblockVerdict.
+var (
+	AdblockVerdict_name = map[int32]string{
+		0: "ADBLOCK_VERDICT_UNSPECIFIED",
+		1: "ADBLOCK_VERDICT_NOT_BLOCKED",
+		2: "ADBLOCK_VERDICT_BLOCKED_BY_LIST",
+		3: "ADBLOCK_VERDICT_BLOCKED_BY_OWN_RULE",
+		4: "ADBLOCK_VERDICT_ALLOWED_BY_LIST",
+		5: "ADBLOCK_VERDICT_ALLOWED_BY_OWN_RULE",
+		6: "ADBLOCK_VERDICT_PROTECTED",
+	}
+	AdblockVerdict_value = map[string]int32{
+		"ADBLOCK_VERDICT_UNSPECIFIED":         0,
+		"ADBLOCK_VERDICT_NOT_BLOCKED":         1,
+		"ADBLOCK_VERDICT_BLOCKED_BY_LIST":     2,
+		"ADBLOCK_VERDICT_BLOCKED_BY_OWN_RULE": 3,
+		"ADBLOCK_VERDICT_ALLOWED_BY_LIST":     4,
+		"ADBLOCK_VERDICT_ALLOWED_BY_OWN_RULE": 5,
+		"ADBLOCK_VERDICT_PROTECTED":           6,
+	}
+)
+
+func (x AdblockVerdict) Enum() *AdblockVerdict {
+	p := new(AdblockVerdict)
+	*p = x
+	return p
+}
+
+func (x AdblockVerdict) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AdblockVerdict) Descriptor() protoreflect.EnumDescriptor {
+	return file_mistgate_admin_v1_dns_proto_enumTypes[5].Descriptor()
+}
+
+func (AdblockVerdict) Type() protoreflect.EnumType {
+	return &file_mistgate_admin_v1_dns_proto_enumTypes[5]
+}
+
+func (x AdblockVerdict) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AdblockVerdict.Descriptor instead.
+func (AdblockVerdict) EnumDescriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{5}
+}
+
 // A resolver of a preset: a catalog variant (provider_variant set; kind and address are then filled with a plain
 // or DoH address for old clients and ignored on input) or a custom address (kind + address, as before).
 type DnsServer struct {
@@ -689,6 +813,24 @@ type DnsPreset struct {
 	// by the name of the program (and the Android package) and by the public trackers, Xray by the BitTorrent protocol and the trackers; Happ and
 	// AmneziaWG keys and the plain link list have no such rules. Off by default: the person's real address is then seen in the swarm.
 	TorrentDirect bool `protobuf:"varint,16,opt,name=torrent_direct,json=torrentDirect,proto3" json:"torrent_direct,omitempty"`
+	// The address of this preset depends on the nodes. A node is ready (NodeResolver.ready, the exact definition there) when its
+	// agent lists "node-resolver/2" and its latest report holds the mark, or the node is switched on and that report says SELF
+	// or SERVERS. The node's address is handed out:
+	//   - to an app that takes one link for all servers (Happ, sing-box, Xray, Mistgate): when every node of the subscription is
+	//     ready and at least one of them is switched on;
+	//   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
+	//
+	// In every other case the app gets servers, and so does the dns section of a Mihomo profile always. The panel stores the
+	// mark of the nodes (NodeResolver.address_given) before the address goes out: also when TrustTunnel links are shown (the
+	// person's page, the admin's card), which no app fetches later. The rest of a person's page and a preview store nothing.
+	// The address is 192.0.2.53, and with block_ads 192.0.2.54: ads blocked, or the same answers as .53 while a node has no block
+	// list (NodeResolver.block_names 0) or stands by. The app's own ad rule stays with it, except in a sing-box profile whose
+	// nodes all block. A key that holds the address stays good while its node is switched off, down or out of reach.
+	// An AmneziaWG key or config gets servers while its node's report says "listen_failed" or "firewall_failed": nothing would
+	// answer the address inside the tunnel. TrustTunnel and the links are answered by the node's process and do not care.
+	// Only the built-in "dns_builtin_node" is such a preset: create and update have no field for it. It can be edited (its
+	// servers are what is used until the address can be given) and cannot be deleted.
+	NodeResolver  bool `protobuf:"varint,17,opt,name=node_resolver,json=nodeResolver,proto3" json:"node_resolver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -835,6 +977,88 @@ func (x *DnsPreset) GetTorrentDirect() bool {
 	return false
 }
 
+func (x *DnsPreset) GetNodeResolver() bool {
+	if x != nil {
+		return x.NodeResolver
+	}
+	return false
+}
+
+// How far the fleet is for a node_resolver preset (DnsPreset.node_resolver has the rules of who gets the node's address: a
+// link needs every node of the subscription ready and at least one switched on, a key needs its node ready and switched on).
+// Active nodes only.
+type ResolverReadiness struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NodesTotal uint32                 `protobuf:"varint,1,opt,name=nodes_total,json=nodesTotal,proto3" json:"nodes_total,omitempty"`
+	// Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark, or the node
+	// is switched on and that report says SELF or SERVERS.
+	NodesReady uint32 `protobuf:"varint,2,opt,name=nodes_ready,json=nodesReady,proto3" json:"nodes_ready,omitempty"`
+	// Of the ready ones, those that also block ads (block_supported and block_names above 0).
+	NodesBlockReady uint32 `protobuf:"varint,3,opt,name=nodes_block_ready,json=nodesBlockReady,proto3" json:"nodes_block_ready,omitempty"`
+	// Of all, those with the resolver switched on (Node.node_resolver_enabled).
+	NodesOn       uint32 `protobuf:"varint,4,opt,name=nodes_on,json=nodesOn,proto3" json:"nodes_on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolverReadiness) Reset() {
+	*x = ResolverReadiness{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolverReadiness) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolverReadiness) ProtoMessage() {}
+
+func (x *ResolverReadiness) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolverReadiness.ProtoReflect.Descriptor instead.
+func (*ResolverReadiness) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResolverReadiness) GetNodesTotal() uint32 {
+	if x != nil {
+		return x.NodesTotal
+	}
+	return 0
+}
+
+func (x *ResolverReadiness) GetNodesReady() uint32 {
+	if x != nil {
+		return x.NodesReady
+	}
+	return 0
+}
+
+func (x *ResolverReadiness) GetNodesBlockReady() uint32 {
+	if x != nil {
+		return x.NodesBlockReady
+	}
+	return 0
+}
+
+func (x *ResolverReadiness) GetNodesOn() uint32 {
+	if x != nil {
+		return x.NodesOn
+	}
+	return 0
+}
+
 type ListDnsPresetsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -843,7 +1067,7 @@ type ListDnsPresetsRequest struct {
 
 func (x *ListDnsPresetsRequest) Reset() {
 	*x = ListDnsPresetsRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -855,7 +1079,7 @@ func (x *ListDnsPresetsRequest) String() string {
 func (*ListDnsPresetsRequest) ProtoMessage() {}
 
 func (x *ListDnsPresetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -868,7 +1092,7 @@ func (x *ListDnsPresetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDnsPresetsRequest.ProtoReflect.Descriptor instead.
 func (*ListDnsPresetsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{7}
 }
 
 type ListDnsPresetsResponse struct {
@@ -879,13 +1103,15 @@ type ListDnsPresetsResponse struct {
 	Providers []*DnsProvider `protobuf:"bytes,2,rep,name=providers,proto3" json:"providers,omitempty"`
 	// What each app can carry, in display order.
 	ClientSupport []*ClientDnsSupport `protobuf:"bytes,3,rep,name=client_support,json=clientSupport,proto3" json:"client_support,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// For the presets with node_resolver.
+	ResolverReadiness *ResolverReadiness `protobuf:"bytes,4,opt,name=resolver_readiness,json=resolverReadiness,proto3" json:"resolver_readiness,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ListDnsPresetsResponse) Reset() {
 	*x = ListDnsPresetsResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +1123,7 @@ func (x *ListDnsPresetsResponse) String() string {
 func (*ListDnsPresetsResponse) ProtoMessage() {}
 
 func (x *ListDnsPresetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +1136,7 @@ func (x *ListDnsPresetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDnsPresetsResponse.ProtoReflect.Descriptor instead.
 func (*ListDnsPresetsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListDnsPresetsResponse) GetPresets() []*DnsPreset {
@@ -930,6 +1156,13 @@ func (x *ListDnsPresetsResponse) GetProviders() []*DnsProvider {
 func (x *ListDnsPresetsResponse) GetClientSupport() []*ClientDnsSupport {
 	if x != nil {
 		return x.ClientSupport
+	}
+	return nil
+}
+
+func (x *ListDnsPresetsResponse) GetResolverReadiness() *ResolverReadiness {
+	if x != nil {
+		return x.ResolverReadiness
 	}
 	return nil
 }
@@ -963,7 +1196,7 @@ type CreateDnsPresetRequest struct {
 
 func (x *CreateDnsPresetRequest) Reset() {
 	*x = CreateDnsPresetRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1208,7 @@ func (x *CreateDnsPresetRequest) String() string {
 func (*CreateDnsPresetRequest) ProtoMessage() {}
 
 func (x *CreateDnsPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1221,7 @@ func (x *CreateDnsPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDnsPresetRequest.ProtoReflect.Descriptor instead.
 func (*CreateDnsPresetRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CreateDnsPresetRequest) GetName() string {
@@ -1070,7 +1303,7 @@ type CreateDnsPresetResponse struct {
 
 func (x *CreateDnsPresetResponse) Reset() {
 	*x = CreateDnsPresetResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1315,7 @@ func (x *CreateDnsPresetResponse) String() string {
 func (*CreateDnsPresetResponse) ProtoMessage() {}
 
 func (x *CreateDnsPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1328,7 @@ func (x *CreateDnsPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDnsPresetResponse.ProtoReflect.Descriptor instead.
 func (*CreateDnsPresetResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateDnsPresetResponse) GetPreset() *DnsPreset {
@@ -1139,7 +1372,7 @@ type UpdateDnsPresetRequest struct {
 
 func (x *UpdateDnsPresetRequest) Reset() {
 	*x = UpdateDnsPresetRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1151,7 +1384,7 @@ func (x *UpdateDnsPresetRequest) String() string {
 func (*UpdateDnsPresetRequest) ProtoMessage() {}
 
 func (x *UpdateDnsPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1164,7 +1397,7 @@ func (x *UpdateDnsPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDnsPresetRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDnsPresetRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateDnsPresetRequest) GetId() string {
@@ -1253,7 +1486,7 @@ type UpdateDnsPresetResponse struct {
 
 func (x *UpdateDnsPresetResponse) Reset() {
 	*x = UpdateDnsPresetResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1265,7 +1498,7 @@ func (x *UpdateDnsPresetResponse) String() string {
 func (*UpdateDnsPresetResponse) ProtoMessage() {}
 
 func (x *UpdateDnsPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +1511,7 @@ func (x *UpdateDnsPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDnsPresetResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDnsPresetResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpdateDnsPresetResponse) GetPreset() *DnsPreset {
@@ -1297,7 +1530,7 @@ type DeleteDnsPresetRequest struct {
 
 func (x *DeleteDnsPresetRequest) Reset() {
 	*x = DeleteDnsPresetRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1309,7 +1542,7 @@ func (x *DeleteDnsPresetRequest) String() string {
 func (*DeleteDnsPresetRequest) ProtoMessage() {}
 
 func (x *DeleteDnsPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1322,7 +1555,7 @@ func (x *DeleteDnsPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDnsPresetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDnsPresetRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteDnsPresetRequest) GetId() string {
@@ -1340,7 +1573,7 @@ type DeleteDnsPresetResponse struct {
 
 func (x *DeleteDnsPresetResponse) Reset() {
 	*x = DeleteDnsPresetResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1352,7 +1585,7 @@ func (x *DeleteDnsPresetResponse) String() string {
 func (*DeleteDnsPresetResponse) ProtoMessage() {}
 
 func (x *DeleteDnsPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1365,7 +1598,7 @@ func (x *DeleteDnsPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDnsPresetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDnsPresetResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{14}
 }
 
 // What one node offers on the user page.
@@ -1382,7 +1615,7 @@ type NodeDnsOptions struct {
 
 func (x *NodeDnsOptions) Reset() {
 	*x = NodeDnsOptions{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1627,7 @@ func (x *NodeDnsOptions) String() string {
 func (*NodeDnsOptions) ProtoMessage() {}
 
 func (x *NodeDnsOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1640,7 @@ func (x *NodeDnsOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeDnsOptions.ProtoReflect.Descriptor instead.
 func (*NodeDnsOptions) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *NodeDnsOptions) GetNodeId() string {
@@ -1439,7 +1672,7 @@ type ListNodeDnsOptionsRequest struct {
 
 func (x *ListNodeDnsOptionsRequest) Reset() {
 	*x = ListNodeDnsOptionsRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1684,7 @@ func (x *ListNodeDnsOptionsRequest) String() string {
 func (*ListNodeDnsOptionsRequest) ProtoMessage() {}
 
 func (x *ListNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1697,7 @@ func (x *ListNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeDnsOptionsRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeDnsOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{16}
 }
 
 type ListNodeDnsOptionsResponse struct {
@@ -1476,7 +1709,7 @@ type ListNodeDnsOptionsResponse struct {
 
 func (x *ListNodeDnsOptionsResponse) Reset() {
 	*x = ListNodeDnsOptionsResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1488,7 +1721,7 @@ func (x *ListNodeDnsOptionsResponse) String() string {
 func (*ListNodeDnsOptionsResponse) ProtoMessage() {}
 
 func (x *ListNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1501,7 +1734,7 @@ func (x *ListNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeDnsOptionsResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeDnsOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListNodeDnsOptionsResponse) GetNodes() []*NodeDnsOptions {
@@ -1522,7 +1755,7 @@ type SetNodeDnsOptionsRequest struct {
 
 func (x *SetNodeDnsOptionsRequest) Reset() {
 	*x = SetNodeDnsOptionsRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1534,7 +1767,7 @@ func (x *SetNodeDnsOptionsRequest) String() string {
 func (*SetNodeDnsOptionsRequest) ProtoMessage() {}
 
 func (x *SetNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1547,7 +1780,7 @@ func (x *SetNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetNodeDnsOptionsRequest.ProtoReflect.Descriptor instead.
 func (*SetNodeDnsOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SetNodeDnsOptionsRequest) GetNodeId() string {
@@ -1580,7 +1813,7 @@ type SetNodeDnsOptionsResponse struct {
 
 func (x *SetNodeDnsOptionsResponse) Reset() {
 	*x = SetNodeDnsOptionsResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1825,7 @@ func (x *SetNodeDnsOptionsResponse) String() string {
 func (*SetNodeDnsOptionsResponse) ProtoMessage() {}
 
 func (x *SetNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1838,7 @@ func (x *SetNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetNodeDnsOptionsResponse.ProtoReflect.Descriptor instead.
 func (*SetNodeDnsOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetNodeDnsOptionsResponse) GetOptions() *NodeDnsOptions {
@@ -1636,7 +1869,7 @@ type UserDnsChoice struct {
 
 func (x *UserDnsChoice) Reset() {
 	*x = UserDnsChoice{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +1881,7 @@ func (x *UserDnsChoice) String() string {
 func (*UserDnsChoice) ProtoMessage() {}
 
 func (x *UserDnsChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +1894,7 @@ func (x *UserDnsChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserDnsChoice.ProtoReflect.Descriptor instead.
 func (*UserDnsChoice) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UserDnsChoice) GetNodeId() string {
@@ -1729,7 +1962,7 @@ type GetUserDnsChoicesRequest struct {
 
 func (x *GetUserDnsChoicesRequest) Reset() {
 	*x = GetUserDnsChoicesRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1741,7 +1974,7 @@ func (x *GetUserDnsChoicesRequest) String() string {
 func (*GetUserDnsChoicesRequest) ProtoMessage() {}
 
 func (x *GetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1754,7 +1987,7 @@ func (x *GetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserDnsChoicesRequest.ProtoReflect.Descriptor instead.
 func (*GetUserDnsChoicesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{20}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetUserDnsChoicesRequest) GetUserId() string {
@@ -1776,7 +2009,7 @@ type GetUserDnsChoicesResponse struct {
 
 func (x *GetUserDnsChoicesResponse) Reset() {
 	*x = GetUserDnsChoicesResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1788,7 +2021,7 @@ func (x *GetUserDnsChoicesResponse) String() string {
 func (*GetUserDnsChoicesResponse) ProtoMessage() {}
 
 func (x *GetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1801,7 +2034,7 @@ func (x *GetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserDnsChoicesResponse.ProtoReflect.Descriptor instead.
 func (*GetUserDnsChoicesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{21}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetUserDnsChoicesResponse) GetChoices() []*UserDnsChoice {
@@ -1827,7 +2060,7 @@ type ResetUserDnsChoicesRequest struct {
 
 func (x *ResetUserDnsChoicesRequest) Reset() {
 	*x = ResetUserDnsChoicesRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1839,7 +2072,7 @@ func (x *ResetUserDnsChoicesRequest) String() string {
 func (*ResetUserDnsChoicesRequest) ProtoMessage() {}
 
 func (x *ResetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1852,7 +2085,7 @@ func (x *ResetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetUserDnsChoicesRequest.ProtoReflect.Descriptor instead.
 func (*ResetUserDnsChoicesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{22}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ResetUserDnsChoicesRequest) GetUserId() string {
@@ -1872,7 +2105,7 @@ type ResetUserDnsChoicesResponse struct {
 
 func (x *ResetUserDnsChoicesResponse) Reset() {
 	*x = ResetUserDnsChoicesResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1884,7 +2117,7 @@ func (x *ResetUserDnsChoicesResponse) String() string {
 func (*ResetUserDnsChoicesResponse) ProtoMessage() {}
 
 func (x *ResetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1897,7 +2130,7 @@ func (x *ResetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetUserDnsChoicesResponse.ProtoReflect.Descriptor instead.
 func (*ResetUserDnsChoicesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{23}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResetUserDnsChoicesResponse) GetRemoved() uint32 {
@@ -1905,6 +2138,676 @@ func (x *ResetUserDnsChoicesResponse) GetRemoved() uint32 {
 		return x.Removed
 	}
 	return 0
+}
+
+// The owner's own rules. A rule covers the name and everything under it.
+type ResolverRules struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Names to block besides the lists: stronger than the exceptions of the lists. Like the lists they take effect once a
+	// list is downloaded: while none could be, the panel builds nothing and the nodes keep what they have.
+	Block []string `protobuf:"bytes,1,rep,name=block,proto3" json:"block,omitempty"`
+	// Names never to block: stronger than every list and than block.
+	Allow         []string `protobuf:"bytes,2,rep,name=allow,proto3" json:"allow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolverRules) Reset() {
+	*x = ResolverRules{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolverRules) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolverRules) ProtoMessage() {}
+
+func (x *ResolverRules) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolverRules.ProtoReflect.Descriptor instead.
+func (*ResolverRules) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ResolverRules) GetBlock() []string {
+	if x != nil {
+		return x.Block
+	}
+	return nil
+}
+
+func (x *ResolverRules) GetAllow() []string {
+	if x != nil {
+		return x.Allow
+	}
+	return nil
+}
+
+type GetResolverRulesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetResolverRulesRequest) Reset() {
+	*x = GetResolverRulesRequest{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetResolverRulesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetResolverRulesRequest) ProtoMessage() {}
+
+func (x *GetResolverRulesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetResolverRulesRequest.ProtoReflect.Descriptor instead.
+func (*GetResolverRulesRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{26}
+}
+
+type GetResolverRulesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Host names as the node compares them: lower case, punycode, sorted, none twice. The names of the panel, the
+	// subscriptions and the nodes are never blocked, and a rule in block on a parent of one of them does nothing either.
+	Rules *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
+	// What SetResolverRules takes: it changes with the rules.
+	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// False on a panel without blocking (the Cloudflare edition): the rules cannot be saved there.
+	Supported bool `protobuf:"varint,3,opt,name=supported,proto3" json:"supported,omitempty"`
+	// The names of rules that are stored in punycode, in the script they were written in: "xn--..." to what a person reads.
+	// A name that is not a key reads as it stands.
+	UnicodeNames  map[string]string `protobuf:"bytes,4,rep,name=unicode_names,json=unicodeNames,proto3" json:"unicode_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetResolverRulesResponse) Reset() {
+	*x = GetResolverRulesResponse{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetResolverRulesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetResolverRulesResponse) ProtoMessage() {}
+
+func (x *GetResolverRulesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetResolverRulesResponse.ProtoReflect.Descriptor instead.
+func (*GetResolverRulesResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *GetResolverRulesResponse) GetRules() *ResolverRules {
+	if x != nil {
+		return x.Rules
+	}
+	return nil
+}
+
+func (x *GetResolverRulesResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *GetResolverRulesResponse) GetSupported() bool {
+	if x != nil {
+		return x.Supported
+	}
+	return false
+}
+
+func (x *GetResolverRulesResponse) GetUnicodeNames() map[string]string {
+	if x != nil {
+		return x.UnicodeNames
+	}
+	return nil
+}
+
+type SetResolverRulesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Both lists as a whole, at most 1000 names each. A name may be given as a person pastes it (an address of a page, a
+	// trailing dot, capitals, a national script, a leading "www.", which is dropped); empty strings are skipped. One label,
+	// a whole zone ("co.uk") and an IP address are refused.
+	Rules *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
+	// GetResolverRulesResponse.version of the rules these replace.
+	Version       string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetResolverRulesRequest) Reset() {
+	*x = SetResolverRulesRequest{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetResolverRulesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetResolverRulesRequest) ProtoMessage() {}
+
+func (x *SetResolverRulesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetResolverRulesRequest.ProtoReflect.Descriptor instead.
+func (*SetResolverRulesRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SetResolverRulesRequest) GetRules() *ResolverRules {
+	if x != nil {
+		return x.Rules
+	}
+	return nil
+}
+
+func (x *SetResolverRulesRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+type SetResolverRulesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// As stored.
+	Rules   *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
+	Version string         `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// As in GetResolverRulesResponse.
+	UnicodeNames  map[string]string `protobuf:"bytes,3,rep,name=unicode_names,json=unicodeNames,proto3" json:"unicode_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetResolverRulesResponse) Reset() {
+	*x = SetResolverRulesResponse{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetResolverRulesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetResolverRulesResponse) ProtoMessage() {}
+
+func (x *SetResolverRulesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetResolverRulesResponse.ProtoReflect.Descriptor instead.
+func (*SetResolverRulesResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SetResolverRulesResponse) GetRules() *ResolverRules {
+	if x != nil {
+		return x.Rules
+	}
+	return nil
+}
+
+func (x *SetResolverRulesResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *SetResolverRulesResponse) GetUnicodeNames() map[string]string {
+	if x != nil {
+		return x.UnicodeNames
+	}
+	return nil
+}
+
+type AdblockList struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "hagezi_normal" or "adguard_dns".
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Where the list is published.
+	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	// Names the stored copy blocks; 0 = no copy, or it is not read yet.
+	Names uint32 `protobuf:"varint,3,opt,name=names,proto3" json:"names,omitempty"`
+	// When the stored copy was downloaded; 0 = no copy.
+	UpdatedUnix int64            `protobuf:"varint,4,opt,name=updated_unix,json=updatedUnix,proto3" json:"updated_unix,omitempty"`
+	State       AdblockListState `protobuf:"varint,5,opt,name=state,proto3,enum=mistgate.admin.v1.AdblockListState" json:"state,omitempty"`
+	// Set with FAILED: "unreachable", "http_status", "too_large", "unreadable", "too_few_names" (an empty answer too),
+	// "canary" (it blocks a name that no list may block), "shrunk" (it lost more than half of the stored copy's names),
+	// "build_failed", "store_failed".
+	ErrorCode string `protobuf:"bytes,6,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	// When the download is tried again; 0 = no retry is set.
+	NextTryUnix   int64 `protobuf:"varint,7,opt,name=next_try_unix,json=nextTryUnix,proto3" json:"next_try_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdblockList) Reset() {
+	*x = AdblockList{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdblockList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdblockList) ProtoMessage() {}
+
+func (x *AdblockList) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdblockList.ProtoReflect.Descriptor instead.
+func (*AdblockList) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *AdblockList) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AdblockList) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *AdblockList) GetNames() uint32 {
+	if x != nil {
+		return x.Names
+	}
+	return 0
+}
+
+func (x *AdblockList) GetUpdatedUnix() int64 {
+	if x != nil {
+		return x.UpdatedUnix
+	}
+	return 0
+}
+
+func (x *AdblockList) GetState() AdblockListState {
+	if x != nil {
+		return x.State
+	}
+	return AdblockListState_ADBLOCK_LIST_STATE_UNSPECIFIED
+}
+
+func (x *AdblockList) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *AdblockList) GetNextTryUnix() int64 {
+	if x != nil {
+		return x.NextTryUnix
+	}
+	return 0
+}
+
+type GetAdblockListsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAdblockListsRequest) Reset() {
+	*x = GetAdblockListsRequest{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAdblockListsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAdblockListsRequest) ProtoMessage() {}
+
+func (x *GetAdblockListsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAdblockListsRequest.ProtoReflect.Descriptor instead.
+func (*GetAdblockListsRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{31}
+}
+
+type GetAdblockListsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Both lists, always in the same order.
+	Lists []*AdblockList `protobuf:"bytes,1,rep,name=lists,proto3" json:"lists,omitempty"`
+	// Names in the list the panel built for the nodes, the owner's rules included, none twice; 0 = none built since the start.
+	BuiltNames    uint32 `protobuf:"varint,2,opt,name=built_names,json=builtNames,proto3" json:"built_names,omitempty"`
+	BuiltUnix     int64  `protobuf:"varint,3,opt,name=built_unix,json=builtUnix,proto3" json:"built_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAdblockListsResponse) Reset() {
+	*x = GetAdblockListsResponse{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAdblockListsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAdblockListsResponse) ProtoMessage() {}
+
+func (x *GetAdblockListsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAdblockListsResponse.ProtoReflect.Descriptor instead.
+func (*GetAdblockListsResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *GetAdblockListsResponse) GetLists() []*AdblockList {
+	if x != nil {
+		return x.Lists
+	}
+	return nil
+}
+
+func (x *GetAdblockListsResponse) GetBuiltNames() uint32 {
+	if x != nil {
+		return x.BuiltNames
+	}
+	return 0
+}
+
+func (x *GetAdblockListsResponse) GetBuiltUnix() int64 {
+	if x != nil {
+		return x.BuiltUnix
+	}
+	return 0
+}
+
+type RetryAdblockListsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetryAdblockListsRequest) Reset() {
+	*x = RetryAdblockListsRequest{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetryAdblockListsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetryAdblockListsRequest) ProtoMessage() {}
+
+func (x *RetryAdblockListsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetryAdblockListsRequest.ProtoReflect.Descriptor instead.
+func (*RetryAdblockListsRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{33}
+}
+
+type RetryAdblockListsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetryAdblockListsResponse) Reset() {
+	*x = RetryAdblockListsResponse{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetryAdblockListsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetryAdblockListsResponse) ProtoMessage() {}
+
+func (x *RetryAdblockListsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetryAdblockListsResponse.ProtoReflect.Descriptor instead.
+func (*RetryAdblockListsResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{34}
+}
+
+type CheckAdblockDomainRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A host name, or the address of a page. A leading "www." stays.
+	Domain        string `protobuf:"bytes,1,opt,name=domain,proto3" json:"domain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckAdblockDomainRequest) Reset() {
+	*x = CheckAdblockDomainRequest{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckAdblockDomainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckAdblockDomainRequest) ProtoMessage() {}
+
+func (x *CheckAdblockDomainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckAdblockDomainRequest.ProtoReflect.Descriptor instead.
+func (*CheckAdblockDomainRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *CheckAdblockDomainRequest) GetDomain() string {
+	if x != nil {
+		return x.Domain
+	}
+	return ""
+}
+
+type CheckAdblockDomainResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The name that was checked: lower case, punycode.
+	Domain  string         `protobuf:"bytes,1,opt,name=domain,proto3" json:"domain,omitempty"`
+	Verdict AdblockVerdict `protobuf:"varint,2,opt,name=verdict,proto3,enum=mistgate.admin.v1.AdblockVerdict" json:"verdict,omitempty"`
+	// The list whose rule decided; empty for the owner's rules, PROTECTED and NOT_BLOCKED.
+	ListId string `protobuf:"bytes,3,opt,name=list_id,json=listId,proto3" json:"list_id,omitempty"`
+	// The line of that list, or the owner's rule; empty for PROTECTED and NOT_BLOCKED.
+	Rule          string `protobuf:"bytes,4,opt,name=rule,proto3" json:"rule,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckAdblockDomainResponse) Reset() {
+	*x = CheckAdblockDomainResponse{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckAdblockDomainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckAdblockDomainResponse) ProtoMessage() {}
+
+func (x *CheckAdblockDomainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckAdblockDomainResponse.ProtoReflect.Descriptor instead.
+func (*CheckAdblockDomainResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *CheckAdblockDomainResponse) GetDomain() string {
+	if x != nil {
+		return x.Domain
+	}
+	return ""
+}
+
+func (x *CheckAdblockDomainResponse) GetVerdict() AdblockVerdict {
+	if x != nil {
+		return x.Verdict
+	}
+	return AdblockVerdict_ADBLOCK_VERDICT_UNSPECIFIED
+}
+
+func (x *CheckAdblockDomainResponse) GetListId() string {
+	if x != nil {
+		return x.ListId
+	}
+	return ""
+}
+
+func (x *CheckAdblockDomainResponse) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
 }
 
 var File_mistgate_admin_v1_dns_proto protoreflect.FileDescriptor
@@ -1944,7 +2847,7 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\fDnsSplitRule\x12\x1a\n" +
 	"\bsuffixes\x18\x01 \x03(\tR\bsuffixes\x126\n" +
 	"\aservers\x18\x02 \x03(\v2\x1c.mistgate.admin.v1.DnsServerR\aservers\x12\x10\n" +
-	"\x03geo\x18\x03 \x03(\tR\x03geo\"\xe1\x04\n" +
+	"\x03geo\x18\x03 \x03(\tR\x03geo\"\x86\x05\n" +
 	"\tDnsPreset\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -1964,12 +2867,21 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\acountry\x18\r \x01(\tR\acountry\x12\x1b\n" +
 	"\tblock_ads\x18\x0e \x01(\bR\bblockAds\x12\x1b\n" +
 	"\tblock_max\x18\x0f \x01(\bR\bblockMax\x12%\n" +
-	"\x0etorrent_direct\x18\x10 \x01(\bR\rtorrentDirect\"\x17\n" +
-	"\x15ListDnsPresetsRequest\"\xda\x01\n" +
+	"\x0etorrent_direct\x18\x10 \x01(\bR\rtorrentDirect\x12#\n" +
+	"\rnode_resolver\x18\x11 \x01(\bR\fnodeResolver\"\x9c\x01\n" +
+	"\x11ResolverReadiness\x12\x1f\n" +
+	"\vnodes_total\x18\x01 \x01(\rR\n" +
+	"nodesTotal\x12\x1f\n" +
+	"\vnodes_ready\x18\x02 \x01(\rR\n" +
+	"nodesReady\x12*\n" +
+	"\x11nodes_block_ready\x18\x03 \x01(\rR\x0fnodesBlockReady\x12\x19\n" +
+	"\bnodes_on\x18\x04 \x01(\rR\anodesOn\"\x17\n" +
+	"\x15ListDnsPresetsRequest\"\xaf\x02\n" +
 	"\x16ListDnsPresetsResponse\x126\n" +
 	"\apresets\x18\x01 \x03(\v2\x1c.mistgate.admin.v1.DnsPresetR\apresets\x12<\n" +
 	"\tproviders\x18\x02 \x03(\v2\x1e.mistgate.admin.v1.DnsProviderR\tproviders\x12J\n" +
-	"\x0eclient_support\x18\x03 \x03(\v2#.mistgate.admin.v1.ClientDnsSupportR\rclientSupport\"\xb0\x03\n" +
+	"\x0eclient_support\x18\x03 \x03(\v2#.mistgate.admin.v1.ClientDnsSupportR\rclientSupport\x12S\n" +
+	"\x12resolver_readiness\x18\x04 \x01(\v2$.mistgate.admin.v1.ResolverReadinessR\x11resolverReadiness\"\xb0\x03\n" +
 	"\x16CreateDnsPresetRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x126\n" +
@@ -2040,7 +2952,54 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\x1aResetUserDnsChoicesRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"7\n" +
 	"\x1bResetUserDnsChoicesResponse\x12\x18\n" +
-	"\aremoved\x18\x01 \x01(\rR\aremoved*}\n" +
+	"\aremoved\x18\x01 \x01(\rR\aremoved\";\n" +
+	"\rResolverRules\x12\x14\n" +
+	"\x05block\x18\x01 \x03(\tR\x05block\x12\x14\n" +
+	"\x05allow\x18\x02 \x03(\tR\x05allow\"\x19\n" +
+	"\x17GetResolverRulesRequest\"\xaf\x02\n" +
+	"\x18GetResolverRulesResponse\x126\n" +
+	"\x05rules\x18\x01 \x01(\v2 .mistgate.admin.v1.ResolverRulesR\x05rules\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1c\n" +
+	"\tsupported\x18\x03 \x01(\bR\tsupported\x12b\n" +
+	"\runicode_names\x18\x04 \x03(\v2=.mistgate.admin.v1.GetResolverRulesResponse.UnicodeNamesEntryR\funicodeNames\x1a?\n" +
+	"\x11UnicodeNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"k\n" +
+	"\x17SetResolverRulesRequest\x126\n" +
+	"\x05rules\x18\x01 \x01(\v2 .mistgate.admin.v1.ResolverRulesR\x05rules\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\"\x91\x02\n" +
+	"\x18SetResolverRulesResponse\x126\n" +
+	"\x05rules\x18\x01 \x01(\v2 .mistgate.admin.v1.ResolverRulesR\x05rules\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12b\n" +
+	"\runicode_names\x18\x03 \x03(\v2=.mistgate.admin.v1.SetResolverRulesResponse.UnicodeNamesEntryR\funicodeNames\x1a?\n" +
+	"\x11UnicodeNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe6\x01\n" +
+	"\vAdblockList\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x14\n" +
+	"\x05names\x18\x03 \x01(\rR\x05names\x12!\n" +
+	"\fupdated_unix\x18\x04 \x01(\x03R\vupdatedUnix\x129\n" +
+	"\x05state\x18\x05 \x01(\x0e2#.mistgate.admin.v1.AdblockListStateR\x05state\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x06 \x01(\tR\terrorCode\x12\"\n" +
+	"\rnext_try_unix\x18\a \x01(\x03R\vnextTryUnix\"\x18\n" +
+	"\x16GetAdblockListsRequest\"\x8f\x01\n" +
+	"\x17GetAdblockListsResponse\x124\n" +
+	"\x05lists\x18\x01 \x03(\v2\x1e.mistgate.admin.v1.AdblockListR\x05lists\x12\x1f\n" +
+	"\vbuilt_names\x18\x02 \x01(\rR\n" +
+	"builtNames\x12\x1d\n" +
+	"\n" +
+	"built_unix\x18\x03 \x01(\x03R\tbuiltUnix\"\x1a\n" +
+	"\x18RetryAdblockListsRequest\"\x1b\n" +
+	"\x19RetryAdblockListsResponse\"3\n" +
+	"\x19CheckAdblockDomainRequest\x12\x16\n" +
+	"\x06domain\x18\x01 \x01(\tR\x06domain\"\x9e\x01\n" +
+	"\x1aCheckAdblockDomainResponse\x12\x16\n" +
+	"\x06domain\x18\x01 \x01(\tR\x06domain\x12;\n" +
+	"\averdict\x18\x02 \x01(\x0e2!.mistgate.admin.v1.AdblockVerdictR\averdict\x12\x17\n" +
+	"\alist_id\x18\x03 \x01(\tR\x06listId\x12\x12\n" +
+	"\x04rule\x18\x04 \x01(\tR\x04rule*}\n" +
 	"\rDnsServerKind\x12\x1f\n" +
 	"\x1bDNS_SERVER_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15DNS_SERVER_KIND_PLAIN\x10\x01\x12\x17\n" +
@@ -2064,7 +3023,21 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\x11DNS_CLIENT_MIHOMO\x10\x02\x12\x18\n" +
 	"\x14DNS_CLIENT_AMNEZIAWG\x10\x03\x12\x13\n" +
 	"\x0fDNS_CLIENT_XRAY\x10\x04\x12\x16\n" +
-	"\x12DNS_CLIENT_SINGBOX\x10\x052\xfa\x06\n" +
+	"\x12DNS_CLIENT_SINGBOX\x10\x05*\xba\x01\n" +
+	"\x10AdblockListState\x12\"\n" +
+	"\x1eADBLOCK_LIST_STATE_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dADBLOCK_LIST_STATE_NOT_NEEDED\x10\x01\x12\"\n" +
+	"\x1eADBLOCK_LIST_STATE_DOWNLOADING\x10\x02\x12\x1c\n" +
+	"\x18ADBLOCK_LIST_STATE_READY\x10\x03\x12\x1d\n" +
+	"\x19ADBLOCK_LIST_STATE_FAILED\x10\x04*\x8d\x02\n" +
+	"\x0eAdblockVerdict\x12\x1f\n" +
+	"\x1bADBLOCK_VERDICT_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bADBLOCK_VERDICT_NOT_BLOCKED\x10\x01\x12#\n" +
+	"\x1fADBLOCK_VERDICT_BLOCKED_BY_LIST\x10\x02\x12'\n" +
+	"#ADBLOCK_VERDICT_BLOCKED_BY_OWN_RULE\x10\x03\x12#\n" +
+	"\x1fADBLOCK_VERDICT_ALLOWED_BY_LIST\x10\x04\x12'\n" +
+	"#ADBLOCK_VERDICT_ALLOWED_BY_OWN_RULE\x10\x05\x12\x1d\n" +
+	"\x19ADBLOCK_VERDICT_PROTECTED\x10\x062\xa1\v\n" +
 	"\n" +
 	"DnsService\x12e\n" +
 	"\x0eListDnsPresets\x12(.mistgate.admin.v1.ListDnsPresetsRequest\x1a).mistgate.admin.v1.ListDnsPresetsResponse\x12h\n" +
@@ -2074,7 +3047,12 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\x12ListNodeDnsOptions\x12,.mistgate.admin.v1.ListNodeDnsOptionsRequest\x1a-.mistgate.admin.v1.ListNodeDnsOptionsResponse\x12n\n" +
 	"\x11SetNodeDnsOptions\x12+.mistgate.admin.v1.SetNodeDnsOptionsRequest\x1a,.mistgate.admin.v1.SetNodeDnsOptionsResponse\x12n\n" +
 	"\x11GetUserDnsChoices\x12+.mistgate.admin.v1.GetUserDnsChoicesRequest\x1a,.mistgate.admin.v1.GetUserDnsChoicesResponse\x12t\n" +
-	"\x13ResetUserDnsChoices\x12-.mistgate.admin.v1.ResetUserDnsChoicesRequest\x1a..mistgate.admin.v1.ResetUserDnsChoicesResponseB\xc3\x01\n" +
+	"\x13ResetUserDnsChoices\x12-.mistgate.admin.v1.ResetUserDnsChoicesRequest\x1a..mistgate.admin.v1.ResetUserDnsChoicesResponse\x12k\n" +
+	"\x10GetResolverRules\x12*.mistgate.admin.v1.GetResolverRulesRequest\x1a+.mistgate.admin.v1.GetResolverRulesResponse\x12k\n" +
+	"\x10SetResolverRules\x12*.mistgate.admin.v1.SetResolverRulesRequest\x1a+.mistgate.admin.v1.SetResolverRulesResponse\x12h\n" +
+	"\x0fGetAdblockLists\x12).mistgate.admin.v1.GetAdblockListsRequest\x1a*.mistgate.admin.v1.GetAdblockListsResponse\x12n\n" +
+	"\x11RetryAdblockLists\x12+.mistgate.admin.v1.RetryAdblockListsRequest\x1a,.mistgate.admin.v1.RetryAdblockListsResponse\x12q\n" +
+	"\x12CheckAdblockDomain\x12,.mistgate.admin.v1.CheckAdblockDomainRequest\x1a-.mistgate.admin.v1.CheckAdblockDomainResponseB\xc3\x01\n" +
 	"\x15com.mistgate.admin.v1B\bDnsProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -2089,85 +3067,121 @@ func file_mistgate_admin_v1_dns_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_dns_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_dns_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mistgate_admin_v1_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_mistgate_admin_v1_dns_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_mistgate_admin_v1_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_mistgate_admin_v1_dns_proto_goTypes = []any{
 	(DnsServerKind)(0),                  // 0: mistgate.admin.v1.DnsServerKind
 	(DnsTransport)(0),                   // 1: mistgate.admin.v1.DnsTransport
 	(DnsCategory)(0),                    // 2: mistgate.admin.v1.DnsCategory
 	(DnsClient)(0),                      // 3: mistgate.admin.v1.DnsClient
-	(*DnsServer)(nil),                   // 4: mistgate.admin.v1.DnsServer
-	(*DnsProviderVariant)(nil),          // 5: mistgate.admin.v1.DnsProviderVariant
-	(*DnsProvider)(nil),                 // 6: mistgate.admin.v1.DnsProvider
-	(*ClientDnsSupport)(nil),            // 7: mistgate.admin.v1.ClientDnsSupport
-	(*DnsSplitRule)(nil),                // 8: mistgate.admin.v1.DnsSplitRule
-	(*DnsPreset)(nil),                   // 9: mistgate.admin.v1.DnsPreset
-	(*ListDnsPresetsRequest)(nil),       // 10: mistgate.admin.v1.ListDnsPresetsRequest
-	(*ListDnsPresetsResponse)(nil),      // 11: mistgate.admin.v1.ListDnsPresetsResponse
-	(*CreateDnsPresetRequest)(nil),      // 12: mistgate.admin.v1.CreateDnsPresetRequest
-	(*CreateDnsPresetResponse)(nil),     // 13: mistgate.admin.v1.CreateDnsPresetResponse
-	(*UpdateDnsPresetRequest)(nil),      // 14: mistgate.admin.v1.UpdateDnsPresetRequest
-	(*UpdateDnsPresetResponse)(nil),     // 15: mistgate.admin.v1.UpdateDnsPresetResponse
-	(*DeleteDnsPresetRequest)(nil),      // 16: mistgate.admin.v1.DeleteDnsPresetRequest
-	(*DeleteDnsPresetResponse)(nil),     // 17: mistgate.admin.v1.DeleteDnsPresetResponse
-	(*NodeDnsOptions)(nil),              // 18: mistgate.admin.v1.NodeDnsOptions
-	(*ListNodeDnsOptionsRequest)(nil),   // 19: mistgate.admin.v1.ListNodeDnsOptionsRequest
-	(*ListNodeDnsOptionsResponse)(nil),  // 20: mistgate.admin.v1.ListNodeDnsOptionsResponse
-	(*SetNodeDnsOptionsRequest)(nil),    // 21: mistgate.admin.v1.SetNodeDnsOptionsRequest
-	(*SetNodeDnsOptionsResponse)(nil),   // 22: mistgate.admin.v1.SetNodeDnsOptionsResponse
-	(*UserDnsChoice)(nil),               // 23: mistgate.admin.v1.UserDnsChoice
-	(*GetUserDnsChoicesRequest)(nil),    // 24: mistgate.admin.v1.GetUserDnsChoicesRequest
-	(*GetUserDnsChoicesResponse)(nil),   // 25: mistgate.admin.v1.GetUserDnsChoicesResponse
-	(*ResetUserDnsChoicesRequest)(nil),  // 26: mistgate.admin.v1.ResetUserDnsChoicesRequest
-	(*ResetUserDnsChoicesResponse)(nil), // 27: mistgate.admin.v1.ResetUserDnsChoicesResponse
+	(AdblockListState)(0),               // 4: mistgate.admin.v1.AdblockListState
+	(AdblockVerdict)(0),                 // 5: mistgate.admin.v1.AdblockVerdict
+	(*DnsServer)(nil),                   // 6: mistgate.admin.v1.DnsServer
+	(*DnsProviderVariant)(nil),          // 7: mistgate.admin.v1.DnsProviderVariant
+	(*DnsProvider)(nil),                 // 8: mistgate.admin.v1.DnsProvider
+	(*ClientDnsSupport)(nil),            // 9: mistgate.admin.v1.ClientDnsSupport
+	(*DnsSplitRule)(nil),                // 10: mistgate.admin.v1.DnsSplitRule
+	(*DnsPreset)(nil),                   // 11: mistgate.admin.v1.DnsPreset
+	(*ResolverReadiness)(nil),           // 12: mistgate.admin.v1.ResolverReadiness
+	(*ListDnsPresetsRequest)(nil),       // 13: mistgate.admin.v1.ListDnsPresetsRequest
+	(*ListDnsPresetsResponse)(nil),      // 14: mistgate.admin.v1.ListDnsPresetsResponse
+	(*CreateDnsPresetRequest)(nil),      // 15: mistgate.admin.v1.CreateDnsPresetRequest
+	(*CreateDnsPresetResponse)(nil),     // 16: mistgate.admin.v1.CreateDnsPresetResponse
+	(*UpdateDnsPresetRequest)(nil),      // 17: mistgate.admin.v1.UpdateDnsPresetRequest
+	(*UpdateDnsPresetResponse)(nil),     // 18: mistgate.admin.v1.UpdateDnsPresetResponse
+	(*DeleteDnsPresetRequest)(nil),      // 19: mistgate.admin.v1.DeleteDnsPresetRequest
+	(*DeleteDnsPresetResponse)(nil),     // 20: mistgate.admin.v1.DeleteDnsPresetResponse
+	(*NodeDnsOptions)(nil),              // 21: mistgate.admin.v1.NodeDnsOptions
+	(*ListNodeDnsOptionsRequest)(nil),   // 22: mistgate.admin.v1.ListNodeDnsOptionsRequest
+	(*ListNodeDnsOptionsResponse)(nil),  // 23: mistgate.admin.v1.ListNodeDnsOptionsResponse
+	(*SetNodeDnsOptionsRequest)(nil),    // 24: mistgate.admin.v1.SetNodeDnsOptionsRequest
+	(*SetNodeDnsOptionsResponse)(nil),   // 25: mistgate.admin.v1.SetNodeDnsOptionsResponse
+	(*UserDnsChoice)(nil),               // 26: mistgate.admin.v1.UserDnsChoice
+	(*GetUserDnsChoicesRequest)(nil),    // 27: mistgate.admin.v1.GetUserDnsChoicesRequest
+	(*GetUserDnsChoicesResponse)(nil),   // 28: mistgate.admin.v1.GetUserDnsChoicesResponse
+	(*ResetUserDnsChoicesRequest)(nil),  // 29: mistgate.admin.v1.ResetUserDnsChoicesRequest
+	(*ResetUserDnsChoicesResponse)(nil), // 30: mistgate.admin.v1.ResetUserDnsChoicesResponse
+	(*ResolverRules)(nil),               // 31: mistgate.admin.v1.ResolverRules
+	(*GetResolverRulesRequest)(nil),     // 32: mistgate.admin.v1.GetResolverRulesRequest
+	(*GetResolverRulesResponse)(nil),    // 33: mistgate.admin.v1.GetResolverRulesResponse
+	(*SetResolverRulesRequest)(nil),     // 34: mistgate.admin.v1.SetResolverRulesRequest
+	(*SetResolverRulesResponse)(nil),    // 35: mistgate.admin.v1.SetResolverRulesResponse
+	(*AdblockList)(nil),                 // 36: mistgate.admin.v1.AdblockList
+	(*GetAdblockListsRequest)(nil),      // 37: mistgate.admin.v1.GetAdblockListsRequest
+	(*GetAdblockListsResponse)(nil),     // 38: mistgate.admin.v1.GetAdblockListsResponse
+	(*RetryAdblockListsRequest)(nil),    // 39: mistgate.admin.v1.RetryAdblockListsRequest
+	(*RetryAdblockListsResponse)(nil),   // 40: mistgate.admin.v1.RetryAdblockListsResponse
+	(*CheckAdblockDomainRequest)(nil),   // 41: mistgate.admin.v1.CheckAdblockDomainRequest
+	(*CheckAdblockDomainResponse)(nil),  // 42: mistgate.admin.v1.CheckAdblockDomainResponse
+	nil,                                 // 43: mistgate.admin.v1.GetResolverRulesResponse.UnicodeNamesEntry
+	nil,                                 // 44: mistgate.admin.v1.SetResolverRulesResponse.UnicodeNamesEntry
 }
 var file_mistgate_admin_v1_dns_proto_depIdxs = []int32{
 	0,  // 0: mistgate.admin.v1.DnsServer.kind:type_name -> mistgate.admin.v1.DnsServerKind
 	2,  // 1: mistgate.admin.v1.DnsProviderVariant.category:type_name -> mistgate.admin.v1.DnsCategory
-	5,  // 2: mistgate.admin.v1.DnsProvider.variants:type_name -> mistgate.admin.v1.DnsProviderVariant
+	7,  // 2: mistgate.admin.v1.DnsProvider.variants:type_name -> mistgate.admin.v1.DnsProviderVariant
 	3,  // 3: mistgate.admin.v1.ClientDnsSupport.client:type_name -> mistgate.admin.v1.DnsClient
 	1,  // 4: mistgate.admin.v1.ClientDnsSupport.transports:type_name -> mistgate.admin.v1.DnsTransport
-	4,  // 5: mistgate.admin.v1.DnsSplitRule.servers:type_name -> mistgate.admin.v1.DnsServer
-	4,  // 6: mistgate.admin.v1.DnsPreset.servers:type_name -> mistgate.admin.v1.DnsServer
-	8,  // 7: mistgate.admin.v1.DnsPreset.split:type_name -> mistgate.admin.v1.DnsSplitRule
+	6,  // 5: mistgate.admin.v1.DnsSplitRule.servers:type_name -> mistgate.admin.v1.DnsServer
+	6,  // 6: mistgate.admin.v1.DnsPreset.servers:type_name -> mistgate.admin.v1.DnsServer
+	10, // 7: mistgate.admin.v1.DnsPreset.split:type_name -> mistgate.admin.v1.DnsSplitRule
 	1,  // 8: mistgate.admin.v1.DnsPreset.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
 	2,  // 9: mistgate.admin.v1.DnsPreset.category:type_name -> mistgate.admin.v1.DnsCategory
-	9,  // 10: mistgate.admin.v1.ListDnsPresetsResponse.presets:type_name -> mistgate.admin.v1.DnsPreset
-	6,  // 11: mistgate.admin.v1.ListDnsPresetsResponse.providers:type_name -> mistgate.admin.v1.DnsProvider
-	7,  // 12: mistgate.admin.v1.ListDnsPresetsResponse.client_support:type_name -> mistgate.admin.v1.ClientDnsSupport
-	4,  // 13: mistgate.admin.v1.CreateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
-	8,  // 14: mistgate.admin.v1.CreateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
-	1,  // 15: mistgate.admin.v1.CreateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
-	9,  // 16: mistgate.admin.v1.CreateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
-	4,  // 17: mistgate.admin.v1.UpdateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
-	8,  // 18: mistgate.admin.v1.UpdateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
-	1,  // 19: mistgate.admin.v1.UpdateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
-	9,  // 20: mistgate.admin.v1.UpdateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
-	18, // 21: mistgate.admin.v1.ListNodeDnsOptionsResponse.nodes:type_name -> mistgate.admin.v1.NodeDnsOptions
-	18, // 22: mistgate.admin.v1.SetNodeDnsOptionsResponse.options:type_name -> mistgate.admin.v1.NodeDnsOptions
-	23, // 23: mistgate.admin.v1.GetUserDnsChoicesResponse.choices:type_name -> mistgate.admin.v1.UserDnsChoice
-	23, // 24: mistgate.admin.v1.GetUserDnsChoicesResponse.link:type_name -> mistgate.admin.v1.UserDnsChoice
-	10, // 25: mistgate.admin.v1.DnsService.ListDnsPresets:input_type -> mistgate.admin.v1.ListDnsPresetsRequest
-	12, // 26: mistgate.admin.v1.DnsService.CreateDnsPreset:input_type -> mistgate.admin.v1.CreateDnsPresetRequest
-	14, // 27: mistgate.admin.v1.DnsService.UpdateDnsPreset:input_type -> mistgate.admin.v1.UpdateDnsPresetRequest
-	16, // 28: mistgate.admin.v1.DnsService.DeleteDnsPreset:input_type -> mistgate.admin.v1.DeleteDnsPresetRequest
-	19, // 29: mistgate.admin.v1.DnsService.ListNodeDnsOptions:input_type -> mistgate.admin.v1.ListNodeDnsOptionsRequest
-	21, // 30: mistgate.admin.v1.DnsService.SetNodeDnsOptions:input_type -> mistgate.admin.v1.SetNodeDnsOptionsRequest
-	24, // 31: mistgate.admin.v1.DnsService.GetUserDnsChoices:input_type -> mistgate.admin.v1.GetUserDnsChoicesRequest
-	26, // 32: mistgate.admin.v1.DnsService.ResetUserDnsChoices:input_type -> mistgate.admin.v1.ResetUserDnsChoicesRequest
-	11, // 33: mistgate.admin.v1.DnsService.ListDnsPresets:output_type -> mistgate.admin.v1.ListDnsPresetsResponse
-	13, // 34: mistgate.admin.v1.DnsService.CreateDnsPreset:output_type -> mistgate.admin.v1.CreateDnsPresetResponse
-	15, // 35: mistgate.admin.v1.DnsService.UpdateDnsPreset:output_type -> mistgate.admin.v1.UpdateDnsPresetResponse
-	17, // 36: mistgate.admin.v1.DnsService.DeleteDnsPreset:output_type -> mistgate.admin.v1.DeleteDnsPresetResponse
-	20, // 37: mistgate.admin.v1.DnsService.ListNodeDnsOptions:output_type -> mistgate.admin.v1.ListNodeDnsOptionsResponse
-	22, // 38: mistgate.admin.v1.DnsService.SetNodeDnsOptions:output_type -> mistgate.admin.v1.SetNodeDnsOptionsResponse
-	25, // 39: mistgate.admin.v1.DnsService.GetUserDnsChoices:output_type -> mistgate.admin.v1.GetUserDnsChoicesResponse
-	27, // 40: mistgate.admin.v1.DnsService.ResetUserDnsChoices:output_type -> mistgate.admin.v1.ResetUserDnsChoicesResponse
-	33, // [33:41] is the sub-list for method output_type
-	25, // [25:33] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	11, // 10: mistgate.admin.v1.ListDnsPresetsResponse.presets:type_name -> mistgate.admin.v1.DnsPreset
+	8,  // 11: mistgate.admin.v1.ListDnsPresetsResponse.providers:type_name -> mistgate.admin.v1.DnsProvider
+	9,  // 12: mistgate.admin.v1.ListDnsPresetsResponse.client_support:type_name -> mistgate.admin.v1.ClientDnsSupport
+	12, // 13: mistgate.admin.v1.ListDnsPresetsResponse.resolver_readiness:type_name -> mistgate.admin.v1.ResolverReadiness
+	6,  // 14: mistgate.admin.v1.CreateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
+	10, // 15: mistgate.admin.v1.CreateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
+	1,  // 16: mistgate.admin.v1.CreateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
+	11, // 17: mistgate.admin.v1.CreateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
+	6,  // 18: mistgate.admin.v1.UpdateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
+	10, // 19: mistgate.admin.v1.UpdateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
+	1,  // 20: mistgate.admin.v1.UpdateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
+	11, // 21: mistgate.admin.v1.UpdateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
+	21, // 22: mistgate.admin.v1.ListNodeDnsOptionsResponse.nodes:type_name -> mistgate.admin.v1.NodeDnsOptions
+	21, // 23: mistgate.admin.v1.SetNodeDnsOptionsResponse.options:type_name -> mistgate.admin.v1.NodeDnsOptions
+	26, // 24: mistgate.admin.v1.GetUserDnsChoicesResponse.choices:type_name -> mistgate.admin.v1.UserDnsChoice
+	26, // 25: mistgate.admin.v1.GetUserDnsChoicesResponse.link:type_name -> mistgate.admin.v1.UserDnsChoice
+	31, // 26: mistgate.admin.v1.GetResolverRulesResponse.rules:type_name -> mistgate.admin.v1.ResolverRules
+	43, // 27: mistgate.admin.v1.GetResolverRulesResponse.unicode_names:type_name -> mistgate.admin.v1.GetResolverRulesResponse.UnicodeNamesEntry
+	31, // 28: mistgate.admin.v1.SetResolverRulesRequest.rules:type_name -> mistgate.admin.v1.ResolverRules
+	31, // 29: mistgate.admin.v1.SetResolverRulesResponse.rules:type_name -> mistgate.admin.v1.ResolverRules
+	44, // 30: mistgate.admin.v1.SetResolverRulesResponse.unicode_names:type_name -> mistgate.admin.v1.SetResolverRulesResponse.UnicodeNamesEntry
+	4,  // 31: mistgate.admin.v1.AdblockList.state:type_name -> mistgate.admin.v1.AdblockListState
+	36, // 32: mistgate.admin.v1.GetAdblockListsResponse.lists:type_name -> mistgate.admin.v1.AdblockList
+	5,  // 33: mistgate.admin.v1.CheckAdblockDomainResponse.verdict:type_name -> mistgate.admin.v1.AdblockVerdict
+	13, // 34: mistgate.admin.v1.DnsService.ListDnsPresets:input_type -> mistgate.admin.v1.ListDnsPresetsRequest
+	15, // 35: mistgate.admin.v1.DnsService.CreateDnsPreset:input_type -> mistgate.admin.v1.CreateDnsPresetRequest
+	17, // 36: mistgate.admin.v1.DnsService.UpdateDnsPreset:input_type -> mistgate.admin.v1.UpdateDnsPresetRequest
+	19, // 37: mistgate.admin.v1.DnsService.DeleteDnsPreset:input_type -> mistgate.admin.v1.DeleteDnsPresetRequest
+	22, // 38: mistgate.admin.v1.DnsService.ListNodeDnsOptions:input_type -> mistgate.admin.v1.ListNodeDnsOptionsRequest
+	24, // 39: mistgate.admin.v1.DnsService.SetNodeDnsOptions:input_type -> mistgate.admin.v1.SetNodeDnsOptionsRequest
+	27, // 40: mistgate.admin.v1.DnsService.GetUserDnsChoices:input_type -> mistgate.admin.v1.GetUserDnsChoicesRequest
+	29, // 41: mistgate.admin.v1.DnsService.ResetUserDnsChoices:input_type -> mistgate.admin.v1.ResetUserDnsChoicesRequest
+	32, // 42: mistgate.admin.v1.DnsService.GetResolverRules:input_type -> mistgate.admin.v1.GetResolverRulesRequest
+	34, // 43: mistgate.admin.v1.DnsService.SetResolverRules:input_type -> mistgate.admin.v1.SetResolverRulesRequest
+	37, // 44: mistgate.admin.v1.DnsService.GetAdblockLists:input_type -> mistgate.admin.v1.GetAdblockListsRequest
+	39, // 45: mistgate.admin.v1.DnsService.RetryAdblockLists:input_type -> mistgate.admin.v1.RetryAdblockListsRequest
+	41, // 46: mistgate.admin.v1.DnsService.CheckAdblockDomain:input_type -> mistgate.admin.v1.CheckAdblockDomainRequest
+	14, // 47: mistgate.admin.v1.DnsService.ListDnsPresets:output_type -> mistgate.admin.v1.ListDnsPresetsResponse
+	16, // 48: mistgate.admin.v1.DnsService.CreateDnsPreset:output_type -> mistgate.admin.v1.CreateDnsPresetResponse
+	18, // 49: mistgate.admin.v1.DnsService.UpdateDnsPreset:output_type -> mistgate.admin.v1.UpdateDnsPresetResponse
+	20, // 50: mistgate.admin.v1.DnsService.DeleteDnsPreset:output_type -> mistgate.admin.v1.DeleteDnsPresetResponse
+	23, // 51: mistgate.admin.v1.DnsService.ListNodeDnsOptions:output_type -> mistgate.admin.v1.ListNodeDnsOptionsResponse
+	25, // 52: mistgate.admin.v1.DnsService.SetNodeDnsOptions:output_type -> mistgate.admin.v1.SetNodeDnsOptionsResponse
+	28, // 53: mistgate.admin.v1.DnsService.GetUserDnsChoices:output_type -> mistgate.admin.v1.GetUserDnsChoicesResponse
+	30, // 54: mistgate.admin.v1.DnsService.ResetUserDnsChoices:output_type -> mistgate.admin.v1.ResetUserDnsChoicesResponse
+	33, // 55: mistgate.admin.v1.DnsService.GetResolverRules:output_type -> mistgate.admin.v1.GetResolverRulesResponse
+	35, // 56: mistgate.admin.v1.DnsService.SetResolverRules:output_type -> mistgate.admin.v1.SetResolverRulesResponse
+	38, // 57: mistgate.admin.v1.DnsService.GetAdblockLists:output_type -> mistgate.admin.v1.GetAdblockListsResponse
+	40, // 58: mistgate.admin.v1.DnsService.RetryAdblockLists:output_type -> mistgate.admin.v1.RetryAdblockListsResponse
+	42, // 59: mistgate.admin.v1.DnsService.CheckAdblockDomain:output_type -> mistgate.admin.v1.CheckAdblockDomainResponse
+	47, // [47:60] is the sub-list for method output_type
+	34, // [34:47] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_dns_proto_init() }
@@ -2175,14 +3189,14 @@ func file_mistgate_admin_v1_dns_proto_init() {
 	if File_mistgate_admin_v1_dns_proto != nil {
 		return
 	}
-	file_mistgate_admin_v1_dns_proto_msgTypes[10].OneofWrappers = []any{}
+	file_mistgate_admin_v1_dns_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_dns_proto_rawDesc), len(file_mistgate_admin_v1_dns_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   24,
+			NumEnums:      6,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -988,6 +988,20 @@ func TestRealityTargetFromDoctor(t *testing.T) {
 	want(t, e.active())
 }
 
+// While the backup servers answer there is nothing for the owner to do; a resolver that does not answer is a different matter.
+func TestNodeResolverOnTheBackupServersIsInfo(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	e.report("de1", false, withCode(res("node_resolver", dWarn, ""), "node_resolver.fallback"))
+	if al := e.active()["doctor_warn/de1/node_resolver"]; al.Severity != sevInfo {
+		t.Fatalf("fallback: %+v", al)
+	}
+	e.report("de1", false, withCode(res("node_resolver", dFail, ""), "node_resolver.down"))
+	if al := e.active()["doctor_fail/de1/node_resolver"]; al.Severity <= sevInfo {
+		t.Fatalf("down: %+v", al)
+	}
+}
+
 func TestKernelHeadersIsInfoWithoutAmneziaWG(t *testing.T) {
 	e := newEnv(t)
 	e.node("de1", "hetzner", true)
@@ -2063,10 +2077,12 @@ func TestDoctorSkipThatCannotJudgeYetKeepsTheAlert(t *testing.T) {
 		{"cpu_softirq.collecting", true},
 		{"cpu_steal.collecting", true},
 		{"dstate_tasks.interrupted", true},
+		{"node_resolver.pending", true},
 		{"skip.timeout", true},
 		{"skip.internal", true},
 		{"cpu_softirq.not_applicable", false},
 		{"ipv6.disabled", false},
+		{"node_resolver.off", false},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			check, _, _ := strings.Cut(tc.code, ".")

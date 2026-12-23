@@ -210,6 +210,7 @@ type State struct {
 	Vantage string
 	MaxAge  time.Duration
 	Run     *adminv1.TspuProbeRun
+	Unknown bool // the settings could not be read
 }
 
 // State reads the settings; an off source (the default, or any trouble reading them) costs one read.
@@ -220,7 +221,7 @@ func (s *Service) State(ctx context.Context) State {
 	st, err := s.load(ctx)
 	if err != nil {
 		s.log.Warn("countryprobe: read settings", "err", err)
-		return State{}
+		return State{Unknown: true}
 	}
 	if !st.enabled || st.node == "" || s.unavailable(ctx) != "" {
 		return State{}

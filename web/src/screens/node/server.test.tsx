@@ -45,11 +45,14 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
+  extra = {};
   for (const m of [retireNode, measureBandwidth, updateNode, me, navigate, addNode]) m.mockReset();
   serverAccess.mockReset();
   serverAccess.mockReturnValue({ data: null });
 });
 
+// what else the panel answers about the node, as it stands now
+let extra: Record<string, unknown> = {};
 const data = (status = NodeStatus.DOWN, node: Record<string, unknown> = {}) =>
   ({
     node: { id: "nod_1", name: "de1", address: "de1.example.com", countryCode: "DE", status, location: "", publicLabel: "", provider: "", ...node },
@@ -57,6 +60,7 @@ const data = (status = NodeStatus.DOWN, node: Record<string, unknown> = {}) =>
     dnsResolvers: [],
     inbounds: [],
     facts: { hostname: "de1", os: "Debian 13", kernel: "6.12", arch: "amd64", cpuCount: 2, ramTotalBytes: 0, diskTotalBytes: 0, virt: "kvm", hasIpv6: true, bootUnix: 0, engines: [] },
+    ...extra,
   }) as never;
 
 /** The tab as the page holds it: the section is the page's state, the menu changes it. */
@@ -126,6 +130,24 @@ describe("a new install command", () => {
   });
 });
 
+describe("the engines", () => {
+  const engine = (protocol: string, version = "", build = "", kernel = false) => ({ protocol, version, build, kernel });
+  const said = () => Object.fromEntries([...document.querySelectorAll(".sv-eng > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]));
+
+  it("says what the node runs each protocol with, in words, in one order", async () => {
+    extra = { facts: { engines: [], engineVersions: [engine("resolver", "0.1.7"), engine("mist", "1.0.0-rc.1", "2026-12-22"), engine("awg"), engine("mtproto"), engine("dnstunnel", "", "b996849"), engine("vless", "26.11.9"), engine("hysteria2", "2.14.1")] } };
+    await mount(NodeStatus.ONLINE, { agentVersion: "0.2.4" }, "sys");
+    expect(said()).toEqual({ Hysteria2: "2.14.1", VLESS: "Xray 26.11.9", AmneziaWG: "not running", Mist: "1.0.0-rc.1 · build Dec 22, 2026", MTProto: "built into node v0.2.4", "DNS tunnel": "MasterDnsVPN, build b996849", "Mistgate resolver": "0.1.7" });
+    expect(Object.keys(said())[0]).toBe("Hysteria2");
+    expect(Object.keys(said()).at(-1)).toBe("Mistgate resolver");
+  });
+
+  it("is not drawn for a node that has not said a word", async () => {
+    await mount(NodeStatus.ONLINE, undefined, "sys");
+    expect(document.querySelector(".sv-eng")).toBeNull();
+  });
+});
+
 describe("the node's address", () => {
   const address = () => [...document.querySelectorAll("input")].find((i) => i.value === "de1.example.com");
 
@@ -140,6 +162,46 @@ describe("the node's address", () => {
     await mount(NodeStatus.ONLINE);
     expect(address()?.disabled).toBe(true);
     expect(text()).toContain(en["node.settings.addressOwnerHint"]);
+  });
+});
+
+describe("a node with the resolver on that moves to Russia", () => {
+  const refusal = () => new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition);
+  async function save() {
+    updateNode.mockRejectedValueOnce(refusal());
+    updateNode.mockResolvedValue({});
+    await mount(NodeStatus.ONLINE);
+    // the panel refuses the form as a whole, whatever else is in it: a note stands for it here
+    await type(document.querySelector("textarea")!, "moved");
+    await click(button(en["common.save"]));
+  }
+
+  it("asks the owner, and a yes sends the same form with the confirmation", async () => {
+    await save();
+    expect(dialog()?.textContent).toContain("Change the country of de1 to Russia?");
+    expect(text()).not.toContain(en["err.node_resolver_country_unconfirmed"]);
+    await click(inDialog(en["rsv.mv.go"]));
+    expect(updateNode.mock.calls.map(([r]) => r)).toEqual([
+      { nodeId: "nod_1", notes: "moved" },
+      { nodeId: "nod_1", notes: "moved", nodeResolverCountryConfirmed: true },
+    ]);
+    expect(dialog()).toBeNull();
+    expect(text()).toContain(np["np.sv.saved"]);
+  });
+
+  it("Cancel sends nothing more and keeps what was typed", async () => {
+    await save();
+    await click(inDialog(en["common.cancel"]));
+    expect(updateNode).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("textarea")!.value).toBe("moved");
+    expect(text()).toContain(np["np.sv.unsaved"]);
+  });
+
+  it("tells a helper, who cannot confirm it, that it is the owner's", async () => {
+    me.mockResolvedValue({ admin: { id: "adm_2", role: 2 } });
+    await save();
+    expect(dialog()?.textContent ?? "").not.toContain("Russia?");
+    expect(text()).toContain(en["rsv.mv.owner"]);
   });
 });
 
@@ -295,6 +357,33 @@ describe("the node form", () => {
     await click(button(en["common.save"]));
     expect(updateNode).toHaveBeenCalledTimes(2);
     expect(updateNode.mock.calls[1]![0]).toEqual({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 0, applyTimeoutS: 0, dialTimeoutS: 20 } });
+  });
+
+  it("sends a timeout changed elsewhere as the node has it now, not as the form started", async () => {
+    updateNode.mockResolvedValue({});
+    extra = { timeouts: { livenessTimeoutS: 90, applyTimeoutS: 120, dialTimeoutS: 15 } };
+    await mount(NodeStatus.ONLINE, undefined, "ag");
+    extra = { timeouts: { livenessTimeoutS: 600, applyTimeoutS: 120, dialTimeoutS: 15 } }; // another window
+    await click(nav("node")); // drawn again, as a poll would
+    await click(nav("ag"));
+    await click(document.querySelector(`[aria-label="${en["common.increase"].replace("{what}", en["node.settings.dial"])}"]`));
+    await click(button(en["common.save"]));
+    expect(updateNode).toHaveBeenCalledWith({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 600, applyTimeoutS: 0, dialTimeoutS: 20 } });
+  });
+
+  it("shows the timeouts it would send, and a value typed back after someone else's change is sent", async () => {
+    updateNode.mockResolvedValue({});
+    extra = { timeouts: { livenessTimeoutS: 90, applyTimeoutS: 120, dialTimeoutS: 15 } };
+    await mount(NodeStatus.ONLINE, undefined, "ag");
+    const step = (what: "common.increase" | "common.decrease") => click(document.querySelector(`[aria-label="${en[what].replace("{what}", en["node.settings.dial"])}"]`));
+    await step("common.increase");
+    extra = { timeouts: { livenessTimeoutS: 600, applyTimeoutS: 120, dialTimeoutS: 30 } };
+    await click(nav("node"));
+    await click(nav("ag"));
+    expect(text()).toContain(`600 ${en["unit.s"]}`);
+    await step("common.decrease"); // back to the 15 it started from: the node has 30 now
+    await click(button(en["common.save"]));
+    expect(updateNode).toHaveBeenCalledWith({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 600, applyTimeoutS: 0, dialTimeoutS: 0 } });
   });
 
   it("keeps what was typed when another section is looked at, and puts it back on Cancel", async () => {

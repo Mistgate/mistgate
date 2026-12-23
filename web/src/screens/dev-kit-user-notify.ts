@@ -28,7 +28,7 @@ function at(ago: number, h: number, min: number) {
 
 /** alice's devices with the app's states of the board. */
 export function withAppStates(d: DetailN): DetailN {
-  const app: Record<string, string> = { dev_pc: "on", dev_ph: "off", dev_px: "" };
+  const app: Record<string, string> = { dev_pc: "on", dev_ph: "off", dev_px: "", dev_rt: "" };
   return { ...d, devices: d.devices.map((v) => (v.id in app ? { ...v, enrolled: true, appNotify: app[v.id]! } : { ...v, enrolled: false, appNotify: "" })) };
 }
 

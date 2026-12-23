@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 )
 
 // Client is the Cloudflare client API (the one the 1.1.1.1 app and wgcf talk to), limited to what the panel
@@ -30,7 +32,8 @@ func NewClient(p Params) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{base: APIURL, hc: &http.Client{Transport: tr, Timeout: 30 * time.Second}}, nil
+	// the body of a redirected request may hold the WARP+ key
+	return &Client{base: APIURL, hc: httpheaders.Redirects(&http.Client{Transport: tr, Timeout: 30 * time.Second}, httpheaders.SameHost)}, nil
 }
 
 // NewClientFor is a client for another base URL and transport (tests run a fake API).

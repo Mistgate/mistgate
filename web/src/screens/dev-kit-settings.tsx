@@ -363,7 +363,7 @@ export function SettingsDemos() {
       <Demo id="demo-subs-rules" title="Subscriptions → Who gets what" seed={subsSeed}>
         <RulesTab settings={subsSettings} />
       </Demo>
-      <Demo id="demo-subs-dns" title="Subscriptions → DNS, and the preset select of a user" seed={subsSeed}>
+      <Demo id="demo-subs-dns" title="DNS → Presets, and the preset select of a user" seed={subsSeed}>
         <DnsTab />
         <div className="flex max-w-md flex-col gap-2 rounded-card-lg border border-line bg-surface p-4">
           <span className="text-[13px] font-bold">DNS</span>

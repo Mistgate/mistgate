@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/netip"
 	"slices"
 	"sort"
@@ -45,10 +46,12 @@ const (
 	countryRecent      = 10                 // rounds read back per node
 	countryKeep        = 7 * 24 * time.Hour // retention
 	countryMaxInterval = 24 * time.Hour
-	countryRoundTime   = 60 * time.Second // the whole round, controls and polling included
-	countryHoldSetting = "health.country_check.hold_until"
-	familyV4           = 4 // the address families of country-check rows. IPv6 rows are measured by Globalping alone; they are read by the
-	familyV6           = 6 // nested CountryCheck.ipv6 and the IPv6 history; an IPv6 alert exists only for a node with the IPv6 entry
+	countryRoundTime   = 60 * time.Second                  // the whole round, controls and polling included
+	countryWriteTime   = 5 * time.Second                   // storing what came of it, after the round's time or the caller's
+	CountryHoldSetting = "health.country_check.hold_until" // the source drops it when the owner switches it off
+	countryMaxHold     = 24 * time.Hour                    // whatever the source asks for
+	familyV4           = 4                                 // the address families of country-check rows. IPv6 rows are measured by Globalping alone; they are read by the
+	familyV6           = 6                                 // nested CountryCheck.ipv6 and the IPv6 history; an IPv6 alert exists only for a node with the IPv6 entry
 )
 
 // countryControls is the site every probe must reach, per country: big, domestic and never blocked there. Other countries
@@ -165,7 +168,9 @@ type countryPortDetail struct {
 }
 
 // countryJudge turns what the probes saw of one target into a verdict. Only valid probes count: online, through the control
-// site, and answered for this target. At least two of them, or the verdict is unknown. With TCP ports, TCP carries the
+// site, and either answered every test of this target or connected to one of its ports. A probe whose tests did not all come
+// back (the round ran out of time, a read or the probe's own test failed) never says that the target is cut: that would be the
+// source's trouble told as a block. At least two valid probes, or the verdict is unknown. With TCP ports, TCP carries the
 // verdict (a probe's TCP counts when any port connects); an ICMP-only node is judged by ICMP. A split picture, for example
 // TCP on a third of the probes, says nothing and is unknown rather than a false alarm. An otherwise-ok or mixed picture is
 // partial when a complete eyeball probe misses this target but reaches another target in the round, and another probe reaches it.
@@ -174,14 +179,14 @@ func countryJudge(t CountryTarget, obs CountryObserved, reached []bool) (verdict
 	var valid, icmpN, tcpN, reachN, darkN int
 	for i, p := range obs.Probes {
 		o, has := p.Nodes[t.Key]
-		pd := countryProbeDetail{Network: p.Network, ASN: p.ASN, City: p.City, Valid: p.Online && p.ControlOK && has && o.Answered,
-			ICMPOK: o.ICMPOK, ICMPMs: o.ICMPMs}
+		pd := countryProbeDetail{Network: p.Network, ASN: p.ASN, City: p.City, ICMPOK: o.ICMPOK, ICMPMs: o.ICMPMs}
 		pd.Eyeball = p.Eyeball
 		anyTCP := false
 		for _, tp := range o.TCP {
 			pd.TCP = append(pd.TCP, countryPortDetail{Port: tp.Port, OK: tp.OK, MS: tp.MS})
 			anyTCP = anyTCP || tp.OK
 		}
+		pd.Valid = p.Online && p.ControlOK && has && o.Answered && (o.Complete || anyTCP)
 		pd.Dark = pd.Valid && p.Eyeball && o.Complete && !o.ICMPOK && !anyTCP && i < len(reached) && reached[i]
 		if pd.Valid {
 			valid++
@@ -351,23 +356,39 @@ func parseAddr(s string) (netip.Addr, bool) {
 	return a.Unmap(), err == nil
 }
 
-// countryAddress is the node's IPv4: its address, or for a name the first IPv4 the panel resolves it to. ok is false when it
-// has none.
+// countryAddress is the node's IPv4: its address, or for a name the first public IPv4 the panel resolves it to (the first
+// one when none is public). ok is false when it has none.
 func (s *Service) countryAddress(ctx context.Context, n store.NodeRow) (string, bool) {
+	ip, ok, _ := s.countryLookup(ctx, n)
+	return ip, ok
+}
+
+// countryLookup is countryAddress with the error of the lookup of a name.
+func (s *Service) countryLookup(ctx context.Context, n store.NodeRow) (string, bool, error) {
 	host := strings.TrimSpace(n.Address)
 	if a, isIP := parseAddr(host); isIP {
-		return a.String(), a.Is4()
+		return a.String(), a.Is4(), nil
 	}
 	if host == "" || s.cfg.Resolve == nil {
-		return "", false
+		return "", false, nil
 	}
 	addrs, err := s.cfg.Resolve(ctx, host)
+	if err != nil {
+		return "", false, err
+	}
+	first := ""
 	for _, a := range addrs {
-		if a = a.Unmap(); err == nil && a.Is4() {
-			return a.String(), true
+		if a = a.Unmap(); !a.Is4() {
+			continue
+		}
+		if countryreach.ProbeIPv4(a.String()) {
+			return a.String(), true, nil
+		}
+		if first == "" {
+			first = a.String()
 		}
 	}
-	return "", false
+	return first, first != "", nil
 }
 
 // The IPv6 state of a node, from its doctor's ipv6 check: whether it can be measured over IPv6 at all.
@@ -482,12 +503,12 @@ func (s *Service) countryConfig(ctx context.Context) (CountryConfig, CountrySour
 }
 
 func (s *Service) countryHold(ctx context.Context) time.Time {
-	v, err := s.st.Setting(ctx, countryHoldSetting)
+	v, err := s.st.Setting(ctx, CountryHoldSetting)
 	if err != nil {
 		return time.Time{}
 	}
 	sec, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || sec <= 0 {
+	if err != nil || sec <= 0 || sec > s.now().Add(countryMaxHold).Unix() { // beyond the ceiling: stored before there was one
 		return time.Time{}
 	}
 	return time.Unix(sec, 0)
@@ -565,7 +586,7 @@ func (s *Service) countryNoteStretch(chosen, effective time.Duration) {
 
 // countryRound measures the nodes once and stores a row each. manual marks the rows of a round asked out of turn (country_now.go):
 // the schedule does not count them (LastCountryCheckAt), so such a round never pushes the planned one back. It returns why the
-// source could not measure ("" when it did).
+// source did not take the request ("" when it did).
 func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src CountrySource, nodes []countryNode, probes int, now time.Time, wants []CountryWant, family int, manual bool) (failed string) {
 	timeout := s.cfg.CountryRoundTimeout
 	if timeout <= 0 {
@@ -573,6 +594,13 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 	}
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	// What came of the round is written also when the caller's time ran out waiting for the source (the edge tick's is shorter
+	// than a round): without a row the round would be due again a minute later, and again.
+	written := func(write func(context.Context) error) error {
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), countryWriteTime)
+		defer cancel()
+		return write(wctx)
+	}
 
 	round := CountryRound{Country: cc.Country, Probes: probes, Want: wants, Family: family}
 	round.ControlHost, round.ControlPort = countryControl(cc.Country)
@@ -595,10 +623,19 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 				ip = ""
 				reason = "entry_off"
 			}
-		} else if addr, ok := s.countryAddress(rctx, n.node); ok {
-			ip = addr
 		} else {
-			reason = "no_ipv4"
+			addr, ok, err := s.countryLookup(rctx, n.node)
+			var dns *net.DNSError
+			switch {
+			case ok && countryreach.ProbeIPv4(addr):
+				ip = addr
+			case ok:
+				reason = "target_refused" // a private or reserved address is not sent to a probe
+			case err != nil && !(errors.As(err, &dns) && dns.IsNotFound):
+				reason = "dns_failed" // nobody answered: that says nothing of the node's addresses
+			default:
+				reason = "no_ipv4"
+			}
 		}
 		if ip == "" {
 			unknown(n, reason, nil)
@@ -607,19 +644,30 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 		round.Targets = append(round.Targets, CountryTarget{Key: n.node.ID, IP: ip, Ports: n.ports})
 		targets[n.node.ID] = n
 	}
-	if len(round.Targets) > 0 {
+	if len(round.Targets) == 0 {
+		failed = "no_address"
+	} else {
 		obs, err := src.Measure(rctx, round)
 		if errors.Is(err, ErrCountryStopped) {
-			return
+			return "off"
 		}
 		if err != nil {
-			reason := s.countryFailure(ctx, src, err, now)
+			var reason string
+			_ = written(func(ctx context.Context) error { reason = s.countryFailure(ctx, src, err, now); return nil })
 			for _, t := range round.Targets {
 				unknown(targets[t.Key], reason, obs.Asked)
 			}
+			failed = reason
 		} else {
 			reachedAny, reachedICMP := countryReached(obs, round.Targets, false), countryReached(obs, round.Targets, true)
+			if len(obs.Refused) == len(round.Targets) {
+				failed = "target_refused"
+			}
 			for _, t := range round.Targets {
+				if slices.Contains(obs.Refused, t.Key) {
+					unknown(targets[t.Key], "target_refused", obs.Asked)
+					continue
+				}
 				reached := reachedAny
 				if len(t.Ports) == 0 { // an ICMP-only node: the probe must have pinged another node
 					reached = reachedICMP
@@ -633,7 +681,7 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 			}
 		}
 	}
-	if err := s.st.InsertCountryChecks(ctx, rows); err != nil {
+	if err := written(func(ctx context.Context) error { return s.st.InsertCountryChecks(ctx, rows) }); err != nil {
 		s.log.Warn("health: store country check", "err", err)
 		return "error"
 	}
@@ -645,8 +693,8 @@ func (s *Service) countryFailure(ctx context.Context, src CountrySource, err err
 	var limit *CountryLimitError
 	switch {
 	case errors.As(err, &limit):
-		until := now.Add(max(limit.Reset, time.Minute))
-		if serr := s.st.SetSettings(ctx, map[string]string{countryHoldSetting: strconv.FormatInt(until.Unix(), 10)}); serr != nil {
+		until := now.Add(min(max(limit.Reset, time.Minute), countryMaxHold))
+		if serr := s.st.SetSettings(ctx, map[string]string{CountryHoldSetting: strconv.FormatInt(until.Unix(), 10)}); serr != nil {
 			s.log.Warn("health: country check hold", "err", serr)
 		}
 		s.log.Info("health: country check rate limited", "source", src.Name(), "wait_s", int(limit.Reset.Seconds()))
@@ -775,18 +823,25 @@ func countryRoundMaxAges(interval time.Duration, rounds []store.CountryCheck) ma
 }
 
 func (s *Service) activeExternalStates(ctx context.Context) []ExternalState {
+	active, _ := s.externalStates(ctx)
+	return active
+}
+
+// externalStates are the external sources that are on; unknown: their settings could not be read.
+func (s *Service) externalStates(ctx context.Context) (active []ExternalState, unknown bool) {
 	if s.cfg.External == nil {
-		return nil
+		return nil, false
 	}
 	states := s.cfg.External(ctx)
-	active := make([]ExternalState, 0, len(states))
+	active = make([]ExternalState, 0, len(states))
 	for _, state := range states {
+		unknown = unknown || state.Unknown
 		if state.On && state.Source != "" && state.MaxAge > 0 {
 			active = append(active, state)
 		}
 	}
 	slices.SortStableFunc(active, func(a, b ExternalState) int { return countryreach.CompareSources(a.Source, b.Source) })
-	return active
+	return active, unknown
 }
 
 func externalSourcePath(source string) bool {
@@ -1104,7 +1159,18 @@ func countryBad(verdict string) bool {
 func (s *Service) addCountryConds(ctx context.Context, sn *snapshot, live map[string]store.NodeLiveRow, activeAlerts map[key]store.HealthAlert, d *derived, add func(cond)) {
 	cc, _, liveOn := s.countryConfig(ctx)
 	tspu := s.tspuState(ctx)
-	external := s.activeExternalStates(ctx)
+	external, externalUnknown := s.externalStates(ctx)
+	hold := func() {
+		for k := range activeAlerts {
+			if k.kind == kCountryBlocked {
+				d.holdKeys[k] = true
+			}
+		}
+	}
+	if cc.Unknown || tspu.Unknown || externalUnknown { // a source whose switch cannot be read is not a source that is off
+		hold()
+		return
+	}
 	if !liveOn && !tspu.On && len(external) == 0 {
 		return
 	}
@@ -1118,13 +1184,6 @@ func (s *Service) addCountryConds(ctx context.Context, sn *snapshot, live map[st
 			relayReach, relayReachOK = s.countryRelayReachability(ctx, sn, now)
 		}
 		return relayReach, relayReachOK
-	}
-	hold := func() {
-		for k := range activeAlerts {
-			if k.kind == kCountryBlocked {
-				d.holdKeys[k] = true
-			}
-		}
 	}
 
 	byNode := map[string][]store.CountryCheck{}

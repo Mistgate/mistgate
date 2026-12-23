@@ -99,35 +99,28 @@ var ruDirectAllowed = sync.OnceValue(func() []string {
 // as the fewest networks (the list is the same for every key; the caller must not change it).
 func RUDirectAllowedIPs() []string { return ruDirectAllowed() }
 
-// keyDNS keeps DNS inside AllowedIPs: direct UDP/53 can be redirected on some networks.
-func (c clientConfig) keyDNS() [2]string {
-	if !c.ruDirect {
-		return c.dns
-	}
-	allowed := func(ip string) bool {
-		a, err := netip.ParseAddr(ip)
-		if err != nil || !a.Is4() {
-			return false
+// insideRUDirect are the DNS servers that a "Russian services direct" key reaches through the tunnel: direct UDP/53 can be
+// redirected on some networks. The key's pair is picked from them as for any key (PickDNS), so a public server never joins
+// the one the owner chose: it would answer past that server's ad blocking.
+func insideRUDirect(servers []string) []string {
+	var inside []string
+	for _, s := range servers {
+		if a, err := netip.ParseAddr(strings.TrimSpace(s)); err == nil && !ruDirectExcludes(a) {
+			inside = append(inside, s)
 		}
-		for _, g := range ruDirectExcluded {
-			for _, prefix := range strings.Fields(g.nets) {
-				if netip.MustParsePrefix(prefix).Contains(a) {
-					return false
-				}
-			}
-		}
-		return true
 	}
-	var result [2]string
-	for i := range result {
-		for _, candidate := range []string{c.dns[i], c.dns[1-i], fallbackDNS1, fallbackDNS2} {
-			if allowed(candidate) && (i == 0 || candidate != result[0]) {
-				result[i] = candidate
-				break
+	return inside
+}
+
+func ruDirectExcludes(a netip.Addr) bool {
+	for _, g := range ruDirectExcluded {
+		for _, prefix := range strings.Fields(g.nets) {
+			if netip.MustParsePrefix(prefix).Contains(a) {
+				return true
 			}
 		}
 	}
-	return result
+	return false
 }
 
 // complement4 returns the IPv4 networks that cover every address except those of ex, smallest set, in address order.

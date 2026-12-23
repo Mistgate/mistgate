@@ -24,6 +24,7 @@ import (
 var uiPages = map[string]string{
 	"overview": "", "nodes": "", "node": "node", "node_ways": "node", "node_profiles": "node", "node_history": "node", "node_server": "node",
 	"users": "", "groups": "", "group": "group", "user": "user", "profiles": "", "profile": "profile", "subscriptions": "",
+	"dns": "", "dns_blocking": "",
 	"decoys": "", "decoy": "decoy",
 	"health": "", "health_people": "", "reachability": "", "updates": "",
 	"ai": "", "ai_memory": "", "ai_mcp": "", "ai_waiting": "",

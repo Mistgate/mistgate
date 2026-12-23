@@ -1,0 +1,298 @@
+/*
+ * "Ad blocking" of the DNS section (blocking.tsx, rules.tsx): the board's rs- cards (pn-rs.css) in the product's tokens, under .sbp like
+ * the presets beside it (subscriptions/subs.css has the card, the fields, the links and the icons).
+ */
+.sbp .bk-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sbp .bk-tab .sb-intro {
+  margin-bottom: 0;
+}
+.sbp .bk-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.sbp .bk-2.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sbp .bk-h {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 16px 24px 12px;
+}
+.sbp .bk-h h3 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.sbp .bk-h span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sbp .bk-h .end {
+  flex: none;
+  margin: 0;
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.sbp .bk-lr {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 64px;
+  padding: 8px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sbp .bk-lr b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.sbp .bk-lr span {
+  color: var(--muted);
+}
+.sbp .bk-ft {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.sbp .bk-ft .i,
+.sbp .bk-n .i {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.sbp .bk-p {
+  padding: 0 24px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.sbp .bk-p ~ .bk-ft {
+  color: var(--muted);
+}
+
+/* the two fields */
+.sbp .bk-rg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 24px;
+}
+.sbp .bk-f {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.sbp .bk-f label {
+  align-self: flex-start;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.sbp .bk-f textarea.an-i {
+  height: 120px;
+  min-height: 80px;
+  padding-block: 10px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sbp .bk-f.bad textarea.an-i {
+  border-color: var(--danger);
+}
+.sbp .bk-f small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.sbp .bk-rl .bad:not(.bk-f) {
+  color: var(--danger-text);
+}
+.sbp .bk-n {
+  display: flex;
+  gap: 12px;
+  margin: 8px 24px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.sbp .bk-n.warn {
+  margin-top: 16px;
+  color: var(--sec);
+}
+.sbp .bk-n.warn .i {
+  color: var(--warning-text);
+}
+.sbp .bk-ro {
+  padding: 16px 24px 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.sbp .bk-st {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 16px 24px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sbp .bk-st span {
+  flex: 1 1 200px;
+}
+.sbp .bk-sv {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px 20px;
+}
+.sbp .bk-sv > span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sbp .bk-sv > span:not(:empty) {
+  flex: 1;
+}
+
+/* who gets it */
+.sbp .bk-nd {
+  display: grid;
+  grid-template-columns: 21px fit-content(40%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sbp .bk-nd b {
+  overflow-wrap: anywhere;
+}
+.sbp .bk-nd span {
+  color: var(--sec);
+}
+.sbp .bk-go {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 16px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: start;
+  color: var(--sec);
+  transition: color .15s var(--e);
+}
+.sbp .bk-go:hover {
+  color: var(--text);
+}
+.sbp .bk-go .i {
+  width: 14px;
+  height: 14px;
+  margin-inline-start: auto;
+}
+[dir="rtl"] .sbp .bk-go .i {
+  transform: scaleX(-1);
+}
+
+/* the Cloudflare edition */
+.sbp .bk-no {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.sbp .bk-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--step);
+  color: var(--sec);
+}
+.sbp .bk-ic .i {
+  width: 20px;
+  height: 20px;
+}
+.sbp .bk-no h2 {
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+.sbp .bk-no p {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+@media (width <= 1040px) {
+  .sbp .bk-2.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (width <= 720px) {
+  .sbp .bk-h,
+  .sbp .bk-lr,
+  .sbp .bk-ft,
+  .sbp .bk-p,
+  .sbp .bk-rg,
+  .sbp .bk-ro,
+  .sbp .bk-sv,
+  .sbp .bk-nd,
+  .sbp .bk-go,
+  .sbp .bk-no {
+    padding-inline: 16px;
+  }
+  .sbp .bk-n,
+  .sbp .bk-st {
+    margin-inline: 16px;
+  }
+  .sbp .bk-rg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sbp .bk-sv {
+    flex-wrap: wrap;
+  }
+  .sbp .bk-sv > span:not(:empty) {
+    flex: 1 0 100%;
+  }
+  /* 16px, or iOS zooms the page into the field */
+  .sbp .bk-f textarea.an-i {
+    font-size: 16px;
+  }
+  .sbp .bk-no h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+}

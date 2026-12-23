@@ -79,6 +79,9 @@ message ProtocolInfo {
   repeated App apps = 5;
   // The protocol is new and not proven in the field (MTProto today): the list marks it, and the owner knows it may change.
   bool experimental = 6;
+  // What this release puts on a node. Unset where there is no number to show (EngineVersion.version), and for AmneziaWG, where
+  // 3.1 or 2.0 is a setting of the profile.
+  EngineVersion engine = 7;
 }
 
 message ListProtocolsRequest {}
@@ -102,6 +105,21 @@ message ProfileSummary {
   // In which subscription formats the profile works, with the reason where it does not (see ProfileFormat). Order: link
   // list, Mihomo, Xray JSON, sing-box JSON. Empty when the profile could not be trial-rendered.
   repeated ProfileFormat formats = 9;
+  // The versions the profile's servers run, the newest first: more than one while the nodes are being updated. A node that has
+  // not said its version is in none; an offline node counts with the last one it said. Empty for a protocol without a number
+  // and for AmneziaWG (its 3.1 or 2.0 is in summary). Only ListProfiles and GetProfile fill it.
+  repeated ProfileEngine engines = 10;
+  // Protocol "awg" only: the version in the profile's settings, "3.1", "2.0" or "wg". "wg" is plain WireGuard: the same server without
+  // any obfuscation, for devices that have only a WireGuard app. The admin shows it as a protocol of its own. A page must not take a
+  // value it does not know for 3.1. Empty for the other protocols.
+  string awg_version = 11;
+}
+
+// One version of the engine and the nodes of the profile that run it.
+message ProfileEngine {
+  // As in EngineVersion.version.
+  string version = 1;
+  repeated string node_ids = 2;
 }
 
 // Whether a profile is carried by one subscription format. It comes from a masked trial render in that format with
@@ -149,6 +167,15 @@ message GetProfileResponse {
   // Secrets masked.
   string settings_json = 2;
   repeated Inbound inbounds = 3;
+  // Protocol "awg" only, 0 for the others: the tunnel addresses of the profile's client network. used counts every address a new key
+  // cannot get now: the live keys and the extra ones they take for a relay or for IPv6, the implicit devices of the subscription,
+  // addresses released less than 24 hours ago and the panel's own checks. total is what the network holds (1021 in a /22). With
+  // used = total a new key is refused with subnet_full, except to a person whose own address was released in the last 24 hours.
+  uint32 awg_addresses_used = 4;
+  uint32 awg_addresses_total = 5;
+  // Protocol "awg" only: the live keys issued for this profile by hand (the ones deleting it revokes) and how many people hold them.
+  uint32 awg_keys = 6;
+  uint32 awg_key_owners = 7;
 }
 
 message CreateProfileRequest {
@@ -185,6 +212,9 @@ message ProfileImpact {
   repeated string affected_user_names = 4;
   // JSON pointers of changed x-critical fields.
   repeated string critical_fields = 5;
+  // The owners of the devices in devices_need_reissue, by name, at most 50. affected_user_names mixes them with the people who are
+  // only connected right now, and those have nothing to replace.
+  repeated string key_owner_names = 6;
 }
 
 message UpdateProfileResponse {

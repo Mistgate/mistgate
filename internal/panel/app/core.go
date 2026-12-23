@@ -31,6 +31,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
 	settings "github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/integrations"
+	"github.com/mistgate/mistgate/internal/panel/mirror"
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
 	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
@@ -47,6 +48,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/warp"
 	"github.com/mistgate/mistgate/internal/release"
 	"github.com/mistgate/mistgate/internal/statehash"
+	"github.com/mistgate/mistgate/internal/submirror"
 )
 
 func globalpingIPv6Error(err error) error {
@@ -103,6 +105,8 @@ type base struct {
 	// addr is the panel's public address of the moment: a subscription host moves it while the panel runs (subBaseNow,
 	// linkURLNow follow it).
 	addr *pubaddr.Holder
+	// mirror keeps the snapshots of the subscriptions for the mirror nodes (ADR 0020).
+	mirror *mirror.Service
 }
 
 // subBaseNow is the start of the subscription links of the moment.
@@ -131,7 +135,7 @@ func newBase(c Config) (base, error) {
 		c.Clock = time.Now
 	}
 	b := base{c: c, st: c.Store, vlt: c.Vault, log: c.Logger, in: c.Instance, edge: c.Remote != nil, limiter: c.Limiter, reg: builtin.Registry(),
-		addr: pubaddr.New(c.Instance.PublicURL)}
+		addr: pubaddr.New(c.Instance.PublicURL), mirror: mirror.New(c.Store, c.Vault.Derive(mirror.KeyLabel), c.Logger, c.Clock)}
 	if b.limiter == nil {
 		b.limiter = securitylimit.NewMemory(c.Clock, 0)
 	}
@@ -157,16 +161,22 @@ func (b base) fleetConfig(desired func(ctx context.Context, nodeID string) ([]st
 		PublicURL:            b.in.PublicURL,
 		PublicURLNow:         b.addr.PublicURL,
 		LinkURLNow:           b.linkURLNow,
+		SubMirrorKey:         b.mirror.PublicKey(),
 		Desired:              desired,
 		OnUsage:              onUsage,
 		Log:                  b.log,
 	}
 }
 
+// serveMirrors lets the mirror nodes pass requests on to the subscriptions of cfg (ADR 0020).
+func (p subParts) serveMirrors(b base, cfg *httpserver.Config) {
+	cfg.Mirrors, cfg.MirrorPrefix = p.pass, b.in.SubPrefix
+}
+
 // accessConfig is the access service's configuration, the same in every role.
 func (b base) accessConfig(fl *fleet.Fleet, stepUp func(context.Context) error) access.Config {
 	return access.Config{SubscriptionBaseURL: b.subBase, SubscriptionBase: b.subBaseNow, StepUp: stepUp, Log: b.log, AfterResponse: b.c.AfterResponse, CheckPorts: fl.CheckPorts,
-		CheckRelay: fl.CheckRelay, Limiter: b.limiter,
+		CheckRelay: fl.CheckRelay, Limiter: b.limiter, GiveResolver: fl.GiveResolver,
 		OwnHosts: []string{b.in.PublicURL, b.in.AdminHost, b.in.AgentSNI, b.c.PanelAddr, linkURL(b.in)}}
 }
 
@@ -186,13 +196,14 @@ type subParts struct {
 	dns   *dns.Service
 	cache *subsettings.Cache
 	brand func(ctx context.Context) (settings.Settings, error)
+	pass  *mirror.Pass // of the mirror nodes
 	cfg   subs.Config
 }
 
 // newSubParts builds them. migrate says whether this Worker owns the data migrations of the settings (the admin and the VPS
 // process do; a public Worker only reads).
 func (b base) newSubParts(migrate bool) subParts {
-	p := subParts{dns: dns.New(b.st)}
+	p := subParts{dns: dns.New(b.st), pass: mirror.NewPass(b.st, b.vlt.Derive(mirror.PassKeyLabel), b.log, b.c.Clock)}
 	if migrate {
 		p.cache = subsettings.NewCache(b.st, b.log)
 	} else {
@@ -202,7 +213,8 @@ func (b base) newSubParts(migrate bool) subParts {
 	p.cfg = subs.Config{
 		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, Settings: p.cache, Brand: p.brand,
 		Routing: subs.HappRouting(p.dns), Events: b.st, Log: b.log,
-		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st,
+		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st, Mirror: b.mirror,
+		ClientMirrors: &subs.ClientMirrors{Key: submirror.NewClientKey(b.vlt.Derive(submirror.ClientKeyLabel)), Names: p.pass.Names},
 		PageKey:       b.vlt.Derive(pagepass.KeyLabel), // the page password of every user: computed from the token, nothing stored
 		Announcements: b.st.Announcements,
 		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
@@ -253,6 +265,8 @@ type core struct {
 	panelStatus        func() update.PanelUpdateStatus // the last check for a new panel release
 	panelNotes         func() []update.ReleaseNote     // the release notes the last check read
 	ncReach            pagereach.Source                // what the node checks tell the user page (VPS only; nil on the edge)
+	reloadBlocklist    func()                          // makes the ad block lists build now (addAdblock); nil without blocking
+	adblockLists       dns.AdblockLists                // the ad block lists for DnsService (addAdblock); nil without blocking
 }
 
 // wireCore builds the telegram alerts, the fleet, access, Globalping and the health module, the node-agent updates and WARP,
@@ -304,6 +318,7 @@ func wireCore(c Config) (*core, error) {
 	fcfg := b.fleetConfig(k.desired, b.usageRecompute(func() *access.Service { return acc }))
 	fcfg.OnAwgPrepareFailed = tg.AwgPrepareFailed
 	fcfg.StepUp = authSvc.RequireStepUp
+	fcfg.SubMirrorRole = b.subMirrorRole
 	// the last resort of the IPv6 check of a node; Globalping is built after the fleet, hence the late binding
 	fcfg.GlobalpingTCP6 = func(ctx context.Context, addr string, port uint16) (int, int, error) {
 		answered, connected, err := k.gp.ProbeTCP6(ctx, addr, port)
@@ -389,11 +404,11 @@ func wireCore(c Config) (*core, error) {
 			kv, err := st.SettingValues(ctx, append(cheburcheck.StateKeys(), bsbord.StateKeys()...))
 			if err != nil {
 				log.Warn("health: read the external sources", "err", err)
-				return nil
+				return []health.ExternalState{{Unknown: true}}
 			}
 			var out []health.ExternalState
 			for _, s := range cheburcheck.StateFrom(kv).Sources() {
-				out = append(out, health.ExternalState(s))
+				out = append(out, health.ExternalState{Source: s.Source, On: s.On, MaxAge: s.MaxAge})
 			}
 			out = append(out, bsbord.StateFrom(kv))
 			return append(out, ownProbeStates(ctx, k.own, log)...)
@@ -486,6 +501,9 @@ func wireCore(c Config) (*core, error) {
 	k.addIntegrationsWiring(hl)
 	k.own = newOwnProbes(k)
 	k.sub = newSubHost(k)
+	if !onEdge {
+		k.addAdblock()
+	}
 	return k, nil
 }
 
@@ -493,6 +511,6 @@ func wireCore(c Config) (*core, error) {
 func (k *core) panel() *Panel {
 	return &Panel{
 		Fleet: k.fl, Access: k.acc, Health: k.hl, Blocklist: k.bl, CountryProbe: k.cp, OwnProbes: k.own, Cheburcheck: k.cc, Bsbord: k.bs, Update: k.upd, Warp: k.wsv, Telegram: k.tg, Store: k.st, Desired: k.desired,
-		provisionKick: k.c.ProvisionKick,
+		provisionKick: k.c.ProvisionKick, mirror: k.mirror,
 	}
 }

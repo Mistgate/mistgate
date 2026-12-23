@@ -150,4 +150,6 @@ test("an admin clip shows its alt text as a caption, hidden from a screen reader
   const out = html("![Adding a node](../../images/readme/add-node-dark-en.webp)\n").html;
   assert.match(out, /<figure class="shot shot--clip"><img class="shot__dark"[^>]*alt="Adding a node"[^>]*><img class="shot__light"[^>]*><figcaption aria-hidden="true">Adding a node<\/figcaption><\/figure>/);
   assert.ok(!html("![](../../images/readme/add-node-dark-en.webp)\n").html.includes("figcaption"));
+  const one = html("![Adding a node](../../images/readme/add-node.webp)\n").html;
+  assert.match(one, /<figure class="shot shot--clip shot--card"><img src="\/img\/readme\/add-node\.webp"[^>]*alt="Adding a node"[^>]*><figcaption aria-hidden="true">Adding a node<\/figcaption><\/figure>/);
 });

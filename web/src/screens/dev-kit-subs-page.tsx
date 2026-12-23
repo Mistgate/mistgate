@@ -9,22 +9,29 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { HappPing, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { isLang, setLang, useLang } from "@/i18n";
+import { adblockListsQuery } from "@/lib/adblock";
 import { accessQuery } from "@/lib/assistant";
 import { setEffectsEnabled } from "@/lib/effects";
 import { readPref, writePref } from "@/lib/storage";
 import { nodesQuery } from "@/lib/queries";
+import { resolverFleetQuery } from "@/lib/resolver";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { groupsQuery, protocolsQuery } from "@/screens/users/rpc";
+import { DnsScreen } from "./dns";
+import { setRulesDemo } from "./dns/demo";
+import { dnsTabs, type DnsTabId } from "./dns/tabs";
 import { SubscriptionsScreen } from "./subscriptions";
 import { setDnsDemo } from "./subscriptions/demo-dns";
 import { setHxDemo } from "./subscriptions/demo";
 import { setSbDemo } from "./subscriptions/demo-sb";
 import type { Settings } from "./subscriptions/model";
 import { clientsQuery, pickerUsersQuery, settingsQuery } from "./subscriptions/queries";
-import type { SubsTab } from "./subscriptions/tabs";
+import { subsTabs, type SubsTab } from "./subscriptions/tabs";
 import { demoNodes } from "./dev-kit-decoys-data";
+import { blockScenes } from "./dev-kit-dns-block";
+import { nodePresetScenes } from "./dev-kit-node-preset";
 import { dnsScenes } from "./dev-kit-subs-dns";
 import { hxScenes } from "./dev-kit-subs-hx";
 import { rtScenes } from "./dev-kit-subs-rt";
@@ -36,7 +43,8 @@ import { ShellLayout } from "./shell";
 // Друзья; the nodes de1, nl1, fi1, msk1). Every state of the board's switch is a state here; a scene starts the screen on its tab and
 // keeps it there (a click on the strip does not leave the page). `state` names a scene (see the three lists), `tab` overrides its tab.
 // The scenes of the tabs are in dev-kit-subs-scenes.tsx (apps, rules, versions, texts, page), -hx.tsx (headers, Mihomo templates) and
-// -dns.tsx (DNS presets). The panel's calls are answered here (the scene patches the clients of the services), nothing leaves the page.
+// -dns.tsx (DNS presets; the one with the node's own resolver in dev-kit-node-preset.tsx), and dev-kit-dns-block.tsx has those of Ad blocking: a scene on a tab of /dns draws that section in the same shell
+// (the gallery of both is ?only=pn-dns). The panel's calls are answered here (the scene patches the clients of the services), nothing leaves the page.
 
 /** What a scene is built on: its private query cache and the answers of the panel, which the scene's setup changes. */
 export type World = {
@@ -54,7 +62,8 @@ export type World = {
 
 export type SceneDef = {
   state: string;
-  tab: SubsTab;
+  /** The tab it opens; one of /dns draws that section. */
+  tab: SubsTab | DnsTabId;
   title: string;
   w?: number;
   h?: number;
@@ -66,7 +75,9 @@ export type SceneDef = {
   user?: string;
 };
 
-const allScenes: SceneDef[] = [...baseScenes, ...hxScenes, ...rtScenes, ...dnsScenes];
+const subsScenes: SceneDef[] = [...baseScenes, ...hxScenes, ...rtScenes];
+const dnsPageScenes: SceneDef[] = [...dnsScenes, ...nodePresetScenes, ...blockScenes];
+const allScenes: SceneDef[] = [...subsScenes, ...dnsPageScenes];
 
 const clients = [
   { id: "happ", name: "Happ", protocols: ["vless", "hysteria2"], formats: [SubFormat.BASE64_URIS, SubFormat.XRAY_JSON] },
@@ -145,25 +156,33 @@ export function sceneOf(state: string, tab?: string) {
   setHxDemo({});
   setDnsDemo({});
   setSbDemo({});
+  setRulesDemo({});
   const def = allScenes.find((s) => s.state === state) ?? allScenes[0]!;
   const role = state.endsWith("-helper") ? Role.HELPER : Role.OWNER;
   const w = worldOf(def, role, state.endsWith("-edge"));
   const c = w.qc;
   c.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role: w.role }, version: "0.1.71", sourceUrl: "https://github.com/example/mistgate", sourceStars: 298, stepUpUntilUnix: 0, ...(w.edge ? { edition: "edge", unavailable: [] } : {}) } as never);
   c.setQueryData(accessQuery.queryKey, { available: true, unread: 0, readOnly: false, model: "", provider: undefined } as never);
-  c.setQueryData(nodesQuery.queryKey, { nodes: demoNodes.map(nodeRow), expectedAgentVersion: "0.1.71" } as never);
   // what a scene did not seed itself is the board's base
   // (a query a scene left loading or failed, with prefetchQuery, is not seeded over)
   const has = (key: readonly unknown[]) => c.getQueryData(key) !== undefined || c.getQueryState(key) !== undefined;
   c.setQueryData(settingsQuery.queryKey, { settings: w.settings, ...w.extra });
+  if (!has(nodesQuery.queryKey)) c.setQueryData(nodesQuery.queryKey, { nodes: demoNodes.map(nodeRow), expectedAgentVersion: "0.1.71" } as never);
+  if (!has(resolverFleetQuery.queryKey)) c.setQueryData(resolverFleetQuery.queryKey, null); // no Resolver tab: it has scenes of its own (?only=resolver)
+  if (!has(adblockListsQuery.queryKey)) c.setQueryData(adblockListsQuery.queryKey, null); // the page asks for the dot of its tab
   if (!has(clientsQuery.queryKey)) c.setQueryData(clientsQuery.queryKey, clients as never);
   if (!has(protocolsQuery.queryKey)) c.setQueryData(protocolsQuery.queryKey, protocols as never);
   if (!has(groupsQuery.queryKey)) c.setQueryData(groupsQuery.queryKey, demoGroups as never);
   if (!has(pickerUsersQuery.queryKey)) c.setQueryData(pickerUsersQuery.queryKey, demoPeople);
-  const t = (tab && isTab(tab) ? tab : def.tab) as SubsTab;
+  const t = subsTabs.find((x) => x === tab) ?? def.tab;
   return { qc: c, def, tab: t, user: def.user };
 }
-const isTab = (s: string) => ["formats", "rules", "clients", "texts", "headers", "mihomo", "routing", "page", "dns"].includes(s);
+
+/** The screen of a scene: Subscriptions, or the DNS section for a scene on one of its tabs. */
+export function SceneScreen({ tab, user }: { tab: SubsTab | DnsTabId; user?: string | undefined }) {
+  const dnsTab = dnsTabs.find((x) => x === tab);
+  return dnsTab ? <DnsScreen demo={{ tab: dnsTab }} /> : <SubscriptionsScreen demo={{ tab: tab as SubsTab, ...(user && { user }) }} />;
+}
 
 /** One whole page of the scene: the screen in the real shell, at the window's own width. */
 export function SubsPage() {
@@ -185,8 +204,8 @@ export function SubsPage() {
     <QueryClientProvider client={scene.qc}>
       <ToastProvider>
         <AddNodeProvider>
-          <ShellLayout current="subscriptions" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
-            <SubscriptionsScreen demo={{ tab: scene.tab, user: scene.user }} />
+          <ShellLayout current={dnsTabs.some((x) => x === scene.tab) ? "dns" : "subscriptions"} fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
+            <SceneScreen tab={scene.tab} user={scene.user} />
           </ShellLayout>
         </AddNodeProvider>
       </ToastProvider>
@@ -195,18 +214,21 @@ export function SubsPage() {
 }
 
 /** The gallery: every scene in a frame of its own width (an iframe, so the screen's breakpoints answer to the frame). */
-export function SubsScenesKit() {
+export const SubsScenesKit = () => <Gallery title="Subscriptions" scenes={subsScenes} />;
+export const DnsScenesKit = () => <Gallery title="DNS" scenes={dnsPageScenes} />;
+
+function Gallery({ title, scenes }: { title: string; scenes: SceneDef[] }) {
   const key = `${useTheme()}-${useLang()}`;
   const path = location.pathname;
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center gap-3">
-        <PageTitle>Subscriptions</PageTitle>
+        <PageTitle>{title}</PageTitle>
         <div className="flex-1" />
         <LangToggle />
         <ThemeToggle />
       </div>
-      {allScenes.map((f) => (
+      {scenes.map((f) => (
         <Shot key={f.state + (f.params ?? "")} id={`subs-${f.state}${f.params ? f.params.replace(/\W+/g, "-") : ""}`} title={f.title}>
           <div className="max-w-full overflow-x-auto rounded-card border border-line">
             {/* the frame is this same app (a made-up page of it), so a sandbox would only break it */}

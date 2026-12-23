@@ -591,7 +591,7 @@ func TestEnrollmentBatchReplayAndFleetErrors(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			results[i], errs[i] = s.Enroll(ctx, []byte("enroll_batch-token"), []byte("same-key"), f.now, issue)
+			results[i], errs[i] = s.Enroll(ctx, []byte("enroll_batch-token"), []byte("same-key"), f.now, false, issue)
 		}(i)
 	}
 	close(start)
@@ -617,11 +617,11 @@ func TestEnrollmentBatchReplayAndFleetErrors(t *testing.T) {
 	if got := queryInt(t, s, `SELECT count(*) FROM node_cert WHERE node_id = ?`, f.nodeID); got != 1 {
 		t.Fatalf("certificates after concurrent Enroll = %d, want 1", got)
 	}
-	replay, err := s.Enroll(ctx, []byte("enroll_batch-token"), []byte("same-key"), f.now, issue)
+	replay, err := s.Enroll(ctx, []byte("enroll_batch-token"), []byte("same-key"), f.now, false, issue)
 	if err != nil || !replay.Replay || replay.Cert.Serial != serial {
 		t.Fatalf("same-key Enroll replay = %+v, %v", replay, err)
 	}
-	if _, err := s.Enroll(ctx, []byte("enroll_batch-token"), []byte("different-key"), f.now, issue); !errors.Is(err, ErrEnrollToken) {
+	if _, err := s.Enroll(ctx, []byte("enroll_batch-token"), []byte("different-key"), f.now, false, issue); !errors.Is(err, ErrEnrollToken) {
 		t.Fatalf("different-key Enroll = %v, want ErrEnrollToken", err)
 	}
 
@@ -632,7 +632,7 @@ func TestEnrollmentBatchReplayAndFleetErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Enroll(ctx, []byte("retired-token"), []byte("retired-key"), f.now, issue); err != nil {
+	if _, err := s.Enroll(ctx, []byte("retired-token"), []byte("retired-key"), f.now, false, issue); err != nil {
 		t.Fatalf("Enroll before retirement: %v", err)
 	}
 	if err := s.RetireNode(ctx, retired.ID, f.now); err != nil {
@@ -647,7 +647,7 @@ func TestEnrollmentBatchReplayAndFleetErrors(t *testing.T) {
 	if err := s.RetireNode(ctx, "nod_missing", f.now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("RetireNode(missing) = %v, want ErrNotFound", err)
 	}
-	if _, err := s.Enroll(ctx, []byte("retired-token"), []byte("key"), f.now, issue); !errors.Is(err, ErrNodeRetired) {
+	if _, err := s.Enroll(ctx, []byte("retired-token"), []byte("key"), f.now, false, issue); !errors.Is(err, ErrNodeRetired) {
 		t.Fatalf("Enroll(retired) = %v, want ErrNodeRetired", err)
 	}
 }

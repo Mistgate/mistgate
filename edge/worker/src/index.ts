@@ -1,3 +1,4 @@
+import "./keepio";
 import type { Env } from "./env";
 import { fetchPanelRequest, scheduledPanel } from "./fetch";
 import { getPanel } from "./panel";

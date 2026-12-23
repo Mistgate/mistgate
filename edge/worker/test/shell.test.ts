@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ASSET_MARKER, PANEL_START_BOUND_MS, askNode, closeNode, detachWaitUntil, forwardAsset, forwardLink, memoizeRetry, panelURL, pokeNodes, readAsset, sendNode, toFetchRequest, toResponse } from "../src/shell";
+import { ASSET_MARKER, PANEL_START_BOUND_MS, askNode, closeNode, detachWaitUntil, forwardAsset, forwardLink, keepAlive, memoizeRetry, panelURL, pokeNodes, readAsset, sendNode, toFetchRequest, toResponse } from "../src/shell";
 
 describe("toFetchRequest", () => {
   it("forces https and keeps the path, query and port", async () => {
@@ -89,6 +89,30 @@ describe("readAsset", () => {
   it("rejects when the binding fails", async () => {
     const assets = { fetch: vi.fn().mockRejectedValue(new Error("boom")) } as unknown as Fetcher;
     await expect(readAsset(assets, "index.html")).rejects.toThrow("boom");
+  });
+});
+
+describe("keepAlive", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // A request that waits for a lock of the Go program held by another request has no I/O of its own: without a timer the
+  // platform would cancel it as hung.
+  it("keeps a timer and the context until the Go call settles, then leaves neither", async () => {
+    vi.useFakeTimers();
+    for (const settle of ["resolve", "reject"] as const) {
+      let end!: { resolve(v: string): void; reject(e: Error): void };
+      const work = new Promise<string>((resolve, reject) => (end = { resolve, reject }));
+      const kept: Promise<unknown>[] = [];
+      const out = keepAlive({ waitUntil: (p) => void kept.push(p) }, work).catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(kept).toHaveLength(1);
+      if (settle === "resolve") end.resolve("done");
+      else end.reject(new Error("failed"));
+      expect(await out).toBe(settle === "resolve" ? "done" : "failed");
+      await expect(kept[0]).resolves.toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    }
   });
 });
 

@@ -79,7 +79,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.2`。
         - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health/checks.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health/checks.md#面板服务器丢失-udp-时)。"
         - "在管理后台和 Telegram 中接收[告警](../operations/health/alerts.md)。"
         - "[面板监视器](../operations/panel-watcher.md)：Cloudflare Worker 每分钟检查一次面板，并在其无响应时向 Telegram 发送消息。"
-        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [23 项检查](../operations/health/doctor.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
+        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [26 项检查](../operations/health/doctor.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
     - title: 更新
       section: updates
       points:

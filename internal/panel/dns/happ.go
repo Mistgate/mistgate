@@ -45,9 +45,12 @@ import (
 //  3. Without a split the Domestic resolver is set to the same server as the Remote one, so that any domain
 //     a user's own Happ rules send direct still uses the preset (an ad-blocking preset stays ad-blocking).
 //  4. IPv4Only has no counterpart in the profile and is ignored.
-//  5. The profile is a whole-device setting applied by Happ when the subscription is refreshed; it does not
-//     carry the preset name. Name is constant so that a changed preset overwrites the profile instead of
-//     adding another one.
+//  5. Happ applies the profile when the subscription is refreshed. By its newer documentation the profile belongs to the
+//     subscription that carried it; what older versions do (apply it to the whole device?) is not known here and is to be
+//     tried on a real app. It does not carry the preset name: Name is constant so that a changed preset overwrites the
+//     profile instead of adding another one.
+//  6. With the node's resolver (Preset.NodeResolver) it is the Remote one, and the Domestic one without a split stays the
+//     preset's server: Happ asks it outside the VPN, where the node's address answers nobody.
 //
 // A country list of a split rule (geo.go) becomes "geosite:<name>" in DirectSites and "geoip:<name>" in DirectIp, the
 // syntax of the docs' own China example; the app ships the geo files, so Geoipurl/Geositeurl are not written. Only a
@@ -128,6 +131,9 @@ func happBuild(p Preset, opts ...RoutingOption) (happProfile, []string, error) {
 		notes = append(notes, fmt.Sprintf("%d fallback resolver(s) dropped: Happ takes one resolver", n))
 	}
 	domestic := remote
+	if p.NodeResolver != "" {
+		remote = happResolver{"DoU", "", p.NodeResolver}
+	}
 	var direct, directIP []string
 	if len(p.Split) > 0 && !p.SplitDirect {
 		notes = append(notes, "split ignored (SplitDirect off)")

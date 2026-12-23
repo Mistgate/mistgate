@@ -160,6 +160,7 @@ The hidden **`mistgate panel-update-helper`** takes `--fetch-latest` (required),
 | `master.key` | 32 random bytes, mode 0600. Encrypts every stored secret (XChaCha20-Poly1305) and derives the user page passwords, which are never stored. The panel refuses to start when the file is readable by group or others. | the most sensitive file |
 | `release.pub` | The installation's release public key (ed25519); it verifies the node bundles in `dist/`. The first panel build with a key writes it; a later build with the same key uses it, a build without a key keeps using it, and a build with another compiled-in key trusts no bundle until `mistgate release trust-key` replaces the file. Panel releases are verified only with the key compiled into the binary, never with this file. | no |
 | `dist/` | The signed bundle for node updates: `manifest.json`, `manifest.sig` and `mistgate-node-linux-amd64` / `-arm64`. You copy it here, or the panel puts it here itself: every 10 minutes it looks at the latest stable GitHub release and installs a newer bundle that `release.pub` verifies (not while a rollout runs). The panel rescans the directory every minute. | no |
+| `adblock/` | The last good copies of the two ad block lists, about 10 MB, once a node has had the Mistgate resolver on. Downloaded again when lost. | no |
 | `panel-update.request` | The panel release the owner confirmed (version and SHA-256), left for the update helper, which removes it. | no |
 | `panel-update.new` | The new panel binary, downloaded by the update helper and checked against the signed panel manifest; removed after a successful update. | no |
 | `.mistgate-backup-*/` | The work directory of a running backup: a snapshot of the database and the encrypted archive. Removed when the backup ends (one left by a crash goes at the next backup), and never part of a backup. | yes |
@@ -186,6 +187,7 @@ The database is migrated forward automatically whenever `serve`, `setup`, an `au
 | `agent.json.lock` | Shared cross-process lock for the agent and `set-panel`. Do not remove it while either is running. Writes use unique temporary files and atomic replacement; a later agent write preserves a concurrent CLI request. |
 | `state.json` | The last applied state, so servers come back after a restart without the panel. It holds profile secrets (obfuscation passwords, server keys, the WARP key) and what the node needs to verify users (hashes of Hysteria2 tokens, AmneziaWG public keys and preshared keys), never a client's private key or raw token. |
 | `certs/` | The certificates of the servers on the node: Let's Encrypt state and self-signed certificates. |
+| `adblock.gz` | The ad block list the node resolver uses, about 2.4 MB. Fetched from the panel again when lost. |
 | `last_version` | The version that started last. |
 | `update.*`, `awg-prepare.json` | Markers of a self-update in progress and the status of a kernel-module build, present only while they matter. |
 

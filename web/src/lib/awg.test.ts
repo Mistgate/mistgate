@@ -96,8 +96,8 @@ describe("changedCount", () => {
 });
 
 describe("generators", () => {
-  it("random port stays in 10000-60000 and skips the well-known ones", () => {
-    const seq = [51820 - 10000, 55424 - 10000, 0, 50000];
+  it("random port stays in 10000-60000 and skips the taken ones", () => {
+    const seq = [...[15353, 15354, 16353, 16354, 17353, 17354, 18353, 18354, 51820, 51821, 55424].map((p) => p - 10000), 0, 50000];
     let i = 0;
     expect(randomPort(() => seq[i++]!)).toBe(10000);
     for (let n = 0; n < 200; n++) {

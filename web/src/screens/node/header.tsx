@@ -143,6 +143,8 @@ export function NodeHeader({ data, doctorN, restartOff, onRestart, onDoctor }: {
   const node = data.node!;
   const older = useOlderNodes().has(node.id);
   const retired = node.status === NodeStatus.RETIRED;
+  // the resolver answers here when it is on, and also off once a subscription may carry its address: only then its version means something
+  const resolver = node.nodeResolverEnabled || node.resolver?.addressGiven ? data.facts?.engineVersions?.find((e) => e.protocol === "resolver")?.version : "";
   const [viaOpen, setViaOpen] = useState(false);
   const place = [node.location || fmt.country(node.countryCode), node.provider].filter(Boolean).join(" · ");
   return (
@@ -175,6 +177,11 @@ export function NodeHeader({ data, doctorN, restartOff, onRestart, onDoctor }: {
             {node.agentVersion && (
               <span>
                 {t("node.agent")} <span className="font-mono text-xs font-normal text-fg">{node.agentVersion}</span>
+              </span>
+            )}
+            {resolver && (
+              <span>
+                {t("rsv.meta")} <span className="font-mono text-xs font-normal text-fg">{resolver}</span>
               </span>
             )}
             {older && (

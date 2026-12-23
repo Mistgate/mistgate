@@ -73,18 +73,18 @@ describe("the scenes of the Profiles list", () => {
     expect(document.querySelector("h1")?.textContent).toBeTruthy();
     expect(body()).not.toContain("undefined");
     expect(body()).not.toMatch(/\bpf\.[a-z]/);
-    if (state === "list" || state === "out" || state === "nochecks") expect(rows()).toHaveLength(10);
+    if (state === "list" || state === "out" || state === "nochecks") expect(rows()).toHaveLength(11);
     if (state === "none") expect(body()).toContain("No profiles yet");
     if (state === "load" || state === "where-load") expect(document.querySelector("[aria-busy=true]")).not.toBeNull();
     if (state === "err") expect(document.querySelector("[role=alert]")?.textContent).toContain("Profiles did not load");
     if (state === "find") expect(rows()).toHaveLength(3);
     if (state === "nomatch") expect(body()).toContain("Nothing matches these filters");
     if (state === "proto") expect(rows()).toHaveLength(3);
-    if (state === "facet-warn") expect(rows()).toHaveLength(2);
+    if (state === "facet-warn") expect(rows()).toHaveLength(6);
     if (state === "facet-none") expect(rows()).toHaveLength(2);
     if (state === "facet-nogroup") expect(rows()).toHaveLength(2);
     if (state === "facet-warp") expect(rows()).toHaveLength(1);
-    if (state === "where") expect(document.querySelectorAll(".pv-mr")).toHaveLength(11);
+    if (state === "where") expect(document.querySelectorAll(".pv-mr")).toHaveLength(12);
     if (state === "where-ok") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Main · 443 on de1");
     if (state === "where-bad") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Did not start on fi1");
     if (state === "where-part") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("2 rounds in a row failed");
@@ -92,13 +92,18 @@ describe("the scenes of the Profiles list", () => {
     if (state === "where-gone") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Node out of touch");
     if (state === "where-warp") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("through msk1");
     if (state === "where-nochecks") expect(body()).toContain("no check yet");
+    if (state === "mix") expect(document.querySelector(".vd-r .vd-v em")?.textContent).toBe("older than on the others");
+    if (state === "upd") expect(document.querySelector(".vd-r .vr-up")?.textContent).toBe("updating");
+    if (state === "unk") expect(body()).toContain("version unknown");
+    if (state === "row-awg") expect([...document.querySelectorAll(".vd-v")].map((v) => v.textContent)).toEqual(["amneziawg-go 3.1.20261116", "kernel module"]);
+    if (state === "row-err") expect(document.querySelector(".vd-err")?.textContent).toContain("The servers did not load");
   });
 
   it("marks a node that does not answer in the list and in the matrix", async () => {
     await draw("out");
     const aw2 = [...rows()].find((r) => r.querySelector("b")?.textContent === "AWG 2.0")!;
-    expect(aw2.querySelector(".pv-wh")?.textContent).toBe("de1nl3");
-    expect(aw2.querySelector(".pv-wh > span:last-child")?.className).toBe("off");
+    expect([...aw2.querySelectorAll("[data-chip]")].map((c) => c.textContent)).toEqual(["nl3offline", "de1132"]);
+    expect([...document.querySelectorAll(".pq-i b")].map((b) => b.textContent)).toContain("nl3 is offline");
     act(() => root?.unmount());
     host?.remove();
     await draw("where-gone");
@@ -108,13 +113,13 @@ describe("the scenes of the Profiles list", () => {
   it.each(["ru", "zh", "fa", "tr"] as const)("the list and the matrix with a cell open draw in %s", async (lang) => {
     setLang(lang);
     await draw("where-bad");
-    expect(document.querySelectorAll(".pv-mr")).toHaveLength(11);
+    expect(document.querySelectorAll(".pv-mr")).toHaveLength(12);
     expect(document.querySelector("aside.pv-dr")).not.toBeNull();
     expect(body()).not.toContain("undefined");
     act(() => root?.unmount());
     host?.remove();
     await draw("list");
-    expect(rows()).toHaveLength(10);
+    expect(rows()).toHaveLength(11);
   });
 
   it("gives a helper and an observer the list with nothing that changes anything", async () => {
@@ -122,7 +127,7 @@ describe("the scenes of the Profiles list", () => {
       await draw("list", role);
       expect([...document.querySelectorAll("button")].some((b) => b.textContent === "New profile")).toBe(false);
       expect(body()).not.toContain("Put on nodes");
-      expect(rows()).toHaveLength(10);
+      expect(rows()).toHaveLength(11);
       act(() => root?.unmount());
       host?.remove();
     }

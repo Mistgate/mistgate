@@ -17,7 +17,7 @@ import (
 // from it, and the relay of RunDoctor / ApplyFix through the fleet.
 
 // fixIDs are the fixes the agent has (agent.proto "FIX IDS"). A fix id anywhere else is ignored.
-var fixIDs = []string{"journald_vacuum", "apply_baseline", "restart_inbound", "set_resolver", "reconnect_warp", "refresh_unit", "allow_forwarding", "enable_security_updates", "awg_module_repair", "install_nftables"}
+var fixIDs = []string{"journald_vacuum", "apply_baseline", "restart_inbound", "set_resolver", "reconnect_warp", "refresh_unit", "allow_forwarding", "enable_security_updates", "awg_module_repair", "install_nftables", "restart_resolver"}
 
 func knownFix(id string) string {
 	if slices.Contains(fixIDs, id) {
@@ -81,7 +81,7 @@ func (s *Service) DoctorReport(ctx context.Context, nodeID string, r *agentv1.Do
 			continue
 		}
 		row := store.DoctorRow{NodeID: nodeID, CheckID: x.Id, Status: int(x.Status), TitleKey: store.Clip(x.TitleKey, 128),
-			Detail: store.Clip(x.Detail, 256), Measured: now}
+			Detail: store.CleanClip(x.Detail, 256), Measured: now}
 		if row.TitleKey == "" {
 			row.TitleKey = "doctor." + x.Id + ".title"
 		}
@@ -97,7 +97,7 @@ func (s *Service) DoctorReport(ctx context.Context, nodeID string, r *agentv1.Do
 				if len(row.Params) == maxDoctorParams {
 					break
 				}
-				row.Params[store.Clip(k, 64)] = store.Clip(v, 256)
+				row.Params[store.CleanClip(k, 64)] = store.CleanClip(v, 256)
 			}
 		}
 		if x.Status == agentv1.DoctorStatus_DOCTOR_STATUS_WARN || x.Status == agentv1.DoctorStatus_DOCTOR_STATUS_FAIL {

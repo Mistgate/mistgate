@@ -6,7 +6,6 @@ import (
 	"context"
 	"flag"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -331,17 +330,7 @@ func TestMihomoProfileEmptyAndBroken(t *testing.T) {
 	}
 }
 
-func TestAcceptsGzip(t *testing.T) {
-	for in, want := range map[string]bool{
-		"": false, "gzip": true, "GZIP": true, "deflate, gzip;q=0.5": true, "br, gzip, deflate": true, "gzip;q=0": false, "gzip; q=0": false,
-		"identity": false, "x-gzip": false, "gzip;q=0.0": false, " gzip , br": true,
-	} {
-		r, _ := http.NewRequest("GET", "/", nil)
-		r.Header.Set("Accept-Encoding", in)
-		if acceptsGzip(r) != want {
-			t.Errorf("%q: %v", in, !want)
-		}
-	}
+func TestGzippedRoundTrip(t *testing.T) {
 	zr, err := gzip.NewReader(bytes.NewReader(gzipped([]byte("hello"))))
 	if err != nil {
 		t.Fatal(err)

@@ -16,8 +16,9 @@ const ALIAS = { bash: "sh", shell: "sh", shellscript: "sh", zsh: "sh", console: 
 
 // the poster of a product video in the docs: images/video/<name>-poster-<lang>.webp
 const VIDEO_POSTER = /images\/video\/([a-z]+)-poster-([a-z]+)\.webp$/;
-// a loop of the admin (docs/images/readme/<name>-dark-en.webp, and its -light- twin): shown in the theme the reader has
-const CLIP = /images\/readme\/([a-z0-9]+(?:-[a-z0-9]+)*)-dark-([a-z]+)\.webp$/;
+// a loop of the admin (docs/images/readme): <name>.webp, one file on a ground of its own for both themes; or an older
+// <name>-dark-en.webp with its -light- twin, shown in the theme the reader has
+const CLIP = /images\/readme\/([a-z0-9]+(?:-[a-z0-9]+)*?)(?:-dark-([a-z]+))?\.webp$/;
 // a QR code drawn once (docs/images/qr/<name>.svg): a small picture on its light tile, the alt text is its caption
 const QR = /images\/qr\/([a-z0-9]+(?:-[a-z0-9]+)*)\.svg$/;
 
@@ -192,7 +193,9 @@ export function createRenderer(lang, t, highlight) {
     if (clip) {
       const alt = self.renderInlineAsText(tok.children, o, env);
       const [, name, l] = clip;
-      return `<figure class="shot shot--clip"><img class="shot__dark" src="/img/readme/${name}-dark-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy"><img class="shot__light" src="/img/readme/${name}-light-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy">${alt ? `<figcaption aria-hidden="true">${esc(alt)}</figcaption>` : ""}</figure>`;
+      const caption = alt ? `<figcaption aria-hidden="true">${esc(alt)}</figcaption>` : "";
+      if (!l) return `<figure class="shot shot--clip shot--card"><img src="/img/readme/${name}.webp" alt="${esc(alt)}" width="1200" height="750" loading="lazy">${caption}</figure>`;
+      return `<figure class="shot shot--clip"><img class="shot__dark" src="/img/readme/${name}-dark-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy"><img class="shot__light" src="/img/readme/${name}-light-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy">${caption}</figure>`;
     }
     const video = VIDEO_POSTER.exec(src);
     if (video) {

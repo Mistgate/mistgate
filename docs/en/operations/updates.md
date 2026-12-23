@@ -7,7 +7,7 @@ meta:
   Layers: the panel, node agents, server systems
 ---
 
-![The Updates page: a rollout installs the canary, checks it for 5 minutes, then moves on to the other nodes](../../images/readme/updates-dark-en.webp)
+![The Updates page: a rollout installs the canary and checks it; the node fails, gets its previous version back, and the rollout pauses](../../images/readme/updates.webp)
 
 - **Only the signed.** Before replacing itself, each agent checks the signature with the key stamped into its own binary. The panel is only a courier.
 - **You decide when.** The panel never updates a node on its own: you press **Update N nodes** or **Update** in a node's row, or schedule the update for a quiet hour.

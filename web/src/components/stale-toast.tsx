@@ -5,8 +5,8 @@ import { Button } from "./ui/button";
 import { IconButton } from "./ui/icon-button";
 import { Icon, type IconName } from "./ui/icons";
 
-/** Where the notice sits: bottom right on a desktop, full width on a phone, in both above the assistant's button. */
-const toastCorner = "pointer-events-none fixed inset-x-4 bottom-[172px] z-20 flex justify-end md:inset-x-auto md:inset-e-8 md:bottom-24";
+/** Where the notice sits: bottom right on a desktop, full width on a phone, in both above the assistant's button, and above a save bar while there is one (index.css). */
+const toastCorner = "stale-corner pointer-events-none fixed inset-x-4 bottom-[172px] z-20 flex justify-end md:inset-x-auto md:inset-e-8 md:bottom-24";
 
 /**
  * "The panel was updated: reload", in the corner of every page, for a tab that outlived a panel update (lib/stale.ts): the old JS cannot be trusted with the new panel's

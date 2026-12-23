@@ -13,6 +13,7 @@ import { meQuery } from "@/lib/session";
 import { Glyph } from "@/screens/overview-parts";
 import { nodeDnsMode, nodeDnsPresets, nodeDnsResolvers } from "./dns";
 import { DnsOptionsCard } from "./dns-options";
+import { ResolverCard } from "./exit-resolver";
 import { useNodeForm, useSaveSection } from "./node-form";
 import { SvSave } from "./server-parts";
 import { WarpCard } from "./warp";
@@ -25,15 +26,16 @@ const iconIpv6 = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18";
 const iconTorrent = "M5 5l14 14M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z";
 
 /**
- * Exit: where people's traffic leaves the node. WARP first (every "Open WARP" of the panel lands on its `#warp`) with the sites it is
- * checked against under it, the node's own traffic settings and DNS beside it, then the DNS the node offers on people's pages. Not shown
- * for a retired node.
+ * Exit: where people's traffic leaves the node. The node's own resolver first, then WARP (every "Open WARP" of the panel lands on its
+ * `#warp`) with the sites it is checked against under it, the node's own traffic settings and DNS beside them, then the DNS the node
+ * offers on people's pages. Not shown for a retired node.
  */
 export function ExitTab({ data }: { data: Plain<GetNodeResponse> }) {
   const node = data.node!;
   return (
     <div className="nx">
       <div className="nx-col">
+        <ResolverCard key={node.id} node={node} />
         <WarpCard nodeId={node.id} nodeName={node.name} retired={false} down={!agentLinked(node.status)} profiles={data.inbounds.length} />
         <WarpReachCard nodeId={node.id} down={!agentLinked(node.status)} />
       </div>

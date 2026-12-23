@@ -17,10 +17,10 @@ import (
 var updateCaps = flag.Bool("update-caps", false, "rewrite testdata/caps.golden")
 
 // capShape is what every capability string looks like: a name and a version. A string of this shape that names no capability
-// (an HTTP version, the label of the bridge's key export) is listed in notCapabilities.
+// (an HTTP version, the label of the bridge's key export, that of the client's sealed sync) is listed in notCapabilities.
 var capShape = regexp.MustCompile(`^[a-z][a-z0-9-]*/[0-9]+$`)
 
-var notCapabilities = map[string]bool{"mistgate-bridge/1": true}
+var notCapabilities = map[string]bool{"mistgate-bridge/1": true, "mg-client-sealed/1": true}
 
 // consts are the name=value lines of agentcap.go, in the order of the file.
 func consts(t *testing.T) []string {

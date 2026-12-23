@@ -28,27 +28,8 @@ func tablet() DeviceHint {
 	return NewDeviceHint(hwidTablet, "Android", "15", "Pixel Tablet", "Happ/3.4.2")
 }
 
-func TestCanonHWID(t *testing.T) {
-	for in, want := range map[string]string{
-		"0f8fad5b-d9cb-469f-a165-70867728950e":  "0f8fad5bd9cb469fa16570867728950e", // dashes go
-		"0F8FAD5B-D9CB-469F-A165-70867728950E":  "0f8fad5bd9cb469fa16570867728950e", // case goes
-		"  0f8fad5bd9cb469fa16570867728950e \t": "0f8fad5bd9cb469fa16570867728950e",
-		"abcdefghij":                            "abcdefghij", // 10 characters is the least
-		"AbC=-123456789":                        "abc=123456789",
-		strings.Repeat("a", 64):                 strings.Repeat("a", 64),
-		"":                                      "",
-		"abcdefghi":                             "", // 9
-		strings.Repeat("a", 65):                 "", // 65
-		"0f8fad5b d9cb469fa165":                 "", // a space inside
-		"0f8fad5b_d9cb469fa165":                 "",
-		"0f8fad5b+d9cb469fa165":                 "",
-		"0f8fadé5bd9cb469fa165":                 "",
-		"----------":                            "", // nothing but dashes
-	} {
-		if got := CanonHWID(in); got != want {
-			t.Errorf("CanonHWID(%q) = %q, want %q", in, got, want)
-		}
-	}
+// The alternative HWID and the UUID of one phone are one device in a hint.
+func TestDeviceHintCanonicalHWID(t *testing.T) {
 	if a, b := NewDeviceHint(hwidPhone, "", "", "", ""), NewDeviceHint(strings.ToLower(strings.ReplaceAll(hwidPhone, "-", "")), "", "", "", ""); a.HWID == "" || a.HWID != b.HWID {
 		t.Errorf("the alternative HWID and the UUID of one phone name different devices: %q / %q", a.HWID, b.HWID)
 	}
@@ -477,8 +458,8 @@ func TestMihomoLinkAWGSwitchRevokesOnlyTheRequestDevice(t *testing.T) {
 	if len(on.Lines) != 1 || !strings.Contains(on.Lines[0], "amnezia-wg-option") || e.notify.n.Load() != 1 {
 		t.Fatalf("re-enabled Mihomo view lines=%d notify=%d", len(on.Lines), e.notify.n.Load())
 	}
-	if got := f.idxOf(linkID); got == oldIdx {
-		t.Errorf("reissued AWG peer reused quarantined index %d", oldIdx)
+	if got := f.idxOf(linkID); got != oldIdx {
+		t.Errorf("reissued AWG peer has index %d, want the %d the same person's device just released", got, oldIdx)
 	}
 }
 

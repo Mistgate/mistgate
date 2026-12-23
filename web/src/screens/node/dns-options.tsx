@@ -9,6 +9,7 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { useLang, useT } from "@/i18n";
 import { dns } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useEdition } from "@/lib/edition";
 import { errorText } from "@/lib/errors";
 import { plain } from "@/lib/plain";
 import { meQuery } from "@/lib/session";
@@ -40,25 +41,33 @@ export function DnsOptionsCard({ nodeId }: { nodeId: string }) {
   const options = useQuery(nodeDnsOptionsQuery);
   const failed = presets.isError ? presets : options.isError ? options : null;
   const saved = options.data?.find((o) => o.nodeId === nodeId);
+  const about = useEdition().off("trusttunnel") ? (
+    <>
+      {t("subs.dnsOpt.warn")}
+      {presets.data?.presets.some((p) => p.blockAds || p.blockMax) && <span className="mt-1 block">{t("subs.dns.awgNoBlock")}</span>}
+    </>
+  ) : (
+    t("subs.dnsOpt.note")
+  );
   return (
     <section className="nx-pre relative overflow-hidden rounded-card border border-line bg-surface" aria-label={t("subs.dnsOpt.title")}>
       {failed ? (
         <>
-          <Head title={t("subs.dnsOpt.title")} sub={t("subs.dnsOpt.note")} />
+          <Head title={t("subs.dnsOpt.title")} sub={about} />
           <div className="px-6 pb-5 max-[720px]:px-4">
             <QueryError compact error={failed.error} onRetry={() => void failed.refetch()} />
           </div>
         </>
       ) : !presets.data || !options.data ? (
         <>
-          <Head title={t("subs.dnsOpt.title")} sub={t("subs.dnsOpt.note")} />
+          <Head title={t("subs.dnsOpt.title")} sub={about} />
           <div className="px-6 pb-5 max-[720px]:px-4">
             <Pending compact />
           </div>
         </>
       ) : (
         // keyed by what is saved: a save (or a change from elsewhere) restarts the form from the server
-        <DnsOptionsForm key={`${nodeId}:${JSON.stringify(saved ?? null)}`} nodeId={nodeId} saved={saved} data={presets.data} />
+        <DnsOptionsForm key={`${nodeId}:${JSON.stringify(saved ?? null)}`} nodeId={nodeId} saved={saved} data={presets.data} about={about} />
       )}
     </section>
   );
@@ -82,7 +91,7 @@ export function offerOf(saved: Saved | undefined, data: DnsData): Saved {
   return { presetIds: ids, defaultPresetId: ids.includes(saved?.defaultPresetId ?? "") ? saved!.defaultPresetId : "" };
 }
 
-function DnsOptionsForm({ nodeId, saved, data }: { nodeId: string; saved: Saved | undefined; data: DnsData }) {
+function DnsOptionsForm({ nodeId, saved, data, about }: { nodeId: string; saved: Saved | undefined; data: DnsData; about: ReactNode }) {
   const t = useT();
   const lang = useLang();
   const toast = useToast();
@@ -118,15 +127,9 @@ function DnsOptionsForm({ nodeId, saved, data }: { nodeId: string; saved: Saved 
     <>
       <Head
         title={t("subs.dnsOpt.title")}
-        sub={
-          <>
-            {t("subs.dnsOpt.warn")}
-            {data.presets.some((p) => p.blockAds || p.blockMax) && <span className="mt-1 block">{t("subs.dns.awgNoBlock")}</span>}
-          </>
-        }
+        sub={about}
         count={ids.length > 0 ? t("subs.dnsOpt.count", { n: ids.length, max: maxOffered }) : undefined}
       />
-      <p className="nx-p !pb-3">{t("subs.dnsOpt.note")}</p>
       {data.presets.length === 0 ? (
         <p className="nx-p !pb-5">{t("subs.dnsOpt.empty")}</p>
       ) : (

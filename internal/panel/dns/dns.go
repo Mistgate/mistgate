@@ -50,6 +50,15 @@ type Preset struct {
 	TorrentDirect bool
 	// Transport is the preferred transport (plain, dot, doh); see Resolve. Never empty for a stored preset.
 	Transport Kind
+
+	// The two fields below are not stored: whoever renders an answer and knows its nodes sets them.
+
+	// NodeResolver is the address of the node's own resolver that the answer hands out (dnsdefaults.NodeResolver, or
+	// NodeResolverBlock), "" = none. Servers are then the fallbacks (noderesolver.go says what each app gets).
+	NodeResolver string
+	// AllNodesBlock: every node of the answer blocks ads, so a sing-box profile may leave that to them (singboxAds). False, which
+	// is also what a caller that forgets the field leaves, keeps the app's rule.
+	AllNodesBlock bool
 }
 
 // Source tells where an effective preset comes from.
@@ -83,11 +92,16 @@ type Service struct {
 	log          *slog.Logger
 	now          func() time.Time
 	warnedBroken sync.Map
+	// Set by BlockingWith, nil on a panel without blocking (rules.go).
+	cleanName    func(string) (string, bool)
+	rulesChanged func()
+	lists        AdblockLists                                            // ListsWith, nil on a panel without blocking (adblock.go)
+	swapSetting  func(ctx context.Context, key, old, value string) error // the store's; a test comes in between
 }
 
 // New builds the service.
 func New(st *store.Store) *Service {
-	return &Service{st: st, log: slog.Default(), now: time.Now}
+	return &Service{st: st, log: slog.Default(), now: time.Now, swapSetting: st.SwapSetting}
 }
 
 // Handler returns the Connect path and handler of DnsService (session checks are added by the HTTP server).
@@ -419,6 +433,7 @@ type presetGroup struct {
 // builtinCategory groups the built-in presets in the UI. Everything else takes the category (and country) of its first
 // catalog server, or none.
 var builtinCategory = map[string]presetGroup{
+	NodeResolverPresetID:     {Category: CategoryRegular}, // the screens tell it apart by DnsPreset.node_resolver
 	"dns_builtin_ru_split":   {CategoryRegional, "RU"},
 	"dns_builtin_ru_proxied": {CategoryRegional, "RU"},
 	"dns_builtin_ru_geo":     {CategoryRegional, "RU"},
@@ -465,7 +480,7 @@ func splitFromProto(in []*adminv1.DnsSplitRule) []SplitRule {
 
 func presetProto(p Preset, users int, isDefault bool) *adminv1.DnsPreset {
 	out := &adminv1.DnsPreset{
-		Id: p.ID, Name: p.Name, Description: p.Description, Builtin: p.Builtin, Ipv4Only: p.IPv4Only, SplitDirect: p.SplitDirect, BlockAds: p.BlockAds, BlockMax: p.BlockMax, TorrentDirect: p.TorrentDirect,
+		Id: p.ID, Name: p.Name, Description: p.Description, Builtin: p.Builtin, NodeResolver: p.ID == NodeResolverPresetID, Ipv4Only: p.IPv4Only, SplitDirect: p.SplitDirect, BlockAds: p.BlockAds, BlockMax: p.BlockMax, TorrentDirect: p.TorrentDirect,
 		UserCount: uint32(users), IsDefault: isDefault, PreferredTransport: transportToProto(p.Transport), Category: categoryToProto(CategoryOf(p)), Country: CountryOf(p),
 	}
 	for _, s := range p.Servers {
@@ -580,6 +595,9 @@ func (s *Service) ListDnsPresets(ctx context.Context, _ *connect.Request[adminv1
 		return nil, s.internal("lookup", err)
 	}
 	resp := &adminv1.ListDnsPresetsResponse{Providers: catalogProto(), ClientSupport: clientSupportProto()}
+	if resp.ResolverReadiness, err = s.resolverReadiness(ctx); err != nil {
+		return nil, s.internal("resolver readiness", err)
+	}
 	for _, r := range rows {
 		p, err := fromRow(r)
 		if err != nil {

@@ -113,6 +113,12 @@ func EnrollOffline(cfg OfflineEnrollConfig) (Meta, error) {
 		return Meta{}, err
 	}
 	_ = os.Chmod(cfg.StateDir, 0o700)
+	if err := os.Remove(filepath.Join(cfg.StateDir, filePrevIdentity)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Meta{}, err
+	}
+	if err := dropResolverGiven(cfg.StateDir, cfg.NodeID); err != nil { // before the new metadata names the node
+		return Meta{}, err
+	}
 	for _, f := range []struct {
 		name string
 		data []byte

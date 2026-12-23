@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -162,5 +163,35 @@ func TestKeyDownRevoked(t *testing.T) {
 	a, _, err := st.ProduceUserKeyDown(context.Background(), f.now, k)
 	if err != nil || a != 0 {
 		t.Fatalf("revoked %d %v", a, err)
+	}
+}
+
+// The read runs while an alert is open: a whole read of the counters or of the journal per quiet key takes tens of seconds.
+func TestUserKeyDownQueryReadsByPerson(t *testing.T) {
+	s := openTemp(t)
+	q := userKeyDownSQL()
+	rows, err := s.R.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+intArgs(q, "?1", "?3", "?4", "?5"), 1, "incident_key_down", 1, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	read := 0
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		f := strings.Fields(detail)
+		if len(f) < 2 || f[1] != "h" && f[1] != "h2" && f[1] != "n" {
+			continue
+		}
+		read++
+		if f[0] != "SEARCH" || !strings.Contains(detail, "user_id=?") {
+			t.Errorf("not by the person: %s", detail)
+		}
+	}
+	if err := rows.Err(); err != nil || read < 4 {
+		t.Fatalf("the plan names %d reads of the counters and the journal (%v), want 4", read, err)
 	}
 }

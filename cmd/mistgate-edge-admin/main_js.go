@@ -7,6 +7,7 @@ import (
 	"github.com/mistgate/mistgate/edge/bridge"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
+	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 )
@@ -23,5 +24,6 @@ func buildAdmin(c app.Config) (*app.Panel, error) {
 	c.ProposalAPI = proposalrpc.Handler
 	c.UserNotifyAPI = usernotifyrpc.Handler
 	c.FirewallAPI = firewallrpc.Handler
+	c.SubMirrorAPI = mirrorrpc.Handler
 	return app.BuildAdmin(c)
 }

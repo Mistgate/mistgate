@@ -133,15 +133,12 @@ func (w *exportWriter) flush() error {
 func (s *Service) exportEvents(ctx context.Context, w *exportWriter, since, until time.Time) error {
 	before, n := int64(0), 0
 	for {
-		rows, more, err := s.cfg.Store.Events(ctx, store.EventFilter{BeforeID: before, Limit: exportPage})
+		rows, more, err := s.cfg.Store.Events(ctx, store.EventFilter{BeforeID: before, Since: since, Limit: exportPage})
 		if err != nil {
 			return err
 		}
 		for _, e := range rows {
 			before = e.ID
-			if e.Time.Before(since) {
-				return nil
-			}
 			if e.Time.After(until) {
 				continue
 			}

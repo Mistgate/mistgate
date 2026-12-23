@@ -130,7 +130,7 @@ Memory is the other budget: 128 MB per isolate including WASM memory; a warm ful
 
 ### 3.4 State that must not stay in a Worker's memory
 
-Security limits and counters (`auth/ratelimit.go`, `httpserver/ratelimit`, unknown-subscription misses per client
+Security limits and counters (`auth/ratelimit.go`, `internal/reqlimit`, unknown-subscription misses per client
 network, the subscription self-service write budget per token, and page-password tries), WebAuthn challenges, MCP
 sessions, and caches that assume a single process cannot rely on Worker memory. Pattern: one small Durable Object per
 key space (`Limiter(ip|token|admin)`, `Challenge(session)`), short TTL; where an approximate limit is enough, a
@@ -139,7 +139,7 @@ implementations.
 
 Per-isolate state allowed for throttling, caching, or duplicate suppression:
 
-- the per-IP request limiter in `httpserver/ratelimit`;
+- the per-IP request limiter in `internal/reqlimit`;
 - the bounded `subs.handler.tokens` map and its `tokenState` user-name metadata, per-format response cache
   (`MinInterval`), per-token fetch throttle (`MaxPerHour`), and bounded, per-day hashed network set that emits the
   sharing audit signal (`SharedNets`); unknown-token misses and the hourly self-service write budget live in `Limiter`;

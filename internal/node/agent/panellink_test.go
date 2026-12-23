@@ -759,6 +759,7 @@ func TestPrevAddressKeptPast7DaysByUnhealthySessions(t *testing.T) {
 // forgotten, and the agent goes back to it once the new one stops answering.
 func TestPrevAddressFallbackAfter7DaysWhenTheNewOneFails(t *testing.T) {
 	h, lp, a, b := prevLinkHarness(t)
+	h.a.resetAfter = time.Minute // no session here is healthy: a healthy one 8 days on would forget the previous address
 	skew := skewLinkClock(h)
 	h.start()
 	lp.session(t)

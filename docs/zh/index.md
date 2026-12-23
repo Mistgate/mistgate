@@ -215,7 +215,7 @@ SSH 服务器地址 {203.0.113.10} | SSH 端口 {22}
 
 - [运行状况](operations/health.md)：客户端视角检测、节点诊断和告警。
   - [客户端视角检测](operations/health/checks.md)：面板如何像真实客户端一样检查每个协议配置：检测矩阵、数字、MTProto 和 UDP 提示。
-  - [节点诊断](operations/health/doctor.md)：对主机的 23 项检查、十项一键修复，以及将警告标记为正常。
+  - [节点诊断](operations/health/doctor.md)：对主机的 26 项检查、十一项一键修复，以及将警告标记为正常。
   - [告警](operations/health/alerts.md)：告警如何打开和关闭、类型、角标、按钮和静默。
 - [可达性](operations/reachability.md)：能否从某个国家境内访问节点：Globalping、封锁名单、TSPU 探测、每个节点的最近一周和告警。
 - [自有探测点](operations/probes.md)：国境内由你控制的路由器或服务器从它自己的网络检查节点；Keenetic、安装、更新、删除、探测点做什么以及网络服务商能看到什么。

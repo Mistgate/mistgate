@@ -83,6 +83,9 @@ const (
 	// NodeServiceGetFleetConnectionsProcedure is the fully-qualified name of the NodeService's
 	// GetFleetConnections RPC.
 	NodeServiceGetFleetConnectionsProcedure = "/mistgate.admin.v1.NodeService/GetFleetConnections"
+	// NodeServiceGetResolverFleetProcedure is the fully-qualified name of the NodeService's
+	// GetResolverFleet RPC.
+	NodeServiceGetResolverFleetProcedure = "/mistgate.admin.v1.NodeService/GetResolverFleet"
 	// NodeServiceGetNetworksProcedure is the fully-qualified name of the NodeService's GetNetworks RPC.
 	NodeServiceGetNetworksProcedure = "/mistgate.admin.v1.NodeService/GetNetworks"
 	// NodeServiceGetNodeRuntimeProcedure is the fully-qualified name of the NodeService's
@@ -167,6 +170,9 @@ type NodeServiceClient interface {
 	// GetNodeConnections of every node that is not retired, in one read (the MCP tool fleet_connections). A read: every role
 	// and API tokens.
 	GetFleetConnections(context.Context, *connect.Request[v1.GetFleetConnectionsRequest]) (*connect.Response[v1.GetFleetConnectionsResponse], error)
+	// The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
+	// API tokens.
+	GetResolverFleet(context.Context, *connect.Request[v1.GetResolverFleetRequest]) (*connect.Response[v1.GetResolverFleetResponse], error)
 	// Per-inbound autonomous-system counters for a bounded window. Only ASNs and counts are stored or returned; no client address.
 	GetNetworks(context.Context, *connect.Request[v1.GetNetworksRequest]) (*connect.Response[v1.GetNetworksResponse], error)
 	// What the panel wants a node to run against what the node reports it runs, one node or every node that is not retired: the
@@ -307,6 +313,12 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(nodeServiceMethods.ByName("GetFleetConnections")),
 			connect.WithClientOptions(opts...),
 		),
+		getResolverFleet: connect.NewClient[v1.GetResolverFleetRequest, v1.GetResolverFleetResponse](
+			httpClient,
+			baseURL+NodeServiceGetResolverFleetProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("GetResolverFleet")),
+			connect.WithClientOptions(opts...),
+		),
 		getNetworks: connect.NewClient[v1.GetNetworksRequest, v1.GetNetworksResponse](
 			httpClient,
 			baseURL+NodeServiceGetNetworksProcedure,
@@ -355,6 +367,7 @@ type nodeServiceClient struct {
 	getNodeConnections  *connect.Client[v1.GetNodeConnectionsRequest, v1.GetNodeConnectionsResponse]
 	getNodeJournal      *connect.Client[v1.GetNodeJournalRequest, v1.GetNodeJournalResponse]
 	getFleetConnections *connect.Client[v1.GetFleetConnectionsRequest, v1.GetFleetConnectionsResponse]
+	getResolverFleet    *connect.Client[v1.GetResolverFleetRequest, v1.GetResolverFleetResponse]
 	getNetworks         *connect.Client[v1.GetNetworksRequest, v1.GetNetworksResponse]
 	getNodeRuntime      *connect.Client[v1.GetNodeRuntimeRequest, v1.GetNodeRuntimeResponse]
 	getNodeHostHistory  *connect.Client[v1.GetNodeHostHistoryRequest, v1.GetNodeHostHistoryResponse]
@@ -456,6 +469,11 @@ func (c *nodeServiceClient) GetFleetConnections(ctx context.Context, req *connec
 	return c.getFleetConnections.CallUnary(ctx, req)
 }
 
+// GetResolverFleet calls mistgate.admin.v1.NodeService.GetResolverFleet.
+func (c *nodeServiceClient) GetResolverFleet(ctx context.Context, req *connect.Request[v1.GetResolverFleetRequest]) (*connect.Response[v1.GetResolverFleetResponse], error) {
+	return c.getResolverFleet.CallUnary(ctx, req)
+}
+
 // GetNetworks calls mistgate.admin.v1.NodeService.GetNetworks.
 func (c *nodeServiceClient) GetNetworks(ctx context.Context, req *connect.Request[v1.GetNetworksRequest]) (*connect.Response[v1.GetNetworksResponse], error) {
 	return c.getNetworks.CallUnary(ctx, req)
@@ -548,6 +566,9 @@ type NodeServiceHandler interface {
 	// GetNodeConnections of every node that is not retired, in one read (the MCP tool fleet_connections). A read: every role
 	// and API tokens.
 	GetFleetConnections(context.Context, *connect.Request[v1.GetFleetConnectionsRequest]) (*connect.Response[v1.GetFleetConnectionsResponse], error)
+	// The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
+	// API tokens.
+	GetResolverFleet(context.Context, *connect.Request[v1.GetResolverFleetRequest]) (*connect.Response[v1.GetResolverFleetResponse], error)
 	// Per-inbound autonomous-system counters for a bounded window. Only ASNs and counts are stored or returned; no client address.
 	GetNetworks(context.Context, *connect.Request[v1.GetNetworksRequest]) (*connect.Response[v1.GetNetworksResponse], error)
 	// What the panel wants a node to run against what the node reports it runs, one node or every node that is not retired: the
@@ -684,6 +705,12 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(nodeServiceMethods.ByName("GetFleetConnections")),
 		connect.WithHandlerOptions(opts...),
 	)
+	nodeServiceGetResolverFleetHandler := connect.NewUnaryHandler(
+		NodeServiceGetResolverFleetProcedure,
+		svc.GetResolverFleet,
+		connect.WithSchema(nodeServiceMethods.ByName("GetResolverFleet")),
+		connect.WithHandlerOptions(opts...),
+	)
 	nodeServiceGetNetworksHandler := connect.NewUnaryHandler(
 		NodeServiceGetNetworksProcedure,
 		svc.GetNetworks,
@@ -748,6 +775,8 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 			nodeServiceGetNodeJournalHandler.ServeHTTP(w, r)
 		case NodeServiceGetFleetConnectionsProcedure:
 			nodeServiceGetFleetConnectionsHandler.ServeHTTP(w, r)
+		case NodeServiceGetResolverFleetProcedure:
+			nodeServiceGetResolverFleetHandler.ServeHTTP(w, r)
 		case NodeServiceGetNetworksProcedure:
 			nodeServiceGetNetworksHandler.ServeHTTP(w, r)
 		case NodeServiceGetNodeRuntimeProcedure:
@@ -839,6 +868,10 @@ func (UnimplementedNodeServiceHandler) GetNodeJournal(context.Context, *connect.
 
 func (UnimplementedNodeServiceHandler) GetFleetConnections(context.Context, *connect.Request[v1.GetFleetConnectionsRequest]) (*connect.Response[v1.GetFleetConnectionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.GetFleetConnections is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) GetResolverFleet(context.Context, *connect.Request[v1.GetResolverFleetRequest]) (*connect.Response[v1.GetResolverFleetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.GetResolverFleet is not implemented"))
 }
 
 func (UnimplementedNodeServiceHandler) GetNetworks(context.Context, *connect.Request[v1.GetNetworksRequest]) (*connect.Response[v1.GetNetworksResponse], error) {

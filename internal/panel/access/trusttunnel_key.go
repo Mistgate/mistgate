@@ -101,6 +101,7 @@ func (s *Service) revokeTrustTunnelKey(ctx context.Context, by, userID string) e
 	return nil
 }
 
+// trustTunnelKeyLinks are the links of the person's key, for whoever takes them from the admin's card.
 func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser) (TrustTunnelKeyLinks, error) {
 	out := TrustTunnelKeyLinks{Links: []SubServer{}}
 	dev, cred, err := s.st.Access().TrustTunnelKey(ctx, u.ID)
@@ -117,7 +118,7 @@ func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser) (
 	if _, status := currentSubscriptionUser(u, s.now()); status != StatusActive {
 		return out, nil
 	}
-	v, err := s.subView(ctx, u, false, SubOptions{NoPageData: true, IncludeTrustTunnel: true})
+	v, err := s.subView(ctx, u, false, SubOptions{NoPageData: true, IncludeTrustTunnel: true, ttLinks: true})
 	if err != nil {
 		return TrustTunnelKeyLinks{}, s.internal("TrustTunnel links", err)
 	}

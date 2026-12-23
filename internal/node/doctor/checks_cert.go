@@ -3,6 +3,7 @@ package doctor
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -24,7 +25,8 @@ func checkCertExpiry(ctx context.Context, e *Env) Result {
 	}
 	now := e.now()
 	var fs []finding
-	var unknown []string
+	var unknown, missing []string
+	missingWhy := ""
 	checked := 0
 	for _, in := range e.Inbounds() {
 		if !in.Enabled || in.TLSMode == "" || in.State == "failed" {
@@ -47,6 +49,11 @@ func checkCertExpiry(ctx context.Context, e *Env) Result {
 			notAfter = in.CertNotAfter
 		}
 		if notAfter.IsZero() {
+			if in.CertError != "" {
+				missing = append(missing, in.ID)
+				missingWhy = in.ServerName + ": " + in.CertError
+				continue
+			}
 			unknown = append(unknown, in.ID)
 			continue
 		}
@@ -81,6 +88,13 @@ func checkCertExpiry(ctx context.Context, e *Env) Result {
 		if agent.st != OK {
 			fs = append(fs, agent)
 		}
+	}
+
+	// An ACME name that never got a certificate: nobody can connect to its profile now, which is said before anything that
+	// only expires soon. reason and days_left are what the alert's sentence reads.
+	if len(missing) > 0 && !slices.ContainsFunc(fs, func(f finding) bool { return f.st == Fail }) {
+		return Result{Status: Warn, Code: CodeCertUnreadable, Params: p("inbounds", csv(missing), "reason", "failed", "days_left", "0"),
+			Detail: "no ACME certificate yet for " + missingWhy}
 	}
 
 	if checked == 0 && len(fs) == 0 {

@@ -931,3 +931,12 @@ func TestSwitchingItOffStopsTheScheduler(t *testing.T) {
 		t.Fatal("no round after switching it on again")
 	}
 }
+
+// Settings that cannot be read are unknown, not "off".
+func TestCountryIsUnknownWhenTheSettingsCannotBeRead(t *testing.T) {
+	e := newEnv(t)
+	e.st.R.Close()
+	if cc, src := e.svc.Country(context.Background()); !cc.Unknown || cc.Enabled || src != nil {
+		t.Fatalf("country %+v %v", cc, src)
+	}
+}

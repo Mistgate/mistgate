@@ -246,6 +246,8 @@ func (s *Service) UpdateSubscriptionSettings(ctx context.Context, req *connect.R
 			return nil, s.settingsSaveError("set default dns preset", err)
 		}
 	}
+	// A mirror node answers by the format rules and is told of a change. Stored settings that cannot be read count as one.
+	before, beforeErr := subsettings.Load(ctx, s.st)
 	set, revoked, err := s.settings.UpdateRevoking(ctx, next)
 	if err != nil {
 		return nil, s.settingsSaveError("save", err)
@@ -255,8 +257,9 @@ func (s *Service) UpdateSubscriptionSettings(ctx context.Context, req *connect.R
 		return nil, s.settingsSaveError("default dns preset", err)
 	}
 	subsettings.FillRoutingInfo(set)
-	if revoked > 0 && s.notify != nil {
-		s.notify.StateChanged() // the shared places are gone from the database: the nodes drop their credentials
+	sameRules := beforeErr == nil && slices.EqualFunc(before.Rules, set.Rules, func(a, b *adminv1.ServeRule) bool { return proto.Equal(a, b) })
+	if (revoked > 0 || !sameRules) && s.notify != nil {
+		s.notify.StateChanged() // revoked: the shared places are gone from the database, the nodes drop their credentials
 	}
 	// The audit row says that the settings changed and how big they are, never their texts.
 	params, _ := json.Marshal(map[string]any{
@@ -476,7 +479,8 @@ func (s *Service) PreviewResponseHeaders(ctx context.Context, req *connect.Reque
 		}
 		// The saved routing profile goes with the link list to Happ and INCY, as the handler does it.
 		if app := routingApp(m.UserAgent); app != "" && format == adminv1.SubFormat_SUB_FORMAT_BASE64_URIS {
-			rt := routingFor(ctx, s.settings.Get(ctx), u.GroupID, u.ID, app, s.routing, s.previewPreset(ctx, u.ID), s.log, dns.NoAdList) // no X-Device-OS here: like an unknown OS, no ad list (adListOpts)
+			on := s.previewOnNodes(u.ID)
+			rt := routingFor(ctx, s.settings.Get(ctx), u.GroupID, u.ID, app, routingOn(s.routing, on), s.previewPreset(ctx, u.ID, on), s.log, dns.NoAdList) // no X-Device-OS here: like an unknown OS, no ad list (adListOpts)
 			if rt.Header != "" {
 				resp.Headers = append(resp.Headers, &adminv1.SentHeader{Name: "routing", Value: rt.Header})
 			}
@@ -486,8 +490,23 @@ func (s *Service) PreviewResponseHeaders(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(resp), nil
 }
 
+// previewOnNodes is access.SubView.OnNodes of the person for the routing preview: the address their answer would carry, and no
+// mark is stored. Their view is read only for the preset with the node's resolver.
+func (s *Service) previewOnNodes(userID string) func(context.Context, dns.Preset) dns.Preset {
+	return func(ctx context.Context, p dns.Preset) dns.Preset {
+		if p.ID != dns.NodeResolverPresetID || s.preview == nil {
+			return p
+		}
+		v, err := s.preview.PreviewSubscriptionWith(ctx, userID, access.SubOptions{Format: plugin.FormatURIList})
+		if err != nil || v.OnNodes == nil {
+			return p
+		}
+		return v.OnNodes(ctx, p)
+	}
+}
+
 // previewPreset is the person's DNS preset for the routing preview (nil when the DNS module is not wired or has none).
-func (s *Service) previewPreset(ctx context.Context, userID string) func() *dns.Preset {
+func (s *Service) previewPreset(ctx context.Context, userID string, on func(context.Context, dns.Preset) dns.Preset) func() *dns.Preset {
 	return func() *dns.Preset {
 		e, _ := s.routing.(Effective)
 		if e == nil {
@@ -497,6 +516,7 @@ func (s *Service) previewPreset(ctx context.Context, userID string) func() *dns.
 		if err != nil {
 			return nil
 		}
+		p = on(ctx, p)
 		return &p
 	}
 }

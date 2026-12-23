@@ -3,7 +3,7 @@ title: 一个 443，多个服务共用
 description: VLESS、TrustTunnel 和 MTProto 如何按客户端请求的名称共用同一节点的 TCP 443；哪些服务不能共用；陌生访问者会看到什么；需要哪些 DNS 记录；如何在管理后台和通过 MCP 并排放置服务；共用端口的卡片与限制。
 ---
 
-![建议把配置放在 443 端口上另一个配置旁边，然后是带计数器的共用端口卡片](../../images/readme/shared-dark-en.webp)
+![建议把配置放在 443 端口上另一个配置旁边，然后是带计数器的共用端口卡片](../../images/readme/shared443.webp)
 
 许多网络只放行 TCP 443。节点可以在这个端口上同时运行多个 TCP 服务：VLESS REALITY、基于 TLS 的 VLESS、TrustTunnel 和 MTProto。节点代理读取客户端在连接最初几个字节里请求的**名称**（SNI，即 TLS 握手中的主机名），再把连接交给占用该名称的服务。途中不解密任何内容，前端自己也不回应任何东西。本页说明谁可以共用端口、陌生访问者会看到什么、需要提前准备什么（每个服务一个名称和一条 DNS 记录），以及如何设置。
 
@@ -70,11 +70,11 @@ description: VLESS、TrustTunnel 和 MTProto 如何按客户端请求的名称�
 3. **并排放在 443** 会把名称填入**域名 (SNI)** 字段，并重新检查。通过后（或者名称一开始就空闲），对话框会说明谁会重启（原本独占端口的服务；其已打开的连接会重新连接）、新服务响应哪个名称，并显示 DNS 记录。
 4. 添加记录，然后点击**添加**或**保存**。
 
-点击前可能出现的警告：`tcp_port_shared`（端口共用、谁是默认服务、谁会重启）和 `share_two_faces`。拒绝有 `sni_taken`、`share_needs_site`、`share_unsupported` 和 `share_agent_old`；对话框会逐一说明，并在有空闲端口时提供它。
+点击前可能出现的警告：`tcp_port_shared`（端口共用、谁是默认服务、谁会重启）、`share_two_faces`，以及 `share_default_lost`（移走或关闭的服务器是该端口上唯一展示节点自己站点的服务：剩下的服务无法共用端口，只有一个能运行）。拒绝有 `sni_taken`、`share_needs_site`、`share_unsupported` 和 `share_agent_old`；对话框会逐一说明，并在有空闲端口时提供它。
 
 ### 通过 MCP
 
-`profile_create` 和 `profile_deploy` 在 `port_overrides` 旁接受 `sni_overrides`，即“节点 id → 新服务器在该节点上使用的名称”的映射。只能指定已选中的节点，名称必须是带点的主机名，不能是 IP 地址。计划会显示端口、`sni` 和警告，与对话框做的检查相同；拒绝的形式是 `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`，节点有域名时才有 `suggest`。计划不会写出 DNS 记录，也不会检查它：请告诉所有者需要添加哪条记录。应用需要所有者批准，与其他协议配置的更改一样。MCP 里没有工具可以设置已在节点上的某一台服务器的端口或**域名 (SNI)**；请在管理后台完成。见 [MCP](../reference/mcp.md)。
+`profile_create` 和 `profile_deploy` 在 `port_overrides` 旁接受 `sni_overrides`，即“节点 id → 新服务器在该节点上使用的名称”的映射。只能指定已选中的节点，名称必须是带点的主机名，不能是 IP 地址。计划会显示端口、`sni` 和警告，与对话框做的检查相同；拒绝的形式是 `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`，节点有域名时才有 `suggest`。计划不会写出 DNS 记录，也不会检查它：请告诉所有者需要添加哪条记录。应用需要所有者批准，与其他协议配置的更改一样。已在节点上的服务器，其端口由 `node_update` 更改；MCP 里没有工具可以设置它的**域名 (SNI)**，请在管理后台完成。见 [MCP](../reference/mcp.md)。
 
 ## 共用端口的卡片
 

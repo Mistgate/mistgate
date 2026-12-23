@@ -3,9 +3,10 @@ import { h, type Kid } from "./dom";
 import { announcementBanner } from "./feed";
 import { tilt } from "./fx";
 import { icon } from "./icons";
-import { fetchedUnix, fmtAgo, fmtDate, hasLinkApp, hero, safeUrl } from "./logic";
+import { fetchedUnix, fmtAgo, fmtDate, hasLinkApp, hero, safeUrl, ttOnly } from "./logic";
 import { qrCard } from "./qr";
 import type { Ctx } from "./state";
+import { ttReady } from "./trusttunnel";
 import type { MgData } from "./types";
 import { copyButton } from "./ui";
 
@@ -13,8 +14,8 @@ import { copyButton } from "./ui";
 // and the card of a new device), and the note under it that says what to do (a first visit, a term that ends soon, traffic used
 // up, a term that ended, a subscription that is off).
 
-/** There is something to connect with: a link or a key. */
-export const connectNeeded = (d: MgData) => d.access.happ || (d.access.amnezia && d.amnezia !== null) || d.apps.length > 0;
+/** There is a device to add: by the link or with a key. The TrustTunnel key is one for a person: with it alone there is nothing to add. */
+export const connectNeeded = (d: MgData) => d.access.happ || (d.access.amnezia && d.amnezia !== null) || (d.apps.length > 0 && !ttOnly(d));
 
 /** The QR code of this page (the link) can be shown. */
 export const qrOk = (d: MgData) => d.options.show_qr && d.subscription_url !== "" && hasLinkApp(d);
@@ -104,9 +105,13 @@ export function heroCard(c: Ctx, now = Date.now() / 1000): HTMLElement {
     qr.addEventListener("mouseleave", tilt.leave);
   }
   const add = (cls = "u-btn pri") => h("button", { class: cls, type: "button", "data-k": "hero-add", on: { click: () => a.amz.add(true) } }, icon("plus"), t.awgAdd);
+  // a person who has TrustTunnel alone: its key takes the place of "Add a device"
+  const showTt = live && ttOnly(d) && ttReady(d);
+  const show = (cls = "u-btn pri") => h("button", { class: cls, type: "button", "data-k": "hero-tt", "aria-haspopup": "dialog", "aria-label": t.ttShowAria, on: { click: () => a.tt({ open: true, qr: false }) } }, icon("tunnel"), t.showKey);
   // on a phone the board puts "Link" next to "Add device" in a row that is exactly full: the tick (and the toast) say it is copied, the word stays the same, so the button keeps its width and does not drop to a row of its own
   const copy = (label: string, cls = "u-btn", done = t.copied) => copyButton(a, { text: d.subscription_url, label, done, toast: t.copied, cls, key: "hero-copy", after: a.mark });
-  const aside = canAdd || copyAble;
+  const main = canAdd || showTt;
+  const aside = main || copyAble;
   return h(
     "section",
     { class: `u-card u-hero${aside ? "" : " solo"}`, "aria-label": t.statusAria },
@@ -121,8 +126,8 @@ export function heroCard(c: Ctx, now = Date.now() / 1000): HTMLElement {
       ),
       h("div", { class: "u-stats" }, cell("term", t.termL, f.term), cell("traffic", t.trafficL, f.traffic), cell("devices", t.statDevices, f.devices, live ? () => a.tab("devices") : undefined)),
     ),
-    aside && h("aside", { class: "u-hero-c only-w", "aria-label": t.newDevT }, qr && h("div", { class: "u-qrrow" }, qr, h("div", null, h("p", { class: "u-t" }, t.newDevT), h("p", { class: "u-hint" }, t.newDevH))), h("div", { class: "u-acts col" }, canAdd && add(), copyAble && copy(t.copySubLink))),
-    aside && h("div", { class: "u-hero-c only-m" }, h("div", { class: "u-acts" }, canAdd && add("u-btn pri grow"), copyAble && copy(t.copySubShort, canAdd ? "u-btn" : "u-btn grow", t.copySubShort))),
+    aside && h("aside", { class: "u-hero-c only-w", "aria-label": showTt ? t.ttKey : t.newDevT }, qr && h("div", { class: "u-qrrow" }, qr, h("div", null, h("p", { class: "u-t" }, t.newDevT), h("p", { class: "u-hint" }, t.newDevH))), h("div", { class: "u-acts col" }, canAdd && add(), showTt && show(), copyAble && copy(t.copySubLink))),
+    aside && h("div", { class: "u-hero-c only-m" }, h("div", { class: "u-acts" }, canAdd && add("u-btn pri grow"), showTt && show("u-btn pri grow"), copyAble && copy(t.copySubShort, main ? "u-btn" : "u-btn grow", t.copySubShort))),
   );
 }
 

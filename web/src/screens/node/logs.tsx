@@ -12,7 +12,7 @@ import type { Plain } from "@/lib/plain";
 import { nodes as nodesApi } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
-import { useFmt } from "@/lib/format";
+import { isDate, useFmt } from "@/lib/format";
 import { agentLinked } from "@/lib/node-status";
 import "./history.css";
 
@@ -21,6 +21,7 @@ type Link = "connecting" | "live" | "lost";
 type Level = "all" | "info" | "warn" | "error";
 
 type Line = Plain<LogLine>;
+const isoOf = (ms: number) => (isDate(ms / 1000) ? new Date(ms).toISOString() : "—");
 const levelWord = (l: Line["level"]) => (l === LogLevel.ERROR ? "ERROR" : l === LogLevel.WARNING ? "WARN" : "INFO");
 const levelMatches = (f: Level, l: Line["level"]) =>
   f === "all" || (f === "error" ? l === LogLevel.ERROR : f === "warn" ? l === LogLevel.WARNING : l !== LogLevel.ERROR && l !== LogLevel.WARNING);
@@ -117,7 +118,7 @@ export function LogsTab({ data, onJournal, lead }: { data: Plain<GetNodeResponse
 
   function download() {
     const text = lines
-      .map((l) => `${new Date(l.timeUnixMs).toISOString()} ${levelWord(l.level).padEnd(5)} ${l.source} ${l.message}`)
+      .map((l) => `${isoOf(l.timeUnixMs)} ${levelWord(l.level).padEnd(5)} ${l.source} ${l.message}`)
       .join("\n");
     const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain" }));
     const a = document.createElement("a");
@@ -129,7 +130,7 @@ export function LogsTab({ data, onJournal, lead }: { data: Plain<GetNodeResponse
   }
 
   async function copy() {
-    const text = shown.map((l) => `${new Date(l.timeUnixMs).toISOString()} ${levelWord(l.level).padEnd(5)} ${l.source} ${l.message}`).join("\n");
+    const text = shown.map((l) => `${isoOf(l.timeUnixMs)} ${levelWord(l.level).padEnd(5)} ${l.source} ${l.message}`).join("\n");
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -209,7 +210,7 @@ export function LogsTab({ data, onJournal, lead }: { data: Plain<GetNodeResponse
             const w = levelWord(l.level);
             return (
               <div key={`${l.timeUnixMs}/${i}`} className={cx(w === "ERROR" ? "crit" : w === "WARN" ? "warn" : "", l.timeUnixMs > openedMs && "fresh")}>
-                <span className="t">{new Date(l.timeUnixMs).toLocaleTimeString(fmt.locale, { hour12: false })}</span>
+                <span className="t">{isDate(l.timeUnixMs / 1000) ? new Date(l.timeUnixMs).toLocaleTimeString(fmt.locale, { hour12: false }) : "—"}</span>
                 <span className="lv">{w}</span>
                 <span className="src truncate">{l.source}</span>
                 <span className="m">{l.message}</span>

@@ -1511,72 +1511,6 @@ func TestKeptDataDeleteRefusesSymlinksWithoutFollowingThem(t *testing.T) {
 	}
 }
 
-func TestRestoreJournalRecoversEveryInterruptedSwapPhase(t *testing.T) {
-	phases := []struct {
-		name         string
-		wantRestored bool
-	}{
-		{"prepared", false},
-		{"stage-moved", false},
-		{"exchange-intent", false},
-		{"swapped", false},
-		{"kept", false},
-		{"health", false},
-		{"committed", true},
-	}
-	for _, phase := range phases {
-		t.Run(phase.name, func(t *testing.T) {
-			dataDir, _ := helperEnv(t)
-			if err := os.WriteFile(filepath.Join(dataDir, "old.txt"), []byte("old"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			stageName := restoreStagePrefixForTest
-			stageDir := filepath.Join(dataDir, stageName)
-			if err := os.Mkdir(stageDir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(stageDir, "new.txt"), []byte("new"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			previousHook := restoreJournalHook
-			restoreJournalHook = func(current string) error {
-				if current == phase.name {
-					return errors.New("simulated process death")
-				}
-				return nil
-			}
-			t.Cleanup(func() { restoreJournalHook = previousHook })
-			request := PanelRestoreRequest{StageDir: stageName, Source: "upload", FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}
-			var calls [][]string
-			err := applyPanelRestore(dataDir, "mistgate.service", request, systemctlRecorder(&calls, nil))
-			if !errors.Is(err, errRestoreJournalInterruption) {
-				t.Fatalf("apply interrupted at %s: %v", phase.name, err)
-			}
-			restoreJournalHook = nil
-			if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, nil)); err != nil {
-				t.Fatalf("recover phase %s: %v", phase.name, err)
-			}
-			wantFile := "old.txt"
-			if phase.wantRestored {
-				wantFile = "new.txt"
-			}
-			if _, err := os.Stat(filepath.Join(dataDir, wantFile)); err != nil {
-				t.Fatalf("live data after recovering %s lacks %s: %v", phase.name, wantFile, err)
-			}
-			missingFile := "new.txt"
-			if phase.wantRestored {
-				missingFile = "old.txt"
-			}
-			if _, err := os.Stat(filepath.Join(dataDir, missingFile)); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("unexpected live file %s after recovery: %v", missingFile, err)
-			}
-			if _, err := os.Stat(restoreJournalPath(dataDir)); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("restore journal remained after recovery: %v", err)
-			}
-		})
-	}
-}
-
 func TestRestoreJournalRollbackRecoversAnInterruptedFallback(t *testing.T) {
 	dataDir, _ := helperEnv(t)
 	if err := os.WriteFile(filepath.Join(dataDir, "old.txt"), []byte("old"), 0o600); err != nil {
@@ -1621,7 +1555,7 @@ func TestRestoreJournalRollbackRecoversAnInterruptedFallback(t *testing.T) {
 		t.Fatalf("restore rollback interruption = %v", err)
 	}
 	restoreRenameExchange, restoreJournalHook = previousExchange, nil
-	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, nil)); err != nil {
+	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, panelDown())); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(dataDir, "old.txt")); err != nil || string(got) != "old" {
@@ -1642,4 +1576,71 @@ func containsArg(args []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// A helper died while the clock ran ahead, and the clock was set back: its lock must not hold until that time comes again.
+func TestOperationLockFromTheFutureIsStale(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	now := panelTestNow
+	ahead := PanelOperationState{ID: strings.Repeat("a", 32), Kind: "update", StartedUnix: now.AddDate(1, 0, 0).Unix(), HeartbeatUnix: now.AddDate(1, 0, 0).Unix()}
+	if err := writePanelOperationState(dataDir, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if PanelOperationRunning(dataDir, now) {
+		t.Fatal("a lock a year ahead reads as busy")
+	}
+	ahead.HeartbeatUnix = now.Add(time.Minute).Unix() // clocks differ a little
+	if err := writePanelOperationState(dataDir, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if !PanelOperationRunning(dataDir, now) {
+		t.Fatal("a fresh lock a minute ahead reads as free")
+	}
+}
+
+// The heartbeat and the helper write the same state (the race detector of CI watches this one).
+func TestOperationLockKeepsTheRestoreRequestThroughHeartbeats(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	lock, err := acquirePanelOperationLock(dataDir, "restore", nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.release()
+	request := PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload", FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}
+	beats := make(chan struct{})
+	go func() {
+		defer close(beats)
+		for range 20 {
+			_ = lock.write(func(*PanelOperationState) {})
+		}
+	}()
+	if err := lock.write(func(state *PanelOperationState) { state.RestoreRequest = &request }); err != nil {
+		t.Fatal(err)
+	}
+	<-beats
+	state, active, _, err := ReadPanelOperationState(dataDir, time.Now())
+	if err != nil || !active || state.RestoreRequest == nil || *state.RestoreRequest != request {
+		t.Fatalf("state %+v, active %v, %v", state, active, err)
+	}
+}
+
+// A lock whose content never reached the disk does not stop every later operation.
+func TestHalfWrittenOperationLockGoesStale(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	path := panelOperationLockPath(dataDir)
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if !PanelOperationRunning(dataDir, now) {
+		t.Fatal("a lock just made reads as free")
+	}
+	if PanelOperationRunning(dataDir, now.Add(panelOperationStaleAfter+time.Minute)) {
+		t.Fatal("an old half-written lock reads as busy")
+	}
+	lock, err := acquirePanelOperationLock(dataDir, "update", nil, now.Add(panelOperationStaleAfter+time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.release()
 }

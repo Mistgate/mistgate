@@ -55,9 +55,13 @@ import { zh as aspageZh } from "./aspage";
 import { zh as nodeshareZh } from "./nodeshare";
 import { zh as channelZh } from "./channel";
 import { zh as countrynowZh } from "./countrynow";
+import { zh as dnspageZh } from "./dnspage";
 import { zh as sniZh } from "./sni";
 import { zh as peoplenotifyZh } from "./peoplenotify";
 import { zh as guardZh } from "./guard";
+import { zh as nodepresetZh } from "./nodepreset";
+import { zh as resolverZh } from "./resolver";
+import { zh as adblockZh } from "./adblock";
 import { zh as overviewZh } from "./overview";
 import { zh as windowsZh } from "./windows";
 import { zh as nodepageZh } from "./nodepage";
@@ -71,6 +75,7 @@ import { zh as usersextraZh } from "./usersextra";
 import { zh as decoysitesZh } from "./decoysites";
 import { zh as planwordsZh } from "./planwords";
 import { zh as profilespageZh } from "./profilespage";
+import { zh as profileversionsZh } from "./profileversions";
 import { zh as healthpageZh } from "./healthpage";
 import { zh as reachpageZh } from "./reachpage";
 import { zh as updatespageZh } from "./updatespage";
@@ -280,9 +285,17 @@ const core: CoreMessages = {
   "err.stale_version": "此协议配置已在另一个标签页中被修改。请刷新页面。",
   "err.stale_inbound": "此服务器的设置刚刚在别处被修改。列表已刷新：请检查后再重复这次修改。",
   "err.stale_user": "此用户刚刚在别处被修改（已停用、已延期或已编辑）。请刷新页面，检查后再重复这次修改。",
+  "err.resolver_rule_invalid": "{domain} 不是网站域名。请按 example.com 这样填写。",
+  "err.resolver_rules_too_many": "每个列表最多 1000 个网站。",
+  "err.resolver_rules_stale": "规则已在别处被修改。请刷新页面。",
+  "err.adblock_retry_too_soon": "刚刚已经重试过下载列表。请等一分钟。",
+  "err.adblock_domain_invalid": "这不是网站域名。请按 example.com 这样填写。",
+  "err.adblock_list_not_ready": "还没有下载任何列表。",
+  "err.adblock_check_busy": "另一项检查正在进行。请稍后再试。",
   "err.node_offline": "节点未连接。请在它的 Agent 重新上线后再试。",
   "err.agent_too_old": "此节点的 Agent 版本过旧，无法执行此操作。请在「更新」页面更新它。",
   "err.node_retired": "此节点已从集群退役。",
+  "err.node_resolver_country_unconfirmed": "该节点位于俄罗斯：请确认要开启它的解析器。",
   "err.sub_address_missing": "订阅地址尚未就绪，请检查「设置 → 域名」。",
   "err.preset_is_default": "这是默认预设。请先将其他预设设为默认。",
   "err.preset_builtin": "内置预设无法删除。",
@@ -336,4 +349,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "暂不支持为 IP 地址申请 Let’s Encrypt 证书：请使用域名或自签名证书",
 };
 
-export const zh: Messages = { ...core, ...opsZh, ...usersZh, ...securityZh, ...profilesZh, ...subsZh, ...healthZh, ...updatesZh, ...awgZh, ...warpZh, ...integrationsZh, ...telegramZh, ...portsZh, ...editionZh, ...checksZh, ...decoyZh, ...bulkZh, ...countryZh, ...probesZh, ...connectionsZh, ...journalZh, ...relayZh, ...waysZh, ...tgproxyZh, ...clientcompatZh, ...protocolsZh, ...aiZh, ...graphZh, ...waysgraphZh, ...fleetmapZh, ...observabilityZh, ...debugZh, ...resourcesZh, ...tasksZh, ...followupZh, ...osupdatesZh, ...fleetuiZh, ...clientlogsZh, ...trusttunnelZh, ...dnstunnelZh, ...mistZh,...tcpshareZh, ...subhostZh, ...shellZh, ...overviewZh, ...nodesviewZh, ...windowsZh, ...nodepageZh, ...userslistZh, ...userspageZh, ...usersgroupZh, ...usersextraZh, ...decoysitesZh, ...planwordsZh, ...nodeswaysZh, ...nodewaysZh, ...profilespageZh, ...healthpageZh, ...reachpageZh, ...profilesrvZh, ...profilenewZh, ...subspnZh, ...subshxZh, ...subsrtZh, ...subsdnsZh, ...updatespageZh, ...settingspageZh, ...aipageZh, ...igpageZh, ...igregZh, ...aspageZh, ...nodeshareZh, ...channelZh, ...countrynowZh, ...sniZh, ...peoplenotifyZh, ...guardZh };
+export const zh: Messages = { ...core, ...opsZh, ...usersZh, ...securityZh, ...profilesZh, ...subsZh, ...healthZh, ...updatesZh, ...awgZh, ...warpZh, ...integrationsZh, ...telegramZh, ...portsZh, ...editionZh, ...checksZh, ...decoyZh, ...bulkZh, ...countryZh, ...probesZh, ...connectionsZh, ...journalZh, ...relayZh, ...waysZh, ...tgproxyZh, ...clientcompatZh, ...protocolsZh, ...aiZh, ...graphZh, ...waysgraphZh, ...fleetmapZh, ...observabilityZh, ...debugZh, ...resourcesZh, ...tasksZh, ...followupZh, ...osupdatesZh, ...fleetuiZh, ...clientlogsZh, ...trusttunnelZh, ...dnstunnelZh, ...mistZh,...tcpshareZh, ...subhostZh, ...shellZh, ...overviewZh, ...nodesviewZh, ...windowsZh, ...nodepageZh, ...userslistZh, ...userspageZh, ...usersgroupZh, ...usersextraZh, ...decoysitesZh, ...planwordsZh, ...nodeswaysZh, ...nodewaysZh, ...profilespageZh, ...profileversionsZh, ...healthpageZh, ...reachpageZh, ...profilesrvZh, ...profilenewZh, ...subspnZh, ...subshxZh, ...subsrtZh, ...subsdnsZh, ...updatespageZh, ...settingspageZh, ...aipageZh, ...igpageZh, ...igregZh, ...aspageZh, ...nodeshareZh, ...channelZh, ...countrynowZh, ...sniZh, ...peoplenotifyZh, ...guardZh, ...dnspageZh, ...resolverZh, ...nodepresetZh, ...adblockZh };

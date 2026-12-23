@@ -44,6 +44,10 @@ const (
 	fileMeta       = "agent.json"             // panel address, agent SNI, node id
 	fileState      = "state.json"             // last applied desired state
 	fileApplyMark  = "applying-inbounds.json" // inbounds whose apply did not return before the last process exit
+	// fileResolverGiven is there once the node is marked as one whose resolver address a subscription may carry
+	// (NodeSettings.node_resolver_standby). A file of
+	// its own: an older agent drops the field when it rewrites state.json, and leaves this alone.
+	fileResolverGiven = "resolver-given"
 )
 
 // renewBefore is how long before expiry the agent renews (day 20 of 30).
@@ -117,10 +121,11 @@ func SetPanelLink(stateDir, linkURL string) error {
 }
 
 type identity struct {
-	meta   Meta
-	cert   tls.Certificate // Leaf is set
-	ca     *x509.CertPool
-	caCert *x509.Certificate
+	meta     Meta
+	cert     tls.Certificate // Leaf is set
+	ca       *x509.CertPool
+	caCert   *x509.Certificate
+	previous bool // the certificate the last renewal replaced, in use again (identity_previous.go): renew at once
 }
 
 func (id *identity) notAfter() time.Time { return id.cert.Leaf.NotAfter }
@@ -251,10 +256,16 @@ func Enroll(ctx context.Context, cfg EnrollConfig) (Meta, error) {
 	// Enrollment replaces the identity, not a running agent snapshot: never merge the old identity's link intent.
 	// Publish CA, fresh metadata and finally the identity under the same lock used by metadata writers.
 	if err := withMetaLock(cfg.StateDir, func() error {
+		if err := dropResolverGiven(cfg.StateDir, m.NodeId); err != nil { // before the new metadata names the node
+			return err
+		}
 		if err := writeFileAtomic(filepath.Join(cfg.StateDir, fileCA), []byte(m.CaCertificatePem), 0o600); err != nil {
 			return err
 		}
 		if err := writeMeta(cfg.StateDir, meta); err != nil {
+			return err
+		}
+		if err := os.Remove(filepath.Join(cfg.StateDir, filePrevIdentity)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return writeFileAtomic(filepath.Join(cfg.StateDir, fileIdentity), identityPEM(key, m.CertificatePem), 0o600)
@@ -484,7 +495,8 @@ func (a *Agent) mtlsConfig() *tls.Config {
 func (a *Agent) renewLoop(ctx context.Context) {
 	for {
 		wait := a.renewEvery
-		if until := time.Until(a.id.Load().notAfter()); until < renewBefore {
+		id := a.id.Load()
+		if until := time.Until(id.notAfter()); until < renewBefore || id.previous {
 			if err := a.renew(ctx); err != nil {
 				a.log.Warn("certificate renewal failed", "code", "certificate_renewal_failed", "err", err, "expires_in", until.Round(time.Minute))
 				if errors.Is(err, errNoSession) { // retry soon when renewal has to wait for a session
@@ -496,6 +508,7 @@ func (a *Agent) renewLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		case <-a.renewWake:
 		}
 	}
 }
@@ -517,8 +530,12 @@ func (a *Agent) renew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	from := a.id.Load()
 	st := a.settings.Load()
-	client := newHTTPClient(a.mtlsConfig(), dialTimeout(st), nil)
+	conf := a.mtlsConfig()
+	// from stays the one that asks: tryOtherIdentity may change the current one while this request is on its way
+	conf.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &from.cert, nil }
+	client := newHTTPClient(conf, dialTimeout(st), nil)
 	defer client.CloseIdleConnections()
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -527,7 +544,7 @@ func (a *Agent) renew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return a.installRenewed(key, resp.Msg.CertificatePem)
+	return a.installRenewed(from, key, resp.Msg.CertificatePem)
 }
 
 // renewOverSession requests a new certificate on the authenticated Connect or WebSocket session.
@@ -540,6 +557,7 @@ func (a *Agent) renewOverSession(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	from := a.id.Load()
 	reply := make(chan *pb.RenewResponse, 1)
 	a.renewMu.Lock()
 	a.renewReply = reply
@@ -554,7 +572,7 @@ func (a *Agent) renewOverSession(ctx context.Context) error {
 	defer t.Stop()
 	select {
 	case r := <-reply:
-		return a.installRenewed(key, r.CertificatePem)
+		return a.installRenewed(from, key, r.CertificatePem)
 	case <-s.ctx.Done():
 		return errors.New("session ended before the renewed certificate arrived")
 	case <-t.C:
@@ -583,11 +601,13 @@ func (a *Agent) onRenewReply(r *pb.RenewResponse) {
 	}
 }
 
-// installRenewed checks a renewed certificate against our new key, stores it and makes it current.
-func (a *Agent) installRenewed(key *ecdsa.PrivateKey, certPEM string) error {
-	if _, err := checkLeaf([]byte(certPEM), key, a.id.Load().ca); err != nil {
+// installRenewed checks a renewed certificate against our new key, stores it and makes it current. from, the identity
+// that asked for it, is kept as the previous one (identity_previous.go).
+func (a *Agent) installRenewed(from *identity, key *ecdsa.PrivateKey, certPEM string) error {
+	if _, err := checkLeaf([]byte(certPEM), key, from.ca); err != nil {
 		return fmt.Errorf("renewed certificate: %w", err)
 	}
+	a.savePreviousIdentity(from)
 	if err := writeFileAtomic(filepath.Join(a.cfg.StateDir, fileIdentity), identityPEM(key, certPEM), 0o600); err != nil {
 		return err
 	}

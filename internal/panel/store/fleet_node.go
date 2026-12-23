@@ -54,6 +54,11 @@ type NodeRow struct {
 	// ClientIPv6 is the per-node "IPv6 for clients" switch (migration 00046); true (the default, what every node did
 	// before) lets clients leave over IPv6.
 	ClientIPv6 bool
+	// NodeResolver is the per-node "Mistgate resolver on this node" switch (migration 00182); off by default.
+	NodeResolver bool
+	// ResolverGivenAt is when the node was first marked to answer at its resolver's addresses always (migration 00183,
+	// GiveResolver); zero = never. The mark is set before the address may go out. Nothing takes it back.
+	ResolverGivenAt time.Time
 	// BandwidthMbps is the optional symmetric network capacity used to report node utilization (migration 00039).
 	BandwidthMbps int
 	// DecoyMode is the configured per-node site. DecoyBundleHash names the uploaded own bundle; agent fields come from Hello.
@@ -76,6 +81,11 @@ type NodeRow struct {
 	// Share is how a new node is handed out to groups: an input of CreateEnrollment only (read it with NodeShares). The zero
 	// value decides by whether the node is the panel's first.
 	Share NodeShareChoice
+	// SubMirror says the node is a subscription mirror (it has a row in sub_mirror, migration 00181), SubMirrorName what it is
+	// called ("" = it serves none) and SubMirrorAt the time of its row, as stored. Read only.
+	SubMirror     bool
+	SubMirrorName string
+	SubMirrorAt   int64
 }
 
 const nodeCols = `id, name, address, country_code, location, provider, notes, dns_resolvers,
@@ -83,7 +93,9 @@ const nodeCols = `id, name, address, country_code, location, provider, notes, dn
 	boot_at, last_seen_at, last_connected_at, last_disconnected_at, agent_instance_id, last_seq,
 	desired_revision, desired_hash, applied_revision, applied_hash, created_at, retired_at,
 	agent_built, agent_caps, last_update_json, awg_backend, awg_prepare_json, torrent_blocker_enabled, bandwidth_mbps, client_ipv6,
-	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id`
+	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id, node_resolver, resolver_given_unix,
+	(SELECT m.name FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_name,
+	(SELECT m.created_at FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_at`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -92,15 +104,16 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	var dns string
 	var serial sql.NullString
 	var boot, seen, conn, disc, created int64
-	var retired sql.NullInt64
-	var lastSeq, desRev, appRev, bridgePort int64
+	var retired, mirrorAt sql.NullInt64
+	var mirrorName sql.NullString
+	var lastSeq, desRev, appRev, bridgePort, resolverGiven int64
 	var caps string
 	err := r.Scan(&n.ID, &n.Name, &n.Address, &n.CountryCode, &n.Location, &n.Provider, &n.Notes, &dns,
 		&n.LivenessTimeoutS, &n.ApplyTimeoutS, &n.DialTimeoutS, &n.State, &serial, &n.AgentVersion, &n.APIVersion,
 		&boot, &seen, &conn, &disc, &n.AgentInstanceID, &lastSeq,
 		&desRev, &n.DesiredHash, &appRev, &n.AppliedHash, &created, &retired,
 		&n.AgentBuilt, &caps, &n.LastUpdateJSON, &n.AwgBackend, &n.AwgPrepareJSON, &n.TorrentBlockerEnabled, &n.BandwidthMbps, &n.ClientIPv6,
-		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID)
+		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver, &resolverGiven, &mirrorName, &mirrorAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return NodeRow{}, ErrNotFound
 	}
@@ -109,12 +122,17 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	}
 	_ = json.Unmarshal([]byte(dns), &n.DNSResolvers)
 	n.CertSerial = serial.String
+	n.SubMirror, n.SubMirrorName, n.SubMirrorAt = mirrorAt.Valid, mirrorName.String, mirrorAt.Int64
 	n.BootAt, n.LastSeenAt, n.LastConnectedAt, n.LastDisconnectedAt = fleetTime(boot), fleetTime(seen), fleetTime(conn), fleetTime(disc)
+	if n.AgentBuilt > maxFleetUnix {
+		n.AgentBuilt = 0
+	}
 	n.LastSeq, n.DesiredRevision, n.AppliedRevision = uint64(lastSeq), uint64(desRev), uint64(appRev)
 	n.CreatedAt = fleetTime(created)
 	n.RetiredAt = fleetTime(retired.Int64)
 	n.AgentCaps = strings.Fields(caps)
 	n.BridgePort = uint16(bridgePort)
+	n.ResolverGivenAt = fleetTime(resolverGiven)
 	return n, nil
 }
 
@@ -186,6 +204,7 @@ type NodePatch struct {
 	TorrentBlockerEnabled                                              *bool
 	BandwidthMbps                                                      *int
 	ClientIPv6                                                         *bool
+	NodeResolver                                                       *bool
 }
 
 // UpdateNode applies the patch and returns the new row. ErrConflict on a name clash.
@@ -210,6 +229,9 @@ func (s *Store) UpdateNode(ctx context.Context, id string, p NodePatch) (NodeRow
 	}
 	if p.ClientIPv6 != nil {
 		add("client_ipv6", *p.ClientIPv6)
+	}
+	if p.NodeResolver != nil {
+		add("node_resolver", *p.NodeResolver)
 	}
 	if p.AwgBackend != nil {
 		// A backend chosen by hand ends the wish of an unfinished kernel-module build: it must not switch the node later.
@@ -363,12 +385,32 @@ func (s *Store) NodeFacts(ctx context.Context, id string) (NodeFactsRow, error) 
 		return NodeFactsRow{}, err
 	}
 	f.RAMTotal, f.DiskTotal = uint64(ram), uint64(disk)
-	var es []struct{ Protocol, Version string }
-	_ = json.Unmarshal([]byte(eng), &es)
-	for _, e := range es {
-		f.Engines = append(f.Engines, EngineRow{e.Protocol, e.Version})
-	}
+	f.Engines = engineRows(eng)
 	return f, nil
+}
+
+func engineRows(stored string) []EngineRow {
+	var es []EngineRow
+	_ = json.Unmarshal([]byte(stored), &es)
+	return es
+}
+
+// NodeEngines is what every node said of its engines in its last Hello, by node id.
+func (s *Store) NodeEngines(ctx context.Context) (map[string][]EngineRow, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT node_id, engines_json FROM node_facts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]EngineRow{}
+	for rows.Next() {
+		var id, stored string
+		if err := rows.Scan(&id, &stored); err != nil {
+			return nil, err
+		}
+		out[id] = engineRows(stored)
+	}
+	return out, rows.Err()
 }
 
 // NodeDisconnected records the end of the session that still owns the live row.
@@ -533,6 +575,10 @@ func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error 
 			WHERE node_id = ? AND state IN ('queued', 'running', 'cancel_requested')`, Args: []any{unix(now), id}},
 		// A retired node takes no inbounds any more: its parked AWG server keys are dead weight.
 		Stmt{Query: `DELETE FROM awg_retained_key WHERE node_id = ?`, Args: []any{id}},
+		// What its resolver last said goes too; the hourly counters go with the sweep.
+		Stmt{Query: `DELETE FROM node_resolver WHERE node_id = ?`, Args: []any{id}},
+		// A retired node mirrors no subscriptions any more (the node row stays, so the foreign key does not).
+		Stmt{Query: `DELETE FROM sub_mirror WHERE node_id = ?`, Args: []any{id}},
 		// The node's relays go with it, as the entry and as the exit (the node row stays, so the foreign keys do not).
 		Stmt{Query: `DELETE FROM relay WHERE via_node_id = ?1 OR inbound_id IN (SELECT id FROM inbound WHERE node_id = ?1)`, Args: []any{id}},
 		// Its inbounds go too: a retired node applies nothing, and an inbound left behind would block the deletion of its

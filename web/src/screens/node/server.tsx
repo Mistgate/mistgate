@@ -20,21 +20,31 @@ import { countryCodes } from "@/lib/countries";
 import { cx } from "@/lib/cx";
 import { debugListQuery, isLive } from "@/lib/debug-capture";
 import { useEdition } from "@/lib/edition";
+import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { osRows, useOsUpdates } from "@/lib/os-updates";
 import { doctorQuery } from "@/lib/health";
+import { nodeQuery } from "@/lib/queries";
+import { protocolName } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 import { useIsOwner, useOlderNodes } from "@/lib/updates";
 import { CodeBlock } from "@/screens/integrations/parts";
+import { useMoveToRussia } from "@/screens/dns/resolver-switch";
 import { Glyph } from "@/screens/overview-parts";
+import { protocolLabel } from "@/screens/profiles/dnstunnel";
+import { agentTag, engineText } from "@/screens/profiles/engine";
+import { kindOf, PK } from "@/screens/profiles/pf-bits";
+import { useTx } from "@/screens/users/t";
+import { G } from "@/screens/users/user-bits";
+import "@/screens/profiles/profiles.css";
 import { AwgBackendCard } from "./awg-backend";
 import { MeasureButton, MeasureResult, useBandwidthMeasure } from "./bandwidth-measure";
 import { ChannelLastLine, ChannelMeasureButton, ChannelMeasureDialog, useChannelMeasure } from "./channel-measure";
 import { DebugCaptureCard } from "./debug-capture";
 import { DecoyCard } from "./decoy";
 import { GuardCard, guardNeedsLook } from "./guard";
-import { useNodeForm, useSaveSection } from "./node-form";
+import { useNodeForm, useSavedFlash, useSaveNode, useSaveSection } from "./node-form";
 import { OsCard } from "./os-card";
 import { useRelaysOf } from "./relays";
 import { Facts, SvCard, SvHead, SvRow, SvSave, SvStep } from "./server-parts";
@@ -101,6 +111,7 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
   // retired while offline: shown here, not in the retire dialog, which goes once the node reads as retired
   const [unreached, setUnreached] = useState(false);
   const form = useServerForm(data);
+  const timeouts = useTimeouts(data);
 
   // what the menu says about the system and the recording: the same queries the cards read, so no second poll
   const lacking = edition.off("os_updates");
@@ -134,7 +145,7 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
       <div className="sv-main" key={open}>
         {open === "node" && <NodeSection data={data} owner={owner} form={form} />}
         {open === "ch" && <ChannelSection data={data} form={form} />}
-        {open === "ag" && <AgentSections data={data} owner={owner} form={form} />}
+        {open === "ag" && <AgentSections data={data} owner={owner} form={timeouts} />}
         {open === "ssh" && <SSHAccessCard nodeId={node.id} attach={retired ? undefined : { name: node.name, address: node.address }} />}
         {open === "guard" && !retired && <GuardCard nodeId={node.id} nodeName={node.name} />}
         {open === "site" && !retired && <DecoyCard node={node} />}
@@ -143,6 +154,7 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
           <>
             {!retired && <OsCard nodeId={node.id} />}
             <HostPanel data={data} />
+            <EnginesCard data={data} />
           </>
         )}
         {open === "dbg" && !retired && <DebugCaptureCard node={node} />}
@@ -156,7 +168,6 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
 // the fields of the node's three forms: what each Save sends and each Cancel puts back
 const nodeFields = ["name", "address", "country", "location", "publicLabel", "provider", "notes"] as const;
 const channelFields = ["bandwidth"] as const;
-const agentFields = ["liveness", "apply", "dial"] as const;
 
 /** The state of the three forms of the Server tab: it lives above the menu, so a half-typed field survives a look at another section. */
 function useServerForm(data: Plain<GetNodeResponse>) {
@@ -171,10 +182,16 @@ function useServerForm(data: Plain<GetNodeResponse>) {
     provider: node.provider,
     bandwidth: node.bandwidthMbps ? String(node.bandwidthMbps) : "",
     notes: data.notes,
+  }));
+}
+
+/** The agent link's timeouts, apart from the rest: they go as one message, so what is shown is what Save sends. */
+function useTimeouts(data: Plain<GetNodeResponse>) {
+  return useEdits<Record<TimeoutKey, number>>({
     liveness: data.timeouts?.livenessTimeoutS || timeoutDefs.liveness.def,
     apply: data.timeouts?.applyTimeoutS || timeoutDefs.apply.def,
     dial: data.timeouts?.dialTimeoutS || timeoutDefs.dial.def,
-  }));
+  });
 }
 type Form = ReturnType<typeof useServerForm>;
 
@@ -200,7 +217,8 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
 
   const nameError = namePattern.test(f.name) ? undefined : t("node.add.nameError");
   const addressError = addressPattern.test(f.address.trim()) ? undefined : t("node.add.addressError");
-  const sec = useSaveSection(node.id, form, nodeFields, () => ({
+  const move = useMoveToRussia({ name: node.name, owner, confirm: () => sec.saveWith({ nodeResolverCountryConfirmed: true }) });
+  const fields = () => ({
     name: changed("name") ? f.name : undefined,
     address: changed("address") ? f.address.trim() : undefined,
     countryCode: changed("country") ? (f.country === none ? "" : f.country) : undefined,
@@ -208,7 +226,8 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
     publicLabel: changed("publicLabel") ? f.publicLabel.trim() : undefined,
     provider: changed("provider") ? f.provider.trim() : undefined,
     notes: changed("notes") ? f.notes : undefined,
-  }));
+  });
+  const sec = useSaveSection(node.id, form, nodeFields, fields, move.refused);
 
   return (
     <SvCard data-shot="node-public-label" aria-label={t("np.sv.nav.node")}>
@@ -251,6 +270,7 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
         <TextArea className="wide" label={t("node.settings.notes")} value={f.notes} onChange={(e) => set("notes", e.target.value)} placeholder={t("node.settings.notesPh")} maxLength={500} rows={2} />
       </div>
       <SvSave dirty={sec.dirty} saved={sec.saved} busy={sec.busy} invalid={!!nameError || !!addressError} onCancel={sec.cancel} onSave={sec.save} />
+      {move.dialog}
     </SvCard>
   );
 }
@@ -338,17 +358,31 @@ function ChannelSection({ data, form }: { data: Plain<GetNodeResponse>; form: Fo
 }
 
 /** The agent (its version, what an old one cannot do, a new install command) and the link to it (how long the panel waits). */
-function AgentSections({ data, owner, form }: { data: Plain<GetNodeResponse>; owner: boolean; form: Form }) {
+function AgentSections({ data, owner, form }: { data: Plain<GetNodeResponse>; owner: boolean; form: ReturnType<typeof useTimeouts> }) {
   const t = useT();
   const addNode = useAddNode();
   const node = data.node!;
   const retired = node.status === NodeStatus.RETIRED;
   const older = useOlderNodes().has(node.id);
-  const { f, set } = form;
-  const sec = useSaveSection(node.id, form, agentFields, () => {
+  const f = form.value;
+  const set = (k: TimeoutKey, v: number) => form.set({ [k]: v });
+  const qc = useQueryClient();
+  const [saved, flash] = useSavedFlash();
+  const wire = () => {
     const tv = (k: TimeoutKey) => (f[k] === timeoutDefs[k].def ? 0 : f[k]); // the default is stored as "0 = default"
-    return { timeouts: { livenessTimeoutS: tv("liveness"), applyTimeoutS: tv("apply"), dialTimeoutS: tv("dial") } };
-  });
+    return { livenessTimeoutS: tv("liveness"), applyTimeoutS: tv("apply"), dialTimeoutS: tv("dial") };
+  };
+  const save = useSaveNode(node.id, () => ({ timeouts: wire() }));
+  const submit = () => {
+    const sent = wire();
+    void form
+      .send(form.edits, async () => {
+        await save.mutateAsync();
+        // what was saved is what the node has, whether or not reading it again works
+        qc.setQueryData(nodeQuery(node.id).queryKey, (old) => old && { ...old, timeouts: { ...old.timeouts, ...sent } as never });
+      })
+      .then(flash, () => {}); // useSaveNode has said why
+  };
   const steppers: { key: TimeoutKey; label: string; hint: string }[] = [
     { key: "liveness", label: t("node.settings.liveness"), hint: t("node.settings.livenessHint") },
     { key: "apply", label: t("node.settings.apply"), hint: t("node.settings.applyHint") },
@@ -408,13 +442,13 @@ function AgentSections({ data, owner, form }: { data: Plain<GetNodeResponse>; ow
             </SvRow>
           );
         })}
-        <SvSave dirty={sec.dirty} saved={sec.saved} busy={sec.busy} onCancel={sec.cancel} onSave={sec.save} />
+        <SvSave dirty={form.dirty} saved={saved} busy={save.isPending} onCancel={form.reset} onSave={submit} />
       </SvCard>
     </>
   );
 }
 
-/** What the agent reported about the machine, and the engines it runs. */
+/** What the agent reported about the machine. */
 function HostPanel({ data }: { data: Plain<GetNodeResponse> }) {
   const t = useT();
   const fmt = useFmt();
@@ -438,16 +472,43 @@ function HostPanel({ data }: { data: Plain<GetNodeResponse> }) {
     <SvCard aria-label={t("node.server.host")}>
       <SvHead title={t("node.server.host")} hint={t("np.sv.host.hint")} />
       {facts.length === 0 ? <p className="sv-note !border-t-0 !pt-0">{t("node.factsNone")}</p> : <Facts className="sv-facts sv-host" items={facts} />}
-      {f && f.engines.length > 0 && (
-        <div className="sv-eng">
-          <span>{t("node.f.engines")}</span>
-          {f.engines.map((e) => (
-            <span key={e} className="tag">
-              {e}
-            </span>
-          ))}
-        </div>
-      )}
+    </SvCard>
+  );
+}
+
+const RESOLVER = "resolver";
+// the order of the board: what people connect by, then the node's own resolver
+const engineOrder = ["hysteria2", "vless", "awg", "mist", "trusttunnel", "mtproto", "dnstunnel"];
+const engineRank = (id: string) => (engineOrder.includes(id) ? engineOrder.indexOf(id) : id === RESOLVER ? engineOrder.length + 1 : engineOrder.length);
+
+/** What the node runs each protocol with. It all comes inside the node's own program, so there is nothing to update here but the node. */
+function EnginesCard({ data }: { data: Plain<GetNodeResponse> }) {
+  const t = useTx();
+  const engines = data.facts?.engineVersions ?? [];
+  if (engines.length === 0) return null;
+  const agent = data.node!.agentVersion;
+  return (
+    <SvCard aria-label={t("node.f.engines")}>
+      <SvHead title={t("node.f.engines")} hint={agent ? t("pf.v.hint", { v: agentTag(agent) }) : t("pf.v.hintBare")} />
+      <dl className="sv-eng">
+        {[...engines]
+          .sort((a, b) => engineRank(a.protocol) - engineRank(b.protocol))
+          .map((e) => {
+            const kind = kindOf(e.protocol);
+            const own = e.protocol === RESOLVER;
+            return (
+              <div key={e.protocol}>
+                <dt>
+                  <G d={own ? "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.5l2.5 2.5 4.5-5.5" : PK[kind].d} size={16} stroke={1.75} className={cx("pv-t", own ? "vl" : kind)} />
+                  {own ? t("pf.v.resolver") : protocolLabel(e.protocol, protocolName(e.protocol), t)}
+                </dt>
+                <dd>
+                  <bdi>{engineText(e.protocol, e, t, { agent, short: true, idle: true })}</bdi>
+                </dd>
+              </div>
+            );
+          })}
+      </dl>
     </SvCard>
   );
 }

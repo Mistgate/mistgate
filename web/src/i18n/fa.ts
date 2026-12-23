@@ -55,9 +55,13 @@ import { fa as aspageFa } from "./aspage";
 import { fa as nodeshareFa } from "./nodeshare";
 import { fa as channelFa } from "./channel";
 import { fa as countrynowFa } from "./countrynow";
+import { fa as dnspageFa } from "./dnspage";
 import { fa as sniFa } from "./sni";
 import { fa as peoplenotifyFa } from "./peoplenotify";
 import { fa as guardFa } from "./guard";
+import { fa as nodepresetFa } from "./nodepreset";
+import { fa as resolverFa } from "./resolver";
+import { fa as adblockFa } from "./adblock";
 import { fa as overviewFa } from "./overview";
 import { fa as windowsFa } from "./windows";
 import { fa as nodepageFa } from "./nodepage";
@@ -71,6 +75,7 @@ import { fa as usersextraFa } from "./usersextra";
 import { fa as decoysitesFa } from "./decoysites";
 import { fa as planwordsFa } from "./planwords";
 import { fa as profilespageFa } from "./profilespage";
+import { fa as profileversionsFa } from "./profileversions";
 import { fa as healthpageFa } from "./healthpage";
 import { fa as reachpageFa } from "./reachpage";
 import { fa as updatespageFa } from "./updatespage";
@@ -278,9 +283,17 @@ const core: CoreMessages = {
   "err.stale_version": "پروفایل در زبانهٔ دیگری تغییر کرده. صفحه را دوباره بارگذاری کن.",
   "err.stale_inbound": "تنظیمات این سرور همین چند لحظه پیش جای دیگری تغییر کرد. فهرست تازه شد: آن را بررسی کن و تغییر را دوباره انجام بده.",
   "err.stale_user": "این کاربر همین چند لحظه پیش جای دیگری تغییر کرد (خاموش، تمدید یا ویرایش شد). صفحه را دوباره بارگذاری کن، کاربر را بررسی کن و تغییر را دوباره انجام بده.",
+  "err.resolver_rule_invalid": "{domain} نام سایت نیست. مثلاً example.com بنویس.",
+  "err.resolver_rules_too_many": "در هر فهرست حداکثر ۱۰۰۰ سایت جا می‌گیرد.",
+  "err.resolver_rules_stale": "قوانین جای دیگری تغییر کرده. صفحه را دوباره بارگذاری کن.",
+  "err.adblock_retry_too_soon": "همین چند لحظه پیش دوباره برای فهرست‌ها تلاش شد. یک دقیقه صبر کن.",
+  "err.adblock_domain_invalid": "این نام سایت نیست. مثلاً example.com بنویس.",
+  "err.adblock_list_not_ready": "هنوز هیچ فهرستی دانلود نشده است.",
+  "err.adblock_check_busy": "بررسی دیگری در جریان است. کمی بعد دوباره تلاش کن.",
   "err.node_offline": "نود متصل نیست. وقتی ایجنتش برگشت دوباره تلاش کن.",
   "err.agent_too_old": "ایجنت این نود برای این کار خیلی قدیمی است. در صفحهٔ «به‌روزرسانی‌ها» به‌روزش کن.",
   "err.node_retired": "این نود از رده خارج شده است.",
+  "err.node_resolver_country_unconfirmed": "این نود در روسیه است: تأیید کن که می‌خواهی ریزالور آن را روشن کنی.",
   "err.sub_address_missing": "نشانی اشتراک هنوز آماده نیست. «تنظیمات ← دامنه‌ها» را بررسی کن.",
   "err.preset_is_default": "این پیش‌تنظیم پیش‌فرض است. اول یکی دیگر را پیش‌فرض کن.",
   "err.preset_builtin": "پیش‌تنظیم داخلی را نمی‌شود حذف کرد.",
@@ -333,4 +346,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "گواهی Let’s Encrypt برای نشانی IP هنوز در دسترس نیست: دامنه یا گواهی خودامضا را انتخاب کن",
 };
 
-export const fa: Messages = { ...core, ...opsFa, ...usersFa, ...securityFa, ...profilesFa, ...subsFa, ...healthFa, ...updatesFa, ...awgFa, ...warpFa, ...integrationsFa, ...telegramFa, ...portsFa, ...editionFa, ...checksFa, ...decoyFa, ...bulkFa, ...countryFa, ...probesFa, ...connectionsFa, ...journalFa, ...relayFa, ...waysFa, ...tgproxyFa, ...clientcompatFa, ...protocolsFa, ...aiFa, ...graphFa, ...waysgraphFa, ...fleetmapFa, ...observabilityFa, ...debugFa, ...resourcesFa, ...tasksFa, ...followupFa, ...osupdatesFa, ...fleetuiFa, ...clientlogsFa, ...trusttunnelFa, ...dnstunnelFa, ...mistFa,...tcpshareFa, ...subhostFa, ...shellFa, ...overviewFa, ...nodesviewFa, ...windowsFa, ...nodepageFa, ...userslistFa, ...userspageFa, ...usersgroupFa, ...usersextraFa, ...decoysitesFa, ...planwordsFa, ...nodeswaysFa, ...nodewaysFa, ...profilespageFa, ...healthpageFa, ...reachpageFa, ...profilesrvFa, ...profilenewFa, ...subspnFa, ...subshxFa, ...subsrtFa, ...subsdnsFa, ...updatespageFa, ...settingspageFa, ...aipageFa, ...igpageFa, ...igregFa, ...aspageFa, ...nodeshareFa, ...channelFa, ...countrynowFa, ...sniFa, ...peoplenotifyFa, ...guardFa };
+export const fa: Messages = { ...core, ...opsFa, ...usersFa, ...securityFa, ...profilesFa, ...subsFa, ...healthFa, ...updatesFa, ...awgFa, ...warpFa, ...integrationsFa, ...telegramFa, ...portsFa, ...editionFa, ...checksFa, ...decoyFa, ...bulkFa, ...countryFa, ...probesFa, ...connectionsFa, ...journalFa, ...relayFa, ...waysFa, ...tgproxyFa, ...clientcompatFa, ...protocolsFa, ...aiFa, ...graphFa, ...waysgraphFa, ...fleetmapFa, ...observabilityFa, ...debugFa, ...resourcesFa, ...tasksFa, ...followupFa, ...osupdatesFa, ...fleetuiFa, ...clientlogsFa, ...trusttunnelFa, ...dnstunnelFa, ...mistFa,...tcpshareFa, ...subhostFa, ...shellFa, ...overviewFa, ...nodesviewFa, ...windowsFa, ...nodepageFa, ...userslistFa, ...userspageFa, ...usersgroupFa, ...usersextraFa, ...decoysitesFa, ...planwordsFa, ...nodeswaysFa, ...nodewaysFa, ...profilespageFa, ...profileversionsFa, ...healthpageFa, ...reachpageFa, ...profilesrvFa, ...profilenewFa, ...subspnFa, ...subshxFa, ...subsrtFa, ...subsdnsFa, ...updatespageFa, ...settingspageFa, ...aipageFa, ...igpageFa, ...igregFa, ...aspageFa, ...nodeshareFa, ...channelFa, ...countrynowFa, ...sniFa, ...peoplenotifyFa, ...guardFa, ...dnspageFa, ...resolverFa, ...nodepresetFa, ...adblockFa };

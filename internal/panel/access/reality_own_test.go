@@ -1,6 +1,7 @@
 package access
 
 import (
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -74,5 +75,26 @@ func TestTargetOfTheNodeIsNotTheFleetsOwn(t *testing.T) {
 	}
 	if err := update(de1.Id, ""); err != nil {
 		t.Errorf("reset: %v", err)
+	}
+}
+
+// OwnHosts is what the ad block list never blocks. The list is built again whenever the answer differs from the last one,
+// so the same fleet must give the same answer, in order.
+func TestOwnHostsAreSortedAndStable(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"nl1", "de1", "fi1", "at1"} {
+		e.node("nod_"+n, n, n+".example.com", "active")
+	}
+	e.node("nod_old", "old1", "old.example.com", "retired")
+	if err := e.st.SetSubMirror(e.ctx, "nod_nl1", "mirror.example.com", e.clock); err != nil {
+		t.Fatal(err)
+	}
+	e.s.cfg.OwnHosts = []string{"https://panel.example.com/admin/", "agent.example.com", "192.0.2.50:8443", ""}
+	want := []string{"192.0.2.50", "agent.example.com", "at1.example.com", "de1.example.com", "fi1.example.com", "mirror.example.com", "nl1.example.com",
+		"panel.example.com", "sub.example.com"}
+	for range 10 { // a map's order changes from one call to the next
+		if got := must(e.s.OwnHosts(e.ctx)); !slices.Equal(got, want) {
+			t.Fatalf("own hosts = %q, want %q", got, want)
+		}
 	}
 }

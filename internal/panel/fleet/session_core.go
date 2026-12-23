@@ -35,6 +35,16 @@ const (
 // maxCertLife bounds the expiry an agent may report: the self-signed certificates the panel makes live 10 years.
 const maxCertLife = 11 * 365 * 24 * time.Hour
 
+// maxClockAhead is how far ahead of the panel's clock a moment a node reports as past (its boot, its build) may be.
+const maxClockAhead = 24 * time.Hour
+
+// subMirrorBatchBytes bounds the records of one SubMirrorRecords message (one larger record goes alone), and
+// subMirrorEvery how often a session is answered: a node must not make the panel read that much with every frame.
+const (
+	subMirrorBatchBytes = 256 << 10
+	subMirrorEvery      = time.Second
+)
+
 // SessionState is the compact connection protocol state. The live admin view is stored in node_live.
 type SessionState struct {
 	Version         uint8     `json:"v"`
@@ -55,6 +65,7 @@ type SessionState struct {
 	EventTokenAt           time.Time                 `json:"evta,omitzero"`
 	ReliableEventTokens    uint16                    `json:"revt,omitempty"`
 	ReliableEventTokenAt   time.Time                 `json:"revta,omitzero"`
+	SubMirrorAt            time.Time                 `json:"sma,omitzero"` // the last SubMirrorSync that was taken
 	DroppedEvents          uint64                    `json:"evd,omitempty"`
 	DroppedEventLogAt      time.Time                 `json:"evdl,omitzero"`
 	AckPending             uint64                    `json:"p,omitempty"`
@@ -63,6 +74,8 @@ type SessionState struct {
 	LastReject             time.Time                 `json:"r,omitzero"`
 	StatsBudgetLeftNanos   int64                     `json:"sbl,omitempty"`
 	StatsBudgetAt          time.Time                 `json:"sba,omitzero"`
+	FrameTokens            int                       `json:"ft,omitempty"` // the edge's frame budget (linkCall.frame);
+	FrameAt                time.Time                 `json:"fta,omitzero"` // the VPS keeps its own in the session loop
 	LastSeenAt             time.Time                 `json:"v_at,omitzero"`
 	SentRevision           uint64                    `json:"q,omitempty"`
 	SentStateHash          string                    `json:"sh,omitempty"`
@@ -323,7 +336,7 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	if h.NodeId != "" && h.NodeId != tr.state.NodeID {
 		c.f.log.Warn("hello names another node than the certificate", "code", "node_identity_mismatch", "cert_node", tr.state.NodeID)
 	}
-	info := helloInfo(h, c.f.cfg.Remote == nil)
+	info := helloInfo(h, c.f.cfg.Remote == nil, event.At)
 	prev, acked, err := c.f.st.NodeHello(ctx, tr.state.NodeID, tr.state.OwnerGeneration, info, event.At)
 	if errors.Is(err, store.ErrNodeRetired) {
 		tr.Close = &SessionClose{Class: CloseFailedPrecondition, Reason: "node retired"}
@@ -374,7 +387,12 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	if !slices.Equal(prev.AgentCaps, info.Caps) {
 		c.f.controlRelaysForNode(ctx, tr.state.NodeID)
 	}
-	settings := c.f.nodeSettings(node, info.Caps)
+	settings, err := c.f.settingsFor(ctx, node, info.Caps)
+	if err != nil {
+		c.f.log.Error("hello", "code", "node_settings_failed", "node", tr.state.NodeID, "err", err)
+		tr.Close = &SessionClose{Class: CloseInternal, Reason: "internal error"}
+		return nil
+	}
 	tr.state.OsStatusEnabled = settings.GetOsStatus()
 	tr.state.SentSettingsHash = settingsSig(settings)
 	tr.state.SentSubHostMoveReceipt = subHostMoveReceipt(settings)
@@ -549,6 +567,8 @@ func (c *SessionCore) agentFrame(ctx context.Context, tr *coreTransition, event 
 		if tr.state.OsStatusEnabled {
 			c.f.recordOsStatus(ctx, tr.state.NodeID, m.GetOsStatus(), event.At)
 		}
+	case m.GetSubMirrorSync() != nil:
+		c.subMirrorSync(ctx, tr, m.GetSubMirrorSync().HaveSeq, event.At)
 	case m.GetUpdateProgress() != nil:
 		if u := c.f.updates(); u != nil {
 			if err := u.RecordProgress(ctx, tr.state.NodeID, m.GetUpdateProgress()); err != nil {
@@ -556,6 +576,27 @@ func (c *SessionCore) agentFrame(ctx context.Context, tr *coreTransition, event 
 			}
 		}
 	}
+}
+
+// subMirrorSync answers a mirror node with the records after the one it has; nothing new is no answer at all. An early
+// question is ignored: the node asks again.
+func (c *SessionCore) subMirrorSync(ctx context.Context, tr *coreTransition, have uint64, now time.Time) {
+	if !store.CapabilityPresent(tr.state.AgentCaps, agentcap.SubMirror) || now.Sub(tr.state.SubMirrorAt) < subMirrorEvery {
+		return
+	}
+	tr.state.SubMirrorAt = now
+	batch, err := c.f.st.SubMirrorRecordsAfter(ctx, tr.state.NodeID, have, subMirrorBatchBytes)
+	if err != nil {
+		c.f.log.Warn("read mirror records", "code", "sub_mirror_read_failed", "node", tr.state.NodeID, "err", err)
+		return
+	}
+	if !batch.Reset && batch.LastSeq == 0 {
+		return
+	}
+	tr.Frames = append(tr.Frames, &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_SubMirrorRecords{
+		SubMirrorRecords: &agentv1.SubMirrorRecords{AfterSeq: have, Records: batch.Records, LastSeq: batch.LastSeq,
+			More: batch.More, Reset_: batch.Reset},
+	}})
 }
 
 func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64, st *agentv1.StatsBatch, now time.Time) {
@@ -594,6 +635,9 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	in.Certs = certStats(st, now)
 	in.Keys = keyStats(st)
 	in.Host = hostSample(st, stale)
+	if st.ResolverCounters != nil && store.CapabilityPresent(tr.state.AgentCaps, agentcap.NodeResolverStandby) {
+		in.Resolver = resolverCounts(st)
+	}
 	out, err := c.f.st.IngestStats(ctx, in)
 	if projectionTooLarge {
 		c.f.warnOversizedLiveProjection(projectionState.NodeID)
@@ -628,6 +672,8 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	if !out.Duplicate {
 		budget.spend(g.creditedSpan)
 		c.l3Stats(ctx, tr.state, st, out.InboundIDs, now)
+		c.resolverStats(ctx, tr.state, st, now)
+		c.subMirrorStats(ctx, tr.state, st, now)
 		c.f.recordBridgeReports(ctx, tr.state.NodeID, st.Bridges, now)
 		c.f.recordSharedPorts(ctx, tr.state.NodeID, st.SharedPorts, now)
 		c.f.recordSubHost(tr.state.NodeID, st.GetSubHost())
@@ -1016,12 +1062,13 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 		c.dropAgentEvent(tr, seq, now)
 		return
 	}
-	if store.IsPanelEventCode(ev.Code) {
+	code := clipText(ev.Code, 64) // cleaned first: every comparison below is with the code that is stored
+	if store.IsPanelEventCode(code) {
 		c.dropAgentEvent(tr, seq, now)
 		return
 	}
 	t := time.Unix(ev.TimeUnix, 0).UTC()
-	if ev.TimeUnix <= 0 || t.After(now.Add(maxFuture)) || ev.Code == "update_committed" || osJobEventCode(ev.Code) {
+	if ev.TimeUnix <= 0 || t.After(now.Add(maxFuture)) || code == "update_committed" || osJobEventCode(code) {
 		// update_committed and the events of an OS job: the panel compares them with when it sent the command, so a node clock
 		// behind (or ahead, after the reboot) must not hide one
 		t = now
@@ -1030,11 +1077,10 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 	if sev < 1 || sev > 3 {
 		sev = 1
 	}
-	code := ev.Code
 	if code == "" {
 		code = "agent_event"
 	}
-	row := store.EventRow{Time: t, Severity: sev, Code: store.Clip(code, 64), InboundID: store.Clip(ev.InboundId, 64)}
+	row := store.EventRow{Time: t, Severity: sev, Code: code, InboundID: clipText(ev.InboundId, 64)}
 	if row.Code == "torrent_attempt" {
 		row.Params = map[string]string{}
 		if userID := store.Clip(ev.Params["user_id"], 256); userID != "" {
@@ -1055,7 +1101,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 		}
 		for _, k := range []string{"protocol", "torrent_protocol"} {
 			if v := ev.Params[k]; v != "" {
-				row.Params[k] = store.Clip(v, 256)
+				row.Params[k] = clipText(v, 256)
 			}
 		}
 		// What matched and the destination port, in the shape they have and nothing else: a value that could hold an
@@ -1072,7 +1118,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 			if len(row.Params) == maxEventParam {
 				break
 			}
-			row.Params[store.Clip(k, 64)] = store.Clip(v, 256)
+			row.Params[clipText(k, 64)] = store.CleanClip(v, 256)
 		}
 	}
 	dup, overLimit, err := c.f.st.IngestEventBounded(ctx, tr.state.NodeID, tr.state.InstanceID, seq, now, row)
@@ -1097,7 +1143,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 	if seq != 0 {
 		markCoreAck(tr, seq, now)
 	}
-	if ev.Code == eventWarpAttention {
+	if code == eventWarpAttention {
 		reason := store.Clip(ev.Params["reason"], 64)
 		c.warpAttention(ctx, tr, reason, now)
 	}
@@ -1135,7 +1181,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 		c.requestDesiredPreparation(tr)
 		return nil
 	case agentv1.ApplyStatus_APPLY_STATUS_REJECTED:
-		c.f.event(ctx, 3, "apply_rejected", tr.state.NodeID, map[string]string{"revision": fmt.Sprint(r.Revision), "error": store.Clip(r.Error, 256)})
+		c.f.event(ctx, 3, "apply_rejected", tr.state.NodeID, map[string]string{"revision": fmt.Sprint(r.Revision), "error": store.CleanClip(r.Error, 256)})
 		return nil
 	case agentv1.ApplyStatus_APPLY_STATUS_APPLIED, agentv1.ApplyStatus_APPLY_STATUS_PARTIAL:
 	default:
@@ -1143,7 +1189,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 	}
 	var in []store.InboundApplied
 	for _, ir := range r.Inbounds {
-		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: store.Clip(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
+		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: store.CleanClip(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
 		if ir.CertPinSha256 != "" {
 			if pin, ok := protocols.NormalizePin(ir.CertPinSha256); ok {
 				ia.CertPin = pin
@@ -1151,7 +1197,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 				c.f.log.Warn("node reported a malformed certificate pin, ignored", "code", "invalid_certificate_pin", "node", tr.state.NodeID, "inbound", ir.InboundId)
 			}
 		}
-		if ir.CertNotAfterUnix > 0 {
+		if ir.CertNotAfterUnix > 0 && ir.CertNotAfterUnix <= now.Add(maxCertLife).Unix() { // the bound of certStats
 			ia.CertNotAfter = time.Unix(ir.CertNotAfterUnix, 0).UTC()
 		}
 		in = append(in, ia)
@@ -1322,7 +1368,10 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 		return errors.New("prepared desired state has no node state")
 	}
 	state.LivenessNanos = int64(time.Duration(node.LivenessTimeoutS) * c.f.unit)
-	settings := c.f.nodeSettings(node, node.AgentCaps)
+	settings, err := c.f.settingsFor(ctx, node, node.AgentCaps)
+	if err != nil {
+		return err
+	}
 	state.OsStatusEnabled = settings.GetOsStatus()
 	sig := settingsSig(settings)
 	digest := prepared.digest
@@ -1548,8 +1597,8 @@ func (c *SessionCore) l3Stats(ctx context.Context, state *SessionState, st *agen
 			state.L3.AWG = map[string]l3HealthMemo{}
 		}
 		awg := proto.Clone(h.Awg).(*agentv1.AwgHealth)
-		awg.Backend = store.Clip(awg.Backend, 32)
-		awg.BackendVersion = store.Clip(awg.BackendVersion, 128)
+		awg.Backend = clipText(awg.Backend, 32)
+		awg.BackendVersion = clipText(awg.BackendVersion, 128)
 		m := state.L3.AWG[h.InboundId]
 		if !m.due(l3ReportHash(awg), now, false) {
 			continue
@@ -1595,16 +1644,16 @@ func clipWarpHealth(h *agentv1.WarpHealth) {
 	if h == nil {
 		return
 	}
-	h.Backend = store.Clip(h.Backend, 32)
-	h.Endpoint = store.Clip(h.Endpoint, 64)
-	h.WarpFlag = store.Clip(h.WarpFlag, 16)
-	h.Colo = store.Clip(h.Colo, 16)
-	h.LastError = store.Clip(h.LastError, 128)
+	h.Backend = clipText(h.Backend, 32)
+	h.Endpoint = clipText(h.Endpoint, 64)
+	h.WarpFlag = clipText(h.WarpFlag, 16)
+	h.Colo = clipText(h.Colo, 16)
+	h.LastError = store.CleanClip(h.LastError, 128)
 	if h.ProbeCloudflare != nil {
-		h.ProbeCloudflare.FailureCode = store.Clip(h.ProbeCloudflare.FailureCode, 64)
+		h.ProbeCloudflare.FailureCode = clipText(h.ProbeCloudflare.FailureCode, 64)
 	}
 	if h.ProbeOther != nil {
-		h.ProbeOther.FailureCode = store.Clip(h.ProbeOther.FailureCode, 64)
+		h.ProbeOther.FailureCode = clipText(h.ProbeOther.FailureCode, 64)
 	}
 }
 

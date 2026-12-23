@@ -31,13 +31,15 @@ const (
 )
 
 var resolvConf = "/etc/resolv.conf"
-var magic = netip.MustParseAddr(dnsdefaults.NodeResolver)
+var magic, magicBlock = netip.MustParseAddr(dnsdefaults.NodeResolver), netip.MustParseAddr(dnsdefaults.NodeResolverBlock)
 
 type Resolver struct {
 	lmu        sync.Mutex
 	ls         map[netip.Prefix]*listener
 	servers    func() []string
-	on         func() bool // the owner's switch; asked for every session and query, nil = off
+	on         func() bool                                             // the owner's switch; asked for every session and query, nil = off
+	standby    func() bool                                             // the node is marked, a subscription may carry the resolver's address: switched off, it still forwards; nil = no
+	dial       func(context.Context, string, string) (net.Conn, error) // the network of the core; nil = the real one, tests replace it
 	cacheBytes int
 	idle       time.Duration // pipeIdle; tests shorten it
 	log        *slog.Logger
@@ -45,11 +47,17 @@ type Resolver struct {
 	mu         sync.Mutex
 	key        string
 	r          *core.Resolver
+	counted    time.Time // when the counters of r were last logged
+	// What Take returns next, how much of r's own counters is in it, and whether r is a standby core (health.go).
+	pending, folded core.Counters
+	standbyCore     bool
+	block           atomic.Pointer[core.Blocklist]
 }
 
-// New makes the resolver of a node. While on says false, Wrap hands everything to the egress it wraps and the sockets of
-// Listen answer nothing.
-func New(servers func() []string, on func() bool, log *slog.Logger) *Resolver {
+// New makes the resolver of a node. While on and standby both say false, Wrap hands everything to the egress it wraps and
+// the sockets of Listen answer nothing. On standby alone it only forwards: to servers, or to the fallback ones without
+// recursion, and it blocks nothing.
+func New(servers func() []string, on, standby func() bool, log *slog.Logger) *Resolver {
 	if servers == nil {
 		servers = func() []string { return nil }
 	}
@@ -57,7 +65,7 @@ func New(servers func() []string, on func() bool, log *slog.Logger) *Resolver {
 		log = slog.Default()
 	}
 	b, _ := os.ReadFile("/proc/meminfo")
-	return &Resolver{servers: servers, on: on, log: log, idle: pipeIdle, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
+	return &Resolver{servers: servers, on: on, standby: standby, log: log, idle: pipeIdle, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
 }
 func cacheSize(n uint64) int {
 	n /= 32
@@ -69,7 +77,9 @@ func cacheSize(n uint64) int {
 	}
 	return int(n)
 }
-func hostResolvers() []string {
+
+// HostResolvers are the addresses of the server's own resolver, from resolv.conf; nil when it names none.
+func HostResolvers() []string {
 	c, err := dns.ClientConfigFromFile(resolvConf)
 	if err != nil {
 		return nil
@@ -88,26 +98,53 @@ func options(servers, host []string, size int) core.Options {
 	if len(servers) > 0 {
 		o.Upstreams = append([]string(nil), servers...)
 	} else {
-		// DoH first: the DNS of the host's provider may forge answers about blocked sites.
-		o.Fallback = append([]string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query"}, host...)
+		// DoH first. Where it is cut, the same two in the clear, over TCP first. The DNS of the host is the last: its provider
+		// may forge answers about blocked sites.
+		o.Fallback = append([]string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query", "9.9.9.9", "1.1.1.1"}, host...)
 	}
 	return o
 }
-func (h *Resolver) current() *core.Resolver {
+func (h *Resolver) current() *core.Resolver { return h.coreFor(h.enabled()) }
+
+// coreFor is the core for the switch as the caller has read it, so that one read decides both the core and what a query
+// may block.
+func (h *Resolver) coreFor(on bool) *core.Resolver {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	servers := h.servers()
+	// Not just "off": a query that passed serves() before a switch-off must not build a standby core on an unmarked node.
+	standby := !on && h.standby != nil && h.standby()
 	key := strings.Join(servers, " ")
+	if standby {
+		key = "standby " + key
+	}
+	// A query that already runs keeps the core it began with.
 	if h.r == nil || h.key != key {
 		mode := "forward"
 		var host []string
 		if len(servers) == 0 {
 			mode = "recursion" // ponytail: host resolv.conf changes take effect at the next rebuild.
-			host = hostResolvers()
+			host = HostResolvers()
 		}
-		h.r = core.New(options(servers, host, h.cacheBytes))
+		if standby {
+			mode = "standby"
+		}
+		o := options(servers, host, h.cacheBytes)
+		o.NoRecursion, o.Dial = standby, h.dial
+		h.fold() // what the core before this one did
+		h.folded, h.standbyCore = core.Counters{}, standby
+		h.r = core.New(o)
 		h.key = key
+		h.counted = time.Now()
 		h.log.Info("resolver", "mode", mode, "servers", len(servers))
+	}
+	// Queries drive it, so an idle or switched off resolver logs nothing. Counts only: no name and no client.
+	if time.Since(h.counted) >= time.Hour && h.r.Stats().Queries > 0 { // the self check alone counts no query
+		h.counted = time.Now()
+		c := h.r.Stats()
+		h.log.Info("resolver counters since it was built", "queries", c.Queries, "hits", c.Hits, "stale", c.StaleServed,
+			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "blocked", c.Blocked, "busy", c.Busy, "recursions", c.Recursions, "fallbacks", c.Fallbacks, "forged", c.Forged,
+			"upstream_errors", c.UpstreamErrors, "breaker_trips", c.BreakerTrips, "panics", c.Panics)
 	}
 	return h.r
 }
@@ -128,12 +165,85 @@ func Version() string {
 }
 func (h *Resolver) client() string { return strconv.FormatUint(h.seq.Add(1), 36) }
 func (h *Resolver) enabled() bool  { return h.on != nil && h.on() }
-func isMagic(addr string) bool {
+
+// serves says whether the resolver's addresses are answered here: it is switched on, or on standby.
+func (h *Resolver) serves() bool { return h.enabled() || h.standby != nil && h.standby() }
+
+// SetBlocklist replaces the list of the names that are blocked for those who ask at the blocking address. nil blocks nothing.
+func (h *Resolver) SetBlocklist(l *core.Blocklist) { h.block.Store(l) }
+
+// ask answers one query. Until there is a list, the blocking address answers like the other one: ads are better than no
+// internet. On standby it answers like the other one as well.
+func (h *Resolver) ask(ctx context.Context, q []byte, client string, tcp, block bool) []byte {
+	on := h.enabled()
+	var l *core.Blocklist
+	if block && on {
+		l = h.block.Load()
+	}
+	return h.coreFor(on).ExchangeBlocking(ctx, q, client, tcp, l)
+}
+
+// Names looks host up for a connection whose app sent the name and not an address (egress.NameLookup). It counts in the same
+// limits as the person's own DNS queries, and blocks nothing. A standby resolver is not asked.
+func (h *Resolver) Names(host, user string) (ips []netip.Addr, known, on bool) {
+	if !h.enabled() {
+		return nil, false, false
+	}
+	client := "u:" + user // as in ForUser
+	if user == "" {
+		client = h.client()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second) // the core's turn of 1 s and answer of 5 s
+	defer cancel()
+	var answers [2]dns.Msg
+	var wg sync.WaitGroup
+	for i, typ := range []uint16{dns.TypeA, dns.TypeAAAA} {
+		answers[i].Rcode = dns.RcodeServerFailure
+		wg.Go(func() {
+			q := new(dns.Msg)
+			q.SetQuestion(dns.Fqdn(host), typ)
+			wire, err := q.Pack()
+			if err != nil {
+				return
+			}
+			var m dns.Msg
+			if m.Unpack(h.ask(ctx, wire, client, true, false)) == nil {
+				answers[i] = m
+			}
+		})
+	}
+	wg.Wait()
+	for _, m := range answers {
+		for _, rr := range m.Answer {
+			var ip net.IP
+			switch a := rr.(type) {
+			case *dns.A:
+				ip = a.A
+			case *dns.AAAA:
+				ip = a.AAAA
+			}
+			if a, ok := netip.AddrFromSlice(ip); ok {
+				ips = append(ips, a.Unmap())
+			}
+		}
+	}
+	a, b := answers[0].Rcode, answers[1].Rcode
+	// IPv6 addresses alone are not enough when the question about IPv4 failed: the exit may have no IPv6.
+	known = a == dns.RcodeNameError || b == dns.RcodeNameError || a == dns.RcodeSuccess && (b == dns.RcodeSuccess || len(ips) > 0)
+	return ips, known, true
+}
+
+// isMagic reports whether addr is one of the resolver's own, and whether it is the blocking one.
+func isMagic(addr string) (ours, block bool) {
 	if !strings.HasSuffix(addr, ":53") {
-		return false
+		return false, false
 	}
 	a, err := netip.ParseAddrPort(addr)
-	return err == nil && a.Addr().Unmap() == magic
+	if err != nil {
+		return false, false
+	}
+	block = a.Addr().Unmap() == magicBlock
+	return block || a.Addr().Unmap() == magic, block
 }
 
 type egressWrap struct {
@@ -146,10 +256,10 @@ func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e: e
 
 // ForUser makes all sessions of one person share the resolver's limits (see engine.ForUser).
 func (w *egressWrap) ForUser(id string) engine.Egress {
-	if !w.h.enabled() {
-		return w // off, a connection costs nothing more
+	if !w.h.serves() {
+		return engine.ForUser(w.e, id) // nothing of ours, but it may be switched on during the session, and names count per person
 	}
-	return &egressWrap{w.e, w.h, "u:" + id}
+	return &egressWrap{engine.ForUser(w.e, id), w.h, "u:" + id}
 }
 
 // client is the name a new session has in the resolver's limits.
@@ -160,26 +270,27 @@ func (w *egressWrap) client() string {
 	return w.h.client()
 }
 func (w *egressWrap) CheckUDP(addr string) error {
-	if isMagic(addr) && w.h.enabled() {
+	if ours, _ := isMagic(addr); ours && w.h.serves() {
 		return nil
 	}
 	return w.e.CheckUDP(addr)
 }
 func (w *egressWrap) TCP(addr string) (net.Conn, error) {
-	if !isMagic(addr) || !w.h.enabled() {
+	ours, block := isMagic(addr)
+	if !ours || !w.h.serves() {
 		return w.e.TCP(addr)
 	}
 	a, b := net.Pipe()
-	go w.h.servePipe(b, w.client())
+	go w.h.servePipe(b, w.client(), block)
 	return a, nil
 }
 func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
-	if !w.h.enabled() {
+	if !w.h.serves() {
 		return w.e.UDP(addr)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	u := &udpConn{h: w.h, eg: w.e, client: w.client(), ctx: ctx, cancel: cancel, answers: make(chan answer, sessionAnswers), slots: make(chan struct{}, sessionQueries), pkts: make(chan packet)}
-	if isMagic(addr) {
+	if ours, _ := isMagic(addr); ours {
 		u.magic = true
 	} else {
 		c, err := w.e.UDP(addr)
@@ -191,7 +302,7 @@ func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
 	}
 	return u, nil
 }
-func (h *Resolver) servePipe(c net.Conn, client string) {
+func (h *Resolver) servePipe(c net.Conn, client string, block bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	slots := make(chan struct{}, pipeQueries)
 	var wg sync.WaitGroup
@@ -210,15 +321,15 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 		if _, err := io.ReadFull(c, q); err != nil {
 			break
 		}
-		if !h.enabled() {
+		if !h.serves() {
 			break // switched off meanwhile
 		}
-		slots <- struct{}{} // a slot frees within the core's 5 s budget, so this wait is bounded
+		slots <- struct{}{} // a slot frees within the core's 6 s (a turn and the answer), so this wait is bounded
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			ans := h.current().ExchangeTCP(ctx, q, client)
+			ans := h.ask(ctx, q, client, true, block)
 			if len(ans) == 0 || len(ans) > 65535 {
 				return
 			}
@@ -311,7 +422,8 @@ func (u *udpConn) WriteTo(b []byte, addr string) (int, error) {
 	if u.ctx.Err() != nil {
 		return 0, net.ErrClosed
 	}
-	if !isMagic(addr) || !u.h.enabled() {
+	ours, block := isMagic(addr) // for each query: one session may ask at both addresses
+	if !ours || !u.h.serves() {
 		c, err := u.open(addr)
 		if err != nil {
 			return 0, err
@@ -337,7 +449,7 @@ func (u *udpConn) WriteTo(b []byte, addr string) (int, error) {
 	q := append([]byte(nil), b...)
 	go func() {
 		defer func() { <-u.slots }()
-		a := u.h.current().Exchange(u.ctx, q, u.client)
+		a := u.h.ask(u.ctx, q, u.client, false, block)
 		if len(a) > 0 {
 			select {
 			case u.answers <- answer{a, addr}:
@@ -358,7 +470,7 @@ func (u *udpConn) ReadFrom(b []byte) (int, string, error) {
 		default:
 		}
 		// ponytail: a read already blocked here holds a resolver answer until a socket packet arrives; mixing DNS on
-		// 192.0.2.53 into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
+		// the resolver's addresses into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
 		return c.ReadFrom(b)
 	}
 	select {

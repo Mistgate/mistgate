@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -53,6 +54,7 @@ func TestMissingNftIsSaidOnceAndWhenItIsBack(t *testing.T) {
 	h.panel.nextApply()
 
 	eventually(t, func() bool { return len(h.host.hops()) >= 5 }, "five sweeps with port hopping failing")
+	eventually(t, func() bool { return h.panel.hasEvent("nft_missing") }, "nft_missing event") // the sweeps do not wait until the panel has it
 	codes := h.panel.eventCodes()
 	if n := countCode(codes, "nft_missing"); n != 1 {
 		t.Fatalf("nft_missing was raised %d times, want once: %v", n, codes)
@@ -92,7 +94,8 @@ func TestOtherHopFailuresAreStillLogged(t *testing.T) {
 	h.panel.push(fullState(1, inb("inb_1", 20000, 29999, cred("crd_a"))))
 	h.panel.nextApply()
 	eventually(t, func() bool { return len(h.host.hops()) >= 3 }, "sweeps")
-	if h.panel.hasEvent("nft_missing") || !h.panel.hasEvent("hop_failed") || strings.Count(logs.String(), "port hopping not installed") < 2 {
+	eventually(t, func() bool { return h.panel.hasEvent("hop_failed") }, "hop_failed event")
+	if h.panel.hasEvent("nft_missing") || strings.Count(logs.String(), "port hopping not installed") < 2 {
 		t.Fatalf("events %v, log:\n%s", h.panel.eventCodes(), logs.String())
 	}
 }
@@ -124,10 +127,52 @@ func TestMissingNftOnTheTunnelFirewallIsSaidOnce(t *testing.T) {
 		return n
 	}
 	eventually(t, func() bool { return failures() >= 4 }, "four sweeps with the tunnel firewall failing")
+	eventually(t, func() bool { return x.panel.hasEvent("nft_missing") }, "nft_missing event")
 	if c := countCode(x.panel.eventCodes(), "nft_missing"); c != 1 {
 		t.Fatalf("nft_missing was raised %d times, want once: %v", c, x.panel.eventCodes())
 	}
 	if strings.Contains(logs.String(), "tunnel firewall not installed") || strings.Count(logs.String(), "nft is not installed on this server") != 1 {
 		t.Fatalf("the error line of every sweep is back:\n%s", logs.String())
+	}
+}
+
+// restoringHost is a host that can tell its tables were removed; gone and err are what the next look finds.
+type restoringHost struct {
+	*fakeHost
+	looks int
+	gone  []string
+	err   error
+}
+
+func (h *restoringHost) RestoreTables(context.Context) ([]string, error) {
+	h.looks++
+	return h.gone, h.err
+}
+
+// Every sweep looks for removed tables before anything else; what repeats is logged once.
+func TestSweepPutsRemovedTablesBack(t *testing.T) {
+	logs := &syncBuffer{}
+	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.Log = slog.New(slog.NewTextHandler(logs, nil)) }})
+	a := h.a
+	host := &restoringHost{fakeHost: h.host, gone: []string{"mistgate_awg"}, err: errors.New("nft: refused")}
+	a.host = host
+	a.handle(context.Background(), job{sweep: true})
+	a.handle(context.Background(), job{sweep: true})
+	if host.looks != 2 {
+		t.Fatalf("looked %d times in two sweeps", host.looks)
+	}
+	out := logs.String()
+	if n := strings.Count(out, "code=nft_tables_gone"); n != 1 || !strings.Contains(out, "mistgate_awg") {
+		t.Fatalf("a removal that goes on is logged once: %d\n%s", n, out)
+	}
+	if n := strings.Count(out, "code=nft_tables_restore_failed"); n != 1 {
+		t.Fatalf("the repeated failure was logged %d times:\n%s", n, out)
+	}
+	host.gone, host.err = nil, nil
+	a.handle(context.Background(), job{sweep: true})
+	host.gone = []string{"mistgate_awg"}
+	a.handle(context.Background(), job{sweep: true})
+	if n := strings.Count(logs.String(), "code=nft_tables_gone"); n != 2 {
+		t.Fatalf("a new removal is logged again: %d", n)
 	}
 }

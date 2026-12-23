@@ -9,9 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"runtime/debug"
 	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,6 +20,7 @@ import (
 	"github.com/xtls/xray-core/proxy"
 
 	agentpb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
@@ -134,31 +133,7 @@ func New(env engine.Env) (engine.Engine, error) {
 
 func (e *eng) Protocol() string { return Protocol }
 
-func (e *eng) Version() string {
-	version := "v26.11.9"
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, dep := range bi.Deps {
-			if dep.Path == "github.com/xtls/xray-core" && dep.Version != "" {
-				version = displayVersion(dep.Version)
-				break
-			}
-		}
-	}
-	return "xray-core " + version
-}
-
-// displayVersion turns the module version into the release name Xray uses: v1.260327.0 is v26.3.27. v26.11.9 has no module tag,
-// so go.mod names its commit (a pseudo-version).
-func displayVersion(v string) string {
-	if strings.HasSuffix(v, "-676eaf66f8f0") {
-		return "v26.11.9"
-	}
-	var date, patch int
-	if _, err := fmt.Sscanf(v, "v1.%d.%d", &date, &patch); err == nil && patch == 0 && date >= 250000 && !strings.Contains(v, "-") {
-		return fmt.Sprintf("v%d.%d.%d", date/10000, date/100%100, date%100)
-	}
-	return v
-}
+func (e *eng) Version() string { return "xray-core " + enginever.Xray }
 
 func (e *eng) Capabilities() engine.Capabilities {
 	return engine.Capabilities{RateLimitPerCred: true, RateLimitPerUser: true, HardExpiry: true}

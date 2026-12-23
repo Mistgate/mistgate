@@ -256,6 +256,14 @@ func TestSwitchToStrictRevokesTheSharedDevices(t *testing.T) {
 	if tell.n != 1 {
 		t.Errorf("notified %d times, want once (for the switch to strict)", tell.n)
 	}
+	// A format rule is part of what a mirror node is told.
+	set.Rules = append(set.Rules, &adminv1.ServeRule{UaContains: "newapp", Format: adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML})
+	for range 2 {
+		must(svc.UpdateSubscriptionSettings(admin, connect.NewRequest(&adminv1.UpdateSubscriptionSettingsRequest{Settings: set})))
+	}
+	if tell.n != 2 {
+		t.Errorf("notified %d times, want once more (for the new rule)", tell.n)
+	}
 }
 
 func TestPageSaysWhatThePersonMayDoWithTheirDevices(t *testing.T) {

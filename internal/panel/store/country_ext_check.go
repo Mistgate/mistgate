@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 )
 
@@ -18,24 +17,20 @@ type ExtCheckTime struct {
 	At             time.Time
 }
 
-// InsertExtChecks stores one set of rows in one statement. A row for the same node, source and second is replaced.
+// InsertExtChecks stores one set of rows in one batch. A row for the same node, source and second is replaced.
 func (s *Store) InsertExtChecks(ctx context.Context, rows []ExtCheck) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	values := make([]string, 0, len(rows))
-	args := make([]any, 0, len(rows)*5)
+	values := make([][]any, 0, len(rows))
 	for _, r := range rows {
-		values = append(values, "(?, ?, ?, ?, ?)")
 		detail := r.DetailJSON
 		if detail == "" {
 			detail = "{}"
 		}
-		args = append(args, r.NodeID, r.Source, unix(r.At), r.Verdict, detail)
+		values = append(values, []any{r.NodeID, r.Source, unix(r.At), r.Verdict, detail})
 	}
-	_, err := s.W.ExecContext(ctx, `INSERT OR REPLACE INTO country_ext_check
-		(node_id, source, at, verdict, detail_json) VALUES `+strings.Join(values, ", "), args...)
-	return err
+	return s.insertRows(ctx, `INSERT OR REPLACE INTO country_ext_check (node_id, source, at, verdict, detail_json)`, values)
 }
 
 // RecentExtChecks reads up to perNodeSource newest rows of every node and source, optionally limited to sources.

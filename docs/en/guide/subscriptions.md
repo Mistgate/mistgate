@@ -27,6 +27,8 @@ A fresh panel, before you change any rule:
 | AmneziaVPN | Nothing | It does not read the subscription at all: it takes a `vpn://` key from the person's page |
 | A browser | **Web page** | The person's page: instructions, a QR code, their traffic |
 
+The panel compresses its answer when the app accepts gzip. If an answer is still larger than about 12 KB, the panel notes it in the event feed on the Overview, at most once a day per person (event `subscription_large`): some mobile networks cut a connection to a foreign server after 16 KB, and setting up the secure connection takes a part of those. Such a person may be unable to refresh the subscription on mobile data.
+
 *Menu section*
 
 ## Tabs of the section
@@ -45,7 +47,6 @@ Every person has one subscription link. The same link gives a subscription app i
 | **Mihomo templates** | [Templates and headers](subscriptions/templates.md) |
 | **Routing** | [Templates and headers](subscriptions/templates.md) |
 | **User page** | [Below on this page](#the-user-page) |
-| **DNS** | [DNS](dns.md) |
 
 *Where to go*
 
@@ -98,7 +99,7 @@ Rules are saved as soon as you add, move or remove one. On **Names & texts**, **
 
 ## Who can do what
 
-Every admin can read these settings, including the Mihomo templates, and try a User-Agent or a template preview. The owner and helpers change them, except the Mihomo templates and the routing profiles, which only the owner changes. The DNS tab is described in [DNS](dns.md).
+Every admin can read these settings, including the Mihomo templates, and try a User-Agent or a template preview. The owner and helpers change them, except the Mihomo templates and the routing profiles, which only the owner changes. DNS presets have a menu section of their own: see [DNS](dns.md).
 
 *Next*
 
@@ -106,4 +107,4 @@ Every admin can read these settings, including the Mihomo templates, and try a U
 
 - [User page](user-page.md): what a person sees at their link
 - [Client apps](client-apps.md): which app on which platform
-- [DNS](dns.md): the last tab of the section
+- [DNS](dns.md): the presets the apps get with the subscription

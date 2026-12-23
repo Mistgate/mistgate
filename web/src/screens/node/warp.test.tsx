@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act } from "react";
+import { act, Fragment, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
@@ -62,7 +62,7 @@ function data(health: Health, over: Record<string, unknown> = {}) {
   };
 }
 
-async function mount(d: unknown) {
+async function mount(d: unknown, Mode: typeof StrictMode = Fragment) {
   getWarp.mockResolvedValue(d);
   host = document.createElement("div");
   document.body.append(host);
@@ -70,11 +70,13 @@ async function mount(d: unknown) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () =>
     root!.render(
-      <QueryClientProvider client={qc}>
-        <ToastProvider>
-          <WarpCard nodeId="nod_1" nodeName="de1" retired={false} />
-        </ToastProvider>
-      </QueryClientProvider>,
+      <Mode>
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <WarpCard nodeId="nod_1" nodeName="de1" retired={false} />
+          </ToastProvider>
+        </QueryClientProvider>
+      </Mode>,
     ),
   );
   for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
@@ -303,6 +305,62 @@ describe("what the owner can do with a node's WARP", () => {
     await act(async () => answer({}));
     for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(document.querySelectorAll(".nx-st2 li.done")).toHaveLength(4);
+  });
+});
+
+describe("leaving the page during a registration", () => {
+  afterEach(() => void vi.restoreAllMocks());
+  /** Registers, with the answer in the test's hands, and tells which timers of the end of it are set and not taken off. */
+  async function register(mode?: typeof StrictMode) {
+    let answer = () => {};
+    registerWarp.mockReturnValue(new Promise<object>((done) => (answer = () => done({}))));
+    await mount(data({ state: WarpState.DOWN, lastError: "warp_flag_off" }, { needsAttention: true, attentionReason: "revoked" }), mode);
+    await click(button("Register again"));
+    await click(dialog().querySelector('[role="checkbox"]'));
+    const set = vi.spyOn(window, "setTimeout");
+    const clear = vi.spyOn(window, "clearTimeout");
+    const steps = vi.spyOn(window, "setInterval");
+    const stop = vi.spyOn(window, "clearInterval");
+    await click(button("Register again", dialog()));
+    expect(registerWarp).toHaveBeenCalledTimes(1);
+    return {
+      stepping: () => steps.mock.calls.some(([, ms], i) => ms === 1350 && !stop.mock.calls.some(([id]) => (id as unknown) === steps.mock.results[i]!.value)),
+      answer: () => act(async () => {
+        answer();
+        await new Promise((r) => setTimeout(r, 20));
+      }),
+      left: () => set.mock.calls.flatMap(([, ms], i) => ((ms === 750 || ms === 3000) && !clear.mock.calls.some(([id]) => (id as unknown) === set.mock.results[i]!.value) ? [ms] : [])),
+    };
+  }
+  const leave = () => act(() => root!.unmount());
+
+  it("before the answer: it starts no timer when it comes", async () => {
+    const r = await register();
+    expect(r.stepping()).toBe(true);
+    leave();
+    expect(r.stepping()).toBe(false);
+    await r.answer();
+    expect(r.left()).toEqual([]);
+  });
+  it("right after the answer: the progress is not taken off a card that is gone", async () => {
+    const r = await register();
+    await r.answer();
+    expect(r.left()).toEqual([750]);
+    leave();
+    expect(r.left()).toEqual([]);
+  });
+  it("a card that React mounts twice (StrictMode) is not taken for a gone one", async () => {
+    const r = await register(StrictMode);
+    await r.answer();
+    expect(r.left()).toEqual([750]);
+  });
+  it("while the card is lit: nor is the light", async () => {
+    const r = await register();
+    await r.answer();
+    await act(async () => void (await new Promise((done) => setTimeout(done, 800))));
+    expect(r.left()).toContain(3000);
+    leave();
+    expect(r.left()).not.toContain(3000);
   });
 });
 

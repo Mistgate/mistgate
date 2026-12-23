@@ -50,10 +50,10 @@ func scrubbers(stop string) []scrubber {
 		{regexp.MustCompile(`(?i)\[(?:Interface|Peer)\]`), `[config]`},
 		// key material by name
 		{regexp.MustCompile(`(?i)(private[_ -]?key|preshared[_ -]?key|secret[_ -]?key)\W{0,8}[A-Za-z0-9+/=_-]{16,}`), `$1 [key]`},
-		// http(s) URLs: a query string, and a path that carries a credential (a segment of 20+ URL-safe characters: the
-		// secret prefix, a subscription token) are replaced; the host stays.
+		// http(s) URLs: a query string, a user with a password, and a path that carries a credential (secretPath) are
+		// replaced; the host stays.
 		{regexp.MustCompile(`(https?://[^\s` + stop + `/?#]+(?:/[^\s` + stop + `?#]*)?)[?#][^\s` + stop + `]*`), `${1}?[redacted]`},
-		{regexp.MustCompile(`(https?://[^\s` + stop + `/?#]+)/(?:[^\s` + stop + `?#/]*/)*[A-Za-z0-9_.~-]{20,}[^\s` + stop + `]*`), `${1}/[redacted]`},
+		{regexp.MustCompile(`(https?://)[^\s` + stop + `/?#]+@`), `${1}[redacted]@`}, // to the last @: a password may hold one
 	}
 }
 
@@ -63,6 +63,11 @@ var (
 	// keyShaped is a bare 43-character base64 value (a 32-byte key), optionally with its padding, between delimiters.
 	keyShaped = regexp.MustCompile(`([^A-Za-z0-9+/_=-]|^)([A-Za-z0-9+/_-]{43}=?)([^A-Za-z0-9+/_=-]|$)`)
 	longToken = regexp.MustCompile(`[A-Za-z0-9+/=_-]{32,}`)
+	// secretPath is a URL whose path has a segment of 20+ URL-safe characters: the secret prefix, a subscription token.
+	secretPath = regexp.MustCompile(`(https?://[^\s/?#]+)/(?:[^\s?#/]*/)*[A-Za-z0-9_.~-]{20,}\S*`)
+	// publicCode is a file or a repository of a public code host. Its path is a name, often a long one, and says whose file
+	// people's apps download: a card that hid it would hide the change.
+	publicCode = regexp.MustCompile(`https?://(?:github\.com|raw\.githubusercontent\.com|(?:[a-z0-9-]+\.)?jsdelivr\.net)/[A-Za-z0-9_.~@%+/-]*`)
 )
 
 func scrubWith(set []scrubber, s string) string {
@@ -71,6 +76,20 @@ func scrubWith(set []scrubber, s string) string {
 	for _, sc := range set {
 		s = sc.re.ReplaceAllString(s, sc.repl)
 	}
+	var out strings.Builder
+	last := 0
+	for _, url := range publicCode.FindAllStringIndex(s, -1) {
+		out.WriteString(scrubShapes(s[last:url[0]]))
+		out.WriteString(s[url[0]:url[1]])
+		last = url[1]
+	}
+	out.WriteString(scrubShapes(s[last:]))
+	return out.String()
+}
+
+// scrubShapes replaces what is known for a credential by its shape alone: long and random.
+func scrubShapes(s string) string {
+	s = secretPath.ReplaceAllString(s, `${1}/[redacted]`)
 	// the delimiters are consumed, so two values separated by one character need a second pass
 	for i := 0; i < 2; i++ {
 		s = keyShaped.ReplaceAllString(s, `${1}[key]${3}`)

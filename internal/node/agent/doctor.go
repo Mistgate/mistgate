@@ -89,6 +89,10 @@ func (a *Agent) doctorEnv() doctor.Env {
 			return base(ctx)
 		}
 	}
+	e.NodeResolver = a.doctorNodeResolver
+	if a.cfg.ResolverRestart != nil && a.cfg.ResolverCheck != nil {
+		e.RestartNodeResolver = a.doctorRestartResolver
+	}
 	e.AgentStartedAt = a.startedAt
 	e.ApplyBaseline = a.host.ApplyBaseline
 	e.RestartInbound = a.doctorRestart
@@ -161,6 +165,9 @@ func (a *Agent) doctorInbounds() []doctor.Inbound {
 			TLSMode: tlsModeName(sp.TLS.Mode), ServerName: sp.TLS.ServerName, State: "stopped", CertNotAfter: na[id],
 		}
 		in.TLSPort = tlsPortOf(sp)
+		if certs, ok := a.cfg.Certs.(interface{ LastError(string) string }); ok {
+			in.CertError = certs.LastError(id)
+		}
 		in.RealityTarget, in.RealityName, _ = plugin.RealityTarget(sp)
 		for _, side := range plugin.SideListens(sp) {
 			in.SideListens = append(in.SideListens, doctor.InboundListen{Network: side.Network, Port: int(side.Port)})

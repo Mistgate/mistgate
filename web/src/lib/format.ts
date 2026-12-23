@@ -25,8 +25,12 @@ function numberFormat(lang: Lang, digits: number, fixed: boolean) {
   return f;
 }
 
+/** Whether a time is one a Date can hold. A node may send any number, and Intl throws on an invalid date: such a time reads "—". */
+export const isDate = (unix: number) => !Number.isNaN(new Date(unix * 1000).getTime());
+
 /** Local time of day, 24 hours: "14:06". */
 function clockOf(unix: number, lang: Lang) {
+  if (!isDate(unix)) return "—";
   return new Date(unix * 1000).toLocaleTimeString(intlLocaleOf(lang), { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
@@ -35,12 +39,14 @@ const sameDay = (a: Date, b: Date) =>
 
 /** Whether two moments fall in the same year of the locale's calendar (the Persian year begins at Nowruz). */
 export const sameYear = (a: Date, b: Date, locale: string) => {
+  if (Number.isNaN(a.getTime())) return true;
   const year = new Intl.DateTimeFormat(locale, { year: "numeric" });
   return year.format(a) === year.format(b);
 };
 
 /** "28 сент.": the year only when it is not this one ("28 сент. 2025 г."). */
 export function dayOf(unix: number, lang: Lang, now = new Date()) {
+  if (!isDate(unix)) return "—";
   const d = new Date(unix * 1000);
   const locale = intlLocaleOf(lang);
   return d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(sameYear(d, now, locale) ? {} : { year: "numeric" }) });
@@ -48,6 +54,7 @@ export function dayOf(unix: number, lang: Lang, now = new Date()) {
 
 /** "28 сент., 18:15", the year as in dayOf. */
 export function dateTimeOf(unix: number, lang: Lang, now = new Date()) {
+  if (!isDate(unix)) return "—";
   return `${dayOf(unix, lang, now)}, ${clockOf(unix, lang)}`;
 }
 
@@ -62,6 +69,7 @@ export function stampOf(unix: number, lang: Lang, now = new Date()) {
  * whatever zone the browser is in.
  */
 export function stampAtOffsetOf(unix: number, offsetMinutes: number, lang: Lang, now = new Date()) {
+  if (!isDate(unix)) return "—";
   const shifted = new Date((unix + offsetMinutes * 60) * 1000);
   const today = new Date(now.getTime() + offsetMinutes * 60_000);
   const locale = intlLocaleOf(lang);
@@ -159,10 +167,18 @@ export function useFmt(): Fmt {
   return useMemo(() => makeFmt(lang, t), [lang, t]);
 }
 
+/** Whether a moment is of today or yesterday, by the browser's calendar; null for any other day. */
+export function nearDay(unix: number, now = new Date()): "today" | "yesterday" | null {
+  const d = new Date(unix * 1000);
+  if (sameDay(d, now)) return "today";
+  return sameDay(d, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) ? "yesterday" : null;
+}
+
 /** "Today", "Yesterday", else the date; the year only when it is not this one. */
 export function dayLabel(t: T, fmt: Pick<Fmt, "locale">, unix: number, now = new Date()): string {
+  if (!isDate(unix)) return "—";
+  const day = nearDay(unix, now);
+  if (day) return t(`node.ev.${day}`);
   const d = new Date(unix * 1000);
-  if (sameDay(d, now)) return t("node.ev.today");
-  if (sameDay(d, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return t("node.ev.yesterday");
   return d.toLocaleDateString(fmt.locale, { day: "numeric", month: "long", ...(sameYear(d, now, fmt.locale) ? {} : { year: "numeric" }) });
 }

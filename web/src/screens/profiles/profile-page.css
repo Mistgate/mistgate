@@ -171,7 +171,7 @@
 /* L4301 */
 .pf .pf-save {
   position: sticky;
-  bottom: 16px;
+  bottom: var(--over-fab, 16px);
   z-index: 6;
   display: flex;
   align-items: center;
@@ -225,7 +225,7 @@
 /* L4312 */
 @media (max-width: 720px) {
   .pf .pf-save {
-    bottom: 88px;
+    bottom: var(--over-fab, 88px);
     flex-wrap: wrap;
   }
 }
@@ -234,10 +234,6 @@
   .pf .pf-save>span {
     flex: 1 1 100%;
   }
-}
-/* L4315 */
-.pf .pf-save {
-  bottom: 64px;
 }
 /* L4574 */
 .pf .pp-g {
@@ -271,6 +267,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+/* the words with the version are a sentence that wraps, not a row of pieces */
+.pf .pp-h .nd-meta>.vr-w {
+  display: block;
+}
+/* a word of a 13 px line is a small thing for a finger: what can be pressed is taller than what is drawn */
+@media (pointer: coarse) {
+  .pf .pp-h .vr-mx {
+    position: relative;
+  }
+  .pf .pp-h .vr-mx::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
 }
 /* L4578 */
 .pf .pp-more2 {
@@ -330,6 +341,9 @@
 }
 /* L4585 */
 .pf .pp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   margin-top: 16px;
 }
 /* L4586 */
@@ -719,7 +733,7 @@
 }
 /* L4725 */
 @media (max-width: 720px) {
-  .pf .pp-h .nd-ha>.btn.pri {
+  .pf .pp-h .nd-ha>button:not(.pp-more2) {
     flex: 1;
   }
 }

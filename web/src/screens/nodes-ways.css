@@ -290,11 +290,12 @@
 @media (width <= 1040px) {
   .rw-dr {
     position: sticky;
-    bottom: 8px;
+    bottom: var(--over-fab, 8px);
     align-self: end;
     justify-self: stretch;
     width: auto;
-    max-height: 70vh;
+    /* over the assistant's button a low window has less than 70vh: the sheet ends 16px under the top bar */
+    max-height: min(70vh, calc(100dvh - var(--over-fab, 0px) - var(--shell-bar-height, 0px) - 16px));
     margin: 0 0 8px;
     overflow-y: auto;
     border-radius: 22px;
@@ -302,7 +303,7 @@
 }
 @media (width <= 720px) {
   .rw-dr {
-    bottom: 96px;
+    bottom: var(--over-fab, 96px);
   }
 }
 

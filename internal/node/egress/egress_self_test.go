@@ -118,3 +118,16 @@ func TestUnreadableInterfaceListRefusesOnlyWhileItStaysUnreadable(t *testing.T) 
 		t.Fatalf("the node's own address: %v", err)
 	}
 }
+
+// The node's own IPv4 is refused inside NAT64 and 6to4 too.
+func TestSelfAddressInsideIPv6(t *testing.T) {
+	s := &selfAddrs{list: func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("203.0.113.7")}, nil }, now: time.Now}
+	for _, a := range []string{"64:ff9b::cb00:7107", "2002:cb00:7107::1"} {
+		if s.vet(net.ParseIP(a)) != nil {
+			t.Errorf("%s must be refused", a)
+		}
+	}
+	if s.vet(net.ParseIP("64:ff9b::cb00:7108")) == nil {
+		t.Error("the neighbour of the node's address must be allowed")
+	}
+}

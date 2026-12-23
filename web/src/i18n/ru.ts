@@ -55,9 +55,13 @@ import { ru as aspageRu } from "./aspage";
 import { ru as nodeshareRu } from "./nodeshare";
 import { ru as channelRu } from "./channel";
 import { ru as countrynowRu } from "./countrynow";
+import { ru as dnspageRu } from "./dnspage";
 import { ru as sniRu } from "./sni";
 import { ru as peoplenotifyRu } from "./peoplenotify";
 import { ru as guardRu } from "./guard";
+import { ru as nodepresetRu } from "./nodepreset";
+import { ru as resolverRu } from "./resolver";
+import { ru as adblockRu } from "./adblock";
 import { ru as overviewRu } from "./overview";
 import { ru as windowsRu } from "./windows";
 import { ru as nodepageRu } from "./nodepage";
@@ -71,6 +75,7 @@ import { ru as usersextraRu } from "./usersextra";
 import { ru as decoysitesRu } from "./decoysites";
 import { ru as planwordsRu } from "./planwords";
 import { ru as profilespageRu } from "./profilespage";
+import { ru as profileversionsRu } from "./profileversions";
 import { ru as healthpageRu } from "./healthpage";
 import { ru as reachpageRu } from "./reachpage";
 import { ru as updatespageRu } from "./updatespage";
@@ -284,9 +289,17 @@ const core: CoreMessages = {
   "err.stale_version": "Профиль изменили в другой вкладке — обнови страницу.",
   "err.stale_inbound": "Настройки сервера только что изменили в другом месте. Список обновлён — проверь его и повтори правку.",
   "err.stale_user": "Этого человека только что изменили в другом месте — выключили, продлили или поправили. Обнови страницу, проверь и повтори правку.",
+  "err.resolver_rule_invalid": "{domain} — не имя сайта. Напиши, например, example.com.",
+  "err.resolver_rules_too_many": "В одном списке не больше 1000 сайтов.",
+  "err.resolver_rules_stale": "Правила изменили в другом месте — обнови страницу.",
+  "err.adblock_retry_too_soon": "Списки только что запрашивали повторно. Подожди минуту.",
+  "err.adblock_domain_invalid": "Это не имя сайта. Напиши, например, example.com.",
+  "err.adblock_list_not_ready": "Ни один список ещё не скачан.",
+  "err.adblock_check_busy": "Идёт другая проверка. Повтори через несколько секунд.",
   "err.node_offline": "Нода не на связи — попробуй, когда агент вернётся.",
   "err.agent_too_old": "Агент на ноде слишком старый для этого — обнови его на странице «Обновления».",
   "err.node_retired": "Нода выведена из флота.",
+  "err.node_resolver_country_unconfirmed": "Нода в России: подтверди, что хочешь включить на ней резолвер.",
   "err.sub_address_missing": "Адрес подписок ещё не готов. Проверь раздел «Настройки → Домены».",
   "err.preset_is_default": "Это пресет по умолчанию — сначала назначь другой.",
   "err.preset_builtin": "Встроенный пресет нельзя удалить.",
@@ -340,4 +353,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "Сертификат Let’s Encrypt на IP-адрес пока недоступен: возьми домен или самоподписанный",
 };
 
-export const ru: Messages = { ...core, ...opsRu, ...usersRu, ...securityRu, ...profilesRu, ...subsRu, ...healthRu, ...updatesRu, ...awgRu, ...warpRu, ...integrationsRu, ...telegramRu, ...portsRu, ...editionRu, ...checksRu, ...decoyRu, ...bulkRu, ...countryRu, ...probesRu, ...connectionsRu, ...journalRu, ...relayRu, ...waysRu, ...tgproxyRu, ...clientcompatRu, ...protocolsRu, ...aiRu, ...graphRu, ...waysgraphRu, ...fleetmapRu, ...observabilityRu, ...debugRu, ...resourcesRu, ...tasksRu, ...followupRu, ...osupdatesRu, ...fleetuiRu, ...clientlogsRu, ...trusttunnelRu, ...dnstunnelRu, ...mistRu,...tcpshareRu, ...subhostRu, ...shellRu, ...overviewRu, ...nodesviewRu, ...windowsRu, ...nodepageRu, ...userslistRu, ...userspageRu, ...usersgroupRu, ...usersextraRu, ...decoysitesRu, ...planwordsRu, ...nodeswaysRu, ...nodewaysRu, ...profilespageRu, ...healthpageRu, ...reachpageRu, ...profilesrvRu, ...profilenewRu, ...subspnRu, ...subshxRu, ...subsrtRu, ...subsdnsRu, ...updatespageRu, ...settingspageRu, ...aipageRu, ...igpageRu, ...igregRu, ...aspageRu, ...nodeshareRu, ...channelRu, ...countrynowRu, ...sniRu, ...peoplenotifyRu, ...guardRu };
+export const ru: Messages = { ...core, ...opsRu, ...usersRu, ...securityRu, ...profilesRu, ...subsRu, ...healthRu, ...updatesRu, ...awgRu, ...warpRu, ...integrationsRu, ...telegramRu, ...portsRu, ...editionRu, ...checksRu, ...decoyRu, ...bulkRu, ...countryRu, ...probesRu, ...connectionsRu, ...journalRu, ...relayRu, ...waysRu, ...tgproxyRu, ...clientcompatRu, ...protocolsRu, ...aiRu, ...graphRu, ...waysgraphRu, ...fleetmapRu, ...observabilityRu, ...debugRu, ...resourcesRu, ...tasksRu, ...followupRu, ...osupdatesRu, ...fleetuiRu, ...clientlogsRu, ...trusttunnelRu, ...dnstunnelRu, ...mistRu,...tcpshareRu, ...subhostRu, ...shellRu, ...overviewRu, ...nodesviewRu, ...windowsRu, ...nodepageRu, ...userslistRu, ...userspageRu, ...usersgroupRu, ...usersextraRu, ...decoysitesRu, ...planwordsRu, ...nodeswaysRu, ...nodewaysRu, ...profilespageRu, ...profileversionsRu, ...healthpageRu, ...reachpageRu, ...profilesrvRu, ...profilenewRu, ...subspnRu, ...subshxRu, ...subsrtRu, ...subsdnsRu, ...updatespageRu, ...settingspageRu, ...aipageRu, ...igpageRu, ...igregRu, ...aspageRu, ...nodeshareRu, ...channelRu, ...countrynowRu, ...sniRu, ...peoplenotifyRu, ...guardRu, ...dnspageRu, ...resolverRu, ...nodepresetRu, ...adblockRu };

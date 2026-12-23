@@ -14,7 +14,7 @@ import (
 // and EnsureLinkAWGCreds make it exist and hold its credentials, each in one guarded batch.
 
 // HWIDHash is the hwid_hash of a device that reported a HWID: sha256 over a versioned label, the user id and the canonical
-// HWID (access.CanonHWID). The user id salts it, so one phone on two subscriptions is not linked and a leaked database
+// HWID (subclient.CanonHWID). The user id salts it, so one phone on two subscriptions is not linked and a leaked database
 // holds no raw HWID (a raw HWID plus the link is a device's keys). It never equals AWGHwidHash.
 func HWIDHash(userID, canonHWID string) []byte {
 	b := make([]byte, 0, 160)

@@ -4,6 +4,7 @@ package subs
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,23 @@ func TestXrayCoreBuildsTheDocuments(t *testing.T) {
 				t.Errorf("%d configs, want Auto and %d servers", len(got), len(lines))
 			}
 		})
+	}
+	for _, addr := range nodeResolvers[1:] { // the node's resolver ahead of the preset's servers
+		for _, ads := range []bool{false, true} {
+			t.Run(fmt.Sprintf("node resolver %s ads %v", addr, ads), func(t *testing.T) {
+				p := nodeDocPreset(addr)
+				if p.BlockAds = ads; ads {
+					geoAssets(t)
+				}
+				b, err := xrayProfile{lines: lines, names: jsonNames, preset: p, autoSelect: true}.build()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := jsoncheck.XrayBuildArray(t, b); len(got) != len(lines)+1 {
+					t.Errorf("%d configs, want Auto and %d servers", len(got), len(lines))
+				}
+			})
+		}
 	}
 	for name, note := range noteSamples(testNow) {
 		t.Run("placeholder_"+name, func(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +15,7 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
 
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/node/awg/awgcfg"
 	"github.com/mistgate/mistgate/internal/node/awg/awguapi"
 )
@@ -82,18 +82,8 @@ func newUserspace(log *slog.Logger) (*userspace, error) {
 func (u *userspace) Name() string { return "userspace" }
 func (u *userspace) Is31() bool   { return true }
 
-// Version reads the module version from the build info (the constant in version.go of amneziawg-go is stale).
-func (u *userspace) Version() string {
-	v := "v3.1.20261116"
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, d := range bi.Deps {
-			if d.Path == "github.com/amnezia-vpn/amneziawg-go/v3" && d.Version != "" {
-				v = d.Version
-			}
-		}
-	}
-	return "amneziawg-go " + v
-}
+// Version is the module version (the constant in version.go of amneziawg-go itself is stale).
+func (u *userspace) Version() string { return "amneziawg-go " + enginever.AmneziaWG }
 
 func (u *userspace) Create(ctx context.Context, name string, d deviceConfig) error {
 	u.mu.Lock()

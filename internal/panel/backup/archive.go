@@ -29,8 +29,10 @@ const (
 	masterKeyName       = "master.key"
 	maxManifestBytes    = 2 << 20
 	maxBackupFiles      = 10000
-	maxBackupBytes      = int64(2 << 30)
-	maxEncryptedBytes   = int64(2 << 30)
+	// The limits of a backup, when made and when restored. Everything is streamed, so they bound disk use, not memory. The
+	// traffic hours of a thousand people pass 2 GiB, which the limit used to be.
+	maxBackupBytes    = int64(16 << 30)
+	maxEncryptedBytes = int64(16 << 30)
 )
 
 var errArchiveTooLarge = errors.New("backup: encrypted archive exceeds the size limit")
@@ -165,6 +167,9 @@ func preparePayload(ctx context.Context, dataDir, snapshotDB string, masterKey [
 		if entry.IsDir() {
 			if !strings.Contains(archivePath, "/") && strings.HasPrefix(archivePath, stagePrefix) {
 				return filepath.SkipDir // a backup's own work directory, this one's or one left by a crash
+			}
+			if archivePath == "adblock" { // internal/panel/app/adblock_wiring.go
+				return filepath.SkipDir // public lists: downloaded again when lost, and one replaced meanwhile fails the backup
 			}
 			return nil
 		}

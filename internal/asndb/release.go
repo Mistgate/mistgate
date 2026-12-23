@@ -8,7 +8,9 @@ import (
 const (
 	MinReleaseIPv4Ranges = 300_000
 	MinReleaseASNs       = 50_000
-	MaxReleaseAge        = 45 * 24 * time.Hour
+	// The source stands still for months at times. Networks change hands slowly, and a release without the table takes away
+	// the one the nodes have, so an old table is better than none.
+	MaxReleaseAge = 180 * 24 * time.Hour
 )
 
 // ReleaseLimits makes the release sanity policy explicit and lets tests exercise its boundaries with small tables.

@@ -656,14 +656,30 @@
 .pf .pp-why .btn {
   flex: none;
 }
-/* L4686 */
+/* what the node runs the server with, then the certificate or the devices; "Update node" at the far end (the board's pp-s2.vr-s) */
 .pf .pp-s2 {
-  display: block;
-  margin: -8px 20px 12px;
-  font-style: normal;
-  font-size: 12px;
-  line-height: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: -14px 20px 14px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.pf .pp-s2 > .no {
   color: var(--muted);
+}
+.pf .pp-s2 > .vr-old {
+  color: var(--warning-text);
+}
+.pf .pp-s2 > a,
+.pf .pp-s2 > .vr-up {
+  margin-block: -8px;
+  margin-inline-start: auto;
+}
+.pf .pp-sv.bad .pp-s2 {
+  margin-top: 4px;
 }
 /* L4687 */
 .pf .pp-ed {
@@ -957,8 +973,18 @@
 /* L4721 */
 @container pps (max-width: 900px) {
   .pf .pp-s2 {
-    margin: 0 16px 12px;
+    margin: -4px 16px 12px;
   }
+  .pf .pp-s2 > a,
+  .pf .pp-s2 > .vr-up {
+    margin-block: 4px 0;
+  }
+}
+.pf .pp-rl>.pr-go {
+  color: var(--muted);
+}
+[dir="rtl"] .pf .pp-rl>.pr-go {
+  scale: -1 1;
 }
 /* L4724 */
 @media (max-width: 720px) {

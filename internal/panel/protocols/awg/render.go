@@ -100,7 +100,12 @@ func buildClient(in protocols.RenderInput) (clientConfig, bool) {
 		}
 		c.name = n + " · " + versionLabel(s.Version)
 	}
-	c.dns, _ = PickDNS(in.DNS)
+	c.ruDirect = in.RUDirect && (in.Format == plugin.FormatAWGConf || in.Format == plugin.FormatAmneziaVPN)
+	servers := in.DNS
+	if c.ruDirect {
+		servers = insideRUDirect(servers)
+	}
+	c.dns, _ = PickDNS(servers)
 
 	var ps peerSecret
 	raw := []byte(in.Peer)
@@ -130,7 +135,6 @@ func buildClient(in protocols.RenderInput) (clientConfig, bool) {
 	}
 	c.ip4, c.ip6 = ps.IP4, ps.IP6
 	c.noIPv6 = in.NoIPv6Egress
-	c.ruDirect = in.RUDirect && (in.Format == plugin.FormatAWGConf || in.Format == plugin.FormatAmneziaVPN)
 
 	var pub struct {
 		PublicKey string `json:"public_key"`
@@ -246,8 +250,7 @@ func (c clientConfig) conf() string {
 	line := func(k, v string) { b.WriteString(k + " = " + v + "\n") }
 	b.WriteString("[Interface]\n")
 	line("Address", c.address())
-	dns := c.keyDNS()
-	line("DNS", dns[0]+", "+dns[1])
+	line("DNS", c.dns[0]+", "+c.dns[1])
 	line("MTU", strconv.Itoa(c.s.MTU))
 	line("PrivateKey", c.priv)
 	if !c.wg() {
@@ -386,7 +389,7 @@ func (c clientConfig) vpnDoc() vpnDoc {
 		Containers: []vpnContainer{{Container: "amnezia-awg2", AWG: vpnBlock{
 			Port: strconv.Itoa(c.port), TransportProto: "udp", ProtocolVersion: label, LastConfig: string(js),
 		}}},
-		DefaultContainer: "amnezia-awg2", DNS1: c.keyDNS()[0], DNS2: c.keyDNS()[1],
+		DefaultContainer: "amnezia-awg2", DNS1: c.dns[0], DNS2: c.dns[1],
 	}
 }
 

@@ -545,6 +545,7 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		return nil, s.internal("open device key", err)
 	}
 	nodeDNS := s.newNodeDNS(ctx, sc.user.ID)
+	nodeDNS.mark = s.giveResolver // these configs are handed out, to the person or to an admin who passes them on
 	relayLinks := sc.relays
 	if !sc.relaysKnown {
 		var err error
@@ -592,7 +593,7 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		}
 		// The DNS of this node (the person's pick, else the node's default, else their own rule): a key holds one resolver
 		// pair per server.
-		servers, splitLost := nodeDNS.awg(f.Node.ID)
+		servers, splitLost := nodeDNS.awg(ctx, f.Node)
 		_, dnsFallback := awg.PickDNS(servers)
 		warnings := []string{}
 		if !wg {

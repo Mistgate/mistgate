@@ -217,31 +217,36 @@ func TestSyncInboundPortsReportsForeignTCPDeny(t *testing.T) {
 	}
 }
 
-// The owner's deny of the resolver's port costs the tunnels the node's DNS; it is no failed listener, which would hold the
+// The owner's deny of a resolver port costs the tunnels the node's DNS; it is no failed listener, which would hold the
 // reverse relays back.
 func TestSyncInboundPortsLeavesADenyOfTheResolverPort(t *testing.T) {
 	h, _ := testHost(t)
-	h.tun.dns = "dnat" // the node resolver is on
+	h.tun.dnsPorts = []string{"15353", "15354"} // the node resolver is on
 	enableUFW(t, h, "yes")
-	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp"}}
+	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp", "deny 15354/udp", "deny 15354/tcp"}}
 	h.run = fw.run
-	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, []uint16{15353}); err != nil || fw.mutations() != 0 {
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}, {Port: 15354}}, []uint16{15353, 15354}); err != nil || fw.mutations() != 0 {
 		t.Fatalf("err %v, calls %q", err, fw.calls)
 	}
 }
 
-// Left out of the firewalld check only: an enabled UFW is still opened for the tunnels' DNS.
+// Left out of the firewalld check only: an enabled UFW is still opened for the tunnels' DNS, and closed again after it.
 func TestSyncInboundPortsOpensTheResolverPortInUFW(t *testing.T) {
 	h, _ := testHost(t)
 	enableUFW(t, h, "yes")
 	fw := &fakeUFW{t: t}
 	h.run = fw.run
-	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, []uint16{15353}); err != nil {
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}, {Port: 15354}}, []uint16{15353, 15354}); err != nil {
 		t.Fatal(err)
 	}
 	rules := strings.Join(fw.rules, "\n")
-	if !strings.Contains(rules, "allow 15353/udp") || !strings.Contains(rules, "allow 15353/tcp") {
-		t.Fatalf("rules %q", fw.rules)
+	for _, want := range []string{"allow 15353/udp", "allow 15353/tcp", "allow 15354/udp", "allow 15354/tcp"} {
+		if !strings.Contains(rules, want) {
+			t.Fatalf("no %q in %q", want, fw.rules)
+		}
+	}
+	if err := h.SyncInboundPorts(context.Background(), nil, nil); err != nil || len(fw.rules) != 0 {
+		t.Fatalf("not removed: %v %q", err, fw.rules)
 	}
 }
 
@@ -312,6 +317,11 @@ func TestSyncInboundPortsRetriesAFailureRarely(t *testing.T) {
 	if err := h.SyncInboundPorts(context.Background(), want, nil); err == nil || err.Error() != first.Error() || len(fw.calls) != before {
 		t.Fatalf("retry within the interval: err=%v calls=%q", err, fw.calls[before:])
 	}
+	h.RetryNow()
+	if err := h.SyncInboundPorts(context.Background(), want, nil); err == nil || len(fw.calls) == before {
+		t.Fatalf("asked to retry now: err=%v calls=%q", err, fw.calls[before:])
+	}
+	before = len(fw.calls)
 	h.inboundAt = h.inboundAt.Add(-firewallRetry)
 	fw.fail = nil
 	if err := h.SyncInboundPorts(context.Background(), want, nil); err != nil || len(fw.calls) == before {
@@ -331,7 +341,7 @@ func TestSyncInboundPortsRetriesAFailureRarely(t *testing.T) {
 
 func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 	h, calls := testHost(t)
-	h.tun.dns = "dnat" // the node resolver is on
+	h.tun.dnsPorts = []string{"15353", "15354"} // the node resolver is on
 	h.run = func(ctx context.Context, _ string, name string, args ...string) ([]byte, error) {
 		*calls = append(*calls, call{name: name, args: strings.Join(args, " ")})
 		if _, ok := ctx.Deadline(); !ok {
@@ -348,8 +358,8 @@ func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 			return nil, errors.New("unexpected mutating command")
 		}
 	}
-	// 15353, the node resolver, is never asked about: any other query-port than the two above is an error here.
-	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}, {Port: 15353}}, []uint16{15353})
+	// 15353 and 15354, the node resolver, are never asked about: any other query-port than the two above is an error here.
+	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}, {Port: 15353}, {Port: 15354}}, []uint16{15353, 15354})
 	if err == nil || !strings.Contains(err.Error(), "firewalld is active") || strings.Contains(err.Error(), "443/udp") || !strings.Contains(err.Error(), "20000-20010/udp") {
 		t.Fatalf("firewalld result: %v", err)
 	}
@@ -401,8 +411,46 @@ func TestSyncInboundPortsReportsADenyOfAListenerOnTheResolverPort(t *testing.T) 
 	if err := h.SyncInboundPorts(context.Background(), nil, []uint16{15353}); err == nil || !strings.Contains(err.Error(), "deny 15353/tcp") {
 		t.Fatalf("resolver off, the owner's listener is closed, err = %v", err)
 	}
-	h.tun.dns = "dnat" // switched on: the same ports, another verdict
+	h.tun.dnsPorts = []string{"15353", "15354"} // switched on: the same ports, another verdict
 	if err := h.SyncInboundPorts(context.Background(), nil, []uint16{15353}); err != nil {
 		t.Fatalf("resolver on: %v", err)
+	}
+}
+
+// A UFW failure says the resolver's ports may be closed only when one of their rules is not there, or cannot be seen.
+func TestSyncInboundPortsMarksAFailureOfTheResolverRules(t *testing.T) {
+	pair := []string{"15353", "15354"}
+	there := []string{}
+	for _, port := range pair {
+		there = append(there, "allow "+port+"/udp comment '"+ufwInboundCommentPrefix+port+"'", "allow "+port+"/tcp comment '"+ufwInboundTCPCommentPrefix+port+"'")
+	}
+	for name, tc := range map[string]struct {
+		ports  []string
+		rules  []string
+		fail   error // of every rule that is added or deleted
+		noList bool
+		mark   bool
+	}{
+		"ufw refuses their rules":            {ports: pair, fail: errors.New("boom"), mark: true},
+		"another port fails, theirs stand":   {ports: pair, rules: there, fail: errors.New("boom")},
+		"another port fails, one is missing": {ports: pair, rules: there[1:], fail: errors.New("boom"), mark: true},
+		"the list cannot be read":            {ports: pair, rules: there, noList: true, mark: true},
+		"no resolver":                        {fail: errors.New("boom")},
+		"the owner's own deny":               {ports: pair, rules: []string{"deny 443/udp"}},
+	} {
+		h, _ := testHost(t)
+		h.tun.dnsPorts = tc.ports
+		enableUFW(t, h, "yes")
+		fw := &fakeUFW{t: t, rules: slices.Clone(tc.rules), fail: tc.fail}
+		h.run = func(ctx context.Context, stdin, cmd string, args ...string) ([]byte, error) {
+			if tc.noList && strings.HasSuffix(strings.Join(args, " "), "show added") {
+				return nil, errors.New("boom")
+			}
+			return fw.run(ctx, stdin, cmd, args...)
+		}
+		err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {Port: 15353}, {Port: 15354}}, []uint16{15353, 15354})
+		if err == nil || errors.Is(err, ErrResolverRules) != tc.mark {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

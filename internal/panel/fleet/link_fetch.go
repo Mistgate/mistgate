@@ -18,7 +18,7 @@ import (
 )
 
 // LINK FETCH (agent.proto): a VPS panel gives a link session of an agent that lists link-fetch/1 a token in its HelloAck;
-// with it the agent GETs update files and the network table at <link prefix>/fetch/<node id>/<file name>, the bytes that
+// with it the agent GETs update files, the network table and the ad block list at <link prefix>/fetch/<node id>/<file name>, the bytes that
 // FetchUpdate streams over mTLS. The token is a secret: only its SHA-256 is kept, in memory, and it ends linkFetchGrace after
 // its session (a restart of the panel ends every token; the agent gets a new one with its next session).
 

@@ -17,6 +17,28 @@ type Effective interface {
 	LinkEffective(ctx context.Context, userID string) (dns.Preset, error)
 }
 
+// onView is e for one view: the preset with the node's resolver as that view's servers allow (access.SubView.OnNodes).
+type onView struct {
+	e  Effective
+	on func(context.Context, dns.Preset) dns.Preset
+}
+
+func (o onView) LinkEffective(ctx context.Context, userID string) (dns.Preset, error) {
+	p, err := o.e.LinkEffective(ctx, userID)
+	if err != nil || o.on == nil {
+		return p, err
+	}
+	return o.on(ctx, p), nil
+}
+
+// routingOn is rt with on put over the preset it reads itself (HappRouting reads it past linkPreset).
+func routingOn(rt Routing, on func(context.Context, dns.Preset) dns.Preset) Routing {
+	if h, ok := rt.(happRouting); ok && on != nil {
+		return happRouting{onView{h.e, on}}
+	}
+	return rt
+}
+
 // HappRouting makes the Routing of the handler from the DNS module: the `routing` header value is the preset of the user's
 // link apps as a Happ routing profile. An error (Happ cannot express any main server of the preset) leaves the header out.
 func HappRouting(e Effective) Routing { return happRouting{e} }
@@ -54,7 +76,7 @@ type routingAnswer struct{ Header, Body string }
 //
 //   - the owner's profile of that group (subsettings.RoutingProfileFor), with the DNS fields of the person's DNS preset in place of
 //     its own (a preset with no server the app can take leaves the profile's own), in the mode the owner chose, under the scheme of
-//     the app;
+//     the app; never the node's resolver when that profile would send it outside the tunnel (dns.Preset.ForRoutingProfile);
 //   - no profile of the owner: Happ gets the DNS profile of the person's preset, exactly as it did before the owner could have a profile
 //     (rt.HappRouting); INCY gets the same profile under its own scheme, which reads the same fields (docs.incy.cc/en/routing).
 //
@@ -68,7 +90,7 @@ func routingFor(ctx context.Context, set *adminv1.SubscriptionSettings, groupID,
 			return routingAnswer{}
 		}
 		if pre := presetOf(); pre != nil {
-			if f, err := dns.ProfileDNSOf(*pre); err != nil {
+			if f, err := dns.ProfileDNSOf(pre.ForRoutingProfile(doc.GlobalProxy, doc.DirectIp, doc.BlockIp)); err != nil {
 				log.Warn("routing profile: the person's DNS preset is not put in", "code", "subscription_routing_dns_unavailable", "err", err)
 			} else {
 				doc = doc.WithDNS(subsettings.RoutingDNS{
@@ -115,7 +137,7 @@ func (h *handler) routing(r *http.Request, v access.SubView, set *adminv1.Subscr
 		return routingAnswer{} // a refused device is not handed the owner's rules (the DNS profile of its preset it always got)
 	}
 	ctx := r.Context()
-	return routingFor(ctx, set, v.GroupID, v.UserID, app, h.cfg.Routing, func() *dns.Preset { return h.linkPreset(ctx, v) }, h.cfg.Log, adListOpts(deviceHint(r))...)
+	return routingFor(ctx, set, v.GroupID, v.UserID, app, routingOn(h.cfg.Routing, v.OnNodes), func() *dns.Preset { return h.linkPreset(ctx, v) }, h.cfg.Log, adListOpts(deviceHint(r))...)
 }
 
 // adListOpts is dns.NoAdList for a device whose app runs under the iOS memory limit of a VPN extension (about 50 MB): iOS, iPadOS

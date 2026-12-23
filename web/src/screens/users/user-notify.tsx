@@ -8,7 +8,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { DeviceKind } from "@/gen/mistgate/admin/v1/user_pb";
 import { cx } from "@/lib/cx";
-import { dayLabel, useFmt, type Fmt } from "@/lib/format";
+import { dayLabel, nearDay, useFmt, type Fmt } from "@/lib/format";
 import { meQuery } from "@/lib/session";
 import { useNow } from "@/lib/time";
 import {
@@ -94,21 +94,14 @@ const Pill = ({ tone, children }: { tone?: "ok" | "warn"; children: ReactNode })
   </span>
 );
 
-/** "today", "yesterday" or the date: the three ways the chat lines say a day. */
-function dayOf(unix: number, now: Date): "today" | "yesterday" | null {
-  const d = new Date(unix * 1000);
-  const same = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  if (same(d, now)) return "today";
-  if (same(d, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "yesterday";
-  return null;
-}
 const longDate = (fmt: Fmt, unix: number) => new Date(unix * 1000).toLocaleDateString(fmt.locale, { day: "numeric", month: "long" });
 
+/** Since when the chat is linked and its last message: the day is "today", "yesterday" or the date. */
 function chatLine(t: Tx, fmt: Fmt, linked: number, last: number) {
   const now = new Date();
-  const l = dayOf(linked, now);
+  const l = nearDay(linked, now);
   const since = l === "today" ? t("un.tg.sinceToday") : l === "yesterday" ? t("un.tg.sinceYesterday") : t("un.tg.since", { date: longDate(fmt, linked) });
-  const s = last > 0 ? dayOf(last, now) : null;
+  const s = last > 0 ? nearDay(last, now) : null;
   const lastText = last === 0 ? t("un.tg.lastNever") : s === "today" ? t("un.tg.lastToday", { time: fmt.clock(last) }) : s === "yesterday" ? t("un.tg.lastYesterday", { time: fmt.clock(last) }) : t("un.tg.last", { date: longDate(fmt, last) });
   return `${since} · ${lastText}`;
 }

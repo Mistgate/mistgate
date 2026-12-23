@@ -82,6 +82,11 @@ type Config struct {
 	PublicURLNow, LinkURLNow func() string
 	// Debounce is the StateChanged coalescing window. Default 200 ms.
 	Debounce time.Duration
+	// SubMirrorKey is the public key of the mirror records (mirror.Service.PublicKey): a mirror node is told it in its
+	// settings. Empty = no node is told it is a mirror.
+	SubMirrorKey []byte
+	// SubMirrorRole is what a mirror node with a name needs to serve it (NodeSettings.sub_mirror); nil = no node serves one.
+	SubMirrorRole func(ctx context.Context, n store.NodeRow) (*agentv1.SubMirrorRole, error)
 	// Desired is the desired-state source, required: it returns the enabled inbounds of a node with their
 	// complete credential sets (the access module's effective-access rule, so it exists once). Spec.ID must
 	// be set. This module owns revisions, hashes, deltas and push.
@@ -172,6 +177,7 @@ type Fleet struct {
 	unit                 time.Duration // one "second" of per-node timeouts; a test seam, time.Second otherwise
 	certCheck            time.Duration // how often a running stream rechecks its client certificate
 	linkHandshakeTimeout time.Duration // bounds the signed WebSocket handshake; tests may shorten it
+	linkWriteTimeout     time.Duration // bounds one frame to the agent (0 = defaultLinkWriteTimeout); tests shorten it
 	// The bandwidth test (bandwidth.go): how long a request waits for the node's answer, and how long after a node's first
 	// start the automatic measurement waits. Test seams.
 	measureWait, measureDelay time.Duration
@@ -371,6 +377,17 @@ func (f *Fleet) StateChanged() {
 	case f.kick <- struct{}{}:
 	default: // one is already pending
 	}
+}
+
+// GiveResolver is store.GiveResolver followed by telling the nodes: a node marked just now is sent
+// node_resolver_standby at once. A repeat writes nothing and wakes nobody. As there, success does not allow giving the
+// address out.
+func (f *Fleet) GiveResolver(ctx context.Context, nodeIDs []string) error {
+	marked, err := f.st.GiveResolver(ctx, nodeIDs)
+	if marked {
+		f.StateChanged()
+	}
+	return err
 }
 
 func (f *Fleet) afterResponse(work func()) {

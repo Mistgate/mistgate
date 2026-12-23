@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"reflect"
 	"time"
 
 	"errors"
@@ -16,6 +17,8 @@ import (
 	"testing"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
+	"github.com/mistgate/mistgate/internal/node/agent"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
@@ -346,6 +349,12 @@ func TestWireListensTheResolver(t *testing.T) {
 	if cfg.ResolverListen == nil {
 		t.Fatal("resolver listener not wired")
 	}
+	if cfg.SetBlocklist == nil {
+		t.Fatal("block list not wired to the resolver")
+	}
+	if cfg.ResolverCheck == nil || cfg.ResolverTake == nil || cfg.ResolverRestart == nil {
+		t.Fatal("the self check, the counters and the restart are not wired to the resolver")
+	}
 }
 
 // Without the owner's switch (no hook, or one that says no) a session to the resolver's address is the plain egress' own.
@@ -382,5 +391,70 @@ func TestWireEgressTellsPeopleApart(t *testing.T) {
 	}
 	if _, ok := e.(interface{ ForUser(string) engine.Egress }); !ok {
 		t.Fatalf("%T hides ForUser", e)
+	}
+}
+
+// The UDP sessions of one person are counted: the one past the limit ends the session quiet the longest. The node
+// resolver's address opens no socket, so this costs nothing.
+func TestWireEgressLimitsAPersonsUDPSessions(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverOn: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := engine.ForUser(e, "usr_a")
+	var sessions []engine.EgressUDP
+	for range egress.UDPPerPerson + 1 {
+		u, err := person.UDP(dnsdefaults.NodeResolver + ":53")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { u.Close() })
+		sessions = append(sessions, u)
+	}
+	done := make(chan error, 1)
+	go func() { _, _, err := sessions[0].ReadFrom(make([]byte, 512)); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the oldest session still reads")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the oldest session is still open")
+	}
+}
+
+// Switched off on a marked node: the session is still the resolver's.
+func TestWireResolverOnStandby(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverStandby: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.UDP(dnsdefaults.NodeResolver + ":53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	if kind := fmt.Sprintf("%T", u); !strings.Contains(kind, "resolver.") {
+		t.Errorf("not a session of the resolver: %s", kind)
+	}
+}
+
+// A hook left empty is a switch the engines never see.
+func TestHooksAreAllFilled(t *testing.T) {
+	hooks := &agentHooks{}
+	hooks.fill(&agent.Agent{})
+	v := reflect.ValueOf(hooks).Elem()
+	for i := range v.NumField() {
+		if v.Field(i).IsNil() {
+			t.Errorf("hook %s is not filled", v.Type().Field(i).Name)
+		}
 	}
 }

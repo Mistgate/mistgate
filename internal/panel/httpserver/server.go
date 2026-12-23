@@ -16,17 +16,21 @@ import (
 	"net/http"
 	"net/netip"
 	"path"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/agent/v1/agentv1connect"
 	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/panel/auth"
-	"github.com/mistgate/mistgate/internal/panel/httpserver/ratelimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/update"
+	"github.com/mistgate/mistgate/internal/reqlimit"
+	"github.com/mistgate/mistgate/internal/subclient"
 	"github.com/mistgate/mistgate/web"
 )
 
@@ -74,6 +78,10 @@ type Config struct {
 	// the path with the prefix (minus its trailing slash) stripped. Everything outside the
 	// admin and these prefixes is the decoy.
 	PublicMounts map[string]http.Handler
+	// Mirrors knows the subscription mirror nodes (ADR 0020), and MirrorPrefix is the one of PublicMounts that they may pass
+	// requests on to. A trusted pass gets nothing anywhere else. nil: no mirrors.
+	Mirrors      MirrorPass
+	MirrorPrefix string
 
 	// Limits are the per-client request limits of the public listener, the admin surface and
 	// the agent endpoint; zero values mean the defaults.
@@ -145,6 +153,11 @@ type Config struct {
 	OnWatcher func()
 }
 
+// MirrorPass says which mirror node the value of a request's mirror header is the pass of (*mirror.Pass).
+type MirrorPass interface {
+	Node(ctx context.Context, header string) (nodeID string, ok bool)
+}
+
 // WatcherHeader is the header the panel watcher adds to its request (deploy/cloudflare-watcher/src/watch.ts).
 const WatcherHeader = "X-Mistgate-Watcher"
 
@@ -166,6 +179,8 @@ type Limits struct {
 	Public Rate // decoy site, robots.txt and the public mounts (subscriptions)
 	Admin  Rate // the admin UI and API, whichever way it is reached
 	Agent  Rate // the node agent endpoint
+	// Mirror is for all that one mirror node passes on; each of its clients then has a Public bucket of its own.
+	Mirror Rate
 	// MaxKeys bounds the clients tracked per limit (memory); the least recently seen is forgotten first.
 	MaxKeys int
 }
@@ -173,7 +188,7 @@ type Limits struct {
 var defaultAgentRate = Rate{PerSecond: 5, Burst: 30}
 
 // limiter builds the limiter for r, or for def when r is the zero value.
-func (l Limits) limiter(r, def Rate) *ratelimit.Limiter {
+func (l Limits) limiter(r, def Rate) *reqlimit.Limiter {
 	if r == (Rate{}) {
 		r = def
 	}
@@ -181,7 +196,7 @@ func (l Limits) limiter(r, def Rate) *ratelimit.Limiter {
 	if keys <= 0 {
 		keys = 10000
 	}
-	return ratelimit.New(r.PerSecond, r.Burst, keys)
+	return reqlimit.New(r.PerSecond, r.Burst, keys)
 }
 
 // agentUnauthBody caps the body of a request on the agent SNI that has no certificate (Enroll carries
@@ -215,14 +230,44 @@ type Server struct {
 	hostAdmin   http.Handler // prefix "/"
 	prefixAdmin http.Handler // with AdminPrefix stripped
 
-	pubLim, adminLim, agentLim, tunnelAgentLim *ratelimit.Limiter
+	pubLim, adminLim, agentLim, tunnelAgentLim *reqlimit.Limiter
+
+	mirrored  *mount // the mount of Config.MirrorPrefix, nil without mirrors
+	mirrorLim *reqlimit.Limiter
+
+	lastAdmin atomic.Pointer[adminSeen] // see adminBrowser
 }
 
 // withPublicContext adds both public-listener values before cloning the request once.
 func (s *Server) withPublicContext(r *http.Request) *http.Request {
 	ctx := s.withIP(r.Context(), r)
 	ctx = context.WithValue(ctx, startKey{}, time.Now())
+	if s.auth != nil && (r.Header.Get("Cookie") != "" || r.Header.Get("Origin") == "null") {
+		ctx = context.WithValue(ctx, adminBrowserKey{}, sync.OnceValue(func() bool { return s.adminBrowser(r) }))
+	}
 	return r.WithContext(ctx)
+}
+
+// adminBrowserKey holds a func() bool, asked only where the answer matters (decoy.isolate): it reads the database.
+type adminBrowserKey struct{}
+
+type adminSeen struct {
+	source string
+	at     time.Time
+}
+
+// adminBrowser reports whether r comes from the browser of a signed-in admin: with a live session, or as what a sandboxed
+// page there asks for (its fonts, modules and requests carry no cookie, only the origin "null") from the address where an
+// admin was seen a moment ago. A made-up cookie or origin alone gets no answer that differs from a stranger's.
+// ponytail: only the last admin's address is kept; of two admins who look at the site at once, one may miss its fonts.
+func (s *Server) adminBrowser(r *http.Request) bool {
+	source := auth.SourceKey(s.clientIP(r))
+	if s.auth.HasSession(r) {
+		s.lastAdmin.Store(&adminSeen{source, time.Now()})
+		return true
+	}
+	seen := s.lastAdmin.Load()
+	return r.Header.Get("Origin") == "null" && seen != nil && seen.source == source && time.Since(seen.at) < time.Minute
 }
 
 type mount struct {
@@ -408,6 +453,14 @@ func newServer(cfg Config, st *store.Store, clientIP func(*http.Request) netip.A
 		s.mounts = append(s.mounts, mount{prefix, http.StripPrefix(strings.TrimSuffix(prefix, "/"), s.decoy.swapErrors(h))})
 	}
 	sort.Slice(s.mounts, func(i, j int) bool { return s.mounts[i].prefix < s.mounts[j].prefix })
+	if cfg.Mirrors != nil {
+		i := slices.IndexFunc(s.mounts, func(m mount) bool { return m.prefix == cfg.MirrorPrefix })
+		if i < 0 {
+			return nil, fmt.Errorf("mirror prefix %q is not a public mount", cfg.MirrorPrefix)
+		}
+		s.mirrored = &s.mounts[i]
+		s.mirrorLim = cfg.Limits.limiter(cfg.Limits.Mirror, Rate{PerSecond: 100, Burst: 600})
+	}
 	if cfg.AgentLinkHandler != nil {
 		s.agentLink = http.StripPrefix(strings.TrimSuffix(cfg.AgentLinkPrefix, "/"), s.decoy.swapErrors(cfg.AgentLinkHandler))
 	}
@@ -511,11 +564,11 @@ func agentStream(r *http.Request) bool {
 }
 
 // allow takes a token of l for the client of r; when there is none it writes the 429 and returns false.
-func (s *Server) allow(l *ratelimit.Limiter, w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) allow(l *reqlimit.Limiter, w http.ResponseWriter, r *http.Request) bool {
 	return s.allowKey(l, auth.SourceKey(s.clientIP(r)), w, r)
 }
 
-func (s *Server) allowKey(l *ratelimit.Limiter, key string, w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) allowKey(l *reqlimit.Limiter, key string, w http.ResponseWriter, r *http.Request) bool {
 	ok, retry := l.Allow(key)
 	if !ok {
 		s.decoy.tooMany(w, r, retry)
@@ -529,6 +582,10 @@ func (s *Server) allowKey(l *ratelimit.Limiter, key string, w http.ResponseWrite
 func (s *Server) Public() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = s.withPublicContext(r) // auth.ClientIPFrom for the mounts and the agent endpoint
+		// A mirror's headers are read here and nowhere else: no handler ever sees them, whoever sent them.
+		pass, passClient := r.Header.Get(subclient.MirrorHeader), r.Header.Get(subclient.MirrorClientHeader)
+		r.Header.Del(subclient.MirrorHeader)
+		r.Header.Del(subclient.MirrorClientHeader)
 		if s.cfg.OnWatcher != nil && r.Header.Get(WatcherHeader) == "1" {
 			s.cfg.OnWatcher()
 		}
@@ -570,6 +627,9 @@ func (s *Server) Public() http.Handler {
 			}
 			return
 		}
+		if canonical && s.passedOn(w, r, pass, passClient) {
+			return
+		}
 		if !s.allow(s.pubLim, w, r) {
 			return
 		}
@@ -585,6 +645,31 @@ func (s *Server) Public() http.Handler {
 		}
 		s.decoy.ServeHTTP(w, r)
 	})
+}
+
+// passedOn serves a request that a mirror node passed on, and reports whether it was one: under the mirrored mount, with
+// the pass of a chosen node and the address of its client. Anything else goes the ordinary way and learns nothing. The
+// limits are the node's, then the Public one of each of its clients, and every answer is marked (mirrorWriter).
+func (s *Server) passedOn(w http.ResponseWriter, r *http.Request, pass, client string) bool {
+	if s.mirrored == nil || pass == "" || !hasSecretPrefix(r.URL.Path, s.mirrored.prefix) {
+		return false
+	}
+	ip, err := netip.ParseAddr(client)
+	if err != nil {
+		return false
+	}
+	node, ok := s.cfg.Mirrors.Node(r.Context(), pass)
+	if !ok {
+		return false
+	}
+	ip = ip.Unmap().WithZone("")
+	r = r.WithContext(auth.ContextWithMirrorClient(r.Context(), node, ip))
+	w.Header().Set(subclient.MirrorHeader, subclient.MirrorPassed)
+	w = &mirrorWriter{ResponseWriter: w}
+	if s.allowKey(s.mirrorLim, node, w, r) && s.allowKey(s.pubLim, auth.ClientKey(r.Context(), ip), w, r) {
+		s.mirrored.handler.ServeHTTP(w, r)
+	}
+	return true
 }
 
 func (s *Server) agentLinkRequest(r *http.Request) bool {
@@ -855,7 +940,7 @@ type tunnelConnKey struct{}
 
 type tunnelConn struct {
 	host    string // the subscription domain on the agent lane, empty on the anonymous lane
-	linkLim *ratelimit.Limiter
+	linkLim *reqlimit.Limiter
 }
 
 func (s *Server) tunnelConnContext(ctx context.Context, c net.Conn) context.Context {

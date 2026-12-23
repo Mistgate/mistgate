@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,6 +52,9 @@ type fakePanel struct {
 	settings      atomic.Pointer[pb.NodeSettings]
 	serverSkew    atomic.Int64 // seconds added to the panel clock in HelloAck
 
+	// mirror answers SubMirrorSync; nil, or a nil answer, says nothing.
+	mirror atomic.Pointer[func(*panelConn, uint64) *pb.SubMirrorRecords]
+
 	mu         sync.Mutex
 	tokenUsed  bool
 	renewCalls int
@@ -60,6 +64,7 @@ type fakePanel struct {
 	sessions   []*pb.Session     // latest snapshot
 	lastStats  *pb.StatsBatch    // the newest committed batch, whole (health, WARP)
 	events     []*pb.Event       // committed
+	journal    []*pb.JournalEntry
 	dups       int
 	committed  []uint64 // seqs committed, in order
 
@@ -313,6 +318,7 @@ func (p *fakePanel) handle(ctx context.Context, stream *connect.BidiStream[pb.Co
 				}
 				p.sessions = st.Sessions
 				p.lastStats = st
+				p.journal = append(p.journal, st.Journal...)
 			} else {
 				p.events = append(p.events, m.GetEvent())
 			}
@@ -328,6 +334,12 @@ func (p *fakePanel) handle(ctx context.Context, stream *connect.BidiStream[pb.Co
 			return err
 		}
 		return stream.Send(&pb.ConnectResponse{Message: &pb.ConnectResponse_Renew{Renew: resp.Msg}})
+	case *pb.ConnectRequest_SubMirrorSync:
+		if f := p.mirror.Load(); f != nil {
+			if r := (*f)(c, msg.SubMirrorSync.HaveSeq); r != nil {
+				return stream.Send(&pb.ConnectResponse{Message: &pb.ConnectResponse_SubMirrorRecords{SubMirrorRecords: r}})
+			}
+		}
 	case *pb.ConnectRequest_ApplyResult:
 		p.applies <- msg.ApplyResult
 	case *pb.ConnectRequest_CommandResult:
@@ -407,6 +419,14 @@ func (p *fakePanel) hasEvent(code string) bool {
 		}
 	}
 	return false
+}
+
+// hasJournal reports whether any committed batch carried a journal entry with this code. An entry comes in one batch only, so a
+// test that looks at the newest batch alone can miss it.
+func (p *fakePanel) hasJournal(code string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.ContainsFunc(p.journal, func(e *pb.JournalEntry) bool { return e.Attrs["code"] == code })
 }
 
 func (p *fakePanel) nextApply() *pb.ApplyResult {

@@ -30,3 +30,39 @@ func TestNodeDNSProcedureRoles(t *testing.T) {
 		}
 	}
 }
+
+// The resolver's own rules: every admin reads them, only the owner writes them, and a token writes them only with the
+// owner's approval of the plan.
+func TestResolverRulesProcedurePolicy(t *testing.T) {
+	for path, want := range map[string]struct {
+		role   string
+		access int
+	}{
+		adminv1connect.DnsServiceGetResolverRulesProcedure: {store.RoleReadonly, TokenAccessDirect},
+		adminv1connect.DnsServiceSetResolverRulesProcedure: {store.RoleOwner, TokenAccessApproved},
+	} {
+		if got := ProcedureRole(path); got != want.role {
+			t.Errorf("%s needs %s, want %s", path, got, want.role)
+		}
+		if a, ok := TokenAccess(path); !ok || a != want.access {
+			t.Errorf("%s for tokens: %v %v, want %v", path, a, ok, want.access)
+		}
+	}
+}
+
+// The ad block lists: every admin reads them and checks a name, only the owner has them downloaded again, no token does
+// either.
+func TestAdblockProcedurePolicy(t *testing.T) {
+	for path, want := range map[string]string{
+		adminv1connect.DnsServiceGetAdblockListsProcedure:    store.RoleReadonly,
+		adminv1connect.DnsServiceCheckAdblockDomainProcedure: store.RoleReadonly,
+		adminv1connect.DnsServiceRetryAdblockListsProcedure:  store.RoleOwner,
+	} {
+		if got := ProcedureRole(path); got != want {
+			t.Errorf("%s needs %s, want %s", path, got, want)
+		}
+		if _, ok := TokenAccess(path); ok {
+			t.Errorf("%s is open to tokens", path)
+		}
+	}
+}

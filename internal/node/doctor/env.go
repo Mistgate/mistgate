@@ -21,6 +21,17 @@ import (
 	"github.com/mistgate/mistgate/internal/node/hostctl"
 )
 
+// NodeResolver is what Env.NodeResolver says of the node resolver.
+type NodeResolver struct {
+	Mode         string        // "self", "servers", "standby"
+	Check        string        // "pending", "ok", "fallback", "failed"
+	Latency      time.Duration // 0 = none
+	ErrorCode    string        // "", "probe_timeout", "probe_failed", "listen_failed", "firewall_failed"
+	Checked      time.Time     // zero = not yet
+	BlockNames   int
+	AddressGiven bool
+}
+
 // Env is everything the checks and fixes use from the outside. Production code gets the machine side from
 // DefaultEnv and fills the agent side; a test points Root at a temp directory and replaces the functions.
 // Nil function fields get defaults (nothing configured, real clock) in New.
@@ -76,6 +87,9 @@ type Env struct {
 	OwnIface func(name string) bool
 	// Firewall is the state of Mistgate's UFW management (host_firewall check); nil = this host cannot manage UFW.
 	Firewall func() hostctl.FirewallState
+	// NodeResolver is the node resolver as the agent last reported it, without a new check (node_resolver check); nil or
+	// false = no resolver here, or it is off and the node is not marked.
+	NodeResolver func() (NodeResolver, bool)
 	// AwgBackend is the choice of the AmneziaWG backend (awg_backend check); nil = this build has no awg engine.
 	AwgBackend func() AwgBackend
 	// UnderSystemd says the agent was started by systemd, including an older unit without UnitGen.
@@ -111,8 +125,11 @@ type Env struct {
 	RestartInbound func(ctx context.Context, inboundID string) (uint32, error)        // "" = every FAILED inbound
 	ReconnectWarp  func(ctx context.Context) (bool, error)                            // true when a down tunnel was reconnected
 	RecheckWarp    func(ctx context.Context) (checked, thresholdDown bool, err error) // thresholdDown also covers a scheduled check that just crossed the threshold
-	Fixer          hostctl.Fixer                                                      // nil = journal/resolver fixes unsupported
-	ForwardFixer   hostctl.ForwardExceptionFixer                                      // nil = the narrow FORWARD exception fix is unsupported
+	// RestartNodeResolver starts the node resolver again with its sockets and the tunnels' rules and returns once a new self check has
+	// finished, so that NodeResolver answers with its result. The VPN and the owner's switch stay as they are. nil = this build cannot (the fix is then not offered).
+	RestartNodeResolver func(ctx context.Context) error
+	Fixer               hostctl.Fixer                 // nil = journal/resolver fixes unsupported
+	ForwardFixer        hostctl.ForwardExceptionFixer // nil = the narrow FORWARD exception fix is unsupported
 
 	// AwgModuleRepair starts the bounded root repair unit. The agent re-applies inbounds after the unit finishes.
 	// nil = this build cannot (awg_module_repair is then not offered).
@@ -167,6 +184,8 @@ type Inbound struct {
 	// triggered since, so it is only used when the served certificate cannot be read (a false "expiring" warning is
 	// the worst case, cleared by the next client).
 	CertNotAfter time.Time
+	// CertError is why an ACME inbound has no certificate at all, "" = it has one or no try has failed.
+	CertError string
 	// TLSPort is the TCP port of the inbound's HTTPS listener (decoy and ACME), 0 = none. The served certificate
 	// is read there, but only if the listener is ours (see TLSDown and the socket table).
 	TLSPort int

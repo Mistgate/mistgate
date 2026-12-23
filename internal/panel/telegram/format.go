@@ -151,6 +151,7 @@ var checkTitles = map[string]localizedText{
 	"reality_target":  {en: "REALITY target site", ru: "Сайт-цель REALITY", zh: "REALITY 目标站点"},
 	"host_firewall":   {en: "Server firewall", ru: "Firewall сервера", zh: "服务器防火墙"},
 	"ssh_guard":       {en: "SSH guard", ru: "SSH Guard", zh: "SSH 防护"},
+	"node_resolver":   {en: "Mistgate resolver", ru: "Резолвер Mistgate", zh: "Mistgate 解析器"},
 	"kernel_headers":  {en: "Kernel headers", ru: "Заголовки ядра", zh: "内核头文件"},
 	"awg_backend":     {en: "AmneziaWG module", ru: "Модуль AmneziaWG", zh: "AmneziaWG 模块"},
 	"warp_path":       {en: "WARP is down", ru: "WARP не работает", zh: "WARP 异常"},
@@ -697,7 +698,7 @@ func doctorTitle(l L, check string) string {
 	return l.pick("Node check", "Проверка узла", "节点检查")
 }
 
-// doctorDetail words the WARP doctor rows that can open alerts. The agent's free-form detail is deliberately never a
+// doctorDetail words the WARP and node resolver doctor rows that can open alerts. The agent's free-form detail is deliberately never a
 // fallback: it can contain English, inbound ids or other node-local identifiers. Unknown codes use the check title.
 func doctorDetail(l L, p map[string]string) (string, bool) {
 	switch p["detail_code"] {
@@ -731,6 +732,14 @@ func doctorDetail(l L, p map[string]string) (string, bool) {
 			"WARP 已暂停；使用它的协议配置会停止转发："+profiles), true
 	case "warp_path.down":
 		return l.pick("WARP is down", "WARP не работает", "WARP 异常"), true
+	case "node_resolver.down":
+		return l.pick("It does not answer. For those who use this node's resolver, sites may not open",
+			"Не отвечает. У тех, кто пользуется резолвером этой ноды, сайты могут не открываться",
+			"没有回应。使用此节点解析器的用户可能无法打开网站"), true
+	case "node_resolver.tunnels_down":
+		return l.pick("It does not answer in some of the AmneziaWG tunnels. With AmneziaWG keys sites may not open",
+			"Отвечает не во всех туннелях AmneziaWG. По ключам AmneziaWG сайты могут не открываться",
+			"在部分 AmneziaWG 隧道中没有回应。使用 AmneziaWG 密钥时网站可能打不开"), true
 	case "warp_path.unknown_state":
 		return l.pick("Unknown WARP state", "Неизвестное состояние WARP", "未知的 WARP 状态"), true
 	default:
@@ -867,29 +876,6 @@ func agentsOutdatedText(l L, version string, nodes []string, adminURL string) st
 	)
 }
 
-var backupReasons = map[string]localizedText{
-	"backup_storage_failed":        {en: "the storage did not answer", ru: "хранилище не отвечает", zh: "存储未响应"},
-	"backup_storage_delete_failed": {en: "the storage refused to delete an old backup", ru: "хранилище не дало удалить старую копию", zh: "存储拒绝删除旧备份"},
-	"backup_create_failed":         {en: "the archive could not be made", ru: "не удалось собрать архив", zh: "无法创建备份归档"},
-	"backup_settings_invalid":      {en: "the backup settings are not valid", ru: "настройки бэкапа неверны", zh: "备份设置无效"},
-}
-
-func backupFailedText(l L, code, adminURL string) string {
-	reason := data(code, 40)
-	if r, ok := backupReasons[code]; ok {
-		reason = r.forLanguage(l)
-	}
-	return join(
-		"<b>"+l.pick("The panel backup failed", "Бэкап панели не удался", "面板备份失败")+"</b>",
-		upperFirst(reason)+l.stop(),
-		link(adminURL, "settings/backups", l.pick("Open backup settings", "Открыть настройки бэкапа", "打开备份设置")),
-	)
-}
-
-func backupRecoveredText(l L) string {
-	return "<b>" + l.pick("Resolved: the panel backup works again", "Решено: бэкап панели снова работает", "已解决：面板备份已恢复正常") + "</b>"
-}
-
 // toolTitles are the plan tools of the registry (by the name of the change, without _plan), worded as the admin screen's
 // "approval.tool.*", for the message that a plan waits for the owner. TestToolTitlesCoverEveryPlanTool fails for a plan tool
 // that has none.
@@ -938,6 +924,7 @@ var toolTitles = map[string]localizedText{
 	"announcement_delete":              {en: "Delete an announcement", ru: "Удалить объявление", zh: "删除公告"},
 	"dns_preset_update":                {en: "Change a DNS preset", ru: "Изменить набор DNS", zh: "更改 DNS 预设"},
 	"dns_settings_set":                 {en: "Change the DNS settings", ru: "Изменить настройки DNS", zh: "更改 DNS 设置"},
+	"resolver_rules_set":               {en: "Change your own rules for the resolver", ru: "Изменить свои правила для резолвера", zh: "更改您为解析器设置的规则"},
 	"group_create":                     {en: "Create a group", ru: "Создать группу", zh: "创建分组"},
 	"group_delete":                     {en: "Delete a group", ru: "Удалить группу", zh: "删除分组"},
 	"group_update":                     {en: "Change a group", ru: "Изменить группу", zh: "更改分组"},
@@ -969,6 +956,8 @@ var toolTitles = map[string]localizedText{
 	"warp_restart":                     {en: "Restart WARP on a node", ru: "Перезапустить WARP на ноде", zh: "重启节点上的 WARP"},
 	"subscription_host_set":            {en: "Move the panel address onto a node subdomain", ru: "Перенести адрес панели на поддомен ноды", zh: "将面板地址迁移到节点子域名"},
 	"subscription_host_move":           {en: "Change the subscription host’s node", ru: "Сменить ноду хоста подписок", zh: "更换订阅主机的节点"},
+	"subscription_mirror_set":          {en: "Make a node a subscription mirror", ru: "Сделать ноду зеркалом подписок", zh: "将节点设为订阅镜像"},
+	"subscription_mirror_remove":       {en: "Remove a subscription mirror", ru: "Убрать зеркало подписок", zh: "移除订阅镜像"},
 	"subscription_host_disable":        {en: "Turn the subscription host off", ru: "Отключить хост подписок", zh: "关闭订阅主机"},
 	"subscription_host_caa_waive":      {en: "Let the subscription host go without its CAA record", ru: "Разрешить хосту подписок обойтись без CAA-записи", zh: "允许订阅主机在没有 CAA 记录时就绪"},
 }

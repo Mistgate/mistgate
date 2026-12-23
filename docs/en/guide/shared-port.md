@@ -11,7 +11,7 @@ meta:
 - **Nothing is decrypted.** Nothing is decrypted on the way, and the front answers nothing itself.
 - **One service, as before.** The agent starts the extra listener only when two or more services stand on the same TCP port.
 
-![The offer to put a profile beside another on port 443, then the card of the shared port with its counters](../../images/readme/shared-dark-en.webp)
+![The offer to put a profile beside another on port 443, then the card of the shared port with its counters](../../images/readme/shared443.webp)
 
 Many networks let through only TCP 443. A node can run several TCP services on it at once: VLESS REALITY, VLESS over TLS, TrustTunnel and MTProto. The node's agent reads the **name** the client asks for in the first bytes of the connection (the SNI, the host name in the TLS hello), and hands the connection to the service that holds that name. Nothing is decrypted on the way and the front answers nothing itself. This page says who can share the port, what a stranger sees, what you must prepare (a name and a DNS record for each service) and how to set it up.
 
@@ -86,11 +86,11 @@ Every new name costs a certificate. Let's Encrypt limits new certificates per re
 3. **Put beside on 443** puts the name into the **Domain (SNI)** field and runs the check again. If it passes (or when the name was free from the start), the dialog says who restarts (the service that stood alone on the port; its open connections reconnect), which name the new service answers to, and shows the DNS record.
 4. Add the record, then press **Add** or **Save**.
 
-The warnings you may see before the click: `tcp_port_shared` (the port is shared, who is the default, who restarts) and `share_two_faces`. The refusals are `sni_taken`, `share_needs_site`, `share_unsupported` and `share_agent_old`; the dialog words each of them and offers a free port when there is one.
+The warnings you may see before the click: `tcp_port_shared` (the port is shared, who is the default, who restarts), `share_two_faces`, and `share_default_lost` when a server that moves away or is switched off was the only one there with the node's own site: the services left cannot share the port, and only one of them runs. The refusals are `sni_taken`, `share_needs_site`, `share_unsupported` and `share_agent_old`; the dialog words each of them and offers a free port when there is one.
 
 ### With MCP
 
-`profile_create` and `profile_deploy` take `sni_overrides`, a map of node id to the name the new server gets on that node, next to `port_overrides`. Only selected nodes may be named, and the name must be a host name with a dot, not an IP address. The plan shows the port, the `sni` and the warnings, the same check as the dialog's; a refusal comes as `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`, with `suggest` when the node has a domain. The plan does not name the DNS record and does not check it: tell the owner which record to add. The apply needs the owner's approval, as every profile change. MCP has no tool that sets the port or the **Domain (SNI)** of one server that already stands on a node; do it in the admin. See [MCP](../reference/mcp.md).
+`profile_create` and `profile_deploy` take `sni_overrides`, a map of node id to the name the new server gets on that node, next to `port_overrides`. Only selected nodes may be named, and the name must be a host name with a dot, not an IP address. The plan shows the port, the `sni` and the warnings, the same check as the dialog's; a refusal comes as `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`, with `suggest` when the node has a domain. The plan does not name the DNS record and does not check it: tell the owner which record to add. The apply needs the owner's approval, as every profile change. `node_update` changes the port of a server that already stands on a node; MCP has no tool that sets its **Domain (SNI)**, do it in the admin. See [MCP](../reference/mcp.md).
 
 *Shared port*
 

@@ -11,8 +11,9 @@ import (
 	_ "image/png" // a photo may come as PNG
 )
 
-// maxPixels is the largest picture Scale decodes: a bomb of a file must not fill the panel's memory.
-const maxPixels = 40 << 20
+// maxPixels is the largest picture Scale decodes: a bomb of a file must not fill the panel's memory. The sources are asked
+// for files up to 1880 px wide, and several are scaled at once.
+const maxPixels = 8 << 20
 
 // Scaled is a photo cut to its slot and brought down to its width, not yet encoded.
 type Scaled struct{ img *image.RGBA }

@@ -1,5 +1,5 @@
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
-import { DnsCategory, DnsClient, DnsServerKind, DnsTransport, type ClientDnsSupport, type DnsPreset, type DnsProvider } from "@/gen/mistgate/admin/v1/dns_pb";
+import { DnsCategory, DnsClient, DnsServerKind, DnsTransport, type ClientDnsSupport, type DnsPreset, type DnsProvider, type ResolverReadiness } from "@/gen/mistgate/admin/v1/dns_pb";
 import { Platform, SubFormat, type SubscriptionSettings } from "@/gen/mistgate/admin/v1/subscription_pb";
 import type { Key, Tx } from "@/screens/users/t";
 import type { Plain } from "@/lib/plain";
@@ -14,8 +14,8 @@ export type SplitRuleN = Preset["split"][number];
 export type Provider = Plain<DnsProvider>;
 export type Variant = Provider["variants"][number];
 export type ClientSupport = Plain<ClientDnsSupport>;
-/** What ListDnsPresets returns: the presets, the built-in provider catalog and what each app can carry. */
-export type DnsData = { presets: Preset[]; providers: Provider[]; clientSupport: ClientSupport[] };
+/** What ListDnsPresets returns: the presets, the built-in provider catalog, what each app can carry and how many nodes are ready to give their resolver out (an older panel does not count them). */
+export type DnsData = { presets: Preset[]; providers: Provider[]; clientSupport: ClientSupport[]; resolverReadiness?: Plain<ResolverReadiness> | undefined };
 
 export const formatKey: Partial<Record<SubFormat, Key>> = {
   [SubFormat.BASE64_URIS]: "subs.fmt.base64",
@@ -510,7 +510,7 @@ export function describePreset(text: string, lang: string): string {
 }
 
 const punyBase = 36;
-/** RFC 3492 decoding of one label without its "xn--" prefix; the input comes back unchanged when it is not valid. */
+/** RFC 3492 decoding of one label without its "xn--" prefix; "" when it is not valid or there is nothing but ASCII in it. */
 function punyDecode(input: string): string {
   const out: number[] = [];
   const basic = input.lastIndexOf("-");
@@ -521,10 +521,10 @@ function punyDecode(input: string): string {
   for (let idx = basic > 0 ? basic + 1 : 0; idx < input.length; ) {
     const oldi = i;
     for (let w = 1, k = punyBase; ; k += punyBase) {
-      if (idx >= input.length) return input;
+      if (idx >= input.length) return "";
       const c = input.charCodeAt(idx++);
       const digit = c - 48 < 10 ? c - 22 : c - 65 < 26 ? c - 65 : c - 97 < 26 ? c - 97 : punyBase;
-      if (digit >= punyBase) return input;
+      if (digit >= punyBase) return "";
       i += digit * w;
       const t = k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias;
       if (digit < t) break;
@@ -540,10 +540,11 @@ function punyDecode(input: string): string {
     }
     bias = k + Math.floor((36 * delta) / (delta + 38));
     n += Math.floor(i / len);
+    if (n > 0x10ffff) return "";
     i %= len;
     out.splice(i++, 0, n);
   }
-  return String.fromCodePoint(...out);
+  return out.some((c) => c > 127) ? String.fromCodePoint(...out) : "";
 }
 
 /** A split suffix for people: ".xn--p1ai" is shown as ".рф"; anything that is not punycode stays as it is. */
@@ -589,6 +590,7 @@ export const builtinNames: Record<string, { ru: string; en: string; zh: string; 
   dns_builtin_by_split: { ru: "Беларусь: .by напрямую", en: "Belarus: .by direct", zh: "白俄罗斯：.by 直连", fa: "بلاروس: ‎.by مستقیم", tr: "Belarus: .by doğrudan" },
   dns_builtin_uz_split: { ru: "Узбекистан: .uz напрямую", en: "Uzbekistan: .uz direct", zh: "乌兹别克斯坦：.uz 直连", fa: "ازبکستان: ‎.uz مستقیم", tr: "Özbekistan: .uz doğrudan" },
   dns_builtin_ads_device: { ru: "Без рекламы на устройстве", en: "No ads on the device", zh: "设备端拦截广告", fa: "مسدودسازی تبلیغ روی دستگاه", tr: "Cihazda reklam engeli" },
+  dns_builtin_node: { ru: "Резолвер Mistgate", en: "Mistgate resolver", zh: "Mistgate 解析器", fa: "ریزالور Mistgate", tr: "Mistgate çözümleyicisi" },
 };
 
 /** The name of a preset in the UI language (see builtinNames). */

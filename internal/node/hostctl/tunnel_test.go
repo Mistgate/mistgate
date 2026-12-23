@@ -53,8 +53,10 @@ table inet mistgate_awg {
 	chain isolate {
 		type filter hook forward priority filter; policy accept;
 		iifname "mgawg*" oifname "mgawg*" drop
-		iifname "mgawg*" oifname != "mgawg*" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
-		iifname "mgawg*" oifname != "mgawg*" ip6 daddr { ::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8 } drop
+		iifname != "mgawg*" oifname "mgawg*" ct state { new, invalid, untracked } drop
+		iifname "mgawg*" oifname != "mgawg*" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3, 168.63.129.16 } drop
+		iifname "mgawg*" ip daddr { 192.0.2.53, 192.0.2.54 } drop
+		iifname "mgawg*" oifname != "mgawg*" ip6 daddr { ::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8, 2001::/32, 64:ff9b:1::/48, 64:ff9b::/104, 64:ff9b::a00:0/104, 64:ff9b::6440:0/106, 64:ff9b::7f00:0/104, 64:ff9b::a9fe:0/112, 64:ff9b::ac10:0/108, 64:ff9b::c0a8:0/112, 64:ff9b::e000:0/99, 64:ff9b::a83f:8110/128, 2002::/24, 2002:a00::/24, 2002:6440::/26, 2002:7f00::/24, 2002:a9fe::/32, 2002:ac10::/28, 2002:c0a8::/32, 2002:e000::/19, 2002:a83f:8110::/48 } drop
 	}
 	chain clamp {
 		type filter hook forward priority mangle; policy accept;
@@ -70,6 +72,32 @@ table inet mistgate_awg {
 `
 	if got != want {
 		t.Fatalf("ruleset mismatch:\n%s", got)
+	}
+	// The resolver on adds the accept and drop rules of its two ports, and nothing else.
+	a.DNSPorts, b.DNSPorts = [2]uint16{15353, 15354}, [2]uint16{15353, 15354}
+	got, err = RenderTunnels([]Tunnel{a, b}, []PublishedPort{
+		{Network: "tcp", Port: 8443},
+		{Network: "udp", Port: 3478},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const off = `		iifname "mgawg40001" ip daddr 10.66.8.1 icmp type echo-request accept
+		iifname "mgawg51842" ip daddr 10.66.4.1 icmp type echo-request accept
+		iifname "mgawg51842" ip6 daddr fd66:66:0:1::1 icmpv6 type echo-request accept
+`
+	const on = `		iifname "mgawg40001" ip daddr 10.66.8.1 icmp type echo-request accept
+		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport { 15353, 15354 } accept
+		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport { 15353, 15354 } accept
+		iifname "mgawg51842" ip daddr 10.66.4.1 icmp type echo-request accept
+		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport { 15353, 15354 } accept
+		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport { 15353, 15354 } accept
+		iifname "mgawg51842" ip6 daddr fd66:66:0:1::1 icmpv6 type echo-request accept
+		iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } udp dport { 15353, 15354 } drop
+		iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } tcp dport { 15353, 15354 } drop
+`
+	if got != strings.Replace(want, off, on, 1) {
+		t.Fatalf("ruleset with the resolver:\n%s", got)
 	}
 }
 
@@ -312,6 +340,28 @@ func TestTunnelDropsNonPublicDestinations(t *testing.T) {
 			t.Errorf("%s is not dropped", s)
 		}
 	}
+	// nft refuses a set whose intervals overlap, and then no tunnel table is installed at all.
+	for i, p := range set {
+		for _, o := range set[:i] {
+			if p.Overlaps(o) {
+				t.Errorf("set entries %s and %s overlap", o, p)
+			}
+		}
+	}
+	// What egress.vet refuses inside IPv6, and what it lets through there (the local-use NAT64 prefix is all dropped here).
+	for _, s := range []string{
+		"168.63.129.16", "64:ff9b::a9fe:a9fe", "64:ff9b::a00:1", "64:ff9b::7f00:1", "64:ff9b::a83f:8110", "64:ff9b:1::808:808",
+		"2002:a9fe:a9fe::1", "2002:c0a8:101::1", "2001:0:808:808::1",
+	} {
+		if !dropped(netip.MustParseAddr(s)) {
+			t.Errorf("%s is not dropped", s)
+		}
+	}
+	for _, s := range []string{"168.63.129.17", "64:ff9b::808:808", "2002:808:808::1", "2001:1::1"} {
+		if dropped(netip.MustParseAddr(s)) {
+			t.Errorf("%s is dropped", s)
+		}
+	}
 	// vet sees an IPv4-mapped address as its IPv4 self; on the wire it is not a valid destination at all, so the
 	// whole /96 is dropped, a mapped public address included.
 	if !dropped(netip.MustParseAddr("::ffff:10.0.0.1")) || !dropped(netip.MustParseAddr("::ffff:8.8.8.8")) {
@@ -322,7 +372,7 @@ func TestTunnelDropsNonPublicDestinations(t *testing.T) {
 func TestRenderTunnelsResolverRules(t *testing.T) {
 	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
 	b.ViaWarp = true
-	a.DNS, b.DNS = true, true
+	a.DNSPorts, b.DNSPorts = [2]uint16{15353, 15354}, [2]uint16{15353, 15354}
 	a.RejectV6 = true
 	for _, verdict := range []string{v6Reject, v6Drop} {
 		rules, err := renderTunnels([]Tunnel{a, b}, verdict, nil)
@@ -333,7 +383,7 @@ func TestRenderTunnelsResolverRules(t *testing.T) {
 		if drop < 0 {
 			t.Fatal("missing drop")
 		}
-		for _, needle := range []string{`iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 15353 accept`, `iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 15353 accept`, `iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } udp dport 15353 drop`} {
+		for _, needle := range []string{`iifname "mgawg51842" ip daddr 10.66.4.1 udp dport { 15353, 15354 } accept`, `iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport { 15353, 15354 } accept`, `iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } udp dport { 15353, 15354 } drop`} {
 			idx := strings.Index(rules, needle)
 			if idx < 0 || idx > drop {
 				t.Errorf("bad order: %s", needle)
@@ -348,10 +398,14 @@ delete table inet mistgate_awg_dns
 table inet mistgate_awg_dns {
 	chain pre {
 		type nat hook prerouting priority dstnat - 1; policy accept;
-		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 53 dnat ip to 10.66.4.1:15353
-		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 53 dnat ip to 10.66.4.1:15353
-		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 53 dnat ip to 10.66.8.1:15353
-		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 53 dnat ip to 10.66.8.1:15353
+		iifname "mgawg51842" ip daddr 192.0.2.53 udp dport 53 dnat ip to 10.66.4.1:15353
+		iifname "mgawg51842" ip daddr 192.0.2.54 udp dport 53 dnat ip to 10.66.4.1:15354
+		iifname "mgawg51842" ip daddr 192.0.2.53 tcp dport 53 dnat ip to 10.66.4.1:15353
+		iifname "mgawg51842" ip daddr 192.0.2.54 tcp dport 53 dnat ip to 10.66.4.1:15354
+		iifname "mgawg40001" ip daddr 192.0.2.53 udp dport 53 dnat ip to 10.66.8.1:15353
+		iifname "mgawg40001" ip daddr 192.0.2.54 udp dport 53 dnat ip to 10.66.8.1:15354
+		iifname "mgawg40001" ip daddr 192.0.2.53 tcp dport 53 dnat ip to 10.66.8.1:15353
+		iifname "mgawg40001" ip daddr 192.0.2.54 tcp dport 53 dnat ip to 10.66.8.1:15354
 	}
 }
 `
@@ -363,15 +417,50 @@ table inet mistgate_awg_dns {
 	}
 }
 
-// Off is the default: no rule names the resolver's port, and only a tunnel it is on for has one.
+// The pair the agent took is the one both tables name.
+func TestRenderTunnelsWithAnotherPair(t *testing.T) {
+	a := tun(51842, "10.66.4.0/22", "")
+	a.DNSPorts = [2]uint16{16353, 16354}
+	rules, err := RenderTunnels([]Tunnel{a}, nil)
+	if err != nil || strings.Count(rules, "{ 16353, 16354 }") != 4 || strings.Contains(rules, "15353") {
+		t.Errorf("tunnel table: %v\n%s", err, rules)
+	}
+	dns := renderTunnelDNS([]Tunnel{a, tun(40001, "10.66.8.0/22", "")})
+	if strings.Count(dns, "dnat ip to 10.66.4.1:16353") != 2 || strings.Count(dns, "dnat ip to 10.66.4.1:16354") != 2 || strings.Contains(dns, "10.66.8.1") {
+		t.Errorf("DNS table:\n%s", dns)
+	}
+}
+
+// Off is the default: no rule names the resolver's ports, and only a tunnel it is on for has them.
 func TestRenderTunnelsWithoutTheResolver(t *testing.T) {
 	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
 	rules, err := RenderTunnels([]Tunnel{a, b}, nil)
-	if err != nil || strings.Contains(rules, "15353") || strings.Contains(rules, "dport 53") {
+	if err != nil || strings.Contains(rules, "1535") || strings.Contains(rules, "dport 53") {
 		t.Errorf("off: %v\n%s", err, rules)
 	}
-	a.DNS = true
-	if rules, err = RenderTunnels([]Tunnel{a, b}, nil); err != nil || strings.Count(rules, "15353") != 4 || strings.Contains(rules, "10.66.8.1 udp dport 15353") || !strings.Contains(rules, `iifname != "lo" ip daddr { 10.66.4.1 } udp dport 15353 drop`) {
+	a.DNSPorts = [2]uint16{15353, 15354}
+	if rules, err = RenderTunnels([]Tunnel{a, b}, nil); err != nil || strings.Count(rules, "{ 15353, 15354 }") != 4 || strings.Contains(rules, "10.66.8.1 udp dport") || !strings.Contains(rules, `iifname != "lo" ip daddr { 10.66.4.1 } udp dport { 15353, 15354 } drop`) {
 		t.Errorf("on for one: %v\n%s", err, rules)
+	}
+}
+
+// What a tunnel sends to the resolver's addresses is never forwarded, in any state: without the dnat it would leave as
+// plain DNS. The rule stands in the forward chain, which a packet the dnat took does not reach.
+func TestRenderTunnelsNeverForwardsTheResolverAddresses(t *testing.T) {
+	const drop = `iifname "mgawg*" ip daddr { 192.0.2.53, 192.0.2.54 } drop`
+	off := tun(51842, "10.66.4.0/22", "fd66:66:0:1::/64")
+	on, warp := off, tun(40001, "10.66.8.0/22", "")
+	on.DNSPorts, on.RejectV6, warp.ViaWarp = [2]uint16{15353, 15354}, true, true
+	for name, ts := range map[string][]Tunnel{"off": {off}, "on": {on}, "warp": {warp}, "several": {on, warp}} {
+		for _, verdict := range []string{v6Reject, v6Drop} {
+			rules, err := renderTunnels(ts, verdict, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			chain, at := strings.Index(rules, "chain isolate {"), strings.Index(rules, drop)
+			if chain < 0 || at < chain || at > chain+strings.Index(rules[chain:], "\t}") {
+				t.Errorf("%s: no drop in the forward chain:\n%s", name, rules)
+			}
+		}
 	}
 }

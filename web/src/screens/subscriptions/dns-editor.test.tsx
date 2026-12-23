@@ -49,7 +49,7 @@ const data: DnsData = { presets: [], providers: [], clientSupport: [] };
 const server = { kind: DnsServerKind.PLAIN, address: "223.5.5.5", providerVariant: "" };
 const presetWith = (split: Preset["split"]): Preset => ({
   id: "dns_custom_cn", name: "China split", description: "", builtin: false, servers: [{ ...server, address: "1.1.1.1" }], split,
-  ipv4Only: false, userCount: 0, isDefault: false, splitDirect: true, preferredTransport: DnsTransport.PLAIN, category: DnsCategory.REGIONAL, country: "CN", blockAds: false, blockMax: false, torrentDirect: false,
+  ipv4Only: false, userCount: 0, isDefault: false, splitDirect: true, preferredTransport: DnsTransport.PLAIN, category: DnsCategory.REGIONAL, country: "CN", blockAds: false, blockMax: false, torrentDirect: false, nodeResolver: false,
 });
 
 function Editor({ preset, onClose = () => {}, with: d = data }: { preset?: Preset; onClose?: () => void; with?: DnsData }) {
@@ -57,7 +57,7 @@ function Editor({ preset, onClose = () => {}, with: d = data }: { preset?: Prese
   return <PresetEditor preset={preset} data={d} t={t} fallback="Default" onClose={onClose} />;
 }
 
-type Opts = { list?: Preset[]; role?: Role; providers?: DnsData["providers"]; guard?: (d: boolean) => void };
+type Opts = { list?: Preset[]; role?: Role; edition?: object; providers?: DnsData["providers"]; guard?: (d: boolean) => void };
 async function mount(preset?: Preset, screen = <Editor preset={preset} />, o: Opts = {}) {
   act(() => root?.unmount()); // a second mount in one test replaces the first
   host?.remove();
@@ -67,7 +67,7 @@ async function mount(preset?: Preset, screen = <Editor preset={preset} />, o: Op
   document.body.append(host);
   root = createRoot(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role: o.role ?? Role.OWNER } } as never);
+  qc.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role: o.role ?? Role.OWNER }, ...o.edition } as never);
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -249,6 +249,17 @@ describe("blocking ads in the apps", () => {
     expect(ads().getAttribute("aria-checked")).toBe("true");
     await click(button("Save"));
     expect(sent().blockAds).toBe(true);
+  });
+
+  it("says who blocks ads in the keys: the node, and on the Cloudflare edition nobody", async () => {
+    const byNode = "take it from the app. AmneziaWG and TrustTunnel keys have no rules: there the node itself blocks ads, and only with the “Mistgate resolver” preset and the resolver on. If a site";
+    const nobody = "take it from the app. AmneziaWG keys have no rules: nothing is blocked there. If a site";
+    await mount(presetWith([]));
+    expect(document.body.textContent).toContain(byNode);
+    expect(document.body.textContent).not.toContain(nobody);
+    await mount(presetWith([]), undefined, { edition: { edition: "edge", unavailable: ["trusttunnel", "node_blocking"] } });
+    expect(document.body.textContent).toContain(nobody);
+    expect(document.body.textContent).not.toContain(byNode);
   });
 
   it("turns it off on a preset that has it", async () => {

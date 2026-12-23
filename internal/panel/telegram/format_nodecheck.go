@@ -9,6 +9,15 @@ import (
 // backup_failed, admin_bot_down, people_bot_down, sub_host_down and reach_source_down. Their params are fixed in
 // notes/backend-checks-plan.md (section PR0, 0.3 point 7); the web wording is web/src/i18n/health.ts.
 
+// backupReasons words the error codes of the backup service; any other code is named as it is.
+var backupReasons = map[string]localizedText{
+	"backup_storage_failed":        {en: "the storage did not answer", ru: "хранилище не отвечает", zh: "存储未响应"},
+	"backup_storage_delete_failed": {en: "the storage refused to delete an old backup", ru: "хранилище не дало удалить старую копию", zh: "存储拒绝删除旧备份"},
+	"backup_create_failed":         {en: "the archive could not be made", ru: "не удалось собрать архив", zh: "无法创建备份归档"},
+	"backup_settings_invalid":      {en: "the backup settings are not valid", ru: "настройки бэкапа неверны", zh: "备份设置无效"},
+	"backup_not_configured":        {en: "the backup settings are not valid", ru: "настройки бэкапа неверны", zh: "备份设置无效"}, // on, with settings that do not do
+}
+
 // nodeCheckTitle is the headline of one of those kinds; ok is false for any other kind.
 func nodeCheckTitle(l L, kind string) (string, bool) {
 	switch kind {
@@ -46,6 +55,9 @@ func nodeCheckReason(l L, a store.HealthAlert) (string, bool) {
 			flag+" ("+fam+") раньше работал с этого адреса, теперь нет.",
 			flag+"（"+fam+"）此前可通过该地址使用，现在不行了。"), true
 	case "backup_failed":
+		if r, ok := backupReasons[p["error_code"]]; ok {
+			return upperFirst(r.forLanguage(l)) + l.stop(), true
+		}
 		code := data(p["error_code"], 40)
 		return l.pick("The last backup did not finish (code "+code+").", "Последняя резервная копия не завершилась (код "+code+").", "最近一次备份未完成（代码 "+code+"）。"), true
 	case "admin_bot_down", "people_bot_down":

@@ -3,12 +3,15 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
+import { NodeResolverState } from "@/gen/mistgate/admin/v1/node_pb";
 import { setLang } from "@/i18n";
+import { en } from "@/i18n/en";
 import { nodePageData, type NState } from "../dev-kit-node-page";
 import { NodeDetail } from "./index";
 
 // The node page's header and Overview on the data of the dev-kit scene (the board's demo data): what each state shows.
 
+const search = vi.hoisted((): { tab?: string } => ({}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, params, className, title }: { children?: ReactNode; to: string; params?: Record<string, string>; className?: string; title?: string }) => (
     <a href={to.replace(/\$(\w+)/g, (_, k: string) => params?.[k] ?? "")} className={className} title={title}>
@@ -16,13 +19,16 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => () => {},
-  useSearch: () => ({}),
+  useSearch: () => search,
 }));
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-beforeEach(() => setLang("en"));
+beforeEach(() => {
+  setLang("en");
+  delete search.tab;
+});
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -32,8 +38,9 @@ afterEach(() => {
   root = host = null;
 });
 
-async function mount(state: NState) {
+async function mount(state: NState, node: Record<string, unknown> = {}) {
   const { qc, data } = nodePageData(state);
+  Object.assign(data.node as object, node);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -51,6 +58,22 @@ async function mount(state: NState) {
 const text = () => host!.textContent ?? "";
 const buttons = (label: string) => [...host!.querySelectorAll("button")].filter((b) => b.textContent?.includes(label));
 const headerButtons = (label: string) => [...host!.querySelectorAll("header button")].filter((b) => b.textContent?.includes(label));
+
+it("tells the Doctor tab of an agent too old for the node's own resolver, and of no other", async () => {
+  search.tab = "doctor";
+  await mount("calm", { resolver: { state: NodeResolverState.AGENT_OLD } });
+  expect(text()).toContain(en["np.doc.resolverOld"]);
+  expect(text()).toContain("agent 0.1.71");
+  act(() => root?.unmount());
+  host?.remove();
+  await mount("calm", { resolver: { state: NodeResolverState.AGENT_OLD }, nodeResolverEnabled: true });
+  expect(text()).toContain(en["rsv.why.oldOn"]);
+  act(() => root?.unmount());
+  host?.remove();
+  await mount("calm", { resolver: { state: NodeResolverState.OFF } });
+  expect(text()).toContain("The node is healthy");
+  expect(text()).not.toContain(en["np.doc.resolverOld"]);
+});
 
 describe("the header", () => {
   it("names the node, its state and what is known of it, and the two actions", async () => {

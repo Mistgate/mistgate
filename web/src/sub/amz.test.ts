@@ -803,7 +803,7 @@ describe("the 'new key needed' card", () => {
 
   it("without self-service it says to ask, and has no buttons", () => {
     const el = page(data("stale", (d) => (d.amnezia!.self_service = false)));
-    expect(plain(el.querySelector(".u-tag.work")?.getAttribute("title"))).toBe("Ключи выдаёт администратор — напишите, если нужен новый.");
+    expect(plain(el.querySelector(".u-tag.work")?.getAttribute("title"))).toBe("Ключи выдаёт поддержка — напишите, если нужен новый.");
     expect(el.querySelector("[data-k^=amz-stale-]")).toBeNull();
   });
 

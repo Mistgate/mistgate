@@ -133,7 +133,6 @@ func TestTelegramMessageTablesHaveAllLanguageTexts(t *testing.T) {
 		{"checkTitles", checkTitles},
 		{"whyVariants", whyVariants},
 		{"torrentEvidence", torrentEvidence},
-		{"backupReasons", backupReasons},
 		{"toolTitles", toolTitles},
 	}
 	for _, table := range tables {
@@ -226,6 +225,27 @@ func TestDoctorAlertLocalizesWARPWithoutInboundIDs(t *testing.T) {
 			if strings.Contains(got, forbidden) {
 				t.Errorf("%s message contains %q: %q", tc.lang, forbidden, got)
 			}
+		}
+	}
+}
+
+func TestDoctorAlertSaysWhatIsWrongWithTheNodeResolver(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		lang L
+		want string
+	}{
+		{"node_resolver.down", "en", "It does not answer"},
+		{"node_resolver.down", "ru", "Не отвечает. У тех, кто пользуется резолвером этой ноды"},
+		{"node_resolver.down", "zh", "没有回应"},
+		{"node_resolver.tunnels_down", "en", "some of the AmneziaWG tunnels"},
+		{"node_resolver.tunnels_down", "ru", "не во всех туннелях AmneziaWG"},
+		{"node_resolver.tunnels_down", "zh", "部分 AmneziaWG 隧道"},
+	} {
+		got := alertOpened(tc.lang, store.HealthAlert{Kind: "doctor_fail", Severity: 3, Params: map[string]string{
+			"check": "node_resolver", "detail_code": tc.code, "detail": "self, probe_timeout", "mode": "self"}}, "nl", "")
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "probe_timeout") {
+			t.Errorf("%s %s: %q lacks %q or holds the agent's own words", tc.code, tc.lang, got, tc.want)
 		}
 	}
 }

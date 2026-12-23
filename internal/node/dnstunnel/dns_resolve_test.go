@@ -3,10 +3,12 @@ package dnstunnel
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mistgate/mistgate/internal/node/engine"
 )
@@ -167,6 +169,112 @@ func TestResolveNXDOMAINConfirmation(t *testing.T) {
 			}
 			if second != nil && second.udp.Load() != tt.wantSecond {
 				t.Errorf("second UDP queries = %d, want %d", second.udp.Load(), tt.wantSecond)
+			}
+		})
+	}
+}
+
+// An empty resolver list means the server's own resolver, as for the other engines. It is asked from the node itself,
+// not through the egress of the clients, which refuses the loopback address it usually has.
+func TestResolveWithoutNodeResolversAsksTheServersOwn(t *testing.T) {
+	own := startResolver(t, 0, 0, true)
+	h := newHarness(t)
+	h.dns = nil
+	h.e.hostDNS = func() []string { return []string{own.addr} }
+	clients := &fakeEgress{err: errors.New("the clients' egress refuses this address")}
+	in := &inbound{e: h.e, out: clients}
+	in.idx.Store(&index{byKID: map[string]*credState{"test": {}}})
+	got, err := in.resolve(context.Background(), "test", dnsQuery("example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[3]&15 != 0 || own.udp.Load() != 1 || len(clients.queried) != 0 {
+		t.Fatalf("rcode %d, asked the server's resolver %d times, the clients' egress %v", got[3]&15, own.udp.Load(), clients.queried)
+	}
+	h.e.hostDNS = func() []string { return nil }
+	if s := h.e.hostServers(); len(s) != 1 || s[0] != "127.0.0.1:53" {
+		t.Fatalf("without resolv.conf: %v", s)
+	}
+}
+
+// ownResolver is the clients' egress of a node whose own resolver is on: its address answers with rcode, any other fails.
+type ownResolver struct {
+	fakeEgress
+	rcode byte
+	asked []string
+}
+
+func (e *ownResolver) UDP(addr string) (engine.EgressUDP, error) {
+	e.asked = append(e.asked, addr)
+	if addr != "192.0.2.53:53" {
+		return nil, errors.New("only the node resolver is here")
+	}
+	return &ownResolverUDP{answers: make(chan []byte, 1), rcode: e.rcode}, nil
+}
+
+const silent = 255 // no answer in place of a code
+
+type ownResolverUDP struct {
+	answers chan []byte
+	rcode   byte
+}
+
+func (c *ownResolverUDP) WriteTo(b []byte, _ string) (int, error) {
+	if c.rcode == silent {
+		return len(b), nil
+	}
+	a := fakeDNSAnswer(b)
+	a[3] = a[3]&0xf0 | c.rcode
+	c.answers <- a
+	return len(b), nil
+}
+func (c *ownResolverUDP) ReadFrom(b []byte) (int, string, error) {
+	a, ok := <-c.answers
+	if !ok {
+		return 0, "", net.ErrClosed
+	}
+	return copy(b, a), "192.0.2.53:53", nil
+}
+func (c *ownResolverUDP) Close() error { close(c.answers); return nil }
+
+// The node's own resolver answers first while it is on. When it fails, and while it is off, the query goes the old way.
+func TestResolveAsksTheNodesOwnResolverFirst(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		on       bool
+		rcode    byte
+		wantCode byte
+		wantOld  int32
+	}{
+		{"an answer", true, 0, 0, 0},
+		{"no such name", true, 3, 3, 0},
+		{"SERVFAIL", true, 2, 0, 1},
+		{"REFUSED", true, 5, 0, 1},
+		{"silence", true, silent, 0, 1},
+		{"off", false, 0, 0, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			old := startResolver(t, 0, 0, true)
+			h := newHarness(t)
+			h.dns = nil
+			h.e.hostDNS = func() []string { return []string{old.addr} }
+			h.e.env.NodeResolver = func() bool { return tt.on }
+			clients := &ownResolver{rcode: tt.rcode}
+			cs := &credState{}
+			in := &inbound{e: h.e, out: clients}
+			in.idx.Store(&index{byKID: map[string]*credState{"test": cs}})
+			q := dnsQuery("example.com")
+			ctx, cancel := context.WithTimeout(context.Background(), 2900*time.Millisecond) // sooner than dnsTimeout
+			defer cancel()
+			got, err := in.resolve(ctx, "test", q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[3]&15 != tt.wantCode || old.udp.Load() != tt.wantOld || (len(clients.asked) > 0) != tt.on {
+				t.Fatalf("rcode %d, the old way %d times, the clients' egress %v", got[3]&15, old.udp.Load(), clients.asked)
+			}
+			if cs.up.Load() != uint64(len(q)) || cs.down.Load() != uint64(len(got)) {
+				t.Errorf("counted %d up, %d down for %d and %d bytes", cs.up.Load(), cs.down.Load(), len(q), len(got))
 			}
 		})
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
+	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
@@ -64,6 +65,7 @@ func TestRepoStarsBackgroundJobIsVPSOnly(t *testing.T) {
 				ProposalAPI:   proposalrpc.Handler,
 				UserNotifyAPI: usernotifyrpc.Handler,
 				FirewallAPI:   firewallrpc.Handler,
+				SubMirrorAPI:  mirrorrpc.Handler,
 			}
 			if tc.remote != nil {
 				cfg.Remote = tc.remote
@@ -72,12 +74,14 @@ func TestRepoStarsBackgroundJobIsVPSOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			found := false
+			found, lists := false, false
 			for _, job := range p.BackgroundJobs {
-				if job.Name == "repo-stars" {
-					found = true
-					break
-				}
+				found = found || job.Name == "repo-stars"
+				lists = lists || job.Name == "adblock-lists"
+			}
+			// the ad block lists are a VPS job too
+			if lists != tc.want {
+				t.Fatalf("adblock-lists background job present = %t, want %t", lists, tc.want)
 			}
 			if found != tc.want {
 				t.Fatalf("repo-stars background job present = %t, want %t (remote set: %t)", found, tc.want, tc.remote != nil)

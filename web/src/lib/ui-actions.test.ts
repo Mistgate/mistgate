@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { actionOf, parseOpen, parseSecret } from "./ui-actions";
+import { readFileSync } from "node:fs";
+import { sectionOf } from "@/components/assistant/action-card";
+import { sections } from "@/components/nav";
+import { actionOf, pages, parseOpen, parseSecret } from "./ui-actions";
 
 describe("ui_open pages", () => {
   it("maps each whitelisted page to the router's route and its search", () => {
@@ -8,8 +11,17 @@ describe("ui_open pages", () => {
     expect(parseOpen({ page: "user", id: "usr_1" })?.target).toEqual({ to: "/users/$id", params: { id: "usr_1" } });
     expect(parseOpen({ page: "groups" })?.target).toEqual({ to: "/users", search: { tab: "groups" } });
     expect(parseOpen({ page: "health_people" })?.target).toEqual({ to: "/health", search: { tab: "people" } });
+    expect(parseOpen({ page: "dns" })?.target).toEqual({ to: "/dns" });
+    expect(parseOpen({ page: "dns_blocking" })?.target).toEqual({ to: "/dns", search: { tab: "blocking" } });
     expect(parseOpen({ page: "settings_backups" })?.target).toEqual({ to: "/settings/$section", params: { section: "backups" } });
     expect(parseOpen({ page: "ai_waiting" })?.target).toEqual({ to: "/ai", search: { tab: "approvals" } });
+  });
+
+  it("is the list the panel offers the model, and every page is in a section with a name", () => {
+    const go = readFileSync("../internal/panel/assistant/ui_tools.go", "utf8");
+    const list = /var uiPages = map\[string\]string\{([\s\S]*?)\n\}/.exec(go)![1]!;
+    expect([...list.matchAll(/"([a-z_]+)": "/g)].map((m) => m[1]).sort()).toEqual(Object.keys(pages).sort());
+    for (const page of Object.keys(pages)) if (!page.startsWith("settings_")) expect(sections.map((s) => s.id), page).toContain(sectionOf(page));
   });
 
   it("refuses an unknown page, a missing or odd id, and an id where none belongs", () => {

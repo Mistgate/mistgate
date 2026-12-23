@@ -582,11 +582,15 @@ func sessionCloseError(close *SessionClose) error {
 
 // helloInfo takes what the node says about itself. Every string is bounded: they are stored and shown in the UI. vps: this
 // panel serves the link fetch route (LINK FETCH), so a link-only agent that lists link-fetch/1 gets the network table and
-// VPS updates over it, as if it listed nets/1 and update/1. The agent does not list those itself: an older VPS panel would
+// VPS updates over it, as if it listed nets/1 and update/1 (the ad block list comes that way too, by resolver-block/1). The agent does not list those itself: an older VPS panel would
 // then send it updates it cannot fetch.
-func helloInfo(h *agentv1.Hello, vps bool) store.HelloInfo {
+func helloInfo(h *agentv1.Hello, vps bool, now time.Time) store.HelloInfo {
+	latest := now.Add(maxClockAhead).Unix()
 	info := store.HelloInfo{AgentVersion: clipText(h.AgentVersion, 64), APIVersion: h.ApiVersion, Instance: h.InstanceId,
-		Built: h.Built, Caps: capabilities(h), LastUpdateJSON: lastUpdateJSON(h.LastUpdate)}
+		Caps: capabilities(h), LastUpdateJSON: lastUpdateJSON(h.LastUpdate, latest)}
+	if h.Built <= latest {
+		info.Built = h.Built
+	}
 	if vps && slices.Contains(info.Caps, agentcap.LinkFetch) {
 		info.Caps = linkFetchCaps(info.Caps)
 	}
@@ -608,7 +612,7 @@ func helloInfo(h *agentv1.Hello, vps bool) store.HelloInfo {
 		}
 	}
 	if ft := h.Facts; ft != nil {
-		if ft.BootUnix > 0 {
+		if ft.BootUnix > 0 && ft.BootUnix <= latest {
 			info.BootAt = time.Unix(ft.BootUnix, 0).UTC()
 		}
 		info.Facts = store.NodeFactsRow{Hostname: clipText(ft.Hostname, 128), OS: clipText(ft.Os, 128), Kernel: clipText(ft.Kernel, 128), Arch: clipText(ft.Arch, 32),
@@ -705,7 +709,7 @@ func runState(s agentv1.InboundRunState) string {
 	return "pending"
 }
 
-// nodeSettings is what the agent of a stream with these capabilities is told. The AWG, torrent blocker, client IPv6 and own IPv6 address settings
+// nodeSettings is what the agent of a stream with these capabilities is told. The AWG, torrent blocker, client IPv6, node resolver and own IPv6 address settings
 // are sent only to agents that advertise the capability, keeping old-agent settings signatures unchanged.
 // An empty resolver list stays empty: the node then uses the server's own resolver (some hosters allow only theirs);
 // country defaults are a preset the owner picks, never a silent substitute.
@@ -725,6 +729,12 @@ func nodeSettingsFor(n store.NodeRow, caps []string, allowOSStatus bool) *agentv
 	}
 	if slices.Contains(caps, agentcap.ClientIPv6) {
 		s.ClientIpv6Disabled = !n.ClientIPv6
+	}
+	if slices.Contains(caps, agentcap.NodeResolver) {
+		s.NodeResolverEnabled = n.NodeResolver
+	}
+	if slices.Contains(caps, agentcap.NodeResolverStandby) { // with the switch on too: it must be on disk before it goes off
+		s.NodeResolverStandby = !n.ResolverGivenAt.IsZero()
 	}
 	if slices.Contains(caps, agentcap.IPv6Addr) {
 		// "managed" says the list is the truth, an empty one too; a settings message without it (an older panel) leaves the
@@ -751,6 +761,15 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	}
 	if s.ClientIpv6Disabled {
 		sig += "|client-ipv6=off"
+	}
+	if s.NodeResolverEnabled { // off adds nothing: the signatures of every other node stay what they were
+		sig += "|node-resolver=on"
+	}
+	if s.NodeResolverStandby { // only true adds: a node whose address was never given keeps its signature
+		sig += "|node-resolver-standby=on"
+	}
+	if s.ResolverBlocklistSha256 != "" { // absent without a list, an agent that blocks and a resolver: other signatures stay
+		sig += "|resolver-blocklist=" + s.ResolverBlocklistSha256
 	}
 	if s.Ipv6AddressesManaged { // absent for an agent without ipv6-addr/1: its signature stays what it was
 		sig += "|ipv6-addr=" + strings.Join(s.Ipv6Addresses, ",")
@@ -783,6 +802,14 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	}
 	if s.GetSubHostPending() {
 		sig += "|sub-host-pending"
+	}
+	if len(s.SubMirrorKey) != 0 { // absent unless the node is a mirror: other signatures stay as they were
+		sig += "|sub-mirror=" + hex.EncodeToString(s.SubMirrorKey)
+	}
+	if r := s.GetSubMirror(); r != nil { // the role holds the mirror's pass and the secret prefix: only its hash
+		b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(r)
+		h := sha256.Sum256(b)
+		sig += "|sub-mirror-role=" + hex.EncodeToString(h[:])
 	}
 	return sig
 }

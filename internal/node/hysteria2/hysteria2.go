@@ -21,7 +21,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +34,7 @@ import (
 
 	agentpb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/decoy"
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
@@ -113,17 +113,7 @@ func New(env engine.Env) (engine.Engine, error) {
 
 func (e *eng) Protocol() string { return Protocol }
 
-func (e *eng) Version() string {
-	v := "v2.14.0"
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, d := range bi.Deps {
-			if d.Path == "github.com/apernet/hysteria/core/v2" && d.Version != "" {
-				v = d.Version
-			}
-		}
-	}
-	return "hysteria core " + v
-}
+func (e *eng) Version() string { return "hysteria core " + enginever.Hysteria }
 
 func (e *eng) Capabilities() engine.Capabilities {
 	return engine.Capabilities{RateLimitPerCred: true, RateLimitPerUser: true, HardExpiry: true}
@@ -736,7 +726,9 @@ func (o outbound) TCP(info *server.RequestInfo, addr string) (net.Conn, error) {
 		o.in.reportTorrent(torrentguard.ProtocolBitTorrentTCP, torrentguard.EvidenceTCPHandshake, "tcp", userID, port)
 	}), nil
 }
-func (o outbound) CheckUDP(_ *server.RequestInfo, addr string) error { return o.e.CheckUDP(addr) }
+func (o outbound) CheckUDP(info *server.RequestInfo, addr string) error {
+	return o.forPerson(info).CheckUDP(addr)
+}
 func (o outbound) UDP(info *server.RequestInfo, addr string) (server.UDPConn, error) {
 	var userID string
 	if o.in != nil && o.in.e.torrentEnabled.Load() {

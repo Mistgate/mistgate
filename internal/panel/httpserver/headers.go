@@ -14,4 +14,6 @@ var (
 	headerCOOPSameOrigin       = []string{"same-origin"}
 	headerRobotsNoIndex        = []string{"noindex, nofollow"}
 	headerHSTS                 = []string{"max-age=31536000"}
+	headerSiteCSP              = []string{"sandbox allow-scripts allow-forms allow-popups"}
+	headerAnyOrigin            = []string{"*"}
 )

@@ -422,6 +422,40 @@ describe("the country of the address", () => {
     expect(api.updateNode).toHaveBeenCalledWith({ nodeId: "nod_de1", countryCode: "NL" });
   });
 
+  it("asks the owner before a node with the resolver on moves to Russia, and sends the change again with the yes", async () => {
+    api.getIpRegion.mockResolvedValue(region({ geo: { consensus: "RU" } }));
+    api.updateNode.mockRejectedValueOnce(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await mount({ search: { ck: "country" } });
+    await click(button("Change the node's country"));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(document.querySelector("[role=dialog]:not([aria-modal=false])")?.textContent).toContain("Change the country of de1 to Russia?");
+    await click(button("Change anyway"));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", countryCode: "RU", nodeResolverCountryConfirmed: true });
+    expect(text()).toContain("Undo");
+  });
+
+  it("asks it too when a change away from Russia is undone, though the databases agree by then and the note is gone", async () => {
+    await mount({ node: { name: "msk1", countryCode: "RU" }, search: { ck: "country" } });
+    api.getIpRegion.mockResolvedValue(region({ geo: { matchDeclared: "match" } }));
+    await click(button("Change the node's country"));
+    await act(async () => vi.waitFor(() => expect(button("Change the node's country")).toBeUndefined()));
+    api.updateNode.mockRejectedValueOnce(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await click(button("Undo"));
+    await act(async () => vi.waitFor(() => expect(document.querySelector("[role=dialog]:not([aria-modal=false])")?.textContent).toContain("Change the country of msk1 to Russia?")));
+    expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", countryCode: "RU" });
+  });
+
+  it("a helper cannot confirm that move: a note says it is the owner's", async () => {
+    api.getIpRegion.mockResolvedValue(region({ geo: { consensus: "RU" } }));
+    api.updateNode.mockRejectedValue(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await mount({ role: Role.HELPER, search: { ck: "country" } });
+    await click(button("Change the node's country"));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(text()).toContain("only the owner can change its country to Russia");
+    expect(api.updateNode).toHaveBeenCalledTimes(1);
+  });
+
   it("has no buttons for an observer, and no note when the country is the declared one", async () => {
     await mount({ role: Role.READONLY, search: { ck: "country" } });
     expect(button("This is normal")).toBeUndefined();
@@ -442,6 +476,13 @@ describe("the country of the address", () => {
     expect(note.textContent).toContain("By IPv4 the node is Netherlands, by IPv6 it is Germany");
     expect(note.textContent).toContain("9 sources differ");
     expect(note.querySelector("a")?.getAttribute("data-search")).toBe('{"tab":"exit"}');
+  });
+
+  it("does not say 'No' to the block lists when the panel could not ask them all", async () => {
+    api.getIpRegion.mockResolvedValue(region({ reputation: { listsMatched: 0, listNames: [], listsUnknown: true } }));
+    await mount({ search: { ck: "country" } });
+    const lists = [...document.querySelectorAll(".ck-kv > div")].find((d) => d.querySelector("dt")?.textContent === "Blacklists");
+    expect(lists?.querySelector("dd")?.textContent).toBe("No data");
   });
 
   it("leaves out the reputation when the panel has none", async () => {

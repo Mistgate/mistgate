@@ -3,7 +3,7 @@
 // tools that would convert one are not installed), the TUN gets the addresses of the file and every packet goes
 // into the tunnel by default routes. Linux only, root, run it inside the namespace of the client:
 //
-//	nsenter -t <pid> -n awgclient -conf device.conf -bin ~/.cache/mistgate-tests/awgc-3.1/amneziawg-go \
+//	nsenter -t <pid> -n awgclient -conf device.conf -bin ~/.cache/mistgate-tests/awgc-<version>/amneziawg-go \
 //	    -iface mg3e1234 -endpoint 198.18.50.1:51842
 //
 // It prints "ready <iface> <uapi socket>" once the interface is up and then runs until SIGTERM/SIGINT or until

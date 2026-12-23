@@ -305,8 +305,12 @@ func kindName(k Kind) string {
 }
 
 // EndpointsFor is Resolve for the main servers of a preset: what the client gets for every domain that is not
-// split off.
+// split off. An AmneziaWG config (and TrustTunnel, which takes the same list) carries the node's resolver alone when the
+// preset hands one out (NodeResolver); the other clients' renderers place it themselves.
 func (p Preset) EndpointsFor(c Client) ([]Endpoint, []string) {
+	if c == ClientAmneziaWG && p.NodeResolver != "" {
+		return []Endpoint{p.nodeEndpoint()}, nil
+	}
 	return Resolve(c, p.Transport, p.Servers, p.IPv4Only)
 }
 

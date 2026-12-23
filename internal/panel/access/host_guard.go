@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -28,17 +29,53 @@ func (s *Service) hostRole(nodeID string) (plugin.SubHostRole, bool) {
 	return plugin.SubHostRole{}, false
 }
 
-// hostReservesRelayPort applies to a relay's entry listener, including a standalone reverse bridge site.
-func (s *Service) hostReservesRelayPort(nodeID, network string, port uint16) bool {
+// reservedRelayPort is the refusal code when the port belongs to the node's own role, a subscription host or a mirror, and ""
+// when it does not. It applies to a relay's entry listener, including a standalone reverse bridge site.
+func (s *Service) reservedRelayPort(ctx context.Context, nodeID, network string, port uint16) (string, error) {
 	if network != "tcp" || port != plugin.SubHostPort {
-		return false
+		return "", nil
 	}
-	_, ok := s.hostRole(nodeID)
-	return ok
+	n, err := s.st.Node(ctx, nodeID)
+	if err != nil {
+		return "", s.internal("get node", err)
+	}
+	return s.roleOn443(n), nil
 }
 
-func hostRelayRefusal(node string) error {
-	return coded(connect.CodeFailedPrecondition, "sub_host_relay_conflict", "node", node)
+// roleOn443 is reservedRelayPort for TCP 443 of a node that is read already.
+func (s *Service) roleOn443(n store.NodeRow) string {
+	if _, ok := s.hostRole(n.ID); ok {
+		return "sub_host_relay_conflict"
+	}
+	if n.SubMirrorName != "" {
+		return "sub_mirror_relay_conflict"
+	}
+	return ""
+}
+
+// nodeRoutes are the routes a subscription host or a mirror adds on TCP 443 beside the given inbounds, as the agent plans them: none
+// when the inbounds leave no place for the role.
+func (s *Service) nodeRoutes(n store.NodeRow) func([]plugin.InboundSpec) []plugin.TCPExtraRoute {
+	return func(specs []plugin.InboundSpec) []plugin.TCPExtraRoute {
+		var routes []plugin.TCPExtraRoute
+		if role, ok := s.hostRole(n.ID); ok {
+			routes, _ = plugin.SubHostRoutes(role, specs)
+		}
+		if n.SubMirrorName != "" {
+			mirror, _ := plugin.SubMirrorRoutesOn(plugin.SubHostPort, n.SubMirrorName, specs, routes)
+			routes = append(routes, mirror...)
+		}
+		return routes
+	}
+}
+
+// relayPortRefusal refuses the entry port of l that belongs to the node's own role.
+func (s *Service) relayPortRefusal(ctx context.Context, l store.RelayLink, port uint16) error {
+	code, err := s.reservedRelayPort(ctx, l.ViaNodeID, l.Network, port)
+	if err != nil || code == "" {
+		return err
+	}
+	return coded(connect.CodeFailedPrecondition, code, "node", l.ViaNodeName)
 }
 
 // enabledSpecs are the specs of the enabled inbounds among listens.

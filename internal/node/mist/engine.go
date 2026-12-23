@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,15 +22,17 @@ import (
 	"github.com/mistgate/mist/pipe"
 	"github.com/mistgate/mist/session"
 	"golang.org/x/crypto/acme"
-	"golang.org/x/net/netutil"
 
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
+	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 )
 
 var Factory engine.Factory = New
+
+type connKey struct{} // the connection a request came on
 
 type eng struct {
 	env      engine.Env
@@ -37,8 +40,8 @@ type eng struct {
 	mu       sync.Mutex
 	done     chan struct{}
 	inbounds map[string]*inbound
-	deltas   sync.Map      // trafficKey -> delta, including late traffic after removal
-	pending  chan struct{} // bounds outstanding calls to the non-contextual node dialer
+	deltas   sync.Map // trafficKey -> delta, including late traffic after removal
+	pending  pendingDials
 }
 
 func New(env engine.Env) (engine.Engine, error) {
@@ -48,11 +51,11 @@ func New(env engine.Env) (engine.Engine, error) {
 	if env.UserLimits == nil {
 		env.UserLimits = ratelimit.NewRegistry()
 	}
-	return &eng{env: env, inbounds: make(map[string]*inbound), pending: make(chan struct{}, 64)}, nil
+	return &eng{env: env, inbounds: make(map[string]*inbound), pending: pendingDials{people: make(map[string]int)}}, nil
 }
 
 func (*eng) Protocol() string { return Protocol }
-func (*eng) Version() string  { return "Mist v1 (experimental)" }
+func (*eng) Version() string  { return libraryVersion() }
 func (*eng) Capabilities() engine.Capabilities {
 	return engine.Capabilities{RateLimitPerCred: true, RateLimitPerUser: true, HardExpiry: true}
 }
@@ -169,6 +172,15 @@ func (in *inbound) failed() bool {
 	}
 }
 
+// extraStreams is how many streams above 64 per session an inbound carries for all people together, from the agent's
+// soft memory limit. They get a sixth of it, at 128 KiB each: about 800 on a node with 1 GiB, four full homes. An
+// ordinary client never uses one. When they run out, a session opens no more than 64; open streams go on. The first 64
+// streams of each session are not counted here: the number of sessions bounds them.
+func extraStreams(memLimit int64) int {
+	const all = 64 * (session.MaxStreamLimit - session.DefaultMaxStreams) // no more fit in 64 sessions
+	return int(max(1, min(memLimit/6/(128<<10), all)))
+}
+
 func (in *inbound) start(ctx context.Context) error {
 	env := in.e.env
 	if env.Egress == nil || env.Certs == nil {
@@ -192,10 +204,29 @@ func (in *inbound) start(ctx context.Context) error {
 	if err != nil {
 		return errors.New("mist: could not bind TCP listener")
 	}
-	in.sessions = session.NewServer(session.ServerConfig{Dial: in.dial, Traffic: in.traffic, Allow: in.allow})
-	handler := pipe.Handler(in.authorize, in.sessions.Serve)
+	in.sessions = session.NewServer(session.ServerConfig{
+		Dial: in.dial, Traffic: in.traffic, Allow: in.allow,
+		// Only a client that asks gets more than 64 streams: a router carries a whole home in one session. The rates of
+		// new streams and control frames, which are per device, grow with this figure for every client.
+		MaxStreams: session.MaxStreamLimit,
+		// A device may have eight sessions. All devices of one person together leave half of the 64 sessions of the
+		// inbound, and hold no more streams than four full sessions. Sixteen of their sessions, half of what the inbound
+		// keeps, wait for a return when a home loses its line; the library's default of eight is meant for one device.
+		Limits: session.Limits{
+			Group: in.person, PerGroup: 32, DetachedPerGroup: 16, StreamsPerGroup: 4 * session.MaxStreamLimit,
+			ExtraStreams: extraStreams(debug.SetMemoryLimit(-1)), // -1 only reads it
+		},
+	})
 	protocols := new(http.Protocols)
 	protocols.SetHTTP2(true)
+	// Connections that have not logged in are bounded: the oldest one of the busiest address makes room. A logged-in one
+	// is not counted; the sessions have limits of their own.
+	limiter := sitehttp.NewTunnelLimiter()
+	mux := func(ctx context.Context, principal string, stream io.ReadWriteCloser) {
+		limiter.MarkAuthenticated(ctx.Value(connKey{}))
+		in.sessions.Serve(ctx, principal, stream)
+	}
+	handler := pipe.Handler(in.authorize, mux)
 	in.http = &http.Server{
 		Protocols: protocols, HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 32},
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", acme.ALPNProto}, GetCertificate: in.cert.GetCertificate},
@@ -206,13 +237,31 @@ func (in *inbound) start(ctx context.Context) error {
 			}
 			handler.ServeHTTP(w, r)
 		}),
+		// The handshake and the first request. A phone on a poor line needs the time: a lost packet comes again after 1, 2
+		// and 4 s.
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
+			return context.WithValue(ctx, connKey{}, conn)
+		},
+		ConnState: func(conn net.Conn, state http.ConnState) {
+			switch state {
+			case http.StateNew:
+				limiter.Add(conn, conn.RemoteAddr(), func() {
+					if tc, ok := conn.(*tls.Conn); ok {
+						conn = tc.NetConn() // no close_notify: its write could hold up the accept loop
+					}
+					_ = conn.Close()
+				})
+			case http.StateClosed, http.StateHijacked:
+				limiter.Remove(conn)
+			}
+		},
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	in.done = make(chan struct{})
 	go func() {
 		defer close(in.done)
-		_ = in.http.ServeTLS(netutil.LimitListener(in.ln, 128), "", "")
+		_ = in.http.ServeTLS(in.ln, "", "")
 		_ = in.http.Close()
 		_ = in.sessions.Close()
 	}()

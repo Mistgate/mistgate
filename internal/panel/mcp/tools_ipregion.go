@@ -98,6 +98,7 @@ type ipReputationFamilyV struct {
 	Org                 string   `json:"org,omitempty"`
 	Anonymizer          string   `json:"anonymizer,omitempty"`
 	Lists               []string `json:"lists,omitempty"`
+	ListsUnknown        bool     `json:"lists_unknown,omitempty"` // no lists to say "in none of them" with
 	InRUBlocklists      string   `json:"in_ru_blocklists,omitempty"`
 }
 
@@ -206,6 +207,7 @@ func (c *call) ipReputation(in ipReputationArg) (any, error) {
 		if h.GetFinishedUnix() > 0 {
 			f.IPType, f.ASN, f.Org = clean(r.GetAsn().GetIpType(), 12), r.GetAsn().GetNumber(), clean(r.GetAsn().GetOrg(), 64)
 			f.Anonymizer, f.InRUBlocklists = clean(rep.GetAnonymizer(), 3), clean(rep.GetInRuBlocklists(), 3)
+			f.ListsUnknown = rep.GetListsUnknown()
 			for _, n := range rep.GetListNames() {
 				f.Lists = append(f.Lists, clean(n, 24))
 			}

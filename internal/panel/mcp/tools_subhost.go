@@ -186,7 +186,7 @@ func subHostDNSFact(c *call, nodeID, domain, siteName string) (string, bool, err
 	return "mismatch: found " + clean(strings.Join(r.Msg.GetFound(), ", "), 300) + "; expected " + clean(strings.Join(r.Msg.GetExpected(), ", "), 300), false, nil
 }
 
-// subHostPlan stores a plan and answers with it; every subscription host plan needs the owner and moves the fleet's link.
+// subHostPlan stores a plan and answers with it; every plan of the subscription host and the mirrors needs the owner and changes a node.
 func subHostPlan(c *call, base string, params any, reason, summary string, facts []Fact) (*mcp.CallToolResult, any, error) {
 	encoded, err := json.Marshal(params)
 	if err != nil {
@@ -199,6 +199,9 @@ func subHostPlan(c *call, base string, params any, reason, summary string, facts
 	for i := range out.Facts { // the owner's card (stored) names the addresses the DNS should hold; the agent's answer does not
 		if out.Facts[i].Key == "dns" {
 			out.Facts[i].Value = noAddr(out.Facts[i].Value)
+			for k, v := range out.Facts[i].Params {
+				out.Facts[i].Params[k] = noAddr(v)
+			}
 		}
 	}
 	return planResult(out)
@@ -336,7 +339,7 @@ type subHostMoveParams struct {
 
 func subHostMovePlanTool() toolDef {
 	const base = "subscription_host_move"
-	return planToolDef(base, procs(subhostv1connect.SubscriptionHostServiceGetSubscriptionHostProcedure),
+	return planToolDef(base, procs(subhostv1connect.SubscriptionHostServiceGetSubscriptionHostProcedure, subhostv1connect.SubscriptionHostServiceCheckSubscriptionHostDomainProcedure),
 		"Prepare to move the subscription host to another node (action start), to complete a move or a leaving (finish), "+
 			"or to cancel either (cancel). Force can finish leaving while nodes still connect or finish a move before the next node is ready. The owner approves with a fresh sign-in.",
 		func(c *call, in subHostMoveArgs) (*mcp.CallToolResult, any, error) {
@@ -373,7 +376,14 @@ func subHostMovePlanTool() toolDef {
 				}
 				p.NodeID, p.Name, p.SiteName = id, name, site
 				summary = "Get a second node ready to take over the subscription host; the current node keeps serving until the move finishes."
-				facts = append(facts, Fact{Key: "node", Value: nm(name), Untrusted: true})
+				dns, _, err := subHostDNSFact(c, id, h.GetDomain(), site)
+				if err != nil {
+					return nil, nil, err
+				}
+				facts = append(facts, Fact{Key: "node", Value: nm(name), Untrusted: true}, Fact{Key: "dns", Value: dns})
+				if site != "" {
+					facts = append(facts, Fact{Key: "site_name", Value: site, Untrusted: true})
+				}
 			case "finish", "cancel":
 				if state != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING && state != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_LEAVING {
 					return nil, nil, errors.New("there is no move or leaving to " + in.Action + "; the subscription host is " + subHostState(state))
@@ -390,6 +400,11 @@ func subHostMovePlanTool() toolDef {
 					summary = "Cancel the subscription host's " + subHostState(state) + "; it stays on its current node."
 				case state == subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING:
 					summary = "Finish the move: the next node takes over the subscription host."
+					_, name, err := c.nodeRef(h.GetNextNodeId())
+					if err != nil {
+						return nil, nil, err
+					}
+					facts = append(facts, Fact{Key: "node", Value: nm(name), Untrusted: true})
 				default:
 					summary = "Finish leaving: the panel goes back to its own public address and the subscription host turns off."
 				}

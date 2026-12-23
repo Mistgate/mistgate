@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
+	"github.com/mistgate/mistgate/internal/panel/mirror"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/subhost"
 )
@@ -51,4 +52,11 @@ func (k *core) subHostProvision(cfg *nodeprovision.Config) {
 		return
 	}
 	cfg.SubHost, cfg.LinkPrefix = sub, k.in.LinkPrefix
+}
+
+// subHostMirror tells the choice of the mirrors which nodes are hosts, and lends it the check of a name's addresses.
+func (k *core) subHostMirror(a *mirror.Admin) {
+	if s, ok := k.sub.(*subhost.Service); ok {
+		a.HostRole, a.CheckDNS = s.RoleOf, s.CheckDNS
+	}
 }

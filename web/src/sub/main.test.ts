@@ -83,7 +83,7 @@ it("the TrustTunnel key: its row opens the window, a pick and the arrows change 
   const on = $('[data-k="tt-node-1"]')!;
   on.focus();
   press("ArrowDown");
-  expect([focused(), $(".a-ri.on")!.dataset.k, $('[data-k="tt-open"]'), text($(".t-no .t"))]).toEqual(["tt-node-2", "tt-node-2", null, "Ссылки пока нет"]);
+  expect([focused(), $(".a-ri.on")!.dataset.k, $('[data-k="tt-open"]'), text($(".t-no .t"))]).toEqual(["tt-node-2", "tt-node-2", null, "Для этого сервера ссылки нет"]);
   press("End");
   press("ArrowRight");
   expect([focused(), now()]).toEqual(["tt-node-0", first]);
@@ -129,4 +129,23 @@ it("a browser with no Clipboard API copies from a field inside the open window (
   click("tt-copy");
   expect(taken).toEqual([$('[data-k="tt-open"]')!.getAttribute("href"), true]);
   expect([$('[data-k="tt-copy"]')!.dataset.cp, focused(), document.querySelector("textarea")]).toEqual(["done", "tt-copy", null]);
+});
+
+it("a person who has TrustTunnel alone: the page opens on the devices, the button of the top card opens the key and gets the keyboard back", async () => {
+  await open("?case=trusttunnel-only&lang=ru");
+  expect([$(".u-tab.on")!.dataset.k, $('[data-k="tt-show"]') !== null, $('[data-k="hero-add"], [data-k="dev-add"]')]).toEqual(["tab-devices", true, null]);
+  $('[data-k="hero-tt"]')!.focus();
+  click("hero-tt");
+  expect($('[data-k="tt-open"]')).not.toBeNull();
+  // a phone: the first copy of the button, the computer's, is not on screen and takes no focus
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+    return (this.closest(".only-w") ? [] : [{}]) as unknown as DOMRectList;
+  });
+  $("dialog")!.removeAttribute("open");
+  $("dialog")!.dispatchEvent(new Event("close"));
+  expect([focused(), document.activeElement!.closest(".only-m") !== null]).toEqual(["hero-tt", true]);
+  vi.restoreAllMocks();
+  // with anything else to connect with, the servers stay first
+  await open("?case=trusttunnel&lang=ru");
+  expect([$(".u-tab.on")!.dataset.k, $('[data-k="hero-tt"]')]).toEqual(["tab-servers", null]);
 });

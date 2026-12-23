@@ -240,6 +240,23 @@ func TestInstallerSelectsTheNewestAllowedChannelRelease(t *testing.T) {
 	}
 }
 
+// A stable install still finds its release behind a long run of dev ones.
+func TestInstallerFindsStableBehindManyDevReleases(t *testing.T) {
+	bash := installerBash(t)
+	base := newFakePanelReleaseForVersion(t, "v1.2.2")
+	var releases []*fakePanelRelease
+	for i := 40; i >= 1; i-- { // newest first, as GitHub lists them
+		releases = append(releases, base.withVersion(t, fmt.Sprintf("v1.3.0-dev.%d", i)))
+	}
+	server, requestedTags := fakePanelReleaseServer(append(releases, base)...)
+	defer server.Close()
+	output, err := runInstaller(t, bash, server.URL, base.publicKey, base.sshPublicKey, filepath.ToSlash(t.TempDir()), "x86_64",
+		"--public-url", "https://panel.example.com", "--dry-run")
+	if err != nil || len(*requestedTags) == 0 || (*requestedTags)[0] != "v1.2.2" {
+		t.Fatalf("downloaded tags = %v, %v\n%s", *requestedTags, err, output)
+	}
+}
+
 func TestInstallerAcceptsCanonicalChannelVersionTags(t *testing.T) {
 	bash := installerBash(t)
 	for _, tc := range []struct {
@@ -439,7 +456,10 @@ if [[ ${1:-} == backup && ${2:-} == restore ]]; then
       *) shift ;;
     esac
   done
-  [[ "$passphrase" != "wrong passphrase" ]] || exit 10
+  if [[ "$passphrase" == "wrong passphrase" ]]; then
+    printf '%s\n' 'mistgate: fake restore reason' >&2
+    exit 10
+  fi
   [[ -n "$target" ]]
   mkdir -p -- "$target"
   printf '%s' restored-master-key > "$target/master.key"
@@ -487,7 +507,7 @@ exit 2
 	installDataDir := filepath.Join(base, "installed-data")
 	output, err = runInstaller(t, bash, server.URL, release.publicKey, release.sshPublicKey, filepath.ToSlash(installBinDir), "x86_64",
 		"--restore", archive, "--passphrase-file", wrongPassphrase, "--data-dir", installDataDir, "--yes")
-	if err == nil || !strings.Contains(output, "the backup archive or recovery key could not be verified") {
+	if err == nil || !strings.Contains(output, "the backup archive or recovery key could not be verified") || !strings.Contains(output, "mistgate: fake restore reason") {
 		t.Fatalf("wrong-key restore output %q, error %v", output, err)
 	}
 	if _, err := os.Stat(filepath.Join(installBinDir, "mistgate")); !os.IsNotExist(err) {
@@ -592,7 +612,7 @@ func (r *fakePanelRelease) server() *httptest.Server {
 func fakePanelReleaseServer(releases ...*fakePanelRelease) (*httptest.Server, *[]string) {
 	var requestedTags []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/releases" && req.URL.Query().Get("per_page") == "30" {
+		if perPage, _ := strconv.Atoi(req.URL.Query().Get("per_page")); req.URL.Path == "/releases" && perPage > 0 {
 			// The shape GitHub sends: one line, the author and the assets nested in each release, and notes whose text may
 			// quote the keys the installer looks for (escaped in the JSON, so they must never count).
 			type asset struct {
@@ -618,7 +638,7 @@ func fakePanelReleaseServer(releases ...*fakePanelRelease) (*httptest.Server, *[
 					Draft: r.draft, Prerelease: channel != release.ChannelStable, Assets: []asset{{Name: "SHA256SUMS"}},
 					Body: "## Notes\r\nNot a release: \"tag_name\":\"v99.0.0\",\"draft\":false"})
 			}
-			body, _ := json.Marshal(list)
+			body, _ := json.Marshal(list[:min(len(list), perPage, 100)]) // one page, as GitHub cuts it
 			_, _ = w.Write(body)
 			return
 		}
@@ -698,6 +718,58 @@ func installerTestEnv(baseURL, key, sshPublicKey, binDir, arch, skipSystemd, ski
 		"MISTGATE_INSTALL_SKIP_SYSTEMD="+skipSystemd,
 		"MISTGATE_INSTALL_SKIP_PORT_CHECK="+skipPortCheck,
 	)
+}
+
+// An install cut after the program was put in place (here: setup failed) is run again to the end; a finished one is refused.
+func TestInstallerRunsAgainAfterAnUnfinishedInstall(t *testing.T) {
+	bash := installerBash(t)
+	if !installerSSHKeygenYAvailable() && !installerOpenSSL32Available() {
+		t.Skip("neither supported signature verification path is installed")
+	}
+	fake := newFakePanelRelease(t)
+	base := t.TempDir()
+	broken := filepath.ToSlash(filepath.Join(base, "broken"))
+	fake.assets[installerTestBinary] = []byte(`#!/usr/bin/env bash
+set -euo pipefail
+data=""
+while (($#)); do
+  [[ "$1" != --data-dir ]] || data=$2
+  shift
+done
+mkdir -p -- "$data"
+: > "$data/panel.db"
+if [[ -e "` + broken + `" ]]; then
+  printf '%s\n' 'mistgate: fake setup reason' >&2
+  exit 1
+fi
+printf '%s\n' 'Admin URL: https://panel.example.com/test/' 'Setup link: https://panel.example.com/test/setup#` + installerTestToken + `'
+`)
+	fake.updateBinaryMetadata(t)
+	fake.resign(t)
+	server := fake.server()
+	defer server.Close()
+	binDir, dataDir := filepath.ToSlash(filepath.Join(base, "bin")), filepath.ToSlash(filepath.Join(base, "data"))
+	install := func() (string, error) {
+		return runInstaller(t, bash, server.URL, fake.publicKey, fake.sshPublicKey, binDir, "x86_64",
+			"--public-url", "https://panel.example.com", "--version", installerTestVersion, "--data-dir", dataDir, "--yes")
+	}
+	if err := os.WriteFile(broken, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := install()
+	if err == nil || !strings.Contains(output, "mistgate setup failed") || !strings.Contains(output, "mistgate: fake setup reason") {
+		t.Fatalf("broken setup output %q, error %v", output, err)
+	}
+	if err := os.Remove(broken); err != nil {
+		t.Fatal(err)
+	}
+	if output, err = install(); err != nil || !strings.Contains(output, "Setup link") {
+		t.Fatalf("the second run: %v\n%s", err, output)
+	}
+	// finished: the marker is gone, so a third run refuses the install that is there
+	if output, err = install(); err == nil || !strings.Contains(output, "already exists") {
+		t.Fatalf("a run over a finished install: %v\n%s", err, output)
+	}
 }
 
 // The unit the installer writes must stay the unit the manual-install page shows, in both languages.

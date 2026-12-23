@@ -246,6 +246,7 @@ run_archive_restore() {
     args+=(--passphrase-file "$passphrase_file")
   fi
   if ! "$binary" "${args[@]}" > "$tmp_dir/restore-output" 2>&1; then
+    tail -n 3 -- "$tmp_dir/restore-output" >&2 # the command's own reason: a newer backup, no space in /tmp, a wrong key
     fail "the backup archive or recovery key could not be verified"
   fi
   restored_panel_url=$(sed -n 's/^Panel URL:[[:space:]]*//p' "$tmp_dir/restore-output")
@@ -503,12 +504,20 @@ if [[ "$test_mode" == "1" && -n "${MISTGATE_INSTALL_TEST_SYSTEMD_DIR:-}" ]]; the
 fi
 
 printf '2. Refuse existing installs and check the public ports.\n'
-[[ ! -e "$install_bin_dir/mistgate" ]] || fail "${install_bin_dir}/mistgate already exists; update the panel from its admin page"
+# The marker is written before the program is put in place and removed once the service is installed. With it and no service,
+# this is a run that was cut in between (a lost SSH session, a failed restore or setup): it may be run again.
+install_marker="${panel_update_channel_file%/*}/install-unfinished"
+unfinished=0
+if [[ -f "$install_marker" && ! -e "$unit_file" ]]; then
+  unfinished=1
+fi
+[[ ! -e "$install_bin_dir/mistgate" || "$unfinished" == "1" ]] || fail "${install_bin_dir}/mistgate already exists; update the panel from its admin page"
 if [[ -d "$data_dir" ]]; then
   shopt -s nullglob dotglob
   data_entries=("$data_dir"/*)
   shopt -u nullglob dotglob
-  ((${#data_entries[@]} == 0)) || fail "$data_dir already contains data; setup must not run twice. Use the panel's update page to update Mistgate"
+  # setup keeps what it finds, so it may run again over the data of an unfinished install; a restore needs an empty place
+  ((${#data_entries[@]} == 0)) || [[ "$unfinished" == "1" && -z "$restore_file" ]] || fail "$data_dir already contains data; setup must not run twice. Use the panel's update page to update Mistgate"
 fi
 if [[ "$test_skip_systemd" != "1" ]]; then
   systemctl cat mistgate.service >/dev/null 2>&1 && fail "mistgate.service already exists; use the panel's update page to update Mistgate"
@@ -558,9 +567,9 @@ else
 fi
 if [[ -z "$version" ]]; then
   if [[ "$test_mode" == "1" ]]; then
-    release_list_url="$base_url/releases?per_page=30"
+    release_list_url="$base_url/releases?per_page=100"
   else
-    release_list_url="https://api.github.com/repos/Mistgate/mistgate/releases?per_page=30"
+    release_list_url="https://api.github.com/repos/Mistgate/mistgate/releases?per_page=100"
   fi
   if ! curl "${curl_args[@]}" --header 'Accept: application/vnd.github+json' --header 'X-GitHub-Api-Version: 2022-11-28' \
     --user-agent Mistgate-installer --output "$tmp_dir/releases.json" "$release_list_url"; then
@@ -685,6 +694,7 @@ fi
 
 printf '4. Install the root-owned panel update channel and verified binary.\n'
 write_panel_update_channel_policy
+: > "$install_marker"
 if [[ "$test_mode" == "1" ]]; then
   mkdir -p -- "$install_bin_dir"
 fi
@@ -704,6 +714,7 @@ else
   [[ -z "$admin_host" ]] || setup_args+=(--admin-host "$admin_host")
   [[ -z "$admin_listen" ]] || setup_args+=(--admin-listen "$admin_listen")
   if ! "$install_bin_dir/mistgate" "${setup_args[@]}" > "$tmp_dir/setup-output" 2>&1; then
+    tail -n 3 -- "$tmp_dir/setup-output" >&2
     fail "mistgate setup failed. To start over, remove $install_bin_dir/mistgate and $data_dir, then run the installer again"
   fi
   admin_url=$(sed -n 's/^Admin URL:[[:space:]]*//p' "$tmp_dir/setup-output")
@@ -712,6 +723,7 @@ else
 fi
 
 if [[ "$test_skip_systemd" == "1" ]]; then
+  rm -f -- "$install_marker"
   printf 'Systemd actions skipped by the test harness.\n'
 else
   service_command="$install_bin_dir/mistgate serve --listen :443"
@@ -760,6 +772,7 @@ UMask=0077
 WantedBy=multi-user.target
 UNIT
   install -D -m 0644 -- "$tmp_dir/mistgate.service" "$unit_file"
+  rm -f -- "$install_marker"
   systemctl daemon-reload
   systemctl enable --now mistgate
   printf '6. Wait for the panel to answer on ports 80 and 443.\n'

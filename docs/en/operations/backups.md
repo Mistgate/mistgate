@@ -8,7 +8,7 @@ meta:
 ---
 
 
-![The Restore from a backup window: the file is checked, the summary compared with now, the restore, the panel is back](../../images/readme/backups-dark-en.webp)
+![The Restore from a backup window: the file is checked, the summary compared with now, the restore, the panel is back](../../images/readme/backups.webp)
 
 - **Off until configured.** Until the owner sets backups up, nothing is uploaded.
 - **Encrypted before sending.** The archive is encrypted with age: Cloudflare stores ciphertext, not the database contents.
@@ -45,7 +45,7 @@ Only the owner configures and runs backups; saving the settings, the storage tes
 3. Set the interval from 1 to 168 hours (24 by default) and the retention in days. `0` means never prune; otherwise retention must be from 7 to 3650 days. Pruning never deletes the three newest backups, however old they are, so a retention as long as the interval still leaves more than one copy.
 4. Enable automatic backups and save. The first scheduled run starts within about a minute, then follows the interval. **Create backup now** starts an owner-confirmed backup immediately. It runs in the panel, not in the browser request: the page shows it running and then says how it went, and closing the page does not stop it. A backup that takes longer than 4 hours is abandoned.
 
-The panel takes a consistent SQLite snapshot, includes the other files of the data directory (the release bundle and the Let's Encrypt cache among them) and the effective `master.key`, creates a manifest with file hashes, encrypts the archive to the public recipient, and uploads it to R2. The page shows the last successful backup, the retention, the last error code and the recent backups in the bucket. The private recovery identity is never stored by Mistgate. Keep a copy of it even if R2 is available.
+The panel takes a consistent SQLite snapshot, includes the other files of the data directory (the release bundle and the Let's Encrypt cache among them, but not the ad block lists in `adblock/`, which are downloaded again) and the effective `master.key`, creates a manifest with file hashes, encrypts the archive to the public recipient, and uploads it to R2. The page shows the last successful backup, the retention, the last error code and the recent backups in the bucket. The private recovery identity is never stored by Mistgate. Keep a copy of it even if R2 is available.
 
 The work happens in a temporary directory inside the data directory, so that disk needs free space for one more copy of the database plus the encrypted archive; the other files are read in place. After a failed scheduled run the next attempt waits 2 minutes, then 4, 8 and so on, never longer than the interval. Saving the settings ends the wait.
 
