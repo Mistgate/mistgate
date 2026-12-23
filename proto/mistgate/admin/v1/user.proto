@@ -586,6 +586,8 @@ message ImpactProfile {
   string protocol = 3;
   // Live AmneziaVPN keys (AWG devices) of the touched people bound to this profile.
   uint32 awg_devices = 4;
+  // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+  string awg_version = 5;
 }
 
 message SetUsersEnabledRequest {

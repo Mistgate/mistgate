@@ -2992,7 +2992,9 @@ type ImpactProfile struct {
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Protocol string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	// Live AmneziaVPN keys (AWG devices) of the touched people bound to this profile.
-	AwgDevices    uint32 `protobuf:"varint,4,opt,name=awg_devices,json=awgDevices,proto3" json:"awg_devices,omitempty"`
+	AwgDevices uint32 `protobuf:"varint,4,opt,name=awg_devices,json=awgDevices,proto3" json:"awg_devices,omitempty"`
+	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,5,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3053,6 +3055,13 @@ func (x *ImpactProfile) GetAwgDevices() uint32 {
 		return x.AwgDevices
 	}
 	return 0
+}
+
+func (x *ImpactProfile) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
+	}
+	return ""
 }
 
 type SetUsersEnabledRequest struct {
@@ -4652,13 +4661,15 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x06gained\x18\x02 \x03(\v2 .mistgate.admin.v1.ImpactProfileR\x06gained\x12\x14\n" +
 	"\x05users\x18\x03 \x01(\rR\x05users\x12&\n" +
 	"\x0fgained_node_ids\x18\x04 \x03(\tR\rgainedNodeIds\x12\"\n" +
-	"\rlost_node_ids\x18\x05 \x03(\tR\vlostNodeIds\"p\n" +
+	"\rlost_node_ids\x18\x05 \x03(\tR\vlostNodeIds\"\x91\x01\n" +
 	"\rImpactProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x1f\n" +
 	"\vawg_devices\x18\x04 \x01(\rR\n" +
-	"awgDevices\"M\n" +
+	"awgDevices\x12\x1f\n" +
+	"\vawg_version\x18\x05 \x01(\tR\n" +
+	"awgVersion\"M\n" +
 	"\x16SetUsersEnabledRequest\x12\x19\n" +
 	"\buser_ids\x18\x01 \x03(\tR\auserIds\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"H\n" +

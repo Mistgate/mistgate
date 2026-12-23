@@ -103,7 +103,9 @@ type Relay struct {
 	// The owner's option for a relay on leg "auto" that the panel moved to IPv6: let the panel move it back to IPv4 once IPv4 has
 	// been alive for long enough (held on IPv6 for 6 hours, three passing probes of IPv4 30 minutes apart, IPv6 itself healthy). Off by
 	// default. Whether the panel moves a relay by itself is the automation mode of the "relay_leg" proposals.
-	LegReturn     bool `protobuf:"varint,39,opt,name=leg_return,json=legReturn,proto3" json:"leg_return,omitempty"`
+	LegReturn bool `protobuf:"varint,39,opt,name=leg_return,json=legReturn,proto3" json:"leg_return,omitempty"`
+	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,40,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -409,6 +411,13 @@ func (x *Relay) GetLegReturn() bool {
 		return x.LegReturn
 	}
 	return false
+}
+
+func (x *Relay) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
+	}
+	return ""
 }
 
 // The bridge of a reverse relay (agent.proto BridgeState), as the panel last had it from the two agents.
@@ -1244,8 +1253,10 @@ type RelayCandidate struct {
 	// Does this entry reach the exit over IPv4 / over IPv6? Known only for an entry that already has a relay of this server, from
 	// its last check (the family in use) or its other_leg probe. Verdicts "reach", "partial", "blocked" or "no_address" (the exit has
 	// no address of that family); source "relay_check". Absent when unknown.
-	LegV4         *RelayReachHint `protobuf:"bytes,17,opt,name=leg_v4,json=legV4,proto3" json:"leg_v4,omitempty"`
-	LegV6         *RelayReachHint `protobuf:"bytes,18,opt,name=leg_v6,json=legV6,proto3" json:"leg_v6,omitempty"`
+	LegV4 *RelayReachHint `protobuf:"bytes,17,opt,name=leg_v4,json=legV4,proto3" json:"leg_v4,omitempty"`
+	LegV6 *RelayReachHint `protobuf:"bytes,18,opt,name=leg_v6,json=legV6,proto3" json:"leg_v6,omitempty"`
+	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
+	AwgVersion    string `protobuf:"bytes,19,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1404,6 +1415,13 @@ func (x *RelayCandidate) GetLegV6() *RelayReachHint {
 		return x.LegV6
 	}
 	return nil
+}
+
+func (x *RelayCandidate) GetAwgVersion() string {
+	if x != nil {
+		return x.AwgVersion
+	}
+	return ""
 }
 
 // The people a relay through this entry would serve.
@@ -2003,8 +2021,7 @@ var File_mistgate_admin_v1_relay_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmistgate/admin/v1/relay.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\"\xe2\n" +
-	"\n" +
+	"\x1dmistgate/admin/v1/relay.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\"\x83\v\n" +
 	"\x05Relay\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2053,7 +2070,9 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\tother_leg\x18% \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\botherLeg\x12M\n" +
 	"\x13other_reverse_reach\x18& \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\x11otherReverseReach\x12\x1d\n" +
 	"\n" +
-	"leg_return\x18' \x01(\bR\tlegReturn\"\xf4\x01\n" +
+	"leg_return\x18' \x01(\bR\tlegReturn\x12\x1f\n" +
+	"\vawg_version\x18( \x01(\tR\n" +
+	"awgVersion\"\xf4\x01\n" +
 	"\vRelayBridge\x12\x1c\n" +
 	"\tconnected\x18\x01 \x01(\bR\tconnected\x12\x14\n" +
 	"\x05conns\x18\x02 \x01(\rR\x05conns\x12\x15\n" +
@@ -2126,7 +2145,7 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\x0eRelayReachHint\x12\x18\n" +
 	"\averdict\x18\x01 \x01(\tR\averdict\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x17\n" +
-	"\aat_unix\x18\x03 \x01(\x03R\x06atUnix\"\xe4\x05\n" +
+	"\aat_unix\x18\x03 \x01(\x03R\x06atUnix\"\x85\x06\n" +
 	"\x0eRelayCandidate\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x17\n" +
@@ -2148,7 +2167,9 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\x12exit_reaches_entry\x18\x0f \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x10exitReachesEntry\x12'\n" +
 	"\x0freverse_blocked\x18\x10 \x01(\tR\x0ereverseBlocked\x128\n" +
 	"\x06leg_v4\x18\x11 \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x05legV4\x128\n" +
-	"\x06leg_v6\x18\x12 \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x05legV6\"U\n" +
+	"\x06leg_v6\x18\x12 \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x05legV6\x12\x1f\n" +
+	"\vawg_version\x18\x13 \x01(\tR\n" +
+	"awgVersion\"U\n" +
 	"\rRelayAudience\x12\x16\n" +
 	"\x06people\x18\x01 \x01(\rR\x06people\x12,\n" +
 	"\x12static_awg_devices\x18\x02 \x01(\rR\x10staticAwgDevices\"<\n" +
