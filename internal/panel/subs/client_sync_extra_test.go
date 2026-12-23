@@ -70,11 +70,11 @@ func (s *syncEnv) addRelay(inbound, cc, network string) {
 }
 
 // assertNoInternals: neither node's name, nor an internal id, nor the link or the person is in an answer.
-func assertNoInternals(t *testing.T, what, raw string, extra ...string) {
-	t.Helper()
-	for _, forbidden := range append([]string{nodeAlias, relayAlias, "nod_", "inb_", "prf_", "usr_", "k3xq8", "alice-liddell", "bob-the-builder", "carol"}, extra...) {
+func (s *syncEnv) assertNoInternals(what, raw string, extra ...string) {
+	s.t.Helper()
+	for _, forbidden := range append(append(s.ids(), nodeAlias, relayAlias, "k3xq8", "alice-liddell", "bob-the-builder", "carol"), extra...) {
 		if strings.Contains(raw, forbidden) {
-			t.Errorf("%s: the body holds %q", what, forbidden)
+			s.t.Errorf("%s: the body holds %q", what, forbidden)
 		}
 	}
 }
@@ -99,7 +99,7 @@ func TestSyncTelegramLinks(t *testing.T) {
 	if tg.ServerID != alice.Servers[0].ID || tg.Country != "DE" || tg.City != "Frankfurt" {
 		t.Errorf("telegram entry = %+v, servers[0] = %q", tg, alice.Servers[0].ID)
 	}
-	assertNoInternals(t, "alice-liddell", alice.raw)
+	e.assertNoInternals("alice-liddell", alice.raw)
 
 	// The link is the one the page of the subscription shows: one renderer.
 	page, _ := pageData(t, fetch(e.h, "/"+aliceTok, chrome).Body.String())
@@ -196,7 +196,7 @@ func TestSyncVLESSPaths(t *testing.T) {
 			t.Errorf("vless settings carry %s for XHTTP+REALITY: %v", k, s)
 		}
 	}
-	assertNoInternals(t, "vless", b.raw)
+	e.assertNoInternals("vless", b.raw)
 
 	// Only a client that announced VLESS is sent the path (as AmneziaWG goes to one that announced its version); the rest stays.
 	for _, caps := range []string{"v=1; hysteria2=2; awg=2.0", "v=1", "v=1; vless=2"} {
@@ -218,7 +218,7 @@ func TestSyncVLESSPaths(t *testing.T) {
 	if relay := b.paths("vless")[1]; relay.Settings["port"] != float64(8443) || relay.Settings["sni"] != "de1.example.com" || relay.Label != vlessLabel {
 		t.Errorf("the relay path keeps the exit's names and the forwarded port: %+v", relay)
 	}
-	assertNoInternals(t, "vless relay", b.raw)
+	e.assertNoInternals("vless relay", b.raw)
 
 	// A relay whose node has no country has no via_country, and the answer changes with it.
 	withFI := b
@@ -302,7 +302,7 @@ func TestSyncVLESSOnlyNodeIsListed(t *testing.T) {
 	if !nl {
 		t.Errorf("no NL server with a VLESS path: %s", b.raw)
 	}
-	assertNoInternals(t, "vless only", b.raw, only)
+	e.assertNoInternals("vless only", b.raw, only)
 }
 
 // Two profiles of one protocol on one server are told apart by their labels, and the label is the owner's name of the profile and
@@ -329,7 +329,7 @@ func TestSyncLabelsTellProfilesApart(t *testing.T) {
 			t.Errorf("the label %q holds the node, the country or the way", p.Label)
 		}
 	}
-	assertNoInternals(t, "labels", b.raw)
+	e.assertNoInternals("labels", b.raw)
 
 	// The owner renames the profile: the label and the ETag follow.
 	if _, err := e.st.W.Exec(`UPDATE profile SET name = ? WHERE id = ?`, "Hysteria2 turbo", fast.Id); err != nil {
@@ -371,7 +371,7 @@ func TestSyncServerCarriesThePublicLabel(t *testing.T) {
 	if named.etg == plain.etg {
 		t.Error("the ETag did not follow the public label")
 	}
-	assertNoInternals(t, "label", named.raw)
+	e.assertNoInternals("label", named.raw)
 	if keys := serverKeys(named); keys["label"] != "Fast route" {
 		t.Errorf("server keys: %v", keys)
 	}
@@ -422,7 +422,7 @@ func TestSyncTelegramTwinsAreTold(t *testing.T) {
 			t.Errorf("a twin has another server id: %+v", l)
 		}
 	}
-	assertNoInternals(t, "telegram twins", b.raw)
+	e.assertNoInternals("telegram twins", b.raw)
 	page, _ := pageData(t, fetch(e.h, "/"+tok, chrome).Body.String())
 	if links := page["telegram"].(map[string]any)["links"].([]any); len(links) != 3 {
 		t.Errorf("the page lists %d links, want 3", len(links))

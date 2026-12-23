@@ -86,6 +86,28 @@ func (s *syncEnv) person(name string, mut func(*adminv1.CreateUserRequest)) (id,
 	})
 }
 
+// ids are the ids of every node, profile, inbound and person, whole: the four letters of a prefix ("inb_") turn up by chance in a
+// random key or hash of the answer, which is base64url.
+func (s *syncEnv) ids() (out []string) {
+	s.t.Helper()
+	rows, err := s.st.R.Query(`SELECT id FROM node UNION ALL SELECT id FROM profile UNION ALL SELECT id FROM inbound UNION ALL SELECT id FROM user`)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			s.t.Fatal(err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil || len(out) == 0 {
+		s.t.Fatalf("ids = %v, %v", out, err)
+	}
+	return out
+}
+
 // request runs a request with the headers a client sends; hdr are name, value pairs that replace the defaults (an empty value
 // removes one).
 func (s *syncEnv) request(method, path, key string, hdr ...string) *httptest.ResponseRecorder {
@@ -462,7 +484,7 @@ func TestSyncBudgetIsPerDeviceAndSharedWithLeave(t *testing.T) {
 
 func TestSyncActiveBodyAndWhatIsNeverInIt(t *testing.T) {
 	e := newSyncEnv(t, nil)
-	uid, tok := e.person("alice", func(m *adminv1.CreateUserRequest) { m.QuotaBytes = 5 << 30; m.TermDays = 30 })
+	_, tok := e.person("alice", func(m *adminv1.CreateUserRequest) { m.QuotaBytes = 5 << 30; m.TermDays = 30 })
 	e.setSettings(func(s *adminv1.SubscriptionSettings) {
 		s.Announcement, s.SupportUrl = "Maintenance on Friday.", "https://support.example.com"
 	})
@@ -507,7 +529,7 @@ func TestSyncActiveBodyAndWhatIsNeverInIt(t *testing.T) {
 	}
 
 	// Never in the body: the node's name, the link or its token, the person, other people.
-	for _, forbidden := range []string{nodeAlias, tok, bobTok, "k3xq8", "sub.example.com", "alice", other, uid, "nod_1", "inb_", "prf_", a.Key, hwidA, hwidB2, strings.ReplaceAll(hwidA, "-", "")} {
+	for _, forbidden := range append(e.ids(), nodeAlias, tok, bobTok, "k3xq8", "sub.example.com", "alice", other, a.Key, hwidA, hwidB2, strings.ReplaceAll(hwidA, "-", "")) {
 		if strings.Contains(b.raw, forbidden) {
 			t.Errorf("the body holds %q", forbidden)
 		}

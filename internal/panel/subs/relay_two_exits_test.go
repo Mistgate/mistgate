@@ -192,5 +192,5 @@ func TestSyncPathsOfTwoExitsThroughOneEntry(t *testing.T) {
 	if slices.Compare(got, []string{"direct", "relay", "direct", "relay"}) != 0 || len(ports) != 2 || !ports[8443] || !ports[8444] {
 		t.Errorf("hysteria2 paths %v, relay ports %v; want a direct and a relay path of each of the two servers, on 8443 and 8444", got, ports)
 	}
-	assertNoInternals(t, "two exits", b.raw)
+	e.assertNoInternals("two exits", b.raw)
 }
