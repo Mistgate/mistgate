@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import type { FieldError } from "@/gen/mistgate/admin/v1/profile_pb";
 import { wgKeepalive, withWgKeepalive } from "@/lib/awg";
 import { useTx } from "@/screens/users/t";
+import { warnText } from "./awg-panel";
 import { ConfImportBox } from "./conf-import";
 import { problemText } from "./problem-text";
 import type { Settings } from "./schema";
@@ -26,16 +28,25 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
 }
 
 /** "Advanced" of a plain WireGuard profile: all there is besides the port and the exit, and "Fill from .conf", which takes the first two. */
-export function WgAdvanced({ settings, problems, onChange }: { settings: Settings; problems: readonly Problem[]; onChange: (next: Settings) => void }) {
+export function WgAdvanced({ settings, problems, warnings, onChange }: { settings: Settings; problems: readonly Problem[]; warnings: readonly FieldError[]; onChange: (next: Settings) => void }) {
   const t = useTx();
   const at = (pointer: string) => problems.filter((x) => x.pointer === pointer);
   const said = (list: readonly Problem[]) =>
     list.map((x, i) => (
       <p key={i} className="pw-q1 bad" role="alert">
-        {/* whatever is wrong with the keepalive, WireGuard takes one number: the general words speak of a range */}
-        {problemText(t, "awg", x.pointer === KEEPALIVE ? { ...x, code: "not_in_wg" } : x) ?? x.message}
+        {/* WireGuard takes one number of seconds: the general words speak of a range */}
+        {problemText(t, "awg", x.pointer === KEEPALIVE && !/^\d+$/.test(wgKeepalive(settings)) ? { ...x, code: "not_in_wg" } : x) ?? x.message}
       </p>
     ));
+  // that it is a visible VPN is said on its card already
+  const warned = (pointer: string) =>
+    warnings
+      .filter((w) => w.pointer === pointer)
+      .map((w) => (
+        <p key={w.code} className="pw-q1" role="status">
+          {warnText(t, w)}
+        </p>
+      ));
   const setNet = (key: string, v: string) => {
     const next = { ...settings };
     if (v) next[key] = v;
@@ -56,9 +67,10 @@ export function WgAdvanced({ settings, problems, onChange }: { settings: Setting
             aria-invalid={at("/mtu").length > 0}
             onChange={(e) => onChange({ ...settings, mtu: Number(e.target.value.replace(/\D/g, "").slice(0, 5)) })}
           />
-          <em>{t("wiz.wg.bytes")}</em>
+          <em>{t("profiles.unit.bytes")}</em>
         </div>
         {said(at("/mtu"))}
+        {warned("/mtu")}
       </Row>
       <Row label={t("profiles.f.awg.obfuscation.persistent_keepalive.title")} hint={t("wiz.wg.keepaliveHint")}>
         <div className="pw-ib pw-short">
@@ -67,14 +79,16 @@ export function WgAdvanced({ settings, problems, onChange }: { settings: Setting
             type="text"
             inputMode="numeric"
             value={wgKeepalive(settings)}
+            placeholder="25"
             autoComplete="off"
             aria-label={t("profiles.f.awg.obfuscation.persistent_keepalive.title")}
             aria-invalid={at(KEEPALIVE).length > 0}
             onChange={(e) => onChange(withWgKeepalive(settings, e.target.value.trim()))}
           />
-          <em>{t("wiz.wg.seconds")}</em>
+          <em>{t("profiles.unit.s")}</em>
         </div>
         {said(at(KEEPALIVE))}
+        {warned(KEEPALIVE)}
       </Row>
       <Row label={t("awg.nets.title")} hint={t("wiz.wg.netsHint")}>
         {nets.map((n) => (

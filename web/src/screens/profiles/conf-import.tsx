@@ -53,7 +53,7 @@ export function ConfImportBox({ busy, wg, onApply }: { busy?: boolean; wg?: bool
     <div className={cx("flex flex-col gap-2", !wg && "border-t border-line pt-3")}>
       <div className="flex items-center gap-3">
         {!wg && <span className="flex-1 text-[13px] font-bold">{t("awg.import.title")}</span>}
-        <Button size={wg ? "md" : "sm"} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Button size={wg ? "md" : "sm"} aria-expanded={open} onClick={() => (setOpen(!open), setText(""))}>
           {t(wg ? "awg.conf.btn" : "awg.import.btn")}
         </Button>
       </div>
