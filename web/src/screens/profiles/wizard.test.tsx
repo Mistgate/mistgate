@@ -25,6 +25,7 @@ const createInbound = vi.fn();
 const updateGroup = vi.fn();
 const createGroup = vi.fn();
 const getProfile = vi.fn();
+const listUsers = vi.fn();
 let role = Role.OWNER;
 let adminId = "adm_1"; // "" = the session is over
 let nodeList: unknown[] = [];
@@ -64,6 +65,7 @@ vi.mock("@/lib/api", async (orig) => ({
     updateInbound: () => Promise.resolve({}),
   },
   groups: { listGroups: () => Promise.resolve({ groups: groupList }), updateGroup: (...a: unknown[]) => updateGroup(...a), createGroup: (...a: unknown[]) => createGroup(...a) },
+  users: { listUsers: (...a: unknown[]) => listUsers(...a) },
   nodes: { listNodes: () => Promise.resolve({ nodes: nodeList }) },
   relays: { listRelays: () => Promise.resolve({ relays: [] }) },
   health: { getChecks: () => Promise.resolve({ nowUnix: 0, intervalS: 300, columns: [], rows: [], countryChecks: [] }) },
@@ -116,14 +118,15 @@ beforeEach(() => {
   createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Hysteria2 · 443", protocol: "hysteria2" } });
   createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean; portOverride?: number }) => Promise.resolve({ inbound: { id: `inb_${r.nodeId}`, port: r.portOverride || 443 }, warnings: [], freePort: 0 }));
   updateGroup.mockResolvedValue({});
-  createGroup.mockResolvedValue({});
+  createGroup.mockResolvedValue({ group: group("grp_all", "Everyone", 23, ["prf_new"]) });
+  listUsers.mockResolvedValue({ users: [{ id: "usr_alice", name: "alice", devicesUsed: 1, deviceLimit: 3 }], counts: { all: 1 }, nextPageToken: "" });
   getProfile.mockResolvedValue({ profile: { id: "prf_new" }, settingsJson: "{}", inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.ACTIVE, port: 443 }] });
 });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [createProfile, createInbound, updateGroup, createGroup, getProfile, generateObfuscation, away]) m.mockReset();
+  for (const m of [createProfile, createInbound, updateGroup, createGroup, getProfile, listUsers, generateObfuscation, away]) m.mockReset();
 });
 
 const settle = async () => {
@@ -534,9 +537,12 @@ describe("step 4 and 5, the people and the run", () => {
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
-    expect(text()).toContain("Runs on 2 nodes of 2");
-    expect(document.querySelectorAll(".pw-apr.done")).toHaveLength(4);
-    expect(document.querySelector(".pw-bar span")?.textContent).toContain("The profile already exists");
+    expect(text()).toContain("Working on 2 nodes of 2");
+    expect([...document.querySelectorAll(".pw-dn-n b")].map((x) => x.textContent)).toEqual(["de1", "de2"]);
+    // the port once, not again in the name
+    expect(document.querySelector(".pw-dn-t p")?.textContent).toBe("Hysteria2UDP 443friends");
+    expect(document.querySelector(".pw-bar")).toBeNull();
+    expect(listUsers).not.toHaveBeenCalled();
     expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(5);
     expect((button("Open profile") as HTMLAnchorElement).getAttribute("href")).toBe("/profiles/$id");
     await click(button("Done"));
@@ -568,13 +574,14 @@ describe("step 4 and 5, the people and the run", () => {
     await toPeople();
     await click(button("Create and put on 2 nodes"));
     await settle();
-    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
-    expect(document.querySelector(".pw-apr.bad")?.textContent).toContain("Did not start");
-    const port = document.querySelector<HTMLInputElement>(".pw-apf input")!;
+    expect(text()).toContain("Working on 1 node of 2: de2 — failed");
+    expect(document.querySelector(".pw-dn-b .bad")?.textContent).toContain("Failed to start");
+    const port = document.querySelector<HTMLInputElement>(".pw-dn-f input")!;
     await type(port, "8443");
-    await click(button("Repeat for de2"));
+    await click(button("Retry: de2"));
     await settle();
-    expect(text()).toContain("Runs on 2 nodes of 2");
+    expect(text()).toContain("Working on 2 nodes of 2");
+    expect(document.querySelector(".pw-dn-b")).toBeNull();
   });
 
   it("says that the profile itself was refused, and 'Fix' goes back to the settings", async () => {
@@ -765,7 +772,7 @@ describe("Mist", () => {
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
-    expect(text()).toContain("Runs on 2 nodes of 2");
+    expect(text()).toContain("Working on 2 nodes of 2");
     expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(5);
     expect((button("Open profile") as HTMLAnchorElement).getAttribute("href")).toBe("/profiles/$id");
   });
@@ -797,7 +804,7 @@ describe("Mist", () => {
     await settle();
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1"]);
-    expect(text()).toContain("Runs on 1 node of 1");
+    expect(text()).toContain("Working on 1 node of 1");
   });
 });
 
@@ -843,9 +850,34 @@ describe("plain WireGuard", () => {
     await make();
     expect(sent()).toMatchObject({ protocol: "awg", name: "WireGuard" });
     expect(JSON.parse(sent().settingsJson)).toEqual({ version: "wg", port: 51842, mtu: 1280, egress: "warp" });
-    expect(document.querySelector(".wg-done")?.textContent).toBe("People cannot get this key themselvesIssue it on the person’s card, on the Devices tab");
+    expect(document.querySelector(".pw-dk header > div")?.textContent).toBe("One step left: issue a key" + dictionaries.en["wiz.wg.leftSub"]);
+    expect(listUsers.mock.calls.map((c) => (c[0] as { groupId: string }).groupId)).toEqual(["grp_f", "grp_h"]);
+    expect(button("Issue key")).toBeTruthy();
     expect(button("To users")?.getAttribute("href")).toBe("/users");
     expect(button("Done")).toBeUndefined();
+  });
+
+  it("a try again that fails brings the people back, each group asked for once: the run's refresh of the users does not ask again", async () => {
+    const usual = createInbound.getMockImplementation()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("no", Code.Internal)) : usual(r)));
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }] });
+    search = { protocol: "wg" };
+    await mount();
+    await make();
+    listUsers.mockClear();
+    getProfile.mockImplementation(() => new Promise((r) => setTimeout(() => r({ profile: { id: "prf_new" }, inbounds: [] }), 20))); // the network takes its time
+    await click(button("Retry: de2"));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect(button("Issue key")).toBeTruthy();
+    expect(listUsers.mock.calls.map((c) => (c[0] as { groupId: string }).groupId)).toEqual(["grp_f", "grp_h"]);
+  });
+
+  it("asks for the people of 'Everyone' by the id the new group got", async () => {
+    groupList = [];
+    search = { protocol: "wg" };
+    await mount();
+    await make();
+    expect(listUsers.mock.calls.map((c) => (c[0] as { groupId: string }).groupId)).toEqual(["grp_all"]);
   });
 
   it("takes the MTU and the keepalive of a pasted .conf, and its keys go nowhere", async () => {
@@ -953,7 +985,7 @@ describe("the run of the last step", () => {
     const usual = check()!;
     createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
     await create();
-    expect(document.querySelector(".pw-bar span")?.textContent).toBe("Installing…");
+    expect(document.querySelector(".pw-dn-t p")?.textContent).toBe("Installing…");
     expect(asks()).toBe(true);
     act(() => root!.unmount());
     root = null;
@@ -967,7 +999,7 @@ describe("the run of the last step", () => {
     getProfile.mockRejectedValueOnce(new ConnectError("Failed to fetch", Code.Unavailable));
     await create();
     await act(async () => void (await new Promise((r) => setTimeout(r, 1700))));
-    expect(text()).toContain("Runs on 2 nodes of 2");
+    expect(text()).toContain("Working on 2 nodes of 2");
   });
 
   it("an inbound that is there already is read, not taken as running", async () => {
@@ -975,7 +1007,7 @@ describe("the run of the last step", () => {
     createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("already_on_node", Code.AlreadyExists)) : usual(r)));
     getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" }] });
     await create();
-    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
+    expect(text()).toContain("Working on 1 node of 2: de2 — failed");
   });
 
   it.each([

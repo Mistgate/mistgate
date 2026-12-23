@@ -41,9 +41,12 @@ export type RunNode = {
   since: number;
 };
 
+/** A group the profile goes into. The id of "Everyone" is empty until it is made. */
+export type RunGroup = { id: string; name: string; color: string };
+
 export type RunState = {
   profile: { phase: "busy" | "ok" | "bad"; text: string; id: string; fields?: boolean };
-  groups: { phase: "none" | "wait" | "busy" | "ok" | "bad"; names: string[]; text: string };
+  groups: { phase: "none" | "wait" | "busy" | "ok" | "bad"; list: RunGroup[]; text: string };
   nodes: RunNode[];
 };
 
@@ -54,15 +57,15 @@ export type RunInput = {
   protocol: string;
   name: string;
   settingsJson: string;
-  groups: { id: string; name: string }[];
+  groups: RunGroup[];
   /** No group exists yet and the owner wants "Everyone": it is made with the profile in it. */
   everyone: boolean;
   nodes: RunTarget[];
 };
 
-export const emptyRun = (nodes: { id: string; name: string }[] = [], groupNames: string[] = []): RunState => ({
+export const emptyRun = (nodes: { id: string; name: string }[] = [], groups: RunGroup[] = []): RunState => ({
   profile: { phase: "busy", text: "", id: "" },
-  groups: { phase: groupNames.length > 0 ? "wait" : "none", names: groupNames, text: "" },
+  groups: { phase: groups.length > 0 ? "wait" : "none", list: groups, text: "" },
   nodes: nodes.map((n) => ({ id: n.id, name: n.name, phase: "wait", text: "", fix: {}, mend: "", since: 0 })),
 });
 
@@ -169,7 +172,7 @@ export function useRun(onCreated: (profileId: string) => void) {
   /** The profile, its groups, then every node, one call after another. Leaving the page does not stop it: only this page knows what is left. */
   async function make(inp: RunInput): Promise<string> {
     input.current = inp;
-    patch(() => ({ ...emptyRun(inp.nodes, inp.groups.map((g) => g.name)), groups: { phase: inp.groups.length > 0 || inp.everyone ? "wait" : "none", names: inp.everyone ? [t("users.everyone")] : inp.groups.map((g) => g.name), text: "" } }));
+    patch(() => emptyRun(inp.nodes, inp.everyone ? [{ id: "", name: t("users.everyone"), color: "sky" }] : inp.groups));
     let id: string;
     try {
       const res = await profiles.createProfile({ protocol: inp.protocol, name: inp.name.trim(), settingsJson: inp.settingsJson });
@@ -191,7 +194,10 @@ export function useRun(onCreated: (profileId: string) => void) {
       patch((r) => ({ ...r, groups: { ...r.groups, phase: "busy" } }));
       try {
         await still();
-        if (inp.everyone) await groupsApi.createGroup({ name: t("users.everyone"), profileIds: [id] });
+        if (inp.everyone) {
+          const { group: g } = await groupsApi.createGroup({ name: t("users.everyone"), profileIds: [id] });
+          if (g) patch((r) => ({ ...r, groups: { ...r.groups, list: [{ id: g.id, name: g.name, color: g.color }] } }));
+        }
         for (const g of inp.groups) await groupsApi.updateGroup({ groupId: g.id, addProfileIds: [id] });
         patch((r) => ({ ...r, groups: { ...r.groups, phase: "ok" } }));
       } catch (e) {
