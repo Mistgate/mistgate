@@ -152,7 +152,7 @@
     border-color 0.3s var(--e);
 }
 .sv-save.on {
-  max-height: 96px; /* three lines of words */
+  max-height: 120px; /* five lines of words, the longest reason in the narrowest card */
   padding: 12px 24px;
   border-top-color: var(--border);
 }

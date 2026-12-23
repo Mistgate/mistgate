@@ -521,23 +521,28 @@
   }
 }
 
-/* While the assistant's button is there, a page ends 16px above it: its bottom (104, 32 from 720px) + 56 + 16. The new-profile wizard
-   (.pw) keeps that room itself. */
-body:has(.cat-fab) #main:not(:has(.pw)) {
-  padding-bottom: 176px;
-}
-@media (width >= 45rem) {
-  body:has(.cat-fab) #main:not(:has(.pw)) {
-    padding-bottom: 104px;
-  }
-}
-/* and what sticks to the foot of the window stands 8px over it: bottom: var(--over-fab, <its place without the button>) */
+/* While the assistant's button is there, what sticks to the foot of the window stands 8px over it: the button's bottom (104, 32 from
+   720px) + 56 + 8. It says bottom: var(--over-fab, <its place without the button>). */
 body:has(.cat-fab) {
   --over-fab: 168px;
 }
 @media (width >= 45rem) {
   body:has(.cat-fab) {
     --over-fab: 96px;
+  }
+}
+/* and a page ends 16px above it. The new-profile wizard (.pw) keeps that room itself. */
+body:has(.cat-fab) #main:not(:has(.pw)) {
+  padding-bottom: calc(var(--over-fab) + 8px);
+}
+/* the notice "the panel was updated" goes over the save bar, which has two rows on a phone, three with a long reason; a phone on its side has
+   no room for both, there the notice keeps its own place */
+body:has(.foot-bar, .pp-save.on, .sb-edf) .stale-corner {
+  bottom: clamp(172px, 100dvh - 230px, 280px);
+}
+@media (width >= 45rem) {
+  body:has(.foot-bar, .pp-save.on, .sb-edf) .stale-corner {
+    bottom: 168px;
   }
 }
 
