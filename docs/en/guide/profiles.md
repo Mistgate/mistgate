@@ -9,7 +9,7 @@ meta:
 
 - **Profile.** The protocol and its settings: port, certificate, obfuscation, exit.
 - **Profile on a node.** Where it runs. A node can change the port and the domain (SNI) of a profile for itself.
-- **Group.** Who gets it. A group is a set of profiles; every user is in one group.
+- **Group.** Who gets it. A group is a set of profiles; a user can be in several groups.
 
 A profile is a protocol setup with a name: "Hysteria2 · 443 with Salamander and Let's Encrypt", "AmneziaWG 3.1 that looks like DNS". You make it once and put it on as many nodes as you like; each placement is a server on a node. People get a profile through their group. This page covers the **Profiles** section, the profile editor and placing profiles on nodes; the settings of each protocol are on [Hysteria2](hysteria2.md), [VLESS REALITY](vless.md), [AmneziaWG](amneziawg.md), [MTProto](mtproto.md), [TrustTunnel](trusttunnel.md) and [DNS tunnel](dns-tunnel.md).
 

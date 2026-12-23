@@ -66,7 +66,7 @@ The port check measures UDP: it sends datagrams to the node and counts what arri
 
 You can give VLESS to a few people first and see how it behaves next to Hysteria2.
 
-1. Make a group, for example "VLESS test", and give it your Hysteria2 profile and the new VLESS profile. Move the people who test into that group: a person is in exactly one group, and the group decides the servers they see.
+1. Make a group, for example "VLESS test", and give it your Hysteria2 profile and the new VLESS profile. Move the people who test into that group and take them out of the others: a person can be in several groups and gets what each of them gives.
 2. Create the VLESS profile. Under **Right after it is created** → **Add it to groups**, Mistgate ticks the groups that have no profile of that protocol yet, which for the first VLESS profile means all of them. Leave only "VLESS test" ticked.
 3. Put the profile on the nodes you want to try. People of the test group get the new servers at their next update of the subscription, next to the Hysteria2 ones, sorted by country, location and node, then Hysteria2 before VLESS.
 

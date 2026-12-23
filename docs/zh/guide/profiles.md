@@ -9,7 +9,7 @@ meta:
 
 - **协议配置。** 确定协议及其设置：端口、证书、混淆和出口。
 - **节点上的协议配置。** 确定协议配置在哪个节点上运行。节点可单独更改该协议配置的端口和域名（SNI）。
-- **分组。** 确定哪些用户可以获得协议配置。分组是一组协议配置；每位用户都属于一个分组。
+- **分组。** 确定哪些用户可以获得协议配置。分组是一组协议配置；一个用户可以属于多个分组。
 
 协议配置是一组带名称的协议设置，例如「Hysteria2 · 443，使用 Salamander 和 Let’s Encrypt」或「伪装成 DNS 的 AmneziaWG 3.1」。创建一次后，可以将它部署到任意数量的节点上；每次部署都是一台节点上的服务器。用户通过所属分组获得协议配置。本页介绍**协议配置**部分、协议配置编辑器以及如何将协议配置部署到节点；各协议的设置详见 [Hysteria2](hysteria2.md)、[VLESS REALITY](vless.md)、[AmneziaWG](amneziawg.md)、[MTProto](mtproto.md)、[TrustTunnel](trusttunnel.md) 和 [DNS 隧道](dns-tunnel.md)。
 

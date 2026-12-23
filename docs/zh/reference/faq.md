@@ -26,6 +26,7 @@ Mistgate 由两个静态 Go 二进制文件组成：内嵌 SQLite 数据库和�
 
 - **Hysteria2 和 VLESS**：使用 Happ 等订阅类应用（获取 URI 列表），或使用基于 mihomo 内核的应用，例如 kl!ck、Clash Verge 或 FlClash（获取 Mihomo YAML 配置）。在浏览器中打开链接会进入该用户的页面，其中包含使用说明。
 - **AmneziaWG**：使用 AmneziaVPN 应用，每台设备单独使用密钥；kl!ck 和其他基于 mihomo 内核的应用通过订阅获取配置。
+- **Mist 和 DNS 隧道**（实验性）：仅限 Windows 版 Mistgate 应用。
 - **MTProto**（实验性）：Telegram 应用，使用用户页面中的 `tg://proxy` 链接；没有任何订阅包含它。
 - **TrustTunnel**（实验性）：官方 TrustTunnel 应用（所有平台和路由器），使用用户页面中的 `tt://` 链接或二维码；没有任何订阅包含它。Mistgate 应用直接获取它。
 
