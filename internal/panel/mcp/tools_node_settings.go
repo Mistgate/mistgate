@@ -290,7 +290,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 			country = *a.CountryCode
 		}
 		if a.ResolverRU = on && country == "RU" && (a.Resolver != nil || node.GetCountryCode() != "RU"); a.ResolverRU {
-			facts = append(facts, codedFact("warning", "the node is in Russia. It finds the addresses of sites itself and checks a suspicious answer another way. If The node's own DNS has its own list, it asks only that", "node_resolver_ru"))
+			facts = append(facts, codedFact("warning", "the node is in Russia. It finds the addresses of sites itself and checks a suspicious answer another way. If \"The node's own DNS\" has its own list, it asks only that", "node_resolver_ru"))
 		}
 		for _, item := range changed {
 			var inName, profile string
