@@ -227,7 +227,7 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 			d.conds[addrKey] = cond{key: addrKey, severity: sevWarning, why: "health.alert.silent_port.why.address", params: params}
 			for k, t := range targets {
 				if k.node == node && slices.Contains(address.Ports, t.nodePort()) {
-					supersedeUsersImpacted(d, node, t.in.Protocol)
+					supersedeUsersImpacted(d, node, t.shown())
 				}
 			}
 			continue
@@ -265,7 +265,7 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 				d.conds[k] = cond{key: k, severity: sevWarning, why: "health.alert.silent_port.why.port", params: map[string]string{
 					"profile": f.Profile, "port": silentPortOf(t), "network": f.Network, "moved": u32(f.Moved), "baseline": u32(f.Baseline),
 					"people": u32(f.MovedPeople), "since_unix": strconv.FormatInt(f.Since, 10), "variant": f.Variant, "confirm": f.Confirm}}
-				supersedeUsersImpacted(d, node, t.in.Protocol)
+				supersedeUsersImpacted(d, node, t.shown())
 			}
 		}
 	}

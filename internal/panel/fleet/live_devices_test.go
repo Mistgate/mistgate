@@ -25,8 +25,8 @@ func TestBuildFleetLiveNamesTheDevicesWithASession(t *testing.T) {
 			{CredId: "crd_unknown", InboundId: "inb_1", ConnectedAtUnix: now.Add(-3 * time.Minute).Unix()},
 		}}
 	refs := map[string]store.FleetCredRef{
-		"crd_a1": {UserID: "usr_alice", DeviceID: "dev_alice_phone", Protocol: "hysteria2"},
-		"crd_a2": {UserID: "usr_alice", DeviceID: "dev_alice_laptop", Protocol: "hysteria2"},
+		"crd_a1": {UserID: "usr_alice", DeviceID: "dev_alice_phone", Protocol: "hysteria2", Shown: "hysteria2"},
+		"crd_a2": {UserID: "usr_alice", DeviceID: "dev_alice_laptop", Protocol: "hysteria2", Shown: "hysteria2"},
 	}
 	live, _, tooLarge := buildFleetLive(state, stats, nil, now, refs)
 	if tooLarge {
@@ -58,7 +58,7 @@ func TestBuildFleetLiveCountsTheDevicesInTheRowLimit(t *testing.T) {
 	for i := range sessions {
 		cred := fmt.Sprintf("crd_%026d", i)
 		stats.Sessions = append(stats.Sessions, &agentv1.Session{CredId: cred, InboundId: "inb_1", ConnectedAtUnix: now.Add(-time.Minute).Unix()})
-		refs[cred] = store.FleetCredRef{UserID: fmt.Sprintf("usr_%026d", i), DeviceID: fmt.Sprintf("dev_%026d", i), Protocol: "hysteria2"}
+		refs[cred] = store.FleetCredRef{UserID: fmt.Sprintf("usr_%026d", i), DeviceID: fmt.Sprintf("dev_%026d", i), Protocol: "hysteria2", Shown: "hysteria2"}
 	}
 	live, _, tooLarge := buildFleetLive(state, stats, nil, now, refs)
 	if !tooLarge || live.Apply {

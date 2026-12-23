@@ -21,7 +21,7 @@ const protocolNames: Record<string, string> = { hysteria2: "Hysteria2", vless: "
  */
 export const shownAs = (p: { protocol: string; awgVersion?: string }) => (p.protocol === "awg" && p.awgVersion === "wg" ? "wg" : p.protocol);
 
-/** Every "awg" profile here is plain WireGuard: only then may an "awg" that comes without its version (the nodes a person may use) be shown as "wg". */
+/** These profiles have plain WireGuard and no AmneziaWG. */
 export const onlyWireGuard = (profiles: readonly { protocol: string; awgVersion?: string }[]) => profiles.some((p) => shownAs(p) === "wg") && !profiles.some((p) => shownAs(p) === "awg");
 
 /** The node already runs the AmneziaWG engine: plain WireGuard, "wg" in a node's list, runs on the same one. */

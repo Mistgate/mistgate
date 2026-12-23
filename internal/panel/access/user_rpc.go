@@ -585,11 +585,12 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			if f.Node.ID != n.ID || !f.Inbound.Enabled {
 				continue
 			}
-			if !slices.Contains(na.NodeProtocols, f.Profile.Protocol) {
-				na.NodeProtocols = append(na.NodeProtocols, f.Profile.Protocol)
+			shown := protocols.ShownAs(f.Profile.Protocol, []byte(f.Profile.SettingsJSON))
+			if !slices.Contains(na.NodeProtocols, shown) {
+				na.NodeProtocols = append(na.NodeProtocols, shown)
 			}
-			if gs.Gives(f.Profile.ID, n.ID) && (s.allowed(f.Profile.Protocol, u.AppHapp, u.AppAmnezia, u.AppTelegram, u.AppTrustTunnel) || !u.AppMistgateOff && s.mistgateConsumes(f.Profile.Protocol)) && !slices.Contains(na.Protocols, f.Profile.Protocol) {
-				na.Protocols = append(na.Protocols, f.Profile.Protocol)
+			if gs.Gives(f.Profile.ID, n.ID) && (s.allowed(f.Profile.Protocol, u.AppHapp, u.AppAmnezia, u.AppTelegram, u.AppTrustTunnel) || !u.AppMistgateOff && s.mistgateConsumes(f.Profile.Protocol)) && !slices.Contains(na.Protocols, shown) {
+				na.Protocols = append(na.Protocols, shown)
 			}
 		}
 		resp.NodeAccess = append(resp.NodeAccess, na)

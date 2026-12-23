@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -343,9 +344,26 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 		t.Errorf("WireGuard: %q, %q", r.Profile.AwgVersion, r.Inbounds[0].AwgVersion)
 	}
 	got := map[string]string{}
-	for _, p := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.Profiles {
+	page := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg
+	for _, p := range page.Profiles {
 		got[p.Id] = p.AwgVersion
 	}
+	// the node with both kinds names both, and each alone when the other is off
+	access := func(when string, usable, all []string) {
+		t.Helper()
+		for _, na := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.NodeAccess {
+			if na.NodeId == f.nodeID && (!slices.Equal(slices.Sorted(slices.Values(na.Protocols)), usable) || !slices.Equal(slices.Sorted(slices.Values(na.NodeProtocols)), all)) {
+				t.Errorf("%s: the node has %v and gives %v, want %v and %v", when, na.NodeProtocols, na.Protocols, all, usable)
+			}
+		}
+	}
+	access("both", []string{"awg", "wg"}, []string{"awg", "wg"})
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, f.profile)
+	access("WireGuard alone", []string{"wg"}, []string{"wg"})
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE profile_id = ?`, f.profile)
+	e.sql(`UPDATE user SET app_amnezia = 0, app_happ = 1, app_mistgate_off = 0 WHERE id = ?`, bob)
+	access("the AmneziaVPN switch off", nil, []string{"awg", "wg"})
+	e.sql(`UPDATE user SET app_amnezia = 1 WHERE id = ?`, bob)
 	if got[wg.Id] != "wg" || got[f.profile] != "3.1" {
 		t.Errorf("the person's profiles: %v", got)
 	}

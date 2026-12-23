@@ -661,6 +661,14 @@ describe("the Mistgate app among the apps of a person", () => {
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", apps: { happ: true, amnezia: false, telegram: false, mistgate: false } });
   });
 
+  it("names WireGuard and AmneziaWG apart on each node", async () => {
+    tab("access");
+    const node = (nodeId: string, nodeName: string, protocols: string[]) => ({ nodeId, nodeName, countryCode: "", location: "", provider: "", protocols, nodeProtocols: protocols, selected: true });
+    await mount(1, [], [], { ...detail, nodeAccess: [node("nod_1", "de1", ["awg", "wg"]), node("nod_2", "nl1", ["wg"])] });
+    const tags = [...document.querySelectorAll(".up-nd")].map((n) => [...n.querySelector(".up-tags")!.children].map((x) => x.textContent));
+    expect(tags).toEqual([[expect.stringContaining("AmneziaWG"), "WireGuard"], ["WireGuard"]]);
+  });
+
   it("does not count plain WireGuard among what the app gets, and the keys do", async () => {
     tab("access");
     await mount(1, [], [], { ...detail, profiles: [...detail.profiles, { id: "p_wg", name: "WG home", protocol: "awg", awgVersion: "wg", formats: [] }] });

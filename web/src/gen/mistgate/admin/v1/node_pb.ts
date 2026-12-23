@@ -1261,6 +1261,8 @@ export type OnlineUser = Message<"mistgate.admin.v1.OnlineUser"> & {
   userName: string;
 
   /**
+   * Plugin id; "wg" for plain WireGuard.
+   *
    * @generated from field: string protocol = 3;
    */
   protocol: string;

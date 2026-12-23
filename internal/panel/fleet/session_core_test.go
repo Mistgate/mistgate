@@ -1484,7 +1484,7 @@ func TestBuildFleetLiveIsPureDeterministicAndClipsOnlyAgentFields(t *testing.T) 
 		Sessions: []*agentv1.Session{{CredId: "credential", InboundId: inboundID, ConnectedAtUnix: now.Add(-time.Minute).Unix()}},
 		Health:   []*agentv1.InboundHealth{{InboundId: inboundID, Detail: detail, State: agentv1.InboundRunState_INBOUND_RUN_STATE_RUNNING}}}
 	traffic := []store.FleetTraffic{{CredID: "credential", InboundID: inboundID, Down: 20, Up: 10}}
-	refs := map[string]store.FleetCredRef{"credential": {UserID: userID, DeviceID: deviceID, Protocol: protocol}}
+	refs := map[string]store.FleetCredRef{"credential": {UserID: userID, DeviceID: deviceID, Protocol: protocol, Shown: protocol}}
 
 	first, _, firstTooLarge := buildFleetLive(state, stats, traffic, now, refs)
 	second, _, secondTooLarge := buildFleetLive(state, stats, traffic, now, refs)
@@ -1572,7 +1572,7 @@ func TestBuildFleetLiveSkipsOversizedProjection(t *testing.T) {
 	for i := range sessionsN {
 		credID := fmt.Sprintf("cred_%05d", i)
 		stats.Sessions[i] = &agentv1.Session{CredId: credID, InboundId: "inb_live_limit", ConnectedAtUnix: now.Unix()}
-		refs[credID] = store.FleetCredRef{UserID: fmt.Sprintf("usr_%s_%05d", strings.Repeat("u", 40), i), DeviceID: "dev", Protocol: "awg"}
+		refs[credID] = store.FleetCredRef{UserID: fmt.Sprintf("usr_%s_%05d", strings.Repeat("u", 40), i), DeviceID: "dev", Protocol: "awg", Shown: "awg"}
 	}
 	projection, _, tooLarge := buildFleetLive(SessionState{}, stats, nil, now, refs)
 	if !tooLarge || projection.Apply || projection.UsersJSON != "" || projection.LiveJSON != "" {

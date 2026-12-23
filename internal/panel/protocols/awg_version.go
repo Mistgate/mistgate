@@ -14,3 +14,12 @@ func AWGVersion(protocol string, settings []byte) string {
 	_ = json.Unmarshal(settings, &v)
 	return v.Version
 }
+
+// ShownAs is the name a profile's protocol is counted and shown under: its plugin id, or "wg" for plain WireGuard, which the
+// "awg" plugin serves and people take for a protocol of its own.
+func ShownAs(protocol string, settings []byte) string {
+	if AWGVersion(protocol, settings) == "wg" {
+		return "wg"
+	}
+	return protocol
+}

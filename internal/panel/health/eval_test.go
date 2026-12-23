@@ -797,6 +797,69 @@ func addHealthAWGDevice(e *env, userID, profileID, deviceID string, createdAt, h
 	}
 }
 
+// Plain WireGuard has an alert of its own: the hours of its people are "wg", its servers are of the "awg" plugin like the ones of
+// AmneziaWG beside it on the node.
+func TestUsersImpactedOfWireGuard(t *testing.T) {
+	const alert = "users_impacted/de1/wg"
+	start := func(t *testing.T) (e *env, wg, awg string) {
+		t.Helper()
+		e = newEnv(t)
+		e.node("de1", "provider", true)
+		e.exec(`UPDATE node SET agent_caps = 'awg/1' WHERE id = 'de1'`)
+		wg = e.awgInbound(e.awgProfile("router", `{"version":"wg"}`), "de1")
+		awg = e.awgInbound(e.awgProfile("amnezia", `{"port":51821,"subnet4":"10.99.0.0/16"}`), "de1")
+		hour := e.clock.Now().UTC().Truncate(time.Hour)
+		setNodeConnectedAt(e, "de1", hour.Add(-time.Hour))
+		seedImpactHours(e, "de1", "wg", hour, 1, 5)
+		seedImpactHours(e, "de1", "awg", hour, 5, 5)
+		e.clock.Advance(hour.Add(20 * time.Minute).Sub(e.clock.Now()))
+		e.evaluate()
+		e.evaluate()
+		active := e.active()
+		if _, ok := active[alert]; !ok {
+			t.Fatalf("no alert for WireGuard: %+v", active)
+		}
+		if _, ok := active["users_impacted/de1/awg"]; ok {
+			t.Fatal("an alert for AmneziaWG, whose people are all there")
+		}
+		return e, wg, awg
+	}
+	t.Run("switched off", func(t *testing.T) {
+		e, wg, awg := start(t)
+		e.exec(`UPDATE inbound SET enabled = 0 WHERE id = ?`, awg)
+		e.evaluate()
+		if _, ok := e.active()[alert]; !ok {
+			t.Fatal("closed with the AmneziaWG server")
+		}
+		e.exec(`UPDATE inbound SET enabled = 1 - enabled WHERE id IN (?, ?)`, awg, wg)
+		e.evaluate()
+		if _, ok := e.active()[alert]; ok {
+			t.Fatal("open with no WireGuard server left on the node")
+		}
+	})
+	t.Run("explained by the check", func(t *testing.T) {
+		e, wg, awg := start(t)
+		failing := func(bad, good string) {
+			t.Helper()
+			for range 4 {
+				e.pass(good)
+				e.fail(bad, "timeout")
+			}
+			if _, ok := e.active()["check_failed/de1/"+bad]; !ok {
+				t.Fatalf("no check_failed: %+v", e.active())
+			}
+		}
+		failing(awg, wg)
+		if _, ok := e.active()[alert]; !ok {
+			t.Fatal("closed by the check of the AmneziaWG server")
+		}
+		failing(wg, awg)
+		if _, ok := e.active()[alert]; ok {
+			t.Fatal("open beside the failed check of its own server")
+		}
+	})
+}
+
 func seedImpactHours(e *env, nodeID, protocol string, hour time.Time, current, usual int) {
 	e.t.Helper()
 	seedImpactHistory(e, nodeID, protocol, hour, usual)

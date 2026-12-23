@@ -1271,11 +1271,12 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	return out, nil
 }
 
-// UsersProtocolsSince returns, per user, the protocols with traffic since the given time.
+// UsersProtocolsSince returns, per user, the plugin ids of the protocols with traffic since the given time (plain WireGuard is
+// counted as "wg", its plugin is "awg").
 func (a Access) UsersProtocolsSince(ctx context.Context, ids []string, since time.Time) (map[string][]string, error) {
 	rows, err := a.s.R.QueryContext(ctx,
-		`SELECT DISTINCT user_id, protocol FROM traffic_bucket
-		 WHERE user_id IN (SELECT value FROM json_each(?)) AND hour_start >= ? ORDER BY user_id, protocol`, accJSON(ids), unix(since))
+		`SELECT DISTINCT user_id, iif(protocol = 'wg', 'awg', protocol) AS plugin FROM traffic_bucket
+		 WHERE user_id IN (SELECT value FROM json_each(?)) AND hour_start >= ? ORDER BY user_id, plugin`, accJSON(ids), unix(since))
 	if err != nil {
 		return nil, err
 	}

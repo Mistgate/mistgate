@@ -2044,7 +2044,8 @@ type NodeTraffic struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	NodeId   string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	NodeName string                 `protobuf:"bytes,2,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
-	Protocol string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// Plugin id; "wg" for plain WireGuard.
+	Protocol string `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	// In the current quota period.
 	Bytes         uint64 `protobuf:"varint,4,opt,name=bytes,proto3" json:"bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2118,7 +2119,7 @@ type NodeAccess struct {
 	Location    string                 `protobuf:"bytes,4,opt,name=location,proto3" json:"location,omitempty"`
 	Provider    string                 `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
 	// Protocols deployed on that node that the user's group and app toggles allow (empty = nothing usable
-	// there; the UI greys it out).
+	// there; the UI greys it out). "wg" for plain WireGuard, here and in node_protocols.
 	Protocols []string `protobuf:"bytes,6,rep,name=protocols,proto3" json:"protocols,omitempty"`
 	// Protocols deployed on the node at all, for the "Hysteria2 only" note.
 	NodeProtocols []string `protobuf:"bytes,7,rep,name=node_protocols,json=nodeProtocols,proto3" json:"node_protocols,omitempty"`

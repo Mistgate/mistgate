@@ -573,27 +573,39 @@ func TestSilentPortDoesNotOpenWhereTheCheckSaysIt(t *testing.T) {
 
 // A silent port says what users_impacted of its protocol says, so only it is shown.
 func TestSilentPortOverlapsUsersImpacted(t *testing.T) {
-	w := newSilentWorld(t)
-	w.clock.Advance(24 * time.Minute) // users_impacted waits twenty minutes into an hour
-	w.window()
-	w.silentNode("de1")
-	s := &oneNode{silentWorld: w, a1: w.server("de1", 443), a2: w.server("de1", 8443)}
-	s.moved, s.stayed = w.devices(8), w.devices(8)
-	w.usual("de1", s.a1, s.moved, false)
-	w.usual("de1", s.a2, s.stayed, true)
-	w.serve("de1", s.a2, s.moved, w.h1, w.h2)
-	w.flow(w.h1, w.h2)
-	hour := w.clock.Now().UTC().Truncate(time.Hour)
-	seedImpactHours(w.env, "de1", "hysteria2", hour, 1, 5)
+	for _, shown := range []string{"hysteria2", "wg"} {
+		t.Run(shown, func(t *testing.T) {
+			w := newSilentWorld(t)
+			w.clock.Advance(24 * time.Minute) // users_impacted waits twenty minutes into an hour
+			w.window()
+			w.silentNode("de1")
+			s := &oneNode{silentWorld: w}
+			if shown == "wg" {
+				w.exec(`UPDATE node SET agent_caps = 'awg/1' WHERE id = 'de1'`)
+				s.a1 = w.awgInbound(w.awgProfile("a1", `{"version":"wg","port":443}`), "de1")
+				s.a2 = w.awgInbound(w.awgProfile("a2", `{"version":"wg","port":8443,"subnet4":"10.99.0.0/16"}`), "de1")
+				w.exec(`UPDATE inbound SET created_at = 1, updated_at = 1`)
+			} else {
+				s.a1, s.a2 = w.server("de1", 443), w.server("de1", 8443)
+			}
+			s.moved, s.stayed = w.devices(8), w.devices(8)
+			w.usual("de1", s.a1, s.moved, false)
+			w.usual("de1", s.a2, s.stayed, true)
+			w.serve("de1", s.a2, s.moved, w.h1, w.h2)
+			w.flow(w.h1, w.h2)
+			hour := w.clock.Now().UTC().Truncate(time.Hour)
+			seedImpactHours(w.env, "de1", shown, hour, 1, 5)
 
-	w.s.silent = nil // without the detector the protocol's own alert is what there is
-	w.evaluate()
-	want(t, w.active(), "users_impacted/de1/hysteria2")
-	w.s.EnableSilentPorts()
-	w.evaluate()
-	want(t, w.active(), "silent_port/de1/"+s.a1)
-	if r := w.resolutionOf(kUsersImpacted, "de1", "hysteria2"); r != "superseded" {
-		t.Fatalf("users_impacted resolution %q", r)
+			w.s.silent = nil // without the detector the protocol's own alert is what there is
+			w.evaluate()
+			want(t, w.active(), "users_impacted/de1/"+shown)
+			w.s.EnableSilentPorts()
+			w.evaluate()
+			want(t, w.active(), "silent_port/de1/"+s.a1)
+			if r := w.resolutionOf(kUsersImpacted, "de1", shown); r != "superseded" {
+				t.Fatalf("users_impacted resolution %q", r)
+			}
+		})
 	}
 }
 

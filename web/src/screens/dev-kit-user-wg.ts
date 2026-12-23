@@ -22,6 +22,12 @@ export function withWgProfiles<P extends { protocol: string }>(state: string, re
   return [...(state === "wg-only" ? rest.filter((p) => p.protocol !== "awg") : rest), ...wg];
 }
 
+/** The nodes of the state: fi1 runs WireGuard in place of AmneziaWG, de1 both (in wg-only no node has AmneziaWG). */
+export const withWgNodes = <N extends { nodeName: string; protocols: string[] }>(state: string, nodes: N[]): N[] =>
+  !ofState(state) || state === "wg-gone"
+    ? nodes
+    : nodes.map((n) => ({ ...n, protocols: n.protocols.flatMap((p) => (p !== "awg" ? [p] : n.nodeName === "de1" && state !== "wg-only" ? ["awg", "wg"] : ["wg"])) }));
+
 const key = (over: object) => ({
   kind: DeviceKind.KEY, protocols: ["awg"], awgProfileId: "p_wg", awgProfileName: "WireGuard · 51820", awgVersion: "wg", awgRoute: "", stale: false, dnsStale: false, routeStale: false, address: "10.67.0.2", firstSeenUnix: NOW - 20 * 24 * H, ...over,
 });

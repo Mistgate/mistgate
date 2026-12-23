@@ -19,6 +19,7 @@ import (
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -601,7 +602,8 @@ func (r rpc) GetChecks(ctx context.Context, req *connect.Request[adminv1.GetChec
 		for _, t := range sn.byNode[n.ID] {
 			if _, ok := colIdx[t.in.ProfileID]; !ok {
 				colIdx[t.in.ProfileID] = len(cols)
-				cols = append(cols, &adminv1.CheckColumn{ProfileId: t.in.ProfileID, ProfileName: t.in.ProfileName, Protocol: t.in.Protocol})
+				cols = append(cols, &adminv1.CheckColumn{ProfileId: t.in.ProfileID, ProfileName: t.in.ProfileName, Protocol: t.in.Protocol,
+					AwgVersion: protocols.AWGVersion(t.in.Protocol, []byte(t.in.Settings))})
 			}
 		}
 	}

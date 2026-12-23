@@ -327,8 +327,13 @@ func TestAWGRoundIsStoredAndShownAsARealRow(t *testing.T) {
 	if cell == nil || cell.Last == nil || cell.Last.Status != cOK || cell.Last.ExitCountry != "DE" || cell.Last.ErrorCode == "client_unsupported" {
 		t.Fatalf("cell: %+v", cell)
 	}
-	if len(got.Msg.Columns) != 1 || got.Msg.Columns[0].Protocol != "awg" {
+	if len(got.Msg.Columns) != 1 || got.Msg.Columns[0].Protocol != "awg" || got.Msg.Columns[0].AwgVersion != "3.1" {
 		t.Fatalf("columns: %+v", got.Msg.Columns)
+	}
+	r.exec(`UPDATE profile SET settings_json = json_set(settings_json, '$.version', 'wg')`)
+	r.s.invalidateSnapshot()
+	if got = must(rpc{r.s}.GetChecks(r.ctx, connect.NewRequest(&adminv1.GetChecksRequest{}))); got.Msg.Columns[0].AwgVersion != "wg" {
+		t.Fatalf("WireGuard columns: %+v", got.Msg.Columns)
 	}
 }
 
