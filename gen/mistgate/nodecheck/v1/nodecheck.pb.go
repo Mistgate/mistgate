@@ -1323,7 +1323,7 @@ type PortSummary struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Port          uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`
 	Proto         string                 `protobuf:"bytes,2,opt,name=proto,proto3" json:"proto,omitempty"` // tcp | udp
-	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`   // reality | vless | hysteria2 | awg | ...
+	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`   // reality | vless | hysteria2 | awg | wg (plain WireGuard) | ...
 	Open          uint32                 `protobuf:"varint,4,opt,name=open,proto3" json:"open,omitempty"`
 	Answered      uint32                 `protobuf:"varint,5,opt,name=answered,proto3" json:"answered,omitempty"`
 	Total         uint32                 `protobuf:"varint,6,opt,name=total,proto3" json:"total,omitempty"`

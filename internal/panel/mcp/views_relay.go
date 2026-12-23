@@ -67,6 +67,7 @@ type relayV struct {
 	ProfileID      string        `json:"profile_id"`
 	Profile        string        `json:"profile"`
 	Protocol       string        `json:"protocol"`
+	AwgVersion     string        `json:"awg_version,omitempty"` // of an "awg" profile: "3.1", "2.0", or "wg" for plain WireGuard
 	Network        string        `json:"network"`
 	Port           uint32        `json:"port"`      // on the entry
 	ExitPort       uint32        `json:"exit_port"` // of the server on the exit
@@ -107,7 +108,7 @@ func relayView(r *adminv1.Relay) relayV {
 	v := relayV{
 		ID: clean(r.GetId(), 80), EntryNodeID: clean(r.GetViaNodeId(), 80), EntryNode: nm(r.GetViaNodeName()),
 		ExitNodeID: clean(r.GetExitNodeId(), 80), ExitNode: nm(r.GetExitNodeName()), InboundID: clean(r.GetInboundId(), 80),
-		ProfileID: clean(r.GetProfileId(), 80), Profile: nm(r.GetProfileName()), Protocol: clean(r.GetProtocol(), 40),
+		ProfileID: clean(r.GetProfileId(), 80), Profile: nm(r.GetProfileName()), Protocol: clean(r.GetProtocol(), 40), AwgVersion: clean(r.GetAwgVersion(), 20),
 		Network: clean(r.GetNetwork(), 8), Port: r.GetPort(), ExitPort: r.GetExitPort(), Enabled: r.GetEnabled(),
 		State:         enumName("INBOUND_STATE_", r.GetState().String()),
 		ExitLive:      r.GetExitLive(),
@@ -192,6 +193,7 @@ type relayCandidateV struct {
 	ProfileID   string         `json:"profile_id"`
 	Profile     string         `json:"profile"`
 	Protocol    string         `json:"protocol"`
+	AwgVersion  string         `json:"awg_version,omitempty"` // of an "awg" profile: "3.1", "2.0", or "wg" for plain WireGuard
 	Network     string         `json:"network"`
 	ExitPort    uint32         `json:"exit_port"`
 	Unsupported string         `json:"unsupported,omitempty"` // empty: it can be relayed
@@ -251,7 +253,7 @@ func relayCandidatesView(entryID, entryName string, r *adminv1.ListRelayCandidat
 		}
 		row := relayCandidateV{
 			InboundID: clean(c.GetInboundId(), 80), ExitNodeID: clean(c.GetNodeId(), 80), ExitNode: nm(c.GetNodeName()),
-			ProfileID: clean(c.GetProfileId(), 80), Profile: nm(c.GetProfileName()), Protocol: clean(c.GetProtocol(), 40),
+			ProfileID: clean(c.GetProfileId(), 80), Profile: nm(c.GetProfileName()), Protocol: clean(c.GetProtocol(), 40), AwgVersion: clean(c.GetAwgVersion(), 20),
 			Network: clean(c.GetNetwork(), 8), ExitPort: c.GetPort(), Unsupported: clean(c.GetUnsupported(), 24), Hop: c.GetHop(),
 			RelayID: clean(c.GetRelayId(), 80), Country: relayCountryView(c.GetCountry()), ReverseBlocked: clean(c.GetReverseBlocked(), 24),
 		}

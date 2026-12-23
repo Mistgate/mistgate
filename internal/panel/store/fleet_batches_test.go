@@ -689,4 +689,6 @@ func TestIngestStatsTouchesTheTelegramKey(t *testing.T) {
 }
 
 func TestInboundTrafficSQLite(t *testing.T) { inboundTrafficProof(t, openTemp(t)) }
-func TestInboundKeySQLite(t *testing.T)     { inboundKeyProof(t, openTemp(t)) }
+
+func TestWireGuardTrafficSQLite(t *testing.T) { wireGuardTrafficProof(t, openTemp(t)) }
+func TestInboundKeySQLite(t *testing.T)       { inboundKeyProof(t, openTemp(t)) }

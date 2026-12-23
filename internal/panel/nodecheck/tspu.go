@@ -15,6 +15,7 @@ import (
 
 	nodecheckv1 "github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1"
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -229,7 +230,8 @@ func anyControl(sites []*nodecheckv1.Vantage) bool {
 // Ports
 
 // nodePorts is what the panel knows of the ports a node serves: the TCP ports of its last TCP port check with their role, and the
-// UDP ports of its last UDP port check with the protocol (when the node runs one UDP protocol only).
+// UDP ports of its last UDP port check with the protocol (when the node runs one UDP protocol only; plain WireGuard is "wg", apart
+// from AmneziaWG).
 type nodePortSet struct {
 	tcp     map[uint16]string
 	udp     []uint16
@@ -264,9 +266,9 @@ func (s *Service) nodePorts(ctx context.Context, nodeID string) (nodePortSet, er
 			if in.Protocol != "hysteria2" && in.Protocol != "awg" {
 				continue
 			}
-			switch set.udpRole {
-			case "", in.Protocol:
-				set.udpRole = in.Protocol
+			switch role := protocols.ShownAs(in.Protocol, []byte(in.Settings)); set.udpRole {
+			case "", role:
+				set.udpRole = role
 			default:
 				set.udpRole = "" // two UDP protocols on the node: no port can be told apart by the check's rows
 				return set, nil

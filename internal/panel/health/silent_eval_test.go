@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -571,10 +572,14 @@ func TestSilentPortDoesNotOpenWhereTheCheckSaysIt(t *testing.T) {
 	}
 }
 
-// A silent port says what users_impacted of its protocol says, so only it is shown.
+// A silent port, or the whole silent address, says what users_impacted of its protocol says, so only it is shown.
 func TestSilentPortOverlapsUsersImpacted(t *testing.T) {
-	for _, shown := range []string{"hysteria2", "wg"} {
-		t.Run(shown, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, shown string
+		address     bool // the people of both servers are gone, to another node
+	}{{"hysteria2", "hysteria2", false}, {"wg", "wg", false}, {"wg, the whole address", "wg", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			shown := tc.shown
 			w := newSilentWorld(t)
 			w.clock.Advance(24 * time.Minute) // users_impacted waits twenty minutes into an hour
 			w.window()
@@ -590,8 +595,17 @@ func TestSilentPortOverlapsUsersImpacted(t *testing.T) {
 			}
 			s.moved, s.stayed = w.devices(8), w.devices(8)
 			w.usual("de1", s.a1, s.moved, false)
-			w.usual("de1", s.a2, s.stayed, true)
-			w.serve("de1", s.a2, s.moved, w.h1, w.h2)
+			w.usual("de1", s.a2, s.stayed, !tc.address)
+			silent := s.a1
+			if tc.address {
+				silent = "address"
+				w.silentNode("nl1")
+				b1 := w.server("nl1", 443)
+				w.serve("nl1", b1, append(slices.Clone(s.moved), s.stayed...), w.h1, w.h2)
+				w.usual("nl1", b1, w.devices(8), true)
+			} else {
+				w.serve("de1", s.a2, s.moved, w.h1, w.h2)
+			}
 			w.flow(w.h1, w.h2)
 			hour := w.clock.Now().UTC().Truncate(time.Hour)
 			seedImpactHours(w.env, "de1", shown, hour, 1, 5)
@@ -601,7 +615,7 @@ func TestSilentPortOverlapsUsersImpacted(t *testing.T) {
 			want(t, w.active(), "users_impacted/de1/"+shown)
 			w.s.EnableSilentPorts()
 			w.evaluate()
-			want(t, w.active(), "silent_port/de1/"+s.a1)
+			want(t, w.active(), "silent_port/de1/"+silent)
 			if r := w.resolutionOf(kUsersImpacted, "de1", shown); r != "superseded" {
 				t.Fatalf("users_impacted resolution %q", r)
 			}

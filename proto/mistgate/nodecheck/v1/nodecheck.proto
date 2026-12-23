@@ -110,7 +110,7 @@ message GetTspuMatrixResponse {
 message PortSummary {
   uint32 port = 1;
   string proto = 2; // tcp | udp
-  string role = 3; // reality | vless | hysteria2 | awg | ...
+  string role = 3; // reality | vless | hysteria2 | awg | wg (plain WireGuard) | ...
   uint32 open = 4;
   uint32 answered = 5;
   uint32 total = 6;

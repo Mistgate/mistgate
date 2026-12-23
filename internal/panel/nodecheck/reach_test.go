@@ -356,6 +356,33 @@ func TestTspuMatrixPartialWhenASourceIsLate(t *testing.T) {
 	}
 }
 
+// The UDP ports are named by what the node serves there: plain WireGuard is not AmneziaWG, and two of them have no name.
+func TestTspuMatrixNamesTheUDPProtocol(t *testing.T) {
+	const awg, wg = `{"version":"3.1"}`, `{"version":"wg"}`
+	for _, tc := range []struct {
+		name, want string
+		settings   []string
+	}{{"WireGuard", "wg", []string{wg}}, {"AmneziaWG", "awg", []string{awg}}, {"two of WireGuard", "wg", []string{wg, wg}},
+		{"WireGuard and AmneziaWG", "", []string{wg, awg}}, {"AmneziaWG and WireGuard", "", []string{awg, wg}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			de := e.node("de1", "DE", true)
+			for i, s := range tc.settings {
+				p := fmt.Sprintf("prf_%d", i)
+				e.exec(`INSERT INTO profile (id, name, protocol, settings_json, version, created_at, updated_at) VALUES (?, ?, 'awg', ?, 1, 1, 1)`, p, p, s)
+				e.exec(`INSERT INTO inbound (id, node_id, profile_id, spec_version, created_at, updated_at) VALUES (?, ?, ?, 1, 1, 1)`, fmt.Sprintf("inb_%d", i), de, p)
+			}
+			if err := e.st.PutPortChecks(context.Background(), []store.PortCheck{{NodeID: de, Address: canary, Port: 51820, Sent: 3, Got: 3, CheckedAt: e.now}}); err != nil {
+				t.Fatal(err)
+			}
+			m, err := e.matrix(de, 4)
+			if err != nil || len(m.Summary) != 1 || m.Summary[0].Proto != "udp" || m.Summary[0].Role != tc.want {
+				t.Fatalf("summary = %v, %v, want the role %q", m.GetSummary(), err, tc.want)
+			}
+		})
+	}
+}
+
 func TestTspuMatrixOutboundOnlyForANodeInTheCountry(t *testing.T) {
 	e := newEnv(t)
 	de := e.node("de1", "DE", true)

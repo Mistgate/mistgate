@@ -351,10 +351,12 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	// the node with both kinds names both, and each alone when the other is off
 	access := func(when string, usable, all []string) {
 		t.Helper()
-		for _, na := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.NodeAccess {
-			if na.NodeId == f.nodeID && (!slices.Equal(slices.Sorted(slices.Values(na.Protocols)), usable) || !slices.Equal(slices.Sorted(slices.Values(na.NodeProtocols)), all)) {
-				t.Errorf("%s: the node has %v and gives %v, want %v and %v", when, na.NodeProtocols, na.Protocols, all, usable)
-			}
+		nodes := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.NodeAccess
+		if len(nodes) != 1 || nodes[0].NodeId != f.nodeID {
+			t.Fatalf("%s: nodes %v, want %s alone", when, nodes, f.nodeID)
+		}
+		if na := nodes[0]; !slices.Equal(slices.Sorted(slices.Values(na.Protocols)), usable) || !slices.Equal(slices.Sorted(slices.Values(na.NodeProtocols)), all) {
+			t.Errorf("%s: the node has %v and gives %v, want %v and %v", when, na.NodeProtocols, na.Protocols, all, usable)
 		}
 	}
 	access("both", []string{"awg", "wg"}, []string{"awg", "wg"})
@@ -372,6 +374,25 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	if r := profile(f.profile); r.AwgAddressesUsed == 0 || r.AwgKeys != 0 || r.AwgKeyOwners != 0 {
 		t.Errorf("a key of the link: %d addresses, %d keys of %d", r.AwgAddressesUsed, r.AwgKeys, r.AwgKeyOwners)
 	}
+	// Its device lists AmneziaWG only while a node has it: WireGuard does not come with the link.
+	linked := func(when string, want bool) {
+		t.Helper()
+		n := 0
+		for _, d := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.Devices {
+			if d.AwgProfileId == "" {
+				if n++; slices.Contains(d.Protocols, "awg") != want {
+					t.Errorf("%s: the device of the link has %v, want awg: %v", when, d.Protocols, want)
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d devices of the link, want 1", when, n)
+		}
+	}
+	linked("both", true)
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, f.profile)
+	linked("WireGuard alone", false)
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE profile_id = ?`, f.profile)
 	hy := e.profile("hy", "")
 	if r := profile(hy.Id); r.Profile.AwgVersion != "" || r.AwgAddressesTotal != 0 {
 		t.Errorf("Hysteria2: %+v", r)

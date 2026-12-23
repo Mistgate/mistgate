@@ -122,5 +122,3 @@ func wireGuardTrafficProof(t *testing.T, st *Store) {
 	}
 	equal("late traffic", rows(buckets+` AND user_id = 'usr_wt_bob'`), map[string]int64{"usr_wt_bob wg": 3003})
 }
-
-func TestWireGuardTrafficSQLite(t *testing.T) { wireGuardTrafficProof(t, openTemp(t)) }

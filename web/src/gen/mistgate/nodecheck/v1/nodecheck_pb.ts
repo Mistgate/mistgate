@@ -708,7 +708,7 @@ export type PortSummary = Message<"mistgate.nodecheck.v1.PortSummary"> & {
   proto: string;
 
   /**
-   * reality | vless | hysteria2 | awg | ...
+   * reality | vless | hysteria2 | awg | wg (plain WireGuard) | ...
    *
    * @generated from field: string role = 3;
    */
