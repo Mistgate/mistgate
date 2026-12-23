@@ -76,7 +76,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 | Signed releases | yes: offline key, reproducible, nodes install only signed builds | partial: `.sha256` files | ? | ? | ? | ? | ? |
 | Edition on Cloudflare Workers | preview: [not yet run on a real Cloudflare account](../getting-started/install-edge.md) | no | no | no | no | no | no |
 | GitHub stars | 1 | about 47.7k | about 7.4k | about 2.7k | about 5.2k | about 9.3k | about 10.0k |
-| Latest release | v0.2.3 | v3.13.0 (2026-12-22) | v0.8.4 (2025-01-09) | v5.6.0 (2026-11-03) | 3.4.11 (2026-11-14) | v13.0.3 (2026-09-26) | v1.6.4 (2026-10-07) |
+| Latest release | v0.2.3 | v3.13.0 (2026-12-22) | v0.8.4 (2025-01-09) | v5.6.0 (2026-11-03) | 3.4.11 (2026-11-14) | v14.2.0 (2026-11-06) | v1.7.0 (2026-12-22) |
 
 ¹ Measured by this project on one test machine: private memory (anon) of the whole panel group, idle, with 0 to 200 users and no node connected, on a 1 vCPU / 1 GB server (3x-ui includes its Xray core and fail2ban). Marzban, Hiddify Manager and s-ui were not measured.
 
@@ -88,7 +88,7 @@ Marzban gets maintenance only (its last release is from January 2025), and its u
 
 ## Sources
 
-Checked on 2026-10-09. Each project's README, documentation and release notes; the stars and the latest releases from the GitHub API on that day. On 2026-11-24 the latest releases of Mistgate, 3x-ui, PasarGuard and Remnawave were checked again (GitHub releases, for the [benchmark](benchmarks.md)), and so were the cells that said "?" or "partial" in the README table and the rows added to it (TrustTunnel, Telegram proxy, WireGuard, TUIC, relay, decoy site, device limit, admins), against the pages listed under [the 2026-11-24 answers](#the-2026-11-24-answers); the rest of the table was not.
+Checked on 2026-10-09. Each project's README, documentation and release notes; the stars and the latest releases from the GitHub API on that day. On 2026-11-24 the latest releases of Mistgate, 3x-ui, PasarGuard and Remnawave were checked again (GitHub releases, for the [benchmark](benchmarks.md)), and so were the cells that said "?" or "partial" in the README table and the rows added to it (TrustTunnel, Telegram proxy, WireGuard, TUIC, relay, decoy site, device limit, admins), against the pages listed under [the 2026-11-24 answers](#the-2026-11-24-answers); the rest of the table was not. On 2026-12-23 the latest releases of all the panels were checked again.
 
 | Project | Repository | Documentation |
 |:--|:--|:--|

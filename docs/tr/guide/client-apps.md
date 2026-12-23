@@ -3,7 +3,7 @@ title: İstemci uygulamaları
 description: "Her platformda hangi uygulamanın önerileceği, her birinin abonelikten ne aldığı, tek dokunuşla ekleme bağlantıları ve yedekleri ile uygulamaların yönetim panelinde ve MCP üzerinden nasıl ayarlanacağı. kl!ck, Mistgate'in önerdiği masaüstü uygulamasıdır."
 ---
 
-Mistgate'in kendi istemcisi yoktur. İnsanlar mevcut uygulamalarla bağlanır ve panel her uygulamaya onun okuyabildiğini verir. Bu sayfa hangi uygulamanın hangi platforma uyduğunu, her birinin ne aldığını, [kullanıcı sayfasındaki](user-page.md) tek dokunuşluk **Ekle** düğmesinin nasıl çalıştığını ve uygulamaları nasıl ayarladığınızı anlatır.
+Mistgate'in kendi uygulaması şimdilik yalnızca Windows için var; macOS sürümü hazırlanıyor. Diğer platformlarda insanlar mevcut uygulamalarla bağlanır ve panel her uygulamaya onun okuyabildiğini verir. Bu sayfa hangi uygulamanın hangi platforma uyduğunu, her birinin ne aldığını, [kullanıcı sayfasındaki](user-page.md) tek dokunuşluk **Ekle** düğmesinin nasıl çalıştığını ve uygulamaları nasıl ayarladığınızı anlatır.
 
 ## Hangi platformda hangi uygulama
 
