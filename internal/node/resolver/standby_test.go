@@ -231,8 +231,8 @@ func TestStandbyAsksForwardersOnly(t *testing.T) {
 	}
 }
 
-// Switched on, the node's fallback stays DoH and the host's server: the two in the clear are for standby alone.
-func TestSwitchedOnKeepsItsFallback(t *testing.T) {
+// Switched on, where recursion fails, the node asks the same servers in the same order: the host's, which may forge, last.
+func TestSwitchedOnAsksTheHostLast(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "resolv.conf")
 	if err := os.WriteFile(path, []byte("nameserver 198.51.100.7\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -240,16 +240,21 @@ func TestSwitchedOnKeepsItsFallback(t *testing.T) {
 	old := resolvConf
 	resolvConf = path
 	t.Cleanup(func() { resolvConf = old })
+	want := []string{"9.9.9.9:443", "1.1.1.1:443", "9.9.9.9:53", "1.1.1.1:53", "198.51.100.7:53"}
 	n := newFakeNet()
 	n.cut = func(a string) bool { return a != "198.51.100.7:53" } // recursion fails too
 	h, _ := switched(n)
 	if !answered(flowUDP(t, h.Wrap(new(fakeEgress)), magicAddr)(ask("example.com."))) {
 		t.Error("no answer")
 	}
+	var asked []string
 	for _, a := range n.addrs() {
-		if a == "9.9.9.9:53" || a == "1.1.1.1:53" {
-			t.Errorf("asked %s", a)
+		if slices.Contains(want, a) && !slices.Contains(asked, a) {
+			asked = append(asked, a)
 		}
+	}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
 	}
 }
 

@@ -98,8 +98,9 @@ func options(servers, host []string, size int) core.Options {
 	if len(servers) > 0 {
 		o.Upstreams = append([]string(nil), servers...)
 	} else {
-		// DoH first: the DNS of the host's provider may forge answers about blocked sites.
-		o.Fallback = append([]string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query"}, host...)
+		// DoH first. Where it is cut, the same two in the clear, over TCP first. The DNS of the host is the last: its provider
+		// may forge answers about blocked sites.
+		o.Fallback = append([]string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query", "9.9.9.9", "1.1.1.1"}, host...)
 	}
 	return o
 }
@@ -127,9 +128,6 @@ func (h *Resolver) coreFor(on bool) *core.Resolver {
 		}
 		if standby {
 			mode = "standby"
-			// The apps ask these two in the clear through this node today: where DoH is cut, the host's server, which may
-			// forge, must not be all that is left.
-			host = append([]string{"9.9.9.9", "1.1.1.1"}, host...)
 		}
 		o := options(servers, host, h.cacheBytes)
 		o.NoRecursion, o.Dial = standby, h.dial
@@ -145,7 +143,7 @@ func (h *Resolver) coreFor(on bool) *core.Resolver {
 		h.counted = time.Now()
 		c := h.r.Stats()
 		h.log.Info("resolver counters since it was built", "queries", c.Queries, "hits", c.Hits, "stale", c.StaleServed,
-			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "blocked", c.Blocked, "busy", c.Busy, "recursions", c.Recursions, "fallbacks", c.Fallbacks,
+			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "blocked", c.Blocked, "busy", c.Busy, "recursions", c.Recursions, "fallbacks", c.Fallbacks, "forged", c.Forged,
 			"upstream_errors", c.UpstreamErrors, "breaker_trips", c.BreakerTrips, "panics", c.Panics)
 	}
 	return h.r
