@@ -429,7 +429,7 @@ describe("the country of the address", () => {
     await click(button("Change the node's country"));
     for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(document.querySelector("[role=dialog]:not([aria-modal=false])")?.textContent).toContain("Change the country of de1 to Russia?");
-    await click(button("Change anyway"));
+    await click(button("Change"));
     for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", countryCode: "RU", nodeResolverCountryConfirmed: true });
     expect(text()).toContain("Undo");
