@@ -26,7 +26,7 @@ type CreateAwgDeviceRequest struct {
 	UserId string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// Required; an AWG profile that is in the user's group.
 	ProfileId string `protobuf:"bytes,2,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
-	// "ios", "android", "windows", "macos", "linux", "other".
+	// "ios", "android", "windows", "macos", "linux", "router" (a router, a NAS or a TV box), "computer", "phone", "other".
 	Platform string `protobuf:"bytes,3,opt,name=platform,proto3" json:"platform,omitempty"`
 	// 1..40 characters; empty = "<platform> <n>".
 	Label string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
@@ -459,7 +459,7 @@ type DeviceConfig struct {
 	NodeName    string                 `protobuf:"bytes,3,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
 	CountryCode string                 `protobuf:"bytes,4,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
 	ProfileName string                 `protobuf:"bytes,5,opt,name=profile_name,json=profileName,proto3" json:"profile_name,omitempty"`
-	// "3.1" | "2.0".
+	// "3.1" | "2.0" | "wg" (plain WireGuard: no vpn_key and no min_clients).
 	AwgVersion string `protobuf:"bytes,6,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
 	// WireGuard-style .conf: imports into AmneziaWG and AmneziaVPN; one QR code covers both.
 	Conf string `protobuf:"bytes,7,opt,name=conf,proto3" json:"conf,omitempty"`

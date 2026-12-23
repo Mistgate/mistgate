@@ -31,7 +31,7 @@ export type CreateAwgDeviceRequest = Message<"mistgate.admin.v1.CreateAwgDeviceR
   profileId: string;
 
   /**
-   * "ios", "android", "windows", "macos", "linux", "other".
+   * "ios", "android", "windows", "macos", "linux", "router" (a router, a NAS or a TV box), "computer", "phone", "other".
    *
    * @generated from field: string platform = 3;
    */
@@ -238,7 +238,7 @@ export type DeviceConfig = Message<"mistgate.admin.v1.DeviceConfig"> & {
   profileName: string;
 
   /**
-   * "3.1" | "2.0".
+   * "3.1" | "2.0" | "wg" (plain WireGuard: no vpn_key and no min_clients).
    *
    * @generated from field: string awg_version = 6;
    */
