@@ -116,7 +116,7 @@ export const en = {
   "wiz.deliv.tg": "The person takes the Telegram link from their own page",
   "wiz.deliv.tt": "The Mistgate app gets the server by itself. For the official apps, issue the person a key on their page: there is a tt:// link and a QR code",
   "wiz.run.title": "Creating “{name}”",
-  "wiz.run.on": "Working on {n} node of {total}|Working on {n} nodes of {total}",
+  "wiz.run.on": "Runs on {n} node of {total}|Runs on {n} nodes of {total}",
   "wiz.run.onFail": ": {ids} — failed",
   "wiz.run.onDns": ": DNS records remain to be entered",
   "wiz.run.noNodes": "The profile is made; there is nowhere to put it yet",

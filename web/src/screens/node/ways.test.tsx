@@ -329,6 +329,31 @@ describe("the wizard Make reachable", () => {
     expect(dialog().textContent).not.toContain("AmneziaVPN: ");
   });
 
+  it("does not say that people get plain WireGuard by themselves: not counted, and alone it leaves only its keys, or no block at all", async () => {
+    listRelays.mockResolvedValue({ relays: [] });
+    const wg = (n: number) => cand({ inboundId: "inb_wg", profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp", audience: { people: 20, staticAwgDevices: n } });
+    const awg = cand({ inboundId: "inb_awg", profileName: "Phones", protocol: "awg", awgVersion: "3.1", network: "udp", audience: { people: 9, staticAwgDevices: 0 } });
+    const box = (name: string) => [...dialog().querySelectorAll("[data-testid=wizard-server]")].find((s) => s.textContent?.includes(name));
+    const got = () => dialog().querySelector(".wy-get");
+    const offer = (...candidates: object[]) => listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates });
+    search = { tab: "ways", add: "via:nod_msk1" };
+    offer(cand({ audience: { people: 14, staticAwgDevices: 0 } }), awg, wg(2));
+    await mount(de1());
+    // AmneziaWG is counted, the app takes it by itself
+    expect(got()?.textContent).toContain("14 people get “DE · via RU”: 2 more servers of de1 through msk1");
+    await click(box("VLESS"));
+    expect(got()?.textContent).toContain("9 people get “DE · via RU”: 1 more server of de1 through msk1");
+    expect(got()?.textContent).toContain("The old ways stay");
+    await click(box("Phones"));
+    expect([...got()!.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["WireGuard: 2 devices, get the new file “via RU” on the person’s card"]);
+    act(() => root!.unmount());
+    host!.remove();
+    offer(wg(0));
+    await mount(de1());
+    expect(box("Routers")?.getAttribute("aria-checked")).toBe("true");
+    expect(got()).toBeNull();
+  });
+
   it("a server can be taken out of the run: the count and the call follow", async () => {
     listRelays.mockResolvedValue({ relays: [] });
     listRelayCandidates.mockResolvedValue({

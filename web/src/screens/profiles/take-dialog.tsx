@@ -162,7 +162,8 @@ export function TakeDialog({ ctx, mode, onClose, onGone }: { ctx: TabCtx; mode: 
       shot="take-dialog"
       footer={
         <>
-          <span className="pp-xnf">{t("ps.dl.irrev")}</span>
+          {/* off the nodes only, the profile can be put back; the empty span keeps the buttons at the end */}
+          <span className="pp-xnf">{del && t("ps.dl.irrev")}</span>
           <Button size="lg" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>

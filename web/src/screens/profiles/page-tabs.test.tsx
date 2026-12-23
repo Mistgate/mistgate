@@ -269,6 +269,21 @@ describe("taking off and deleting", () => {
   });
 });
 
+describe("what cannot be undone", () => {
+  const says = () => q("[role=dialog] footer")!.textContent!.includes(E["ps.dl.irrev"]);
+  it.each(["hy1", "aw1", "wg1"])("is said only when the profile itself goes (%s)", async (p) => {
+    await draw(`${p}.servers.take.pick-de1`);
+    expect(says()).toBe(false);
+    act(() => root?.unmount());
+    host?.remove();
+    await draw(`${p}.servers.del`);
+    expect(says()).toBe(true);
+    // every node stays ticked, but the profile is kept
+    await click(qa("[role=dialog] [role=switch]")[0]);
+    expect(says()).toBe(false);
+  });
+});
+
 describe("plain WireGuard in the tabs and the windows", () => {
   const imp = () => qa(".pp-imp").map((i) => i.textContent).join("|");
   it("taking off counts the keys of each node and says the server key is kept", async () => {

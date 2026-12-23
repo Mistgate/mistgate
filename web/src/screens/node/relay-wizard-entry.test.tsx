@@ -364,6 +364,25 @@ describe("what people get", () => {
     expect(group("de1").textContent).toContain("WireGuard: 3 devices, get the new file “via RU” on the person’s card");
   });
 
+  it("does not say that people get plain WireGuard by themselves: not counted, and alone it leaves only its keys, or nothing", async () => {
+    const wg = (exit: string, n: number) => cand(exit, { inboundId: `inb_${exit}_wg`, profileName: "Routers", protocol: "awg", awgVersion: "wg", network: "udp", port: 51842, audience: { people: 20, staticAwgDevices: n } });
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [cand("de1", {}), wg("de1", 3), wg("fi1", 0)] });
+    await mount(msk1());
+    await pickNodes("de1", "fi1");
+    await next();
+    const got = (exit: string) => [...group(exit).querySelectorAll(".wy-ez-get p")].map((p) => p.textContent);
+    const sum = () => dialog().querySelector(".wy-ez-sum")!.textContent;
+    expect(got("de1")).toEqual(["14 people get de1 through msk1", "WireGuard: 3 devices, get the new file “via RU” on the person’s card"]);
+    expect(group("fi1").querySelector(".wy-ez-get")).toBeNull();
+    expect(sum()).toContain("Auto picks the fastest one itself");
+    await click(serverBox("de1", "VLESS"));
+    expect(got("de1")).toEqual(["WireGuard: 3 devices, get the new file “via RU” on the person’s card"]);
+    expect(sum()).not.toContain("Auto");
+    expect(sum()).not.toContain("AmneziaVPN");
+    await click(serverBox("de1", "Routers"));
+    expect(got("de1")).toEqual(["No servers: de1 stays as it is"]);
+  });
+
   it("says how many people get each node and what a node with no server left stays", async () => {
     await mount(msk1());
     await pickNodes("de1");
