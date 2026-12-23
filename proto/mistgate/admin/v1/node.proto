@@ -696,7 +696,8 @@ message UpdateNodeRequest {
   // The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
   optional string public_label = 14;
   // "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
-  // when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
+  // when true, and "node-resolver/3" if the country after this request is "RU" (FAILED_PRECONDITION "agent too old"
+  // otherwise); switching it off is always allowed.
   optional bool node_resolver_enabled = 15;
   // The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the
   // request sets node_resolver_enabled = true, or moves a node that has the resolver on there (FAILED_PRECONDITION

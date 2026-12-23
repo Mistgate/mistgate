@@ -20,6 +20,9 @@ const (
 	// addresses with the switch off, and reports how the resolver is doing (StatsBatch.resolver). Listed beside
 	// node-resolver/1. The panel switches the resolver on only for an agent that lists this one.
 	NodeResolverStandby = "node-resolver/2"
+	// NodeResolverOpinion: the resolver checks a "no such name" without SOA with encrypted backup servers (core v0.1.10).
+	// Listed beside node-resolver/2; the panel switches the resolver on in Russia only for an agent that lists this.
+	NodeResolverOpinion = "node-resolver/3"
 	// ResolverBlock: the agent answers on 192.0.2.54 with ad blocking and fetches the list itself
 	// (NodeSettings.resolver_blocklist_sha256).
 	ResolverBlock = "resolver-block/1"

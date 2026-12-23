@@ -3,8 +3,13 @@
 package mcp
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"connectrpc.com/connect"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 )
 
 // node_update switches the node resolver: the plan says now and after, says that nothing changes for people yet, warns for a node in
@@ -70,5 +75,19 @@ func TestNodeUpdateSwitchesTheNodeResolver(t *testing.T) {
 	last := e.w.nodeUpdateReq[len(e.w.nodeUpdateReq)-1]
 	if !last.GetNodeResolverEnabled() || !last.GetNodeResolverCountryConfirmed() || last.GetCountryCode() != "RU" {
 		t.Fatalf("UpdateNode request: %+v", last)
+	}
+}
+
+func TestNodeUpdateRussiaOldAgentApply(t *testing.T) {
+	e := newTestEnv(t)
+	_, admin := e.token(ProfileAdmin)
+	s := e.session(admin)
+	ru := "RU"
+	e.w.nodePatches[nodeA] = &adminv1.UpdateNodeRequest{CountryCode: &ru}
+	p := planOf(t, s, "node_update", map[string]any{"node": nodeA, "node_resolver": true})
+	approvePlan(t, e, p)
+	e.w.updateNodeErr = connect.NewError(connect.CodeFailedPrecondition, errors.New("agent too old"))
+	if got := applyError(t, s, "node_update", p.ConfirmToken); !strings.Contains(got, "agent too old") {
+		t.Fatalf("old agent: %q", got)
 	}
 }
