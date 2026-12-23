@@ -1,6 +1,7 @@
 import type { EngineVersion } from "@/gen/mistgate/admin/v1/common_pb";
 import type { ProfileSummary, ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
 import { Tip } from "@/components/ui/tooltip";
+import { shownAs } from "@/lib/series";
 import type { Tx } from "@/screens/users/t";
 import { protocolLabel } from "./dnstunnel";
 import { summaryParts } from "./protocol-meta";
@@ -50,9 +51,10 @@ export const isBehind = (p: Pick<ProfileSummary, "engines">, nodeId: string) => 
 export type Line = { /** Before the version: "Hysteria2 ", "VLESS · ". */ head: string; version: string; mixed: boolean; /** The settings: " · UDP 443 · Salamander". */ tail: string };
 
 /** What the profile's own words say under its name, in three parts so that the version can stand out: "VLESS · ", "Xray 26.11.9", " · TCP 8443 · REALITY". */
-export function lineOf(p: Pick<ProfileSummary, "protocol" | "summary" | "engines">, info: Pick<ProtocolInfo, "displayName"> | undefined, t: Tx): Line {
-  const name = protocolLabel(p.protocol, info?.displayName, t);
-  const parts = summaryParts(p.summary);
+export function lineOf(p: Pick<ProfileSummary, "protocol" | "summary" | "engines"> & { awgVersion?: string }, info: Pick<ProtocolInfo, "displayName"> | undefined, t: Tx): Line {
+  const name = protocolLabel(shownAs(p), info?.displayName, t);
+  // the summary of plain WireGuard names it too ("UDP 51842 · WireGuard"): once is enough
+  const parts = summaryParts(p.summary).filter((x) => x !== name);
   const tailOf = (list: string[]) => list.map((x) => ` · ${x}`).join("");
   if (p.protocol === "awg") {
     // people know AmneziaWG by 3.1 or 2.0, a setting of the profile: the summary has it as "AWG 3.1"

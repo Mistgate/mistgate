@@ -62,7 +62,7 @@ export type NodeRow = {
 const warn = (a: Asked, code: string) => (a.state === "ok" ? a.warnings.find((w) => w.code === code) : undefined);
 
 /** One node's row: the check's answer and the node's own facts put into the board's words. */
-export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fix; alt: "" | "self" | "selfTt" | "site" }): NodeRow {
+export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fix; alt: "" | "self" | "selfTt" | "site"; /** Plain WireGuard: the same program on the node, its own name in the words. */ wg?: boolean }): NodeRow {
   const { t, protocol, fix } = o;
   const base: NodeRow = { verdict: "ok", text: "", need: false, on: !n.entry, dom: false, upd: false, backend: false };
   const awg = protocol === "awg";
@@ -87,7 +87,7 @@ export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fi
     : !n.linked
       ? t("wiz.res.offline")
       : n.firstAwg && awg
-        ? t("wiz.res.awgFirst", { mode: t(`awg.backend.${(fix.backend ?? n.awgMode) as "auto" | "kernel" | "userspace"}`) })
+        ? t(o.wg ? "wiz.res.wgFirst" : "wiz.res.awgFirst", { mode: t(`awg.backend.${(fix.backend ?? n.awgMode) as "auto" | "kernel" | "userspace"}`) })
         : warn(a, "tcp_port_shared")
           ? sharedHead(t, warn(a, "tcp_port_shared")!)
           : warn(a, "hy2_site_taken") || warn(a, "hy2_decoy_paused")

@@ -27,6 +27,7 @@ import type { Plain } from "@/lib/plain";
 import { nodeQuery } from "@/lib/queries";
 import { relaysQuery, type RelayMsg } from "@/lib/relay";
 import { routeMap } from "@/lib/route-map";
+import { shownAs } from "@/lib/series";
 import { hintOf } from "@/lib/ways";
 import { useOpenWizard } from "@/screens/node/relay-open";
 import { RemoveRelay, ChangeRelayPort, useRelayRuns, type Entry } from "@/screens/node/relays";
@@ -374,7 +375,7 @@ function NodeDrawerBody({ data, id, fm, country, owner, relays, onDialog }: { da
           {data.inbounds.length === 0 && <p className={muted}>{t("fm.idle")}</p>}
           {data.inbounds.map((i) => (
             <div key={i.id} className="grid h-10 grid-cols-[28px_minmax(0,1fr)_auto_36px] items-center gap-2.5">
-              <ProtocolTag protocol={i.protocol} compact />
+              <ProtocolTag protocol={shownAs(i)} compact />
               <b className="truncate font-medium">{i.profileName}</b>
               <span className="flex items-center gap-2 font-mono text-xs text-muted">
                 <StatusDot kind={dotOf(i.state)} />

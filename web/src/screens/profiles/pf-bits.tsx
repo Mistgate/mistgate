@@ -2,21 +2,22 @@ import { G } from "@/screens/users/user-bits";
 import { groupTone } from "@/screens/users/format";
 import type { Tx } from "@/screens/users/t";
 import type { CellKind, Gk } from "./profiles-model";
-import { dnsGlyph, mistGlyph } from "@/components/ui/protocol-glyphs";
+import { awgGlyph, dnsGlyph, mistGlyph, wgGlyph } from "@/components/ui/protocol-glyphs";
 
 // The small pieces the profile screens share (list, matrix, page): the mark of a protocol, the glyph of a state, the board's
 // 24-grid paths. The classes are in profiles.css (and profile-page.css).
 
-export type Kind = "hy" | "vl" | "aw" | "tg" | "tt" | "mi" | "dn" | "x";
+export type Kind = "hy" | "vl" | "aw" | "wr" | "tg" | "tt" | "mi" | "dn" | "x";
 
-/** The protocol's class on the boards (hy, vl, aw, tg, tt, mi for Mist, and dn for the DNS tunnel); a protocol the panel does not know yet wears the sage mark. */
-export const kindOf = (protocol: string): Kind => ({ hysteria2: "hy", vless: "vl", awg: "aw", mtproto: "tg", trusttunnel: "tt", mist: "mi", dnstunnel: "dn" })[protocol] as Kind | undefined ?? "x";
+/** The protocol's class on the boards (hy, vl, aw, wr for plain WireGuard, the bare wire: shownAs calls it "wg", but .wg is a glyph of nodes-ways.css, tg, tt, mi for Mist, and dn for the DNS tunnel); a protocol the panel does not know yet wears the sage mark. */
+export const kindOf = (protocol: string): Kind => ({ hysteria2: "hy", vless: "vl", awg: "aw", wg: "wr", mtproto: "tg", trusttunnel: "tt", mist: "mi", dnstunnel: "dn" })[protocol] as Kind | undefined ?? "x";
 
 /** The board's mark per protocol (PK in the board's script) and the network it listens on. */
 export const PK: Record<Kind, { d: string; net: "udp" | "tcp" }> = {
   hy: { d: "M13 3L5 14h6l-1 7 8-11h-6z", net: "udp" },
   vl: { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18", net: "tcp" },
-  aw: { d: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3", net: "udp" },
+  aw: { d: awgGlyph, net: "udp" },
+  wr: { d: wgGlyph, net: "udp" },
   tg: { d: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z", net: "tcp" },
   tt: { d: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6", net: "tcp" },
   mi: { d: mistGlyph, net: "tcp" },

@@ -17,6 +17,7 @@ import { checksQuery, countryColumn } from "@/lib/health";
 import { agentLinked } from "@/lib/node-status";
 import { nodesQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
+import { protocolName, shownAs } from "@/lib/series";
 import { hintOf } from "@/lib/ways";
 import { useIsOwner } from "@/lib/updates";
 import { settingsQuery, useLinkAppNames } from "@/screens/subscriptions/queries";
@@ -34,7 +35,7 @@ import type { Problem } from "./schema-form";
 import { askNode, rowOf, type Asked, type Fix, type NodeIn } from "./wizard-check";
 import { Gl, P } from "./wizard-bits";
 import { DoneStep } from "./wizard-done";
-import { autoNameOf, glyphOf, portValid, taskById, taskOfProtocol, taskSettings, tasks, toneOf, withCdnHost, type TaskId } from "./wizard-model";
+import { autoNameOf, glyphOf, portValid, taskById, taskOfProtocol, taskSettings, taskTitle, tasks, toneOf, withCdnHost, type TaskId } from "./wizard-model";
 import { NodesStep, type NodeVM } from "./wizard-nodes";
 import { PeopleStep, type GroupVM } from "./wizard-people";
 import { runDone, runSending, useRun, type RunState } from "./wizard-run";
@@ -96,11 +97,11 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const fx = useEffectsEnabled();
   // "?node=<id>": made from that node's page, the node is ticked and Done goes back there; "?protocol=" skips the first step
   const { node: fromNode = "", protocol: urlProtocol = "", task: urlTask = "" } = useSearch({ strict: false }) as { node?: string; protocol?: string; task?: string };
-  const known = demo ? undefined : protocols.find((p) => p.id === urlProtocol);
+  const known = demo ? undefined : protocols.find((p) => p.id === (urlProtocol === "wg" ? "awg" : urlProtocol));
 
   const shown = tasks.filter((k) => protocols.some((p) => p.id === k.protocol));
-  // VLESS is two tasks: REALITY for mobile networks, or behind a CDN (?task=cdn)
-  const urlTaskId = (): TaskId => (!known ? (shown[0]?.id ?? "own") : urlTask === "cdn" && known.id === "vless" ? "cdn" : taskOfProtocol(known.id));
+  // VLESS is two tasks: REALITY for mobile networks, or behind a CDN (?task=cdn); plain WireGuard is one of its own (?protocol=wg)
+  const urlTaskId = (): TaskId => (!known ? (shown[0]?.id ?? "own") : urlProtocol === "wg" ? "wg" : urlTask === "cdn" && known.id === "vless" ? "cdn" : taskOfProtocol(known.id));
   const [picking, setPick] = useState<TaskId>(demo?.task ?? urlTaskId());
   // the card of step 1: a protocol opened by its address may have none, then it is the first
   const pick: TaskId = shown.some((k) => k.id === picking) ? picking : (shown[0]?.id ?? "own");
@@ -157,13 +158,14 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   // (a scene has no address of its own to keep)
   const url = (protocol?: string, task?: TaskId) => {
     if (demo) return;
-    void navigate({ to: "/profiles/new", search: { ...(fromNode && { node: fromNode }), ...(protocol && { protocol }), ...(task === "cdn" && { task }) } } as never);
+    void navigate({ to: "/profiles/new", search: { ...(fromNode && { node: fromNode }), ...(protocol && { protocol: task === "wg" ? "wg" : protocol }), ...(task === "cdn" && { task }) } } as never);
   };
 
   // ---- step 2
   const info = cfg ? infoOf(cfg.task, cfg.protocol) : undefined;
   const task = cfg ? taskById(cfg.task) : taskById(pick);
   const settings = cfg?.settings ?? {};
+  const wg = cfg?.task === "wg";
   const old = info?.id === "awg" && asVersion(settings.version) === "2.0";
   // the DNS tunnel has no port to choose (53 is the only one a resolver asks) and is named in the reader's language
   const dns = isDnsTunnel(info?.id);
@@ -269,7 +271,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     const a: Asked = asks[i]?.data ?? { state: "pending" };
     const nin = nodeIn(n);
     const fix = fixes[n.id] ?? {};
-    const row = rowOf(a, nin, { t, protocol: info?.id ?? "", fix, alt: altDone });
+    const row = rowOf(a, nin, { t, protocol: info?.id ?? "", fix, alt: altDone, wg });
     const need = row.need && !(row.port && fix.port);
     const hint = hintOf(column?.byNode.get(n.id));
     const kind = hint?.verdict === "ok" ? "ok" : hint?.verdict === "partial" ? "part" : hint?.verdict === "blocked" || hint?.verdict === "listed" ? "bad" : "none";
@@ -300,7 +302,8 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const sub = useQuery(settingsQuery).data;
   const linkApps = useLinkAppNames();
   const gs = groupsQ.data ?? [];
-  const hasProto = (g: (typeof gs)[number]) => g.profileIds.some((id) => plist.find((p) => p.id === id)?.protocol === info?.id);
+  const shownId = wg ? "wg" : info?.id;
+  const hasProto = (g: (typeof gs)[number]) => g.profileIds.some((id) => plist.some((p) => p.id === id && shownAs(p) === shownId));
   const lacking = gs.filter((g) => !hasProto(g));
   const having = gs.filter(hasProto);
   const groupOn = (id: string) => groupPick[id] ?? (id === "" ? true : lacking.some((g) => g.id === id));
@@ -309,11 +312,12 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const everyone = gs.length === 0 && groupOn("");
   const people = chosenGroups.reduce((a, g) => a + g.userCount + g.extraUserCount, 0);
   const way = info ? wayOf(info.id, [{ id: info.id, apps: info.apps }]) : "sub";
-  const deliv = !info ? "" : dns ? t("wiz.deliv.dns") : isMist(info.id) ? t("wiz.deliv.mist") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
+  const deliv = !info ? "" : wg ? t("wiz.deliv.wg") : dns ? t("wiz.deliv.dns") : isMist(info.id) ? t("wiz.deliv.mist") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
   const touchedGroups = Object.keys(groupPick).length > 0;
-  const appWords = !info ? "" : dns ? t("dnst.appIn") : isMist(info.id) ? t("profiles.appMist") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
+  const appWords = !info ? "" : wg ? protocolName("wg") : dns ? t("dnst.appIn") : isMist(info.id) ? t("profiles.appMist") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
   const quoted = (list: typeof gs) => list.map((g) => t("common.quoted", { name: g.name })).join(", ");
-  const notes = touchedGroups || !info ? [] : [...(lacking.length > 0 && gs.length > 0 ? [t.n("profiles.afterFirst", lacking.length, { groups: quoted(lacking), proto: info.displayName, app: appWords })] : []), ...(having.length > 0 ? [t.n("profiles.afterSecond", having.length, { groups: quoted(having), proto: info.displayName })] : [])];
+  const proto = wg ? protocolName("wg") : (info?.displayName ?? "");
+  const notes = touchedGroups || !info ? [] : [...(lacking.length > 0 && gs.length > 0 ? [t.n("profiles.afterFirst", lacking.length, { groups: quoted(lacking), proto, app: appWords })] : []), ...(having.length > 0 ? [t.n("profiles.afterSecond", having.length, { groups: quoted(having), proto })] : [])];
 
   // ---- step 5
   const created = useRef(false);
@@ -369,11 +373,13 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     } else setStep((step - 1) as 1 | 2 | 3 | 4);
   };
 
-  const sumTitle = step === 1 ? "" : `${t(`wiz.t.${task.id}.t`)} · ${task.id === "own" ? (info ? protocolLabel(info.id, info.displayName, t) : "") : t(`wiz.t.${task.id}.p`)}`;
+  const sumTitle = step === 1 ? "" : task.id === "own" ? `${t("wiz.t.own.t")} · ${info ? protocolLabel(info.id, info.displayName, t) : ""}` : taskTitle(task.id, t);
   const nodesN = chosen.length;
   const bar =
     step === 1
-      ? `${t(`wiz.t.${taskById(pick).id}.t`)}${pick === "own" ? "" : ` · ${t(`wiz.t.${pick}.p`)}`}`
+      ? pick === "own"
+        ? t("wiz.t.own.t")
+        : taskTitle(pick, t)
       : step === 2
         ? errs2
           ? t("wiz.fix")
@@ -460,6 +466,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
           name={name}
           run={run}
           deliv={deliv}
+          wg={wg}
           onRetry={(id, f) => void real.retry(id, f)}
           onFix={() => {
             // the profile was refused: its fields are marked on the settings step
@@ -482,7 +489,12 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
             {t("wiz.open")}
           </AppLink>
         )}
-        {done && (
+        {done && wg && run.profile.id && (
+          <AppLink to="/users" className={buttonClass("primary", "lg")}>
+            {t("wiz.wg.toUsers")}
+          </AppLink>
+        )}
+        {done && !(wg && run.profile.id) && (
           <Button variant="primary" size="lg" onClick={leave}>
             {t("wiz.done")}
           </Button>

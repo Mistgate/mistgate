@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import type { ProfileFormat, ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { cx } from "@/lib/cx";
-import { asVersion, minClients } from "@/lib/awg";
+import { asVersion, minClients, randomPort } from "@/lib/awg";
 import { useTx, type Tx } from "@/screens/users/t";
+import { EgressNote } from "./egress-note";
 import { FormatsLine } from "./formats";
 import { allFields, changedFields, getAt, parseSchema, setAt, type Settings } from "./schema";
 import type { AwgAdvice } from "./awg-panel";
@@ -14,7 +16,8 @@ import type { Problem } from "./schema-form";
 import { TrustTunnelLink } from "./tt-link";
 import { Gl, P } from "./wizard-bits";
 import { FullForm } from "./wizard-full";
-import { netOf, summaryRows, type Task, type Tone } from "./wizard-model";
+import { netOf, summaryRows, taskTitle, type Task, type Tone } from "./wizard-model";
+import { WgAdvanced } from "./wizard-wg";
 import { isMist, ownLinkOnly, trustTunnelOnly } from "./protocol-meta";
 
 export type Preview = { text: string; errors: boolean; failed: string; busy: boolean; formats: readonly ProfileFormat[] };
@@ -53,6 +56,7 @@ export type SettingsProps = {
 function AppsText({ info, settings, t, formats }: { info: ProtocolInfo; settings: Settings; t: Tx; formats: readonly ProfileFormat[] }) {
   if (info.id === "awg") {
     const v = asVersion(settings.version);
+    if (v === "wg") return <p className="pw-q1">{t("wiz.wg.files")}</p>;
     // the oldest client of each app that reads this version (the board names AmneziaVPN, Mihomo and the routers)
     const oldest = minClients[v]
       .filter((c) => ["AmneziaVPN", "Mihomo", "Keenetic", "Keenetic stable", "GL.iNet firmware"].includes(c.app))
@@ -83,13 +87,15 @@ export function SettingsStep(p: SettingsProps) {
   const errors = p.problems.filter((x) => !(isDnsTunnel(info.id) && x.pointer === "/base_domain")).length;
   const rows = summaryRows(info, p.settings, t);
   const awg = info.id === "awg";
+  // plain WireGuard: a server of AmneziaWG's program with nothing to disguise, so none of its versions, looks and numbers
+  const wg = task.id === "wg";
   const old = awg && asVersion(p.settings.version) === "2.0";
   const net = netOf(info.id);
   // the DNS tunnel: its warning under the head, and the domain where the others have a port (53 is fixed)
   const dns = isDnsTunnel(info.id);
   const domain = String(getAt(p.settings, ["base_domain"]) ?? "");
   const domainErrs = dns ? p.problems.filter((x) => x.pointer === "/base_domain") : [];
-  const title = `${t(`wiz.t.${task.id}.t`)}${own ? ` · ${protocolLabel(info.id, info.displayName, t)}` : ` · ${t(`wiz.t.${task.id}.p`)}`}`;
+  const title = task.id === "own" ? `${t("wiz.t.own.t")} · ${protocolLabel(info.id, info.displayName, t)}` : taskTitle(task.id, t);
   const open = p.all || errors > 0;
   // AmneziaWG has its own random port; Mist wants a port of its own (the default 9443): 443 and 8443 are where the others stand
   const quick = awg || isMist(info.id) ? [] : ["443", "8443"];
@@ -133,7 +139,7 @@ export function SettingsStep(p: SettingsProps) {
             <div className="pw-row">
               <div className="pw-lb">
                 <b>{t("wiz.name")}</b>
-                <span>{t("wiz.nameHint")}</span>
+                <span>{t(wg ? "wiz.wg.nameHint" : "wiz.nameHint")}</span>
               </div>
               <div className="pw-ct">
                 <input className="pw-i-field" type="text" data-w="name" value={p.name} autoComplete="off" spellCheck={false} maxLength={64} aria-label={t("wiz.name")} aria-invalid={p.nameError !== ""} onChange={(e) => p.onName(e.target.value)} />
@@ -176,11 +182,16 @@ export function SettingsStep(p: SettingsProps) {
             <div className="pw-row">
               <div className="pw-lb">
                 <b>{t(net === "udp" ? "wiz.portUdp" : "wiz.portTcp")}</b>
-                <span>{t("wiz.portHint")}</span>
+                <span>{t(wg ? "profiles.f.awg.port.hint" : "wiz.portHint")}</span>
               </div>
               <div className="pw-ct">
                 <div className="pw-ib pw-short">
                   <input className="pw-i-field mono" type="text" inputMode="numeric" data-w="port" value={p.portText} autoComplete="off" aria-label={t(net === "udp" ? "wiz.portUdp" : "wiz.portTcp")} aria-invalid={p.portErr} onChange={(e) => p.onPort(e.target.value.trim())} />
+                  {wg && (
+                    <Button size="lg" onClick={() => p.onPort(String(randomPort()))}>
+                      {t("awg.port.random")}
+                    </Button>
+                  )}
                   {quick.length > 0 && (
                     <span className="pw-quick">
                       {quick.map((v) => (
@@ -207,7 +218,25 @@ export function SettingsStep(p: SettingsProps) {
                 </div>
               </div>
             )}
-            {awg && (
+            {wg && (
+              <div className="pw-row">
+                <div className="pw-lb">
+                  <b>{t("wiz.wg.egress")}</b>
+                  <span>{t("profiles.f.awg.egress.hint")}</span>
+                </div>
+                <div className="pw-ct">
+                  <div className="pw-seg" role="radiogroup" aria-label={t("wiz.wg.egress")}>
+                    {["direct", "warp"].map((v) => (
+                      <button key={v} type="button" role="radio" aria-checked={p.settings.egress === v} onClick={() => p.onSettings({ ...p.settings, egress: v })}>
+                        {v === "warp" ? "WARP" : t("wiz.wg.direct")}
+                      </button>
+                    ))}
+                  </div>
+                  {p.settings.egress === "warp" && <EgressNote nodeIds={[]} />}
+                </div>
+              </div>
+            )}
+            {awg && !wg && (
               <div className="pw-row">
                 <div className="pw-lb">
                   <b>{t("wiz.old")}</b>
@@ -225,13 +254,14 @@ export function SettingsStep(p: SettingsProps) {
               </div>
             )}
           </div>
-          <div className={cx("pw-adv", open && "open", changed > 0 && "has ch", errors > 0 && "has err")}>
+          <div className={cx("pw-adv", open && "open", changed > 0 && !wg && "has ch", errors > 0 && "has err")}>
             <button type="button" className="pw-advh pw-all" aria-expanded={open} onClick={() => p.onAll(!p.all)}>
               <Gl d={P.next} />
-              <span className="t">{t("wiz.all")}</span>
-              <em>{errors > 0 ? t.n("profiles.errors", errors) : changed > 0 ? t("profiles.changed", { n: changed }) : ""}</em>
+              <span className="t">{t(wg ? "wiz.wg.more" : "wiz.all")}</span>
+              <em>{errors > 0 ? t.n("profiles.errors", errors) : changed > 0 && !wg ? t("profiles.changed", { n: changed }) : ""}</em>
             </button>
-            {open && (
+            {open && wg && <WgAdvanced settings={p.settings} problems={p.problems} onChange={p.onSettings} />}
+            {open && !wg && (
               <div className="pw-advb pw-def">
                 <p className="pw-q1">{t(own ? "wiz.allLeadOwn" : "wiz.allLead")}</p>
                 {rows.map((r) => (
@@ -244,7 +274,7 @@ export function SettingsStep(p: SettingsProps) {
             )}
           </div>
         </section>
-        {open && <FullForm info={info} settings={p.settings} base={p.base} problems={p.problems} advice={p.advice} onChange={p.onSettings} />}
+        {open && !wg && <FullForm info={info} settings={p.settings} base={p.base} problems={p.problems} advice={p.advice} onChange={p.onSettings} />}
       </div>
       <aside className="pw-col pw-as">
         <section className="pw-card pw-sec">

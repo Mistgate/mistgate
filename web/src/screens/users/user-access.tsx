@@ -19,6 +19,7 @@ import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/health";
 import { plain } from "@/lib/plain";
+import { shownAs } from "@/lib/series";
 import { FormatDrops } from "@/screens/profiles/formats";
 import { telegramOnly, trustTunnelOnly } from "@/screens/profiles/protocol-meta";
 import { catalogOf, presetName, presetSubtitle, transportKey } from "@/screens/subscriptions/model";
@@ -634,7 +635,7 @@ function GetRow({ app, state, icon, mark, title, line, tags, on, off, disabled, 
           <span className="up-tags">
             {tags.map((p) => (
               <Link key={p.id} to="/profiles/$id" params={{ id: p.id }} className="rounded-chip hover:brightness-110">
-                <ProtocolTag protocol={p.protocol} label={p.name} />
+                <ProtocolTag protocol={shownAs(p)} label={p.name} />
               </Link>
             ))}
           </span>

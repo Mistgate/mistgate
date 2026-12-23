@@ -29,7 +29,7 @@ import { cellLook, checksQuery, doctorQuery } from "@/lib/health";
 import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-error";
 import { portNotes, withNotes } from "@/lib/port-check";
 import { agentLinked } from "@/lib/node-status";
-import { protocolName } from "@/lib/series";
+import { protocolName, shownAs } from "@/lib/series";
 import { useNow } from "@/lib/time";
 import { meQuery } from "@/lib/session";
 import { useIsOwner } from "@/lib/updates";
@@ -267,7 +267,7 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
           return (
             <Fresh key={i.id} kind="inbound" id={i.id} className="flex min-w-0 flex-col rounded-card border border-line bg-surface transition-colors duration-200 ease-out hover:border-[color-mix(in_srgb,var(--text)_18%,transparent)]">
               <div className="grid grid-cols-[28px_minmax(160px,220px)_minmax(120px,170px)_minmax(0,1fr)_88px_auto] items-center gap-4 py-4 ps-6 pe-4 max-[1200px]:grid-cols-[28px_minmax(0,1fr)_auto_auto] max-[1200px]:gap-y-3 max-[720px]:gap-3 max-[720px]:px-4 max-[720px]:py-3.5">
-                <ProtocolTag protocol={i.protocol} compact className="w-7 justify-center px-0" />
+                <ProtocolTag protocol={shownAs(i)} compact className="w-7 justify-center px-0" />
                 <div className="flex min-w-0 flex-col">
                   <span className="flex min-w-0 items-center gap-2">
                     <Link to="/profiles/$id" params={{ id: i.profileId }} className="truncate font-medium hover:text-accent-text hover:underline">
@@ -275,7 +275,7 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
                     </Link>
                     {dns && <DnsTunnelTags short />}
                   </span>
-                  <span dir="ltr" className="font-mono text-[11px] font-normal text-muted">{inboundPortLabel(i) || protocolName(i.protocol)}</span>
+                  <span dir="ltr" className="font-mono text-[11px] font-normal text-muted">{inboundPortLabel(i) || protocolName(shownAs(i))}</span>
                 </div>
                 <span className={cx("inline-flex items-center gap-2 text-[13px] whitespace-nowrap", kindTextClass[s.kind])}>
                   <StatusDot kind={s.kind} />

@@ -25,6 +25,7 @@ const cell = (inboundId: string, ms: number) => ({ deployed: true, inboundId, la
 const lost = (inboundId: string, failStreak: number) => ({ ...cell(inboundId, 0), last: { ...cell(inboundId, 0).last, status: CheckStatus.FAILED, errorCode: "timeout" }, failStreak });
 let tgStreak = 0;
 let groupsFail = false;
+let withWg = false; // a profile of plain WireGuard beside the four
 const none = { deployed: false, inboundId: "", failStreak: 0, history: [] };
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
@@ -37,6 +38,7 @@ vi.mock("@/lib/api", async (orig) => ({
           { id: "p_tg", name: "tg", protocol: "mtproto", nodeCount: 1, userCount: 3, summary: "TCP 443 · Fake TLS · www.example.com", warnings: [], engines: [], formats: all.map((format) => ({ format, ok: false, note: "unsupported" })) },
           { id: "p_run", name: "runs", protocol: "vless", nodeCount: 2, userCount: 5, summary: "XHTTP 443 · REALITY · WARP", warnings: [], engines: runsEngines, formats: all.map((format) => ({ format, ok: format !== SubFormat.SINGBOX_JSON, note: format === SubFormat.SINGBOX_JSON ? "xhttp" : "" })) },
           { id: "p_lonely", name: "lonely", protocol: "awg", nodeCount: 1, userCount: 0, summary: "UDP 51842 · AWG 3.1 · DNS", warnings: [{ code: "inbound_failed", params: { node: "de1", inbound: "inb_1", error: "listen udp :51842: bind: address already in use" } }], engines: [], formats: all.map((format) => ({ format, ok: format === SubFormat.MIHOMO_YAML, note: format === SubFormat.MIHOMO_YAML ? "" : "awg" })) },
+          ...(withWg ? [{ id: "p_wg", name: "nas", protocol: "awg", awgVersion: "wg", nodeCount: 1, userCount: 0, summary: "UDP 51843 · WireGuard", warnings: [], engines: [], formats: [] }] : []),
           { id: "p_nowhere", name: "nowhere", protocol: "hysteria2", nodeCount: 0, userCount: 5, summary: "UDP 8443 · hop 20000-30000 · Salamander · Let's Encrypt", warnings: [], engines: [], formats: all.map((format) => ({ format, ok: true, note: "" })) },
         ],
       }),
@@ -44,6 +46,7 @@ vi.mock("@/lib/api", async (orig) => ({
       Promise.resolve({
         profile: { id: profileId, engines: runsEngines },
         settingsJson: "{}",
+        awgKeys: profileId === "p_wg" ? 3 : 0,
         inbounds: ["de1", "nl1"].map((n) => ({ id: `inb_run_${n}`, profileId, protocol: "vless", nodeId: `nod_${n}`, nodeName: n, port: 443, state: InboundState.ACTIVE, lastError: "", engine: { protocol: "vless", version: runsEngines.find((e) => e.nodeIds.includes(`nod_${n}`))?.version ?? "", build: "", kernel: false } })),
       }),
     listProtocols: () =>
@@ -117,6 +120,7 @@ beforeEach(() => {
   nodeStatus = {};
   tgStreak = 0;
   groupsFail = false;
+  withWg = false;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -199,6 +203,23 @@ describe("the profiles list", () => {
     expect(settingsLine(mist, undefined, t)).toBe("mist · TCP 9443 · HTTP/2 · Let's Encrypt");
     expect(settingsLine(tg, undefined, t)).not.toBe("mtproto · TCP 443");
     expect(kindOf("mist")).toBe("mi");
+  });
+
+  it("keeps plain WireGuard apart from AmneziaWG: its own name, chip and filter", async () => {
+    withWg = true;
+    await mount();
+    expect(names()).toEqual(["nowhere", "runs", "lonely", "nas", "tg"]);
+    expect(row("nas").querySelector(".vr-w")!.textContent).toBe("WireGuard · UDP 51843");
+    expect(row("nas").querySelector(".pv-g")!.classList.contains("wr")).toBe(true);
+    await act(async () => chip("WireGuard").click());
+    expect(search).toEqual({ protocol: "wg" });
+    expect(names()).toEqual(["nas"]);
+    await act(async () => chip("AmneziaWG").click());
+    expect(names()).toEqual(["lonely"]);
+    await act(async () => chip("AmneziaWG").click());
+    await act(async () => row("nas").querySelector<HTMLButtonElement>(".pq-x")!.click());
+    await settle();
+    expect(row("nas").textContent).toContain("WireGuard · UDP 51843 · 3 keys");
   });
 
   it("filters by protocol, name and state through the URL, each count being what that choice would show", async () => {

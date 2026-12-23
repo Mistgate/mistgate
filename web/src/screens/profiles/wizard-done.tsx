@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cx";
 import type { Tx } from "@/screens/users/t";
 import type { Fix } from "./wizard-check";
-import { State } from "./wizard-bits";
+import { Gl, State } from "./wizard-bits";
+import { glyphs } from "./wizard-model";
 import { progressOf, runDone, type RunNode, type RunState } from "./wizard-run";
 
 /** The line under a node that failed: the port or the domain to try again with, and "Repeat for de3" (the board's `.pp-apr .btn`). */
@@ -30,8 +31,8 @@ function Mend({ n, t, onRetry }: { n: RunNode; t: Tx; onRetry: (fix: Fix) => voi
 
 const glyphOf = (phase: RunNode["phase"]) => (phase === "ok" ? "ok" : phase === "bad" ? "bad" : phase === "put" || phase === "apply" ? "busy" : "none");
 
-/** Step 5: the profile made, the groups, then each node until it runs (the board's `.pw-run`). `onFix`: back to the settings. */
-export function DoneStep({ t, name, run, deliv, onRetry, onFix }: { t: Tx; name: string; run: RunState; deliv: string; onRetry: (id: string, fix: Fix) => void; onFix: () => void }) {
+/** Step 5: the profile made, the groups, then each node until it runs (the board's `.pw-run`). `onFix`: back to the settings. `wg`: plain WireGuard, whose key only the admin gives out. */
+export function DoneStep({ t, name, run, deliv, wg, onRetry, onFix }: { t: Tx; name: string; run: RunState; deliv: string; wg?: boolean; onRetry: (id: string, fix: Fix) => void; onFix: () => void }) {
   const done = runDone(run);
   const ok = run.nodes.filter((n) => n.phase === "ok").length;
   const bad = run.nodes.filter((n) => n.phase === "bad").map((n) => n.name);
@@ -92,7 +93,18 @@ export function DoneStep({ t, name, run, deliv, onRetry, onFix }: { t: Tx; name:
           </div>
         ))}
       </section>
-      {done && run.profile.phase === "ok" && (
+      {done && run.profile.phase === "ok" && wg && (
+        <section className="pw-card wg-done">
+          <span className="pw-g wr" aria-hidden="true">
+            <Gl d={glyphs.wg} />
+          </span>
+          <p>
+            <b>{t("wiz.wg.done")}</b>
+            <span>{t("wiz.wg.doneSub")}</span>
+          </p>
+        </section>
+      )}
+      {done && run.profile.phase === "ok" && !wg && (
         <section className="pw-card pw-sec pw-next">
           <div className="pw-sh">
             <h3>{t("wiz.next")}</h3>

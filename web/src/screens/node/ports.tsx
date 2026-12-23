@@ -42,7 +42,7 @@ import {
 } from "@/lib/port-check";
 import { plain, type Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
-import { protocolName } from "@/lib/series";
+import { protocolName, shownAs } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 
 // "Ports" in the Direct way in of a node (design/udp-port-check.md §6.6, design/vless.md §7.4): what the delivery check found
@@ -296,7 +296,7 @@ export function Ports({
               i.protocol !== "vless" &&
               i.state !== InboundState.DISABLED,
           )
-          .map((i) => protocolName(i.protocol)),
+          .map((i) => protocolName(shownAs(i))),
       ),
     ].join(", ");
 
@@ -457,7 +457,7 @@ export function Ports({
         >
           <span className="tg">
             {i ? (
-              <ProtocolTag protocol={i.protocol} compact />
+              <ProtocolTag protocol={shownAs(i)} compact />
             ) : (
               <span className="inline-grid h-7 w-7 place-items-center rounded-ctl bg-step text-sec">
                 <Icon name="lock" size={14} />

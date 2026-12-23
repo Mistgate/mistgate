@@ -8,8 +8,9 @@ import { engineText } from "./engine";
 import { Gl, Rad } from "./wizard-bits";
 import { taskGroups, type Task, type TaskId } from "./wizard-model";
 
-/** What a node of this release would run the task's protocol with. AmneziaWG's 3.1 or 2.0 is chosen a step later; a protocol with no number of its own says nothing. */
+/** What a node of this release would run the task's protocol with. Plain WireGuard has no version to speak of; AmneziaWG's 3.1 or 2.0 is chosen a step later; a protocol with no number of its own says nothing. */
 function versionOf(k: Task, protocols: readonly ProtocolInfo[], t: Tx): string {
+  if (k.id === "wg") return "";
   if (k.protocol === "awg") return t("wiz.ver.awg");
   const engine = protocols.find((p) => p.id === k.protocol)?.engine;
   return engine?.version ? engineText(k.protocol, engine, t) : "";
@@ -22,8 +23,9 @@ function About({ k, version, t }: { k: Task; version: string; t: Tx }) {
       <p>{t(`wiz.t.${k.id}.w`)}</p>
       <dl>
         <div>
-          <dt>{t(k.apps.length === 1 ? "wiz.app" : "wiz.apps")}</dt>
+          <dt>{t(k.id === "wg" ? "wiz.wg.fit" : k.apps.length === 1 ? "wiz.app" : "wiz.apps")}</dt>
           <dd>
+            {k.id === "wg" && t("wiz.wg.apps")}
             {k.apps.map((name, i) => (
               <Fragment key={name}>
                 {i > 0 && t("profiles.fmt.sep")}

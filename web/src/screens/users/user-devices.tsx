@@ -198,7 +198,7 @@ export function DevicesPanel({
                   }
                   right={
                     <>
-                      {d.awgVersion ? <ProtocolTag protocol={d.awgVersion.startsWith("2") ? "awg-old" : "awg"} label={`AWG ${d.awgVersion}`} /> : <span aria-hidden />}
+                      {d.awgVersion ? <ProtocolTag protocol={d.awgVersion === "wg" ? "wg" : d.awgVersion.startsWith("2") ? "awg-old" : "awg"} label={d.awgVersion === "wg" ? undefined : `AWG ${d.awgVersion}`} /> : <span aria-hidden />}
                       <Seen online={d.online} lastSeen={d.lastHandshakeUnix} never={t("users.devKeyNever")} t={t} now={now} />
                       <Button size="md" aria-label={t("users.devKeyShow")} onClick={() => setOpened({ device: refOf(d) })}>
                         {t("users.devKeyShow")}

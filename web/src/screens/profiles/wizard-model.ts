@@ -3,19 +3,20 @@
 // opens by its address (?protocol=).
 
 import type { ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
-import { dnsGlyph, mistGlyph } from "@/components/ui/protocol-glyphs";
+import { awgGlyph, dnsGlyph, mistGlyph, wgGlyph } from "@/components/ui/protocol-glyphs";
 import type { Tx } from "@/screens/users/t";
 import { allFields, getAt, makeSecret, parseSchema, parseSettings, setAt, withGeneratedSecrets, type Field, type Settings } from "./schema";
 import { vlessEdited } from "./vless-form";
 
-export type TaskId = "fast" | "phone" | "router" | "cdn" | "tg" | "tt" | "mist" | "dns" | "own";
-export type Tone = "hy" | "vl" | "aw" | "tg" | "tt" | "mi" | "dn" | "";
+export type TaskId = "fast" | "phone" | "router" | "cdn" | "tg" | "tt" | "mist" | "wg" | "dns" | "own";
+export type Tone = "hy" | "vl" | "aw" | "wr" | "tg" | "tt" | "mi" | "dn" | "";
 
 /** The board's 24-grid glyphs of the protocols (the same paths the board draws). */
 export const glyphs = {
   hy: "M13 3L5 14h6l-1 7 8-11h-6z",
   vl: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18",
-  aw: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3",
+  aw: awgGlyph,
+  wg: wgGlyph,
   tg: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z",
   tt: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6",
   mi: mistGlyph,
@@ -54,6 +55,8 @@ export const tasks: Task[] = [
   { id: "tt", protocol: "trusttunnel", tone: "tt", glyph: glyphs.tt, group: "app", apps: ["TrustTunnel", "Mistgate"], mark: exp },
   // Mist is ours, for the Mistgate app only: no subscription link carries it
   { id: "mist", protocol: "mist", tone: "mi", glyph: glyphs.mi, group: "app", apps: ["Mistgate"], mark: exp },
+  // plain WireGuard: the protocol "awg" with version "wg"; what it suits is a sentence of its own (wiz.wg.apps), routers and NAS are no brands
+  { id: "wg", protocol: "awg", tone: "wr", glyph: glyphs.wg, group: "app", apps: [] },
   // no card (the owner wants none): what ?protocol= opens on for a protocol that has no task above
   { id: "own", protocol: "", tone: "", glyph: glyphs.own, group: "app", apps: [] },
 ];
@@ -62,6 +65,9 @@ export const taskById = (id: TaskId): Task => tasks.find((x) => x.id === id) ?? 
 
 /** The task that makes a protocol (?protocol=vless opens the wizard on its settings): a protocol with no task of its own is picked by hand. */
 export const taskOfProtocol = (protocol: string): TaskId => tasks.find((x) => x.protocol === protocol && x.id !== "cdn")?.id ?? "own";
+
+/** A task with its protocol: "Routers and AmneziaVPN · AmneziaWG". The title of the WireGuard one names it already. */
+export const taskTitle = (id: Exclude<TaskId, "own">, t: Tx): string => (id === "wg" ? t("wiz.t.wg.t") : `${t(`wiz.t.${id}.t`)} · ${t(`wiz.t.${id}.p`)}`);
 
 /** The tone and glyph of a protocol (the "I'll pick it myself" task wears the one of the protocol it picked). */
 export const toneOf = (protocol: string): Tone => (tasks.find((x) => x.protocol === protocol)?.tone ?? "");
@@ -81,9 +87,13 @@ export function freshSettings(info: Pick<ProtocolInfo, "id" | "settingsSchemaJso
   return settings;
 }
 
-/** What a task starts from: the protocol's defaults, and for "through a CDN" VLESS behind TLS with the CDN's host. */
+/** What a task starts from: the protocol's defaults; for "through a CDN" VLESS behind TLS with the CDN's host, for WireGuard no obfuscation block at all (the server writes the neutral one). */
 export function taskSettings(task: TaskId, info: Pick<ProtocolInfo, "id" | "settingsSchemaJson" | "defaultSettingsJson">, cdnHost = ""): Settings {
   const fresh = freshSettings(info);
+  if (task === "wg") {
+    const { obfuscation: _, ...rest } = fresh;
+    return { ...rest, version: "wg" };
+  }
   if (task !== "cdn") return fresh;
   return withCdnHost(vlessEdited(fresh, setAt(fresh, ["security"], "tls")), cdnHost);
 }
@@ -98,6 +108,7 @@ export function autoNameOf(task: TaskId, info: Pick<ProtocolInfo, "id" | "displa
   const port = getAt(settings, ["port"]);
   const withPort = (base: string) => (typeof port === "number" && port > 0 ? `${base} · ${port}` : base);
   if (task === "own") return withPort(info.displayName);
+  if (task === "wg") return "WireGuard";
   if (info.id === "awg") return old ? "AWG 2.0" : "AWG 3.1";
   if (task === "cdn") return withPort("VLESS · CDN");
   if (info.id === "mtproto") return withPort("Telegram");

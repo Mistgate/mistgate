@@ -5,6 +5,7 @@ import { cx } from "@/lib/cx";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { useAwgBlock } from "./awg-panel";
+import { ConfSwap } from "./conf-import";
 import { FieldRow } from "./page-fields";
 import { problemText } from "./problem-text";
 import { D, Gl } from "./pf-bits";
@@ -105,6 +106,7 @@ function ConfFill({ busy, onApply, initialOpen }: { busy: boolean; onApply: (imp
     }
   };
   const list = (names: string[]) => names.join(", ");
+  const swap = parseAwgConf(text).version === "wg";
   return (
     <>
       <button type="button" className="btn sm" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -113,11 +115,12 @@ function ConfFill({ busy, onApply, initialOpen }: { busy: boolean; onApply: (imp
       {open && (
         <div className="pf-conf" style={{ flexBasis: "100%" }}>
           <textarea className="an-i mono" rows={4} aria-label={t("awg.conf.btn")} placeholder={t("awg.import.ph")} spellCheck={false} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+          {swap && <ConfSwap to="wg" />}
           <div>
             <button type="button" className="btn sm" onClick={() => setOpen(false)}>
               {t("common.cancel")}
             </button>
-            <button type="button" className="btn sm pri" aria-disabled={busy || text.trim() === "" || undefined} onClick={() => !busy && text.trim() !== "" && void apply()}>
+            <button type="button" className="btn sm pri" aria-disabled={busy || swap || text.trim() === "" || undefined} onClick={() => !busy && !swap && text.trim() !== "" && void apply()}>
               {t("awg.conf.do")}
             </button>
           </div>
@@ -274,7 +277,8 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
         <Head mark="basics" title={t("profiles.group.basics")} />
         <div className="pp-rows">
           {lead}
-          {versionField && (
+          {/* plain WireGuard has no version to choose: it and AmneziaWG cannot be turned into each other */}
+          {versionField && awg.version !== "wg" && (
             <Row id="version" label={t("profiles.f.awg.version.title")} crit={crit(versionField)} dirty={dirty(versionField)} wide errors={errorLines(versionField)}>
               <div className="pf-opt pp-cards" role="radiogroup" aria-label={t("profiles.f.awg.version.title")}>
                 {versions.map((v) => (

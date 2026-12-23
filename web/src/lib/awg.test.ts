@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedCount, configKey, guessPlatform, leaves, minClientLabel, minClients, parseAwgConf, randomKey32, randomPort } from "./awg";
+import { asVersion, changedCount, configKey, guessPlatform, leaves, minClientLabel, minClients, parseAwgConf, randomKey32, randomPort, versions, wgKeepalive, withWgKeepalive } from "./awg";
 import { codedError } from "./coded-error";
 import { errorCode } from "./errors";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -47,10 +47,12 @@ describe("parseAwgConf", () => {
     expect(r.obfuscation).toMatchObject({ jc: 4, s3: 0, s4: 0 });
     expect(r.notes).toEqual(["legacy"]);
   });
-  it("plain WireGuard has nothing to take but the MTU", () => {
-    const r = parseAwgConf(iface("MTU = 1380"));
-    expect([r.kind, r.version, r.mtu, r.obfuscation]).toEqual(["wg", null, 1380, {}]);
-    expect(r.filled).toEqual(["MTU"]);
+  it("plain WireGuard gives its MTU and keepalive and nothing else, least of all its keys", () => {
+    const r = parseAwgConf(`[Interface]\nPrivateKey = c2VjcmV0LWE=\nAddress = 10.66.8.2/32\nMTU = 1380\n[Peer]\nPublicKey = c2VjcmV0LWI=\nPresharedKey = c2VjcmV0LWM=\nEndpoint = 203.0.113.7:51820\nPersistentKeepalive = 30\n`);
+    expect([r.kind, r.version, r.mtu, r.obfuscation, r.filled]).toEqual(["wg", "wg", 1380, { persistent_keepalive: "30" }, ["MTU", "PersistentKeepalive"]]);
+    expect(JSON.stringify(r)).not.toMatch(/c2VjcmV0|203\.0\.113/);
+    // a range is not a WireGuard keepalive: nothing is taken
+    expect(parseAwgConf("[Peer]\nPersistentKeepalive = 20-30")).toMatchObject({ kind: "wg", obfuscation: {}, filled: [] });
   });
   it("garbage gives nothing", () => {
     const r = parseAwgConf("hello world\nthis = not a config\n");
@@ -83,6 +85,24 @@ describe("parseAwgConf", () => {
     expect(parseAwgConf(conf20).obfuscation).not.toHaveProperty("random_trailers");
   });
 });
+describe("plain WireGuard's settings", () => {
+  it("the version is its own, and never a choice next to 3.1 and 2.0", () => {
+    expect(["wg", "2.0", "3.1", undefined].map(asVersion)).toEqual(["wg", "2.0", "3.1", "3.1"]);
+    expect(versions).toEqual(["3.1", "2.0"]);
+  });
+  it("carry no obfuscation block at the usual keepalive, and a neutral one for any other", () => {
+    const s = { version: "wg", port: 51842 };
+    expect(wgKeepalive(s)).toBe("25");
+    expect(withWgKeepalive(s, "25")).toEqual(s);
+    const other = withWgKeepalive(s, "30");
+    expect(wgKeepalive(other)).toBe("30");
+    const { persistent_keepalive: _, h1, h2, h3, h4, preset, ...rest } = other.obfuscation as Record<string, unknown>;
+    expect([h1, h2, h3, h4, preset]).toEqual(["1", "2", "3", "4", "custom"]);
+    expect(Object.values(rest).filter(Boolean)).toEqual([]);
+    expect(withWgKeepalive(other, "25")).toEqual(s);
+  });
+});
+
 describe("changedCount", () => {
   it("counts the leaves that differ, including added and removed ones", () => {
     expect(changedCount({ jc: 1, s1: 2 }, { jc: 1, s1: 3 })).toBe(1);

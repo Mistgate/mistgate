@@ -12,6 +12,7 @@ import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import { inboundErrorText } from "@/lib/inbound-error";
 import type { Plain } from "@/lib/plain";
+import { shownAs } from "@/lib/series";
 import { G } from "@/screens/users/user-bits";
 import type { Tx } from "@/screens/users/t";
 import type { OrderList } from "../inline-order";
@@ -127,7 +128,7 @@ function Nodes({ p, cells, servers, t }: { p: ProfileSummary; cells: readonly PC
 export function Row({ p, t, info, groups, servers, nodes, owner, order, index, open, onToggle }: { p: ProfileSummary; t: Tx; info?: ProtocolInfo; groups: readonly GroupRef[]; servers: Servers; nodes: ReadonlyMap<string, NodeRef>; owner: boolean; order: OrderList<ProfileSummary> | null; index: number; open: boolean; onToggle: () => void }) {
   const fmt = useFmt();
   const panel = useId();
-  const kind = kindOf(p.protocol);
+  const kind = kindOf(shownAs(p));
   const cells = servers.cells(p.id);
   const line = lineOf(p, info, t);
   const conns = cells.reduce((n, c) => n + (servers.connOf.get(c.inboundId)?.connects ?? 0), 0);
@@ -247,7 +248,7 @@ function Opened({ id, p, info, servers, nodes, owner, t }: { id: string; p: Prof
         </ul>
       )}
       <div className="pq-da">
-        <p>{settingsLine(p, info, t)}</p>
+        <p>{[settingsLine(p, info, t), ...(shownAs(p) === "wg" && detail.data?.awgKeys ? [t.n("pf.d.keys", detail.data.awgKeys)] : [])].join(" · ")}</p>
         <span>
           {owner && nodes.size > p.nodeCount && (
             <Lnk className={buttonClass("secondary", "md")} to="/profiles/$id" params={{ id: p.id }} search={{ tab: "servers", put: true }}>

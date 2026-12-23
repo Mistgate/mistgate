@@ -174,7 +174,8 @@ describe("the tasks", () => {
   it("each has a group, its apps and what it needs, in every language", () => {
     for (const k of tasks.filter((x) => x.protocol)) {
       expect(taskGroups).toContain(k.group);
-      expect(k.apps.length).toBeGreaterThan(0);
+      // what plain WireGuard suits is a sentence of its own (wiz.wg.apps), not a list of apps
+      expect(k.apps.length > 0).toBe(k.id !== "wg");
       for (const lang of langs) {
         const d = dictionaries[lang] as Record<string, string>;
         for (const key of [`wiz.t.${k.id}.t`, `wiz.t.${k.id}.p`, `wiz.t.${k.id}.w`, `wiz.t.${k.id}.need`, `wiz.grp.${k.group}`, "wiz.app", "wiz.apps", "wiz.need"]) expect(d[key], `${lang} ${key}`).toBeTruthy();
@@ -211,7 +212,7 @@ describe("step 1, the task", () => {
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
     // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), in the board's order; a protocol is never picked by hand, so there is no card for it
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open"]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", "A device with plain WireGuard"]);
     expect(text()).not.toContain("TrustTunnel");
     expect(cards().some((c) => c.textContent!.includes("The Mistgate app"))).toBe(false);
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
@@ -227,8 +228,8 @@ describe("step 1, the task", () => {
     // what this release ships says the number; AmneziaWG's is a choice of the next step
     await click(card("Routers and AmneziaVPN"));
     expect(about()[2]).toBe("Version3.1 or 2.0, you choose in the settings");
-    // titled groups, one radio group; the group of one app is not drawn here (this panel has neither TrustTunnel nor Mist)
-    expect([...document.querySelectorAll(".wz-l h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked"]);
+    // titled groups, one radio group; of the last one only plain WireGuard is here (this panel has neither TrustTunnel nor Mist)
+    expect([...document.querySelectorAll(".wz-l h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked", "For a specific app"]);
     expect(document.querySelectorAll("[role=radiogroup]")).toHaveLength(1);
     await click(card("Telegram won’t open"));
     expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
@@ -303,7 +304,7 @@ describe("step 1, the task", () => {
     await click(button("Change"));
     await settle();
     expect(search).toEqual({});
-    expect(cards()).toHaveLength(6);
+    expect(cards()).toHaveLength(7);
     expect(card("Mobile network or office").getAttribute("aria-checked")).toBe("true");
   });
 
@@ -323,7 +324,7 @@ describe("step 1, the task", () => {
   it("opens on the tasks when the URL names a protocol there is none of", async () => {
     search = { protocol: "nope" };
     await mount();
-    expect(cards()).toHaveLength(6);
+    expect(cards()).toHaveLength(7);
   });
 
   it("is the owner's: the others get the reason and the way back", async () => {
@@ -603,7 +604,7 @@ it("follows the address on step 2 too: another task or protocol opens its own se
   await go({ protocol: "mtproto" });
   expect(text()).toContain("Telegram won’t open · MTProto");
   await go({ protocol: "nope" });
-  expect(cards()).toHaveLength(6);
+  expect(cards()).toHaveLength(7);
   expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
 });
 
@@ -717,7 +718,7 @@ describe("Mist", () => {
 
   it("is a card when the panel has the protocol: experimental, the Mistgate app only, in the last group", async () => {
     await mount();
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title, "A device with plain WireGuard"]);
     const mist = card(title);
     expect(mist.textContent).toContain("Experimental");
     await click(mist);
@@ -797,6 +798,88 @@ describe("Mist", () => {
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1"]);
     expect(text()).toContain("Runs on 1 node of 1");
+  });
+});
+
+describe("plain WireGuard", () => {
+  const area = () => document.querySelector("textarea");
+  const paste = (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
+      area()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const field = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+  const secret = "c2VjcmV0LWZvci10ZXN0LW9ubHk=";
+  const wgConf = `[Interface]\nPrivateKey = ${secret}\nAddress = 10.66.8.2/32\nMTU = 1380\n[Peer]\nPublicKey = ${secret}\nPersistentKeepalive = 30`;
+  const awgConf = `[Interface]\nPrivateKey = ${secret}\nJc = 5\nJmin = 30\nJmax = 80\nS1 = 20\nS2 = 21\nS3 = 22\nS4 = 23\nH1 = 10-20\nH2 = 30-40\nH3 = 50-60\nH4 = 70-80`;
+  const sent = () => createProfile.mock.calls[0]![0] as { protocol: string; name: string; settingsJson: string };
+  const make = async () => {
+    await next();
+    await next();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+  };
+
+  it("is the last card of the last group, says what it does not do, and opens settings with nothing of AmneziaWG in them", async () => {
+    await mount();
+    expect(cards().at(-1)?.textContent).toContain("A device with plain WireGuard");
+    await click(card("A device with plain WireGuard"));
+    expect(about()).toEqual(["Works withWireGuard, routers, NAS", "Needsany UDP port"]);
+    await next();
+    expect(search).toMatchObject({ protocol: "wg" });
+    expect(nameBox()!.value).toBe("WireGuard");
+    await click(button("Advanced"));
+    expect(field("MTU")!.value).toBe("1280");
+    expect(field("Persistent keepalive")!.value).toBe("25");
+    expect(text()).not.toMatch(/version 2\.0|AmneziaWG|Obfuscation|New values|domain/i);
+    expect(generateObfuscation).not.toHaveBeenCalled();
+  });
+
+  it("sends version wg, the port, the MTU and the exit, with no block and no networks; the keys are then given out by hand", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await type(portBox(), "51842");
+    await click([...document.querySelectorAll("[role=radio]")].find((r) => r.textContent === "WARP"));
+    await make();
+    expect(sent()).toMatchObject({ protocol: "awg", name: "WireGuard" });
+    expect(JSON.parse(sent().settingsJson)).toEqual({ version: "wg", port: 51842, mtu: 1280, egress: "warp" });
+    expect(document.querySelector(".wg-done")?.textContent).toBe("People cannot get this key themselvesIssue it on the person’s card, on the Devices tab");
+    expect(button("To users")?.getAttribute("href")).toBe("/users");
+    expect(button("Done")).toBeUndefined();
+  });
+
+  it("takes the MTU and the keepalive of a pasted .conf, and its keys go nowhere", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await click(button("Fill from .conf"));
+    await paste(wgConf);
+    await click(button("Fill in"));
+    expect([field("MTU")!.value, field("Persistent keepalive")!.value, area()!.value]).toEqual(["1380", "30", ""]);
+    await make();
+    const settings = JSON.parse(sent().settingsJson);
+    expect(settings).toMatchObject({ version: "wg", mtu: 1380, obfuscation: { persistent_keepalive: "30", jc: 0, s1: 0, h1: "1", h4: "4", i1: "" } });
+    expect(JSON.stringify([createProfile.mock.calls, createInbound.mock.calls, search]) + document.body.innerHTML).not.toContain(secret);
+  });
+
+  it("an AmneziaWG .conf is not for this form, a WireGuard one is not for AmneziaWG's: each says so and takes nothing", async () => {
+    search = { protocol: "wg" };
+    await mount();
+    await click(button("Advanced"));
+    await click(button("Fill from .conf"));
+    await paste(awgConf);
+    expect(document.querySelector(".wg-n")?.textContent).toBe("This is AmneziaWGWireGuard and AmneziaWG cannot be turned into each otherMake an AmneziaWG profile");
+    expect(button("Fill in")).toBeUndefined();
+    act(() => root!.unmount());
+    host!.remove();
+    search = { protocol: "awg" };
+    await mount();
+    await click(button("All settings"));
+    await click(button("Paste .conf"));
+    await paste(wgConf);
+    expect(document.querySelector(".wg-n")?.textContent).toContain("This is plain WireGuard");
+    expect(button("Make a WireGuard profile")).toBeDefined();
+    expect(generateObfuscation).not.toHaveBeenCalled();
   });
 });
 

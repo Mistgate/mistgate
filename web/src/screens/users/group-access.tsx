@@ -15,6 +15,7 @@ import { groups as groupsApi } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { nodesQuery } from "@/lib/queries";
+import { shownAs } from "@/lib/series";
 import { telegramOnly, trustTunnelOnly } from "@/screens/profiles/protocol-meta";
 import { catalogOf, presetName, presetSubtitle, transportKey } from "@/screens/subscriptions/model";
 import { dnsPresetsQuery, useLinkAppList } from "@/screens/subscriptions/queries";
@@ -134,7 +135,7 @@ function GivesCard({ group, manage, demo }: { group: Group; manage: boolean; dem
               icon={<Icon name={wayIcon[way]} size={18} />}
               title={p.name}
               sub={t(`grp.way.${way}`)}
-              tags={<ProtocolTag protocol={p.protocol} />}
+              tags={<ProtocolTag protocol={shownAs(p)} />}
               on={on}
               disabled={!manage}
               onChange={(next) => {

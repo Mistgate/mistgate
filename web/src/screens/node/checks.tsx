@@ -13,6 +13,7 @@ import { useFmt } from "@/lib/format";
 import { nowOf } from "@/lib/country-now";
 import { cellLook, checksQuery, countryColumn, type CheckCell } from "@/lib/health";
 import type { Plain } from "@/lib/plain";
+import { shownAs } from "@/lib/series";
 import { nodeTicks } from "@/screens/overview-checks";
 import { CardHead } from "@/screens/overview-parts";
 import { NodeRu } from "./checks-ru";
@@ -97,7 +98,7 @@ export function NodeChecks({ nodeId, inbounds }: { nodeId: string; inbounds?: re
         return (
           <Fragment key={col.profileId}>
             <div className={cx("nd-pr grid grid-cols-[28px_minmax(0,200px)_minmax(0,1fr)_96px] items-center gap-3 border-t border-line px-6 py-2.5 max-[720px]:grid-cols-[28px_minmax(0,1fr)_auto] max-[720px]:px-4", busy && "now")}>
-              <ProtocolTag protocol={col.protocol} compact className="nd-pf w-7 justify-center px-0" />
+              <ProtocolTag protocol={shownAs(inbound ?? col)} compact className="nd-pf w-7 justify-center px-0" />
               <button
                 type="button"
                 aria-expanded={on}

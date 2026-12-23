@@ -12,7 +12,7 @@ import type { MessageKey } from "@/i18n/en";
 import { profiles as profilesApi } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import type { Plain } from "@/lib/plain";
-import { protocolShort } from "@/lib/series";
+import { protocolShort, shownAs } from "@/lib/series";
 import { useIsOwner } from "@/lib/updates";
 import { useInboundRefresh } from "./inbound-check";
 
@@ -120,12 +120,12 @@ export function InSubscriptions({ nodeId, nodeName, address, inbounds, cdn }: { 
         {inbounds.map((i) => (
           <li key={i.id} className={`wy-po${i.directInSubscriptions ? "" : " off"}`}>
             <span className="tg">
-              <ProtocolTag protocol={i.protocol} compact />
+              <ProtocolTag protocol={shownAs(i)} compact />
             </span>
             <div className="nm">
               <b>{i.profileName}</b>
               <span className="mono">
-                {protocolShort(i.protocol)} · {i.port}
+                {protocolShort(shownAs(i))} · {i.port}
               </span>
             </div>
             <span />

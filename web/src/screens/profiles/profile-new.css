@@ -443,6 +443,9 @@
   background: var(--tone-lavender-bg);
   color: var(--tone-lavender);
 }
+.pw-g.wr {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
 .pw-g.tg {
   background: var(--tone-rose-bg);
   color: var(--tone-rose);
@@ -651,6 +654,11 @@
 .pw-short > .pw-i-field {
   flex: 0 1 140px;
 }
+.pw-ib > em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--sec);
+}
 .pw-quick {
   display: inline-flex;
   gap: 4px;
@@ -801,6 +809,13 @@
 }
 .pw-fx .pw-advb {
   animation: mg-up 0.2s var(--e) both;
+}
+/* the advanced rows of plain WireGuard end with a button, not a field */
+.pw-wg {
+  padding-bottom: 16px;
+}
+.pw-wg > .pw-row:nth-child(3) {
+  padding-bottom: 24px;
 }
 .pw-chg {
   display: grid;
@@ -1134,6 +1149,31 @@
 }
 .pw-next {
   margin-top: 16px;
+}
+/* plain WireGuard: the person does not take the key, the admin gives it out (the board's .wg-done) */
+.wg-done {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 20px 24px;
+}
+.wg-done p {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--sec);
+}
+.wg-done b {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--text);
+}
+@media (max-width: 720px) {
+  .wg-done {
+    padding: 16px;
+  }
 }
 
 /* ---- the bar of the buttons ---- */

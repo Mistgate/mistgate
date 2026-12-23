@@ -6,6 +6,7 @@ import { profiles } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
+import { protocolName } from "@/lib/series";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { isDnsTunnel, recordsVerdict, type DnsRecords, type RecordsVerdict } from "./dnstunnel-model";
@@ -15,8 +16,8 @@ import "./dnstunnel.css";
 // check of its domain as it is typed, the two DNS records of a server with their check, and who gets the channel. The classes
 // (dt-) are in dnstunnel.css and stand on their own, so the same pieces sit in the wizard, on the profile page and on a node's page.
 
-/** The name of a protocol as the profile screens write it: the plugin's own, but the DNS tunnel in the reader's language. */
-export const protocolLabel = (id: string, displayName: string | undefined, t: Tx) => (isDnsTunnel(id) ? t("dnst.name") : (displayName ?? id));
+/** The name of a protocol as the profile screens write it: the plugin's own, but the DNS tunnel in the reader's language, and plain WireGuard (`shownAs`) under its own name. */
+export const protocolLabel = (id: string, displayName: string | undefined, t: Tx) => (isDnsTunnel(id) ? t("dnst.name") : id === "wg" ? protocolName(id) : (displayName ?? id));
 
 const warnGlyph = "M12 4l9 16H3zM12 10v4M12 17v.5";
 
