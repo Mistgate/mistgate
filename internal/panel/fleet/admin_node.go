@@ -1230,6 +1230,10 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 		if p.CountryCode != nil { // the country this same request sets
 			country = *p.CountryCode
 		}
+		// Providers there forge "no such name": an agent before node-resolver/3 takes that for the answer.
+		if m.NodeResolverEnabled != nil && on && country == "RU" && !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolverOpinion) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent too old"))
+		}
 		if on && news && country == "RU" && !(owner && m.NodeResolverCountryConfirmed) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("node_resolver_country_unconfirmed"))
 		}
