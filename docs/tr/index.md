@@ -51,7 +51,7 @@ Uygulama panelle yalnızca bağlantısını alırken konuşur. VPN trafiği doğ
 - **Panel.** Kurulum başına bir tane. İnsanları, protokol ayarlarını ve sunucuları tutar; yönetim panelini, abonelikleri ve kullanıcı sayfalarını sunar.
 - **Düğüm ve ajan.** Trafiğin geçtiği Linux sunucusu ve üzerindeki `mistgate-node` hizmeti.
 - **Profil.** Bir protokolün hazır ayar kümesi. Bir düğüme konmadıkça hiçbir şey yapmaz.
-- **Grup.** Profil kümesi. Her kullanıcı bir ya da birkaç gruptadır ve onların profillerini alır.
+- **Grup.** Profil kümesi. Her kullanıcı bir ya da birkaç gruptadır ve bu grupların profillerini alır.
 - **Kullanıcı.** Erişimi olan kişi: bir grup, trafik kotası, süre ve cihaz sınırı.
 - **Abonelik bağlantısı.** Kişi başına tek gizli bağlantı: uygulama sunucuları, tarayıcı kişinin sayfasını alır.
 

@@ -209,7 +209,7 @@ Setup link (one-time; the token is valid for 30 minutes from the panel's first s
 | 自有伪装站点 | 节点无法使用**自有站点**伪装内容：此版本不保存上传的站点包。 |
 | TSPU 探测 | 国家视角检测的 [TSPU 探测](../operations/reachability.md#tspu-探测)不运行：一次运行需要几分钟，而此版本的定时任务只有几秒。卡片会说明它不可用。Globalping 和封锁名单可用。 |
 | 节点检查 | 节点的**检查**标签页和节点群比较不可用。 |
-| TrustTunnel | 无法使用 [TrustTunnel](../guide/trusttunnel.md) 协议配置。 |
+| [TrustTunnel](../guide/trusttunnel.md)、Mist 和 [DNS 隧道](../guide/dns-tunnel.md) | 无法使用这些协议的配置。 |
 | 服务器系统更新 | 无法从面板进行[系统更新](../operations/updates/os.md)。 |
 | 自有探测点 | [自有探测点](../operations/probes.md)不可用。 |
 | 查找邻近网站 | 用于 REALITY 目标的**查找附近的站点**不可用。 |

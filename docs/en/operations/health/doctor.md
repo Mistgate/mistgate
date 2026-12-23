@@ -1,6 +1,6 @@
 ---
 title: Node doctor
-description: The agent of every node runs 26 checks of its own host. They only read; any change is a separate confirmed step.
+description: The agent of every node runs 26 checks of its own host (25 in v0.2.3, without the node resolver). They only read; any change is a separate confirmed step.
 meta:
   Runs: every 10 minutes
   Fixes: exactly eleven
@@ -11,7 +11,7 @@ meta:
 - **No false "OK".** A check that hangs or cannot run on this host gets the status Skipped, with the reason.
 - **A fix in two steps.** The node first answers with a dry run and shows the plan; Apply then performs exactly that plan.
 
-Every node agent runs 26 checks of its own host. They only read: files under `/proc` and `/sys`, a few configuration files and read-only commands (`systemctl list-*`, `nft list`, `timedatectl show`, `dmesg`, `journalctl -k`). Changing anything is a separate, confirmed step (see "Fixes" below).
+Every node agent runs 26 checks of its own host (25 in v0.2.3, without the node resolver). They only read: files under `/proc` and `/sys`, a few configuration files and read-only commands (`systemctl list-*`, `nft list`, `timedatectl show`, `dmesg`, `journalctl -k`). Changing anything is a separate, confirmed step (see "Fixes" below).
 
 *Schedule*
 

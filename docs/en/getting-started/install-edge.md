@@ -210,7 +210,7 @@ The admin shows "Not available in the Cloudflare edition yet" in the places belo
 | Own decoy site | A node cannot get the **Own site** decoy: this edition does not store uploaded bundles. |
 | TSPU probe | The [TSPU probe](../operations/reachability.md#tspu-probe) of the country check does not run: a run takes minutes and the scheduled jobs of this edition have seconds. The card says it is unavailable. Globalping and the block lists work. |
 | Node checks | The **Checks** tab of a node and the fleet comparison do not work. |
-| TrustTunnel | [TrustTunnel](../guide/trusttunnel.md) profiles are not available. |
+| [TrustTunnel](../guide/trusttunnel.md), Mist and the [DNS tunnel](../guide/dns-tunnel.md) | Profiles of these protocols are not available. |
 | System updates of servers | [System updates](../operations/updates/os.md) from the panel do not work. |
 | Own probes | [Own probes](../operations/probes.md) are not available. |
 | Sites nearby | **Find sites nearby** for a REALITY target does not work. |
