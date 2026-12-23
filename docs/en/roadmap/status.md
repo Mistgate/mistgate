@@ -3,24 +3,31 @@ title: Status and roadmap
 description: What Mistgate releases already do, what is being tested now, what comes next and what 1.0 needs, and the known limits of the current release.
 meta:
   Stage: beta
-  Current release: v0.2.2
+  Current release: v0.2.3
   Before 1.0: the API and the node protocol may change
 ---
 
-Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production, but the API, the stored settings and the node protocol may still change before 1.0. The rest of these docs describe only what the code does today; the plans are on this page. The plans have no dates: "Next" and "Later" give the order, not a schedule.
+Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production, but the API, the stored settings and the node protocol may still change before 1.0. The rest of these docs describe only what the code does today; the plans are on this page. The plans have no dates: "Next" and "Later" give the order, not a schedule.
 
 ```roadmap
 - status: released
   title: Released
-  meta: v0.1.0 – v0.2.2
+  meta: v0.1.0 – v0.2.3
   lead: Everything below is in a release and in the docs. First what the current release brought, then the rest by admin section.
   cards:
     - title: New in the current release
       icon: tag
-      release: v0.2.2
+      release: v0.2.3
       tag: 0.2.x
       current: true
       points:
+        - "**New in v0.2.3: node checks.** Every node has a **Checks** tab: the country and reputation of its address and what people get from it, which sites open and the step where a site stops, whether Russia sees the node's ports, a latency map and packet loss, and a weekly speed check to your own node in Russia; **Nodes → Checks** compares the whole fleet. Once a day each node contacts about twenty outside services. See [Node check tools](../reference/mcp/checks.md)."
+        - "**Mist and the DNS tunnel (both experimental).** Mist is Mistgate's own protocol: open downloads carry on when the network or the relay changes; its profile is made in the ordinary wizard, and only the Mistgate app connects with it. The DNS tunnel is an emergency channel inside DNS queries, now set up in the admin, with a check of its records. See [Profiles](../guide/profiles.md) and [DNS tunnel](../guide/dns-tunnel.md)."
+        - "**A new subscription page.** Announcements, \"What's new\", an FAQ in five languages, for each server what opens on it and how it works from Russia, and a server picker for YouTube, Discord and others; the page no longer shows node addresses. See [User page](../guide/user-page.md)."
+        - "**A firewall from the panel, and integrations.** The **Protection** card on the **Server** tab closes the server with UFW; if SSH stops answering, the change rolls back. Integrations are one list with one status and a **Needs attention** block, with five new alerts. See [Server](../guide/nodes/server.md#server)."
+        - "**Notifications, and changes for many people at once.** A person is told when the server of their AmneziaWG key is down and when it is back (by default you approve each such message first); the nodes of many people are changed in one step through the API, the assistant and MCP; OpenCode Go is a built-in assistant provider. See [Notifications to people](../guide/notifications.md)."
+        - "**Updating from v0.2.2.** Make a backup, update the panel first, then the nodes. Database migrations 00173 to 00179 apply when the panel starts; migration 00173 removes the inbounds left by retired nodes and cannot be undone. Subscription links and device keys do not change. The firewall from the panel, node checks, Mist, the DNS tunnel and the speed check need the new agent; redeploy the watcher Worker from this release."
+        - "**Fixes in v0.2.3.** Happ on iOS no longer stops on the tunnel memory limit; a profile left on a retired node can be deleted; the announcement switch hides the announcement again; the fleet table shows the speed to Russia; the node wizard recognises a server that already runs a node."
         - "**New in v0.2.2: notifications to people.** The panel writes to people through its own Telegram bot and in the Mistgate app: the term or the traffic running out, a new link, a removed device; one message when every server of a person is down, and broadcasts from **Users → Broadcast**. See [Notifications](../guide/notifications.md)."
         - "**A panel at home behind NAT.** One node can be the subscription host: it serves the subscription address and the agents' link on a subdomain. See [Subscription host](../guide/subscription-host.md)."
         - "**Relays over IPv6 and your order of servers.** The leg between a relay's entry and its exit can go over IPv6, and an Auto relay moves between IPv4 and IPv6 by itself; **Order** on **Nodes** and **Profiles → Edit order** set the order in every subscription format. See [Relays](../guide/relays.md)."
@@ -41,6 +48,9 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
         - "[VLESS](../guide/vless.md) on xray-core: REALITY over XHTTP or TCP (RAW + Vision), with the node's own site or another site as the target; TLS over XHTTP or WebSocket, direct or behind a CDN."
         - "[VLESS and Hysteria2 on one node](../guide/vless-and-hysteria2.md), TCP 443 included."
         - "[MTProto](../guide/mtproto.md), experimental: a proxy for the Telegram app with Fake TLS, one key per person."
+        - "[TrustTunnel](../guide/trusttunnel.md), experimental: a VPN inside ordinary HTTPS with a real certificate, switched on per person."
+        - "Mist, experimental: Mistgate's own protocol, for the Mistgate app. See [Profiles](../guide/profiles.md)."
+        - "[DNS tunnel](../guide/dns-tunnel.md), experimental: an emergency channel for networks where only DNS gets out."
     - title: Nodes
       section: nodes
       points:
@@ -54,6 +64,7 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
         - "[Relays through an entry node](../guide/relays.md): checked before they are switched on, watched every 5 minutes, a copy of the server in subscriptions; AmneziaWG servers too, with a key of their own for the path through the entry."
         - "[IPv6 entry](../guide/nodes/entries.md#ipv6-entry): the node's servers at one of its IPv6 addresses, checked from outside before they are turned on."
         - "[Resources and load](../guide/nodes/list.md#load): what a node and Mistgate itself cost the server, a **Load** view with the room left for more people, a [debug capture](../operations/troubleshooting.md#debug-capture-of-one-node) of one node, a map of the fleet and the ways in as a graph."
+        - "[Node checks](../reference/mcp/checks.md) (the **Checks** tab and the fleet view) and closing a server with a firewall from the panel (v0.2.3)."
     - title: Users
       section: users
       points:
@@ -65,7 +76,7 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
       points:
         - "One [subscription link](../guide/subscriptions.md) per person: a link list for Happ and similar apps, Mihomo YAML for apps on the mihomo core, [Xray JSON and sing-box JSON](../guide/subscriptions/link.md#xray-json-and-sing-box-json) for apps on those cores."
         - "The [device limit for apps on the link](../guide/subscriptions/apps.md#device-limit-for-apps-on-the-link) in the modes **Only count**, **Limit** and **Strict**."
-        - "The [user page](../guide/user-page.md): per-platform instructions, QR codes, `vpn://` keys for AmneziaVPN, and the person's own devices, which they can [rename and remove](../guide/user-page.md#self-service-devices), with a button to copy the link."
+        - "The [user page](../guide/user-page.md): per-platform instructions, announcements, \"What's new\" and an FAQ, QR codes, `vpn://` keys for AmneziaVPN, and the person's own devices, which they can [rename and remove](../guide/user-page.md#self-service-devices), with a button to copy the link."
         - "[DNS presets](../guide/dns.md), with country lists for \"direct\" (China: Chinese sites direct) and [ads blocked in the apps](../guide/dns.md#ads-and-trackers); on the user page, a DNS choice for the link apps and one per server for the keys."
         - "[Automatic server choice](../guide/subscriptions/link.md#automatic-server-choice): an **Auto** group in the Mihomo and sing-box profiles, and an `Auto` config in Xray JSON, that moves the app to a working server by itself."
     - title: Health
@@ -79,7 +90,7 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
         - "[Response time through an open tunnel and connect time apart from it](../operations/health/checks.md#what-the-numbers-mean), and a [notice when the panel's host loses UDP](../operations/health/checks.md#when-the-panels-server-loses-udp)."
         - "[Alerts](../operations/health/alerts.md) in the admin and in Telegram."
         - "The [panel watcher](../operations/panel-watcher.md): a Cloudflare Worker checks the panel every minute and writes to Telegram when it does not answer."
-        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [26 checks](../operations/health/doctor.md#the-checks), among them CPU steal, connection tracking and the agent's open files."
+        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [25 checks](../operations/health/doctor.md#the-checks) (26 in the trial v0.2.4-dev.3), among them CPU steal, connection tracking and the agent's open files."
     - title: Updates
       section: updates
       points:
@@ -98,6 +109,8 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
         - "The [MCP server](../reference/mcp.md) with plan / apply and owner approvals, now with day-to-day changes, one-call reads, probes between your nodes, diagnosis and scheduled tasks; ready prompts in the [AI agent guide](../getting-started/ai-agents.md)."
         - "[Telegram alerts](../operations/telegram-alerts.md) to the admins who link their chat: health, releases, failed backups, plans waiting for approval, sign-in security."
         - "The [assistant](../guide/assistant.md): a chat with a cloud model that prepares changes as cards, with [follow-ups](../guide/assistant.md#follow-ups) and [scheduled tasks](../guide/assistant.md#scheduled-tasks)."
+        - "[Notifications to people](../guide/notifications.md) in Telegram and in the Mistgate app, and the owner's broadcasts (v0.2.2)."
+        - "All integrations in one list with one status and a **Needs attention** block (v0.2.3)."
     - title: Settings
       section: settings
       points:
@@ -109,9 +122,46 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
         - "[Panel logs, retention, export and metrics](../operations/troubleshooting.md#panel-logs-retention-export-and-metrics) for the owner, and the reveal animation (on by default, switched off per device in **Settings → Interface**)."
 - status: now
   title: Now
-  meta: v0.1.34 – v0.2.0
-  lead: "Released, and still being proven in production: first the experimental parts of v0.2.0 and the Windows app (a separate project), then what earlier releases added."
+  meta: v0.1.34 – v0.2.4-dev.3
+  lead: "Released, and still being proven: first the trial releases of the panel and the Windows app (not for production panels), then the experimental parts of v0.2.3 and v0.2.0 and the Windows app (a separate project), then what earlier releases added."
   cards:
+    - title: Trial release of the panel
+      section: updates
+      release: v0.2.4-dev.3
+      tag: Trial release
+      text: "Not for a production panel. Update the panel first, then the nodes, and make a backup before: the database migrations only go forward, and an older panel may not work with the new database. This is what the trial release has on top of v0.2.3."
+      points:
+        - "**Profiles.** The list shows which version of Hysteria, Xray or Mist a profile's nodes run; a **What to fix** block gathers what needs attention; the new-profile wizard asks what the profile is for. See [Profiles](../guide/profiles.md)."
+        - "**Several exits through one entry.** The entry node's page makes the relays in one step (**Carry more nodes…**): you pick the exits, and the app's Auto group still chooses the fastest path. Requested in [#47](https://github.com/Mistgate/mistgate/issues/47). See [Relays](../guide/relays.md)."
+        - "**Forged DNS answers.** A node asks again over TCP when told there is no such site, and Mihomo and sing-box subscriptions look up the node's own address over TCP or through the preset's DoH."
+        - "**The node's own DNS resolver.** It is in the panel and in the doctor, but it is off on every node and has not been tried on a live node yet: do not give it to people for now. See [DNS](../guide/dns.md#mistgate-resolver)."
+        - "**The person's page and the subscription.** Devices are grouped by kind of key, a TrustTunnel key has its own window, the owner can show a node's name and address (off by default); the link list is compressed for apps that accept it. See [User page](../guide/user-page.md)."
+        - "**The AmneziaWG key \"Russian services direct\"** keeps to the DNS you chose. People who already have such a key should download it and import it again."
+        - "**API tokens do not see node addresses** until the owner allows it; the assistant has a switch of its own. The outside sources of node checks can be switched off one by one. See [API](../reference/api.md)."
+        - "**Nodes and reliability.** AmneziaWG clients on kernel tunnels can no longer reach private addresses through the node; one person cannot take everything a node shares; alerts wait out a Telegram outage; backups work for databases over 2 GiB; Mist holds up to 256 connections per device when the app asks for them (the Windows app since 0.1.14)."
+        - "**A subscription host** gets its certificate with port 80 closed too. See [Subscription host](../guide/subscription-host.md)."
+        - "**A Keenetic router** has a card of its own among a person's devices. The client for Keenetic is still in trial and is not published."
+    - title: Trial versions of the Windows app
+      section: settings
+      release: "0.1.14"
+      tag: Trial release
+      text: "Versions 0.1.13 and 0.1.14 of the Mistgate app are published as trial releases; the stable version is 0.1.12."
+      points:
+        - "**0.1.13: against DNS spoofing.** **Bypass** ignores a forged \"no such site\"; when connecting, the server's address is also looked up over DoH and DNS over TCP; the network check shows spoofing and firewall rules that did not take. Not checked on a network that really spoofs DNS yet."
+        - "**0.1.14.** The app refreshes the subscription before connecting; a Mist session holds 64 connections instead of 16 (the full 256 with a v0.2.4-dev.3 node); **Bypass** works better with Discord and QUIC; disconnecting from a silent Hysteria2 server no longer hangs."
+        - "**Known in 0.1.14.** After the subscription is renewed, press Connect yourself; Discord voice is not fixed by this release; the **Bypass** changes are not checked on a network that blocks these services."
+    - title: Mist in production
+      section: profiles
+      text: "New in v0.2.3 and experimental. Only the Mistgate app connects with it: give it to one or two people first and check that it works from their networks. See [Profiles](../guide/profiles.md)."
+    - title: The DNS tunnel in production
+      section: profiles
+      text: "Experimental, in the admin since v0.2.3. It needs a domain of your own, two DNS records for every node and a free port 53. It has not been measured in Russia, and the app has not been tried against a live server. See [DNS tunnel](../guide/dns-tunnel.md)."
+    - title: Node checks in production
+      section: health
+      text: "New in v0.2.3. Read the results for one or two nodes and compare them with what people see before you draw conclusions from them. See [Node check tools](../reference/mcp/checks.md)."
+    - title: The firewall from the panel in production
+      section: nodes
+      text: "New in v0.2.3. Close one node first and check that people still connect, and only then the others. See [Server](../guide/nodes/server.md#server)."
     - title: TrustTunnel in production
       section: profiles
       text: "New in v0.2.0 and experimental. Give a key to one or two people first and check that the official app connects from their networks before you hand it out widely. See [TrustTunnel](../guide/trusttunnel.md)."
@@ -126,7 +176,7 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
       text: "New in v0.2.0. Look at the preview, and open the saved site in a browser, before you put it on a node. Photographs come from Pexels or Pixabay, and when one source refuses, the panel does not switch to the other. See [A site from a template](../guide/decoy-site.md#a-site-from-a-template)."
     - title: "The Mistgate app for Windows"
       section: settings
-      text: "A separate project, [mistgate-client](https://github.com/Mistgate/mistgate-client): Hysteria2, AmneziaWG and VLESS in one app, routing by site and by program, a kill switch. It works with these panels, through the owner's switch in **Subscriptions → Who gets what**, and with plain subscription links."
+      text: "A separate project, [mistgate-client](https://github.com/Mistgate/mistgate-client), stable version 0.1.12: Hysteria2, AmneziaWG, VLESS and TrustTunnel in one app, and experimentally Mist and a fallback path through the DNS tunnel; routing by site and by program, a **Bypass** mode, a kill switch. In 0.1.12 the app warns about another VPN that is on, measures the largest packet that reaches the server and says why Auto changed the path. It works with these panels, through the owner's switch in **Subscriptions → Who gets what**, and with plain subscription links. A macOS version is in the works."
     - title: VLESS in production
       section: profiles
       text: "REALITY since v0.1.34, the node's own site as the target since v0.1.35, TLS and a CDN since v0.1.36. VLESS has not been tried behind a real CDN yet: in the end-to-end test the node itself stands in for the CDN. See [VLESS behind a CDN](../guide/vless.md#vless-behind-a-cdn)."
@@ -150,7 +200,7 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
       text: "New in v0.1.66, with its card in the admin since v0.1.67. Only on a node whose IPv6 works at the hoster. Whether people inside a country actually get through over it shows first in kl!ck reports. See [IPv6 entry](../guide/nodes/entries.md#ipv6-entry)."
     - title: Ads blocked on the device in production
       section: subscriptions
-      text: "New in v0.1.67. Happ takes the list from its own geo files, by default Loyalsoldier's, which adds about 195,000 domains: on an iPhone, check that Happ keeps running with the preset before you give it to many people. See [Ads and trackers](../guide/dns.md#ads-and-trackers)."
+      text: "New in v0.1.67. Happ takes the list from its own geo files, by default Loyalsoldier's, which adds about 195,000 domains, so it blocks more there and more often by mistake. Since v0.2.3 the panel does not put this list into Happ on iPhone and iPad: it does not fit the VPN's memory. See [Ads and trackers](../guide/dns.md#ads-and-trackers)."
     - title: The security updates fix in production
       section: health
       text: "New in v0.1.67. It installs a package on the server: try it on one node first and read the doctor's result there before you run it on the others. See [Fixes](../operations/health/doctor.md#fixes)."
@@ -168,10 +218,10 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
       text: "New in v0.1.81. `block_diagnosis` and `access_report` apply fixed rules to the nodes' counters and the country checks; where two causes look alike they say so, with low confidence. A lab of staged blocking checks seven of the classes before each release that touches them (an address, a port, UDP, a TCP freeze, a whitelist, one operator, a broken node); protocol fingerprinting and regional are tested on constructed counters only. The handshake counters need the agent v0.1.81. Read the evidence they list before you move people. See [Assistant](../guide/assistant.md#work-out-what-does-not-open)."
     - title: A panel at home behind NAT
       section: settings
-      text: "New and not yet tried in production: one node is the subscription host and carries the subscription address and the agents' link on a subdomain, over a bridge the panel opens to the node's own site, so the panel needs no public address. VPS edition only; every agent needs `ws-link/1` and `panel-link/1`, and `link-fetch/1` to update from such a panel. Try it with a spare node first. See [Panel at home behind NAT](../guide/subscription-host.md)."
+      text: "New in v0.2.2 and not yet tried in production: one node is the subscription host and carries the subscription address and the agents' link on a subdomain, over a bridge the panel opens to the node's own site, so the panel needs no public address. VPS edition only; every agent needs `ws-link/1` and `panel-link/1`, and `link-fetch/1` to update from such a panel. Try it with a spare node first. See [Panel at home behind NAT](../guide/subscription-host.md)."
     - title: Notifications to people
       section: integrations
-      text: "In the code since the v0.2.2 line, in development builds, not yet in a stable release and not yet tried in production. A Telegram bot of its own tells people about their term, traffic, changes to their access and failures; the owner approves drafts in the admin bot, and when all of a person's servers are down they get one message that is later edited to \"restored\". The admin has screens for the bot and the kinds, a person's notifications and the owner's broadcast; the Mistgate app gets the notices too. Try it with a few people first. See [Notifications to people](../guide/notifications.md)."
+      text: "New in v0.2.2; the message about the server of an AmneziaWG key being down since v0.2.3. A Telegram bot of its own tells people about their term, traffic, changes to their access and failures; the owner approves drafts in the admin bot, and when all of a person's servers are down they get one message that is later edited to \"restored\". The admin has screens for the bot and the kinds, a person's notifications and the owner's broadcast; the Mistgate app gets the notices too. Try it with a few people first. See [Notifications to people](../guide/notifications.md)."
 - status: next
   title: Next
   lead: The next items in the queue.
@@ -185,9 +235,6 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
     - title: A new IPv6 address in one click
       section: nodes
       text: "The IPv6 entry and the reachability checks over IPv6 are in the releases since v0.1.65. The node agent already keeps an extra address on the server's uplink; the panel's half is missing: replacing the entry's address with a new one from the server's own /64 in one click. See [IPv6 entry](../guide/nodes/entries.md#ipv6-entry)."
-    - title: One entry, several exits
-      section: nodes
-      text: "Today a relay forwards to one exit server, and the app chooses between whole paths (direct, or through each relay) with the Auto group. Several relays from one entry to different exits already work this way, each on its own port of the entry. Done in the code, in the next release: the entry's page creates them in one step (**Carry more nodes…**): pick the exits, and the app's Auto group keeps choosing the fastest path, also when the panel is offline. The panel does not switch the exit of a relay itself: a path through a relay carries the keys of its exit, so apps would lose the path until their next subscription update. See [Relays](../guide/relays.md). Requested in [#47](https://github.com/Mistgate/mistgate/issues/47)."
     - title: Where your people are
       section: settings
       text: "A region in the first-run setup and in Settings: DNS presets, \"direct\" lists, recommended apps and reachability checks follow the countries you choose. China's pieces are already in (Chinese sites direct since v0.1.64; AliDNS, DNSPod and a Baidu check in the node doctor since v0.1.78); the setting itself is not."
@@ -247,6 +294,8 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
 
 ## Known limits
 
+- Mist and the DNS tunnel are experimental; only the Mistgate app for Windows connects with them (Mist since version 0.1.11, the DNS tunnel since 0.1.12). The DNS tunnel has not been measured in Russia, and the app has not been tried against a live server.
+- The Mistgate app exists for Windows only so far; a macOS version is in the works.
 - Client-eye checks skip VLESS when the node agent does not report the required capability. Agents before v0.1.34 have no VLESS engine; TLS profiles also require `vless-tls/1` (v0.1.36 or later).
 - **Check ports** looks from one vantage point: another node of the fleet or the panel host. On VLESS ports it runs a TLS handshake with the expected name, not a REALITY handshake.
 - The SSH installation logs in with the panel's own key, a password, or once with the owner's own private key, and the node card manages `authorized_keys`. Closing password login in sshd and rotating the panel's key are not there yet. See [Install a node over SSH](../getting-started/ssh-install.md).
@@ -260,6 +309,6 @@ Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production,
 - The country check looks from a few probes, not from every network, and the block lists cover Russia only. `listed` means the address is in a registry, not that its traffic is cut.
 - Some defaults are country-specific (Yandex DNS for Russia, AliDNS and DNSPod for China, the doctor's control domains, split-DNS presets); all of them are settings.
 - The assistant sends the conversation, its instructions, your notes and what its tools read to the cloud provider you connect, so that provider's data policy applies. Prices you enter are estimates, and the monthly budget is measured from them. See [Providers and where your data goes](../guide/assistant.md#providers-and-where-your-data-goes).
-- The assistant, MCP, scheduled tasks, probes, the speed test, the debug capture, panel logs, panel resources and the Load view are in the VPS edition only. See [the list](../getting-started/install-edge.md#not-available-in-this-edition-yet).
+- The assistant, MCP, scheduled tasks, probes, the speed test, the debug capture, panel logs, panel resources and the Load view are in the VPS edition only, and so are node checks, TrustTunnel, the subscription host, system updates of the servers, own probes and the search for sites nearby. See [the list](../getting-started/install-edge.md#not-available-in-this-edition-yet).
 - The diagnosis is only as good as the counters. VLESS keeps no attempt counter, and the kernel AmneziaWG backend cannot tell a handshake initiation from an answer; where two causes look alike, `block_diagnosis` says so with low confidence. Agents before v0.1.81 do not count why handshakes fail or what a node's machine is short of: the panel says "not known".
 - Scheduled tasks follow the panel's fixed UTC offset and do not follow daylight-saving time: set the offset again when local time changes.

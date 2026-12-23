@@ -50,6 +50,8 @@ The apps are not in the apps list of **Subscriptions → User page**. The person
 
 **DNS tunnel.** The [DNS tunnel profile](dns-tunnel.md) is read by the Mistgate app for Windows only, since version 0.1.12; it has not been tried against a live server yet. No link, subscription format or page carries it; the app gets the server and the resolvers to send its queries to straight from the panel. The protocol is experimental.
 
+**Mist.** The [Mist profile](profiles.md) is read by the Mistgate app for Windows only, since version 0.1.11 and with panel v0.2.3 or newer. No link, subscription format or page carries it; the app gets the server straight from the panel. The protocol is experimental.
+
 *Device limit*
 
 ## Which apps send a device ID
