@@ -540,9 +540,9 @@ body:has(.cat-fab) #main:not(:has(.pw)) {
 body:has(.foot-bar, .pp-save.on, .sb-edf) .stale-corner {
   bottom: clamp(172px, 100dvh - 230px, 280px);
 }
-@media (width >= 45rem) {
+@media (width > 45rem) {
   body:has(.foot-bar, .pp-save.on, .sb-edf) .stale-corner {
-    bottom: 168px;
+    bottom: clamp(96px, 100dvh - 230px, 168px);
   }
 }
 

@@ -1316,8 +1316,9 @@ button.pv-c:focus-visible {
 .nd-lk:hover {
   color: var(--text);
 }
+/* .pf: the drawer is a .card too, and .pf .card says position: relative */
 @media (max-width: 1040px) {
-  .pv-dr {
+  .pf .pv-dr {
     position: sticky;
     inset-inline: auto;
     bottom: var(--over-fab, 8px);
@@ -1332,7 +1333,7 @@ button.pv-c:focus-visible {
   }
 }
 @media (max-width: 720px) {
-  .pv-dr {
+  .pf .pv-dr {
     bottom: var(--over-fab, 96px);
   }
 }
