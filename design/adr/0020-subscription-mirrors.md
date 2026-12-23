@@ -42,6 +42,8 @@ of the request, not by the agent's session.
 to the living panel. Its device key is a lasting secret, so a mirror never sees it. The client seals its sync with HPKE
 (RFC 9180, `crypto/hpke`) for a key of the panel, and the panel seals the answer with a key exported from the same context. The
 node passes bytes it can neither read nor forge.
+Each sealed answer names its panel in the inner header `Mistgate-Base`, the `base` that enrol gave: a hostile panel can name the key
+and the mirrors of another one as its own, and then the answer opens but is not its own.
 
 - The format is `internal/submirror/client.go`, and its bytes are frozen with test vectors made outside Go. Another format gets another
   path and another field of sync.

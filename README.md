@@ -219,7 +219,7 @@ Mistgate is written with AI coding agents. I review what they write and decide w
 | Several admins with roles | ❌ one admin | ? | ❌ | ✅ | ✅ | ? |
 | Health checks and alerts | ✅ client-eye checks, node doctor, reachability from a country | ✅ tunnel monitor (opt-in) | ✅ status, Prometheus | 🟡 partial | 🟡 partial | 🟡 status only |
 | Telegram bot | 🟡 alerts for admins, notices to people | ✅ | 🟡 partial | ✅ | ✅ | 🟡 third-party bot |
-| Built-in MCP server for AI agents | ✅ | ❌ | ❌ | ? | ? | ? |
+| Built-in MCP server for AI agents | ✅ | ✅ | ❌ | ? | ? | ? |
 
 ¹ Private memory of the whole panel group, idle, 0 to 200 users, no node attached, on a 1 vCPU / 1 GB test server (3x-ui includes its Xray core and fail2ban). Method, versions and limits: [Benchmarks](docs/en/reference/benchmarks.md). "?" means the project's own README and docs do not say. "❌" for another project means it says so itself, or its source code does not mention the feature (a code search on 2026-11-24). "native" means the protocol's own core runs on the node, not a reimplementation inside Xray or sing-box.
 

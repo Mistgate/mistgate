@@ -1,9 +1,9 @@
 ---
 title: 节点诊断
-description: 每个节点的 Agent 对自身主机运行 26 项检查。检查只读取内容，任何更改都是单独确认的步骤。
+description: 每个节点的 Agent 对自身主机运行 26 项检查（v0.2.3 为 25 项，不含节点解析器）。检查只读取内容，任何更改都是单独确认的步骤。
 ---
 
-每个节点 Agent 都会运行 26 项主机检查。这些检查只读取内容：`/proc` 和 `/sys` 下的文件、少量配置文件，以及只读命令（`systemctl list-*`、`nft list`、`timedatectl show`、`dmesg`、`journalctl -k`）。任何更改都必须通过另一个单独确认的步骤执行（见下文「修复」）。
+每个节点 Agent 都会运行 26 项主机检查（v0.2.3 为 25 项，不含节点解析器）。这些检查只读取内容：`/proc` 和 `/sys` 下的文件、少量配置文件，以及只读命令（`systemctl list-*`、`nft list`、`timedatectl show`、`dmesg`、`journalctl -k`）。任何更改都必须通过另一个单独确认的步骤执行（见下文「修复」）。
 
 ## 运行时间
 
@@ -52,7 +52,7 @@ description: 每个节点的 Agent 对自身主机运行 26 项检查。检查�
 
 ## 修复
 
-一共有 11 项修复。它们已编译进 Agent：面板只发送修复 ID，Agent 会检查参数（必须是节点正在运行的协议配置）。只有 `enable_security_updates` 和 `install_nftables` 会安装软件包，并且都需要所有者确认。修复不会删除数据。
+一共有 11 项修复（v0.2.3 为 10 项，没有“重启解析器”）。它们已编译进 Agent：面板只发送修复 ID，Agent 会检查参数（必须是节点正在运行的协议配置）。只有 `enable_security_updates` 和 `install_nftables` 会安装软件包，并且都需要所有者确认。修复不会删除数据。
 
 ```tour
 运行状况

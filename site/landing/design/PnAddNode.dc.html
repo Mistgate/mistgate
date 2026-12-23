@@ -247,7 +247,7 @@ class Component extends DCLogic {
     const f = !!p.embedded;
     this.state = { view: null, busy: false, ok: false, auth: 'key', help: false, where: false, addKey: true, stage: 0, chk: 8, copied: '', fill: f, cc: false, q: '', opt: false, v: f ? this.full() : this.blank() };
   }
-  full() { return { addr: '203.0.113.24', port: '22', name: 'se1', pub: 'se1.example.com', country: 'se', city: 'Стокгольм', prov: '', login: 'root', pw: 'correct-horse-battery' }; }
+  full() { return { addr: '203.0.113.24', port: '22', name: 'se1', pub: 'se1.example.com', country: 'se', city: (window.MG_LANG || 'RU') === 'RU' ? 'Стокгольм' : 'Stockholm', prov: '', login: 'root', pw: 'correct-horse-battery' }; }
   blank() { return { addr: '', port: '22', name: '', pub: '', country: '', city: '', prov: '', login: 'root', pw: '' }; }
   componentWillUnmount() { clearTimeout(this._t); clearInterval(this._i); clearTimeout(this._c); }
   renderVals() {
