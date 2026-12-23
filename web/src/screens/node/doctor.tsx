@@ -55,7 +55,7 @@ const families = ["server", "net", "mg"] as const;
 
 /** What needs attention: the title and its family, how bad it is, why, the node's own fact, and what can be done. */
 function IssueCard({ flow, nodeId, nodeName, item, stale }: { flow: FixFlow; nodeId: string; nodeName: string; item: DoctorItem; stale?: string }) {
-  const { t, can, accept, open, why, fact, command, steps, phase, canAccept, who, action, manual, fixKey } = useDoctorItem({ flow, nodeId, nodeName, item, stale });
+  const { t, accept, open, why, fact, command, steps, phase, canAccept, who, action, fixKey } = useDoctorItem({ flow, nodeId, nodeName, item, stale });
   const category = useCategory();
   // a repair that failed shakes the card once (the board's dr-shake); the toast says why
   const fails = flow.failures(fixKey);
@@ -110,7 +110,6 @@ function IssueCard({ flow, nodeId, nodeName, item, stale }: { flow: FixFlow; nod
         </div>
       )}
       {open && steps.length > 0 && <ManualSteps steps={steps} nodeId={nodeId} />}
-      {!can.run && !action && manual && <span className="text-xs text-muted">{t("hl.doctor.manual")}</span>}
     </section>
   );
 }

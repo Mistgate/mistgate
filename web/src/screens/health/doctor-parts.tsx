@@ -141,8 +141,6 @@ export function useDoctorItem({ flow, nodeId, nodeName, item, stale }: { flow: F
   const command = itemCommand(item);
   const fix = issue ? itemFix(item) : null;
   const steps = issue && !fix && !command ? manualSteps(item) : [];
-  // "by hand" where there are no steps to show; a resolver that asks the backup servers goes back by itself, its reason says so
-  const manual = steps.length === 0 && item.detailCode !== "node_resolver.fallback";
   const inbound = item.params.inbound_id ?? "";
   const target = fix && { ...fix, nodeId, nodeName, item, key: `${nodeId}/${item.id}/${inbound}`, profile: item.params.profile };
   const phase = target ? flow.phase(target.key) : "idle";
@@ -175,9 +173,10 @@ export function useDoctorItem({ flow, nodeId, nodeName, item, stale }: { flow: F
         <Icon name="chevronRight" size={12} className={cx("block flex-none transition-transform duration-200", open ? "-rotate-90" : "rotate-90")} />
       </Button>
     );
-  else if (issue && manual) action = <Chip>{t("hl.doctor.manual")}</Chip>;
+  // a resolver that asks the backup servers goes back by itself, and its reason says so
+  else if (issue && item.detailCode !== "node_resolver.fallback") action = <Chip>{t("hl.doctor.manual")}</Chip>;
 
-  return { t, fmt, can, accept, me, open, setOpen, kind, accepted, issue, why, fact, command, steps, phase, canAccept, who, action, manual, fixKey: target?.key ?? "", target };
+  return { t, fmt, can, accept, me, open, setOpen, kind, accepted, issue, why, fact, command, steps, phase, canAccept, who, action, fixKey: target?.key ?? "", target };
 }
 
 /** "Manual ▾" opened: each step in words, with the exact command to copy or the button to where it is done. */
