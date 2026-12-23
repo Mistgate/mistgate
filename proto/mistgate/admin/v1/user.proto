@@ -396,6 +396,9 @@ message Device {
   // The key works; it needs the new file. GetDeviceConfigs clears it. Always false for the other devices: an AmneziaWG key's
   // person sees this on their own page. Only GetUser fills it.
   bool dns_stale = 28;
+  // The same for a plain WireGuard key with the route "ru-direct": the list of Russian services in the file is not the one the panel has
+  // now. The key works. Only GetUser fills it.
+  bool route_stale = 29;
 }
 
 enum DeviceKind {
