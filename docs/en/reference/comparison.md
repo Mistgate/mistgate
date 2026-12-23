@@ -55,7 +55,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 | VMess, Trojan, Shadowsocks | no | yes | yes | yes | partial: Trojan and Shadowsocks; VMess not listed | yes | yes |
 | Hysteria2 | yes | yes | ? | yes | partial: in Xray JSON client configs only | yes | yes |
 | TUIC | no | yes (v5) | ? | partial: a sing-box core, in the source only | no (not in the source) | yes | yes |
-| WireGuard | yes: a `.conf` file or a QR code per device, issued by the owner | yes | ? | yes | partial: core-level setup only | yes | yes |
+| WireGuard | yes: a `.conf` file or a QR code per device, issued by the owner or a helper | yes | ? | yes | partial: core-level setup only | yes | yes |
 | AmneziaWG | yes: 2.0 and 3.1, a key per device | yes: 3.1 in userspace | ? | no (not in the source) | no (not in the source) | no (not in the source) | no (not in the source) |
 | MTProto (Telegram proxy) | experimental: Fake TLS, a key per person, for the Telegram app only | yes: a bundled `mtg` process, a FakeTLS secret per client | ? | yes (in the source) | no (not in the source) | yes: MTProxy FakeTLS and a web proxy | no (not in the source) |
 | TrustTunnel | experimental: a VPN over HTTPS, `tt://` keys for the official apps | no (not in the source) | ? | no (not in the source) | no (not in the source) | no (not in the source) | no (not in the source) |

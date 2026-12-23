@@ -9,7 +9,7 @@ meta:
 
 - **User.** A person who gets access. They have their own limits, their own app switches and their own choice of nodes.
 - **Group.** Decides which profiles a person gets, and on which nodes. One main group and any number of extra ones.
-- **Device.** One place in the limit: an app with a device ID, an AmneziaVPN key or a TrustTunnel key.
+- **Device.** One place in the limit: an app with a device ID, an AmneziaVPN key, a WireGuard key or a TrustTunnel key.
 
 A user is a person who gets access. Each user has one **main group** and can be in more groups as **extra groups**; the groups decide which profiles they get, and where. On top of that, every user has their own limits (traffic quota, term, device limit), their own app switches and their own choice of nodes.
 
@@ -234,7 +234,7 @@ Once a person has picked a DNS on their page (see **DNS choice on the page**), t
 
 A change waits for **Save** at the foot of the card ("Changes not saved"); **Cancel** drops it.
 
-The speed limits apply to Hysteria2, VLESS, TrustTunnel, Mist and the DNS tunnel. AmneziaWG and the Telegram proxy apply neither.
+The speed limits apply to Hysteria2, VLESS, TrustTunnel, Mist and the DNS tunnel. AmneziaWG, WireGuard and the Telegram proxy apply neither.
 
 - **Speed per person** is the total of the person's devices on **one node**. A person connected to two nodes at once can get up to twice the limit, because the nodes do not coordinate. This is the former single speed limit: before devices had keys of their own, all the apps shared one credential, so it was already a limit per person.
 - **Speed per device** caps each device.
@@ -268,7 +268,7 @@ A device is one place in the limit.
 
 - An app on the link that sends a device ID (HWID) is one device per ID. Which apps do: [Client apps](client-apps.md#which-apps-send-a-device-id).
 - All apps on the link that send no device ID share one place, **Apps without a device ID**.
-- Each AmneziaVPN key is one device.
+- Each AmneziaVPN or WireGuard key is one device.
 - The Telegram key is listed with the devices but is **not** one: it takes no place.
 - The TrustTunnel key is one device and takes a place, like an AmneziaVPN key.
 
@@ -283,7 +283,7 @@ A device is one place in the limit.
 
 What happens when the limit is full depends on the mode in **Subscriptions → Who gets what → Device limit for apps on the link**: **Only count**, **Limit** or **Strict**. See [Subscriptions](subscriptions/apps.md#device-limit-for-apps-on-the-link). In short: **Only count** refuses nobody, **Limit** refuses a new device over the limit, **Strict** also refuses apps without a device ID.
 
-- A link device that stays silent for 30 days gives its place to a new app with a device ID, when a place is needed. This happens in **Limit** and **Strict** only. An AmneziaVPN key is never replaced. The event "a new device took the place of one silent for 30 days" is written.
+- A link device that stays silent for 30 days gives its place to a new app with a device ID, when a place is needed. This happens in **Limit** and **Strict** only. An AmneziaVPN or WireGuard key is never replaced. The event "a new device took the place of one silent for 30 days" is written.
 - A key cannot be made when the limit is full, by you or by the person on their page. Raise the limit or delete a device the person no longer uses.
 - A device you delete is cleaned up from the database after 90 days. A blocked device is kept, so the block holds.
 - The refused app is told why: see [What the app shows when a device is refused](subscriptions/apps.md#what-the-app-shows-when-a-device-is-refused).

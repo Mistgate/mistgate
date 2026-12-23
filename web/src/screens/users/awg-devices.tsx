@@ -507,6 +507,9 @@ function ConfigsBody({ device, initial, onClose, onChanged, nodeName }: { device
   );
 }
 
+/** The button that asked for the code is gone once it shows: the focus goes to what came instead. */
+const takeFocus = (el: HTMLElement | null) => el?.focus();
+
 /**
  * What a plain WireGuard key gives: the .conf as a file and as a QR code, no vpn:// and no list of clients. A phone scans, so its QR code
  * comes first; anything else takes the file and may ask for the code. Each path of a node (IPv6, through another node) is a file of its own.
@@ -560,9 +563,9 @@ function WgKey({ device, configs, cfg, fresh, qrFailed, onQrFail, onPick, nodeNa
   const code =
     qr &&
     (qrFailed ? (
-      <p className="text-[13px] leading-5 text-muted">{t("awg.wg.qrTooLong")}</p>
+      <p ref={asked ? takeFocus : undefined} tabIndex={-1} className="text-[13px] leading-5 text-muted outline-none">{t("awg.wg.qrTooLong")}</p>
     ) : (
-      <div className="flex flex-col items-center gap-3 text-center">
+      <div ref={asked ? takeFocus : undefined} tabIndex={-1} className="flex flex-col items-center gap-3 text-center outline-none">
         <QrCode value={cfg.conf} label={t("awg.cfg.qrLabel")} size={264} onFail={onQrFail} />
         <p className="max-w-[320px] text-[13px] leading-5 text-pretty text-sec">{t("awg.wg.qrHint")}</p>
       </div>

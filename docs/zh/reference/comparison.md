@@ -41,7 +41,7 @@ description: Mistgate 与 3x-ui、Marzban、PasarGuard、Remnawave、Hiddify Man
 | VMess、Trojan、Shadowsocks | 否 | 是 | 是 | 是 | 部分：Trojan 和 Shadowsocks；未列出 VMess | 是 | 是 |
 | Hysteria2 | 是 | 是 | ? | 是 | 部分：仅在 Xray JSON 客户端配置中提供 | 是 | 是 |
 | TUIC | 否 | 是（v5） | ? | 部分：sing-box 内核，仅源代码中包含 | 否（源代码中没有） | 是 | 是 |
-| WireGuard | 是：每台设备一个 `.conf` 文件或二维码，由所有者发放 | 是 | ? | 是 | 部分：仅通过内核配置 | 是 | 是 |
+| WireGuard | 是：每台设备一个 `.conf` 文件或二维码，由所有者或助手发放 | 是 | ? | 是 | 部分：仅通过内核配置 | 是 | 是 |
 | AmneziaWG | 是：2.0 和 3.1，每台设备单独使用密钥 | 是：用户态的 3.1 | ? | 否（源代码中没有） | 否（源代码中没有） | 否（源代码中没有） | 否（源代码中没有） |
 | MTProto（Telegram 代理） | 实验性：Fake TLS，每位用户一个密钥，仅供 Telegram 应用使用 | 是：内置 `mtg` 进程，每个客户端一个 FakeTLS 密钥 | ? | 是（源代码中包含） | 否（源代码中没有） | 是：MTProxy FakeTLS 和网页代理 | 否（源代码中没有） |
 | TrustTunnel | 实验性：HTTPS 之上的 VPN，为官方应用提供 `tt://` 密钥 | 否（源代码中没有） | ? | 否（源代码中没有） | 否（源代码中没有） | 否（源代码中没有） | 否（源代码中没有） |

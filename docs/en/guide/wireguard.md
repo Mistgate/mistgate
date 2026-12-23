@@ -33,7 +33,7 @@ If the device can run an AmneziaWG app, take AmneziaWG.
 ## Make a profile
 
 1. In **Profiles** → **New profile** pick **A device with plain WireGuard**.
-2. Check the name and the port. The port is any free UDP port; the panel draws a random one.
+2. Check the name and the port. The port is any free UDP port; the panel draws a random one. **Egress** is where the traffic leaves the node: **Direct** or [WARP](warp.md).
 3. Pick the nodes and the groups, then create the profile.
 4. Issue a key: the last step shows the people of the groups with **Issue key** next to each name.
 
@@ -41,7 +41,6 @@ If the device can run an AmneziaWG app, take AmneziaWG.
 
 | Setting | Default | What it does |
 |:--|:--|:--|
-| **Exit** | Direct | **Direct** or [WARP](warp.md). |
 | **MTU** | 1280 | Written into the `.conf`. Below 1280 a config with an IPv6 route may not come up. |
 | **Persistent keepalive** | 25 s | One number of seconds. It keeps the connection open behind a home router. |
 | **Client networks** | the first free ones | Fixed once the profile is on a node or has a key: every issued file holds an address from them. |
@@ -54,13 +53,13 @@ WireGuard runs on the node with the same program as AmneziaWG, so the node's [ba
 
 ## Issue a key
 
-Open the person's card → **Devices** → **WireGuard keys** → **Add key**. The group is there when the person's group has a WireGuard profile.
+Open the person's card → **Devices** → **WireGuard keys** → **Add a key**. The group is there when the person's group has a WireGuard profile.
 
 - **Name**: up to 40 characters, for example "NAS at home".
 - **Device**: a router, NAS or TV box, a computer, a phone, or other. It decides what the next window puts first, the file or the QR code.
 - **Route**: everything through the VPN, or [Russian services direct](amneziawg.md#key-russian-services-direct). The second one has no QR code, because the list of networks does not fit into it, and no IPv6.
 
-One key is for one device. On two at once they disconnect each other. A key takes a place in the person's [device limit](users-and-groups.md).
+One key is for one device. On two at once they disconnect each other. A key takes a place in the person's [device limit](users-and-groups.md). The speed limits of the group and the person do not apply to it.
 
 > **Warning:** the file holds the device's private key. Send it only to its owner.
 
@@ -74,11 +73,11 @@ One key is for one device. On two at once they disconnect each other. A key take
 - **Linux**: copy the file to `/etc/wireguard/` and start it with `wg-quick`:
 
 ```sh
-sudo install -m 600 mist-de.conf /etc/wireguard/mist-de.conf
-sudo wg-quick up mist-de
+sudo install -m 600 mistgate-de.conf /etc/wireguard/mistgate-de.conf
+sudo wg-quick up mistgate-de
 ```
 
-The name of the file becomes the name of the connection, and WireGuard allows 15 characters. That is why the names are short: `mist-de.conf` for a node in Germany, `mist-de-ipv6.conf` for its IPv6 entry, `mist-de-via-nl.conf` for the path through an entry node in the Netherlands.
+The name of the file becomes the name of the connection, and WireGuard allows 15 characters. That is why the names are short: `mistgate-de.conf` for a node in Germany, `mistgat-de-ipv6.conf` for its IPv6 entry, `mistg-de-via-nl.conf` for the path through an entry node in the Netherlands.
 
 If the profile runs on several nodes, each node has its own file. They work as separate connections.
 
@@ -97,15 +96,16 @@ The key stays the same, and nothing changes in the panel.
 
 ## When a key needs a new file
 
-A `.conf` does not update itself. The panel marks the key when the file on the device is behind:
+A `.conf` does not update itself. The panel marks the key when the settings changed after you last took its file, all but the MTU and the keepalive:
 
 | What changed | Does the device still work |
 |:--|:--|
-| The port or the server's settings, or the node's address | No, until it gets the new file |
+| The port or the node's address | No, until it gets the new file |
 | The DNS | Yes, with the old DNS |
 | The list of Russian services | Yes, with the old list |
+| The MTU or the keepalive | Yes, with the old values. The panel does not mark the key |
 
-Open the key, download the file and put it on the device. The key inside is the same, so you do not need **Replace key**. Before you save a profile whose change breaks issued keys, the panel says how many stop working and whose they are.
+Open the key, download the file and put it on the device. The key inside is the same, so you do not need **Replace key**. The mark goes away as soon as you open the key: the panel does not know whether the file reached the device. Before you save a profile whose change breaks issued keys, the panel says how many stop working and whose they are.
 
 **Replace key** makes a new key pair. The old key stops working at once. Use it when the file got into the wrong hands.
 

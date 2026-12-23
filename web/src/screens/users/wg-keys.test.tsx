@@ -233,6 +233,8 @@ describe("the window of a WireGuard key", () => {
     expect(order()).toEqual(["file"]);
     await click(button(en["up.tt.qr"], dialog()));
     expect(order()).toEqual(["file", "qr"]);
+    expect(document.activeElement!.querySelector("[data-testid=qr]")).not.toBeNull(); // the button is gone, the focus is not
+    expect(dialog().contains(document.activeElement)).toBe(true);
   });
 
   it("has no QR code around the Russian services, and says why", async () => {
