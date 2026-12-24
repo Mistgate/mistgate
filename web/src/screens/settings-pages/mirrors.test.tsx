@@ -340,6 +340,7 @@ describe("a new mirror", () => {
     expect(button(w("checkAgain"), dialog())).toBeTruthy();
     await press("anyway");
     expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled(); // the warnings come first
+    expect(document.activeElement?.textContent).toContain(w("before")); // and have the focus of the button that is gone
     expect([...dialog()!.querySelectorAll(".mr-q li")].map((li) => li.textContent)).toEqual([w("warn.reads"), w("warn.port"), w("warn.strangers")]);
     await press("turnOn");
     expect(subMirror.setSubscriptionMirror).toHaveBeenCalledWith({ nodeId: "nod_msk1", name: "m1.example.net", skipDns: true });
@@ -391,11 +392,21 @@ describe("a new mirror", () => {
     expect(button(w("turnOn"), dialog())).toBeTruthy();
   });
 
-  it("a double click or a held Enter on 'Check' does not turn the mirror on", async () => {
+  it("a held Enter presses once, however late the key begins to repeat", async () => {
+    await checked();
+    const press = (repeat: boolean) => {
+      const e = new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true });
+      dialog()!.querySelector("input.mono")!.dispatchEvent(e);
+      return e.defaultPrevented; // then the browser sends no form and presses no button
+    };
+    expect([press(true), press(false)]).toEqual([true, false]);
+  });
+
+  it("a double click on 'Check' does not turn the mirror on", async () => {
     await checked();
     const enter = () => act(async () => dialog()!.querySelector("form")!.requestSubmit());
     for (let i = 0; i < 4; i++) {
-      ahead += 400; // a key repeats sooner than this
+      ahead += 400;
       await enter();
     }
     await settle();

@@ -372,6 +372,9 @@
 .sx .an-f.err small:not(.e) {
   color: var(--muted);
 }
+.sx .mr-b:focus {
+  outline: none;
+}
 .sx .mr-b {
   display: flex;
   flex-direction: column;

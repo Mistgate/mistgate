@@ -297,6 +297,9 @@ func (r rpc) SetSubscriptionMirror(ctx context.Context, req *connect.Request[sub
 				"found", strings.Join(found, ","), "expected", strings.Join(expected, ","))
 		}
 	}
+	if n, err = r.node(ctx, n.ID); err != nil { // the checks take seconds, and the journal names what this save changes
+		return nil, err
+	}
 	switch err := r.c.Store.SetSubMirror(ctx, n.ID, name, r.c.Now()); {
 	case errors.Is(err, store.ErrConflict):
 		return nil, nameTaken()
