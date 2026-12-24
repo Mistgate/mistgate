@@ -329,6 +329,9 @@ describe("a new mirror", () => {
     expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled();
     expect(dialog()!.querySelector("[role=alert]")).toBeNull();
     expect(button(w("turnOn"), dialog())).toBeTruthy();
+    list(mirror("msk1", null, { name: "m1.example.net" })); // another owner did it: this window has saved nothing
+    await poll();
+    expect(dialog()).toBeTruthy();
   });
 
   it("a name that leads elsewhere: both addresses, the records to copy, and a way past it with the warnings", async () => {
@@ -583,6 +586,23 @@ describe("another name", () => {
     expect(subMirror.setSubscriptionMirror).toHaveBeenCalledWith({ nodeId: "nod_de1", name: "m2.example.net", skipDns: false });
   });
 
+  it("stays open when the old name is typed again after a check", async () => {
+    checks({ dnsMatches: false, dnsFound: [] });
+    list(mirror("de1"));
+    await mount();
+    await menu("rename");
+    await type("de12.example.net");
+    await press("check");
+    await type("de1.example.net");
+    await settle();
+    expect(said()).toContain(w("renameTitle"));
+    await type("not a name");
+    await press("check");
+    await type("de1.example.net");
+    await settle();
+    expect(said()).toContain(w("renameTitle"));
+  });
+
   it("goes past DNS by 'Change anyway'", async () => {
     checks({ dnsMatches: false, dnsFound: [] });
     list(mirror("de1"));
@@ -613,6 +633,19 @@ describe("turning off", () => {
     expect(dialog()).toBeNull();
     expect(document.body.textContent).toContain(w("off.done"));
     expect(document.activeElement?.textContent).toBe(w("title"));
+  });
+
+  it("a slow answer does not close the window that was opened meanwhile", async () => {
+    const answer = later(subMirror.removeSubscriptionMirror);
+    list(mirror("de1"));
+    await mount();
+    await menu("turnOff");
+    await press("turnOff");
+    list();
+    await poll();
+    await click(button(w("add"), card()));
+    await answer({});
+    expect(said()).toContain(w("new"));
   });
 
   it("a node out of touch keeps the mirror answering, and a closed step-up changes nothing", async () => {
