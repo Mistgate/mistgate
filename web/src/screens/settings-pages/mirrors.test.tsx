@@ -340,6 +340,7 @@ describe("a new mirror", () => {
     expect(button(w("checkAgain"), dialog())).toBeTruthy();
     await press("anyway");
     expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled(); // the warnings come first
+    expect(document.activeElement?.textContent).toContain(w("before")); // and have the focus of the button that is gone
     expect([...dialog()!.querySelectorAll(".mr-q li")].map((li) => li.textContent)).toEqual([w("warn.reads"), w("warn.port"), w("warn.strangers")]);
     await press("turnOn");
     expect(subMirror.setSubscriptionMirror).toHaveBeenCalledWith({ nodeId: "nod_msk1", name: "m1.example.net", skipDns: true });

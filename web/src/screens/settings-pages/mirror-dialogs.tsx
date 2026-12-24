@@ -35,6 +35,8 @@ const justAfter = (at: number) => moment() - at < 500;
 
 /** The last line of a window, brought into view: on a phone the window is longer than the screen, and the buttons would hide it. */
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
+/** The warnings that "anyway" brings up take the focus: the button that had it is gone. */
+const takeFocus = (el: HTMLElement | null) => el?.focus();
 const Failure = ({ children }: { children: ReactNode }) => (
   <p ref={intoView} className="mr-m bad" role="alert"><i className="rw-gl bad" aria-hidden /><span>{children}</span></p>
 );
@@ -291,7 +293,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
         )}
 
         {ready && (
-          <div className="mr-b">
+          <div className="mr-b" ref={force ? takeFocus : undefined} tabIndex={-1}>
             <b className="mr-bt">{t(mirror ? "set.domains.mirror.beforeRename" : "set.domains.mirror.before")}</b>
             <ul className="mr-q">
               {warnings.map(([d, words]) => (
