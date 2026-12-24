@@ -589,6 +589,43 @@
   color: var(--muted);
 }
 
+/* what failed: over the words under the card, so that it never covers a button however long it is; with no card, a row of the window */
+.snd-tw {
+  position: relative;
+  z-index: 8;
+}
+.snd-t {
+  position: absolute;
+  inset: 8px 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+  padding-inline: 16px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-toast);
+  font-size: 14px;
+  line-height: 20px;
+  scroll-margin: 12px;
+  animation: mg-up 0.3s var(--e) both;
+}
+.snd-t > i {
+  flex: none;
+  color: var(--danger-text);
+}
+.snd-t > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-stage="bad"] ~ .snd-tw > .snd-t {
+  position: relative;
+  inset: auto;
+  margin: -16px 0 -8px;
+}
+
 .snd-f {
   display: flex;
   flex: none;
@@ -655,6 +692,15 @@
   }
 }
 
+@media (width >= 45rem) {
+  /* one line: a long group gives way, so no dot is left at the end of a line */
+  .snd-hero ul {
+    flex-wrap: nowrap;
+  }
+  .snd-hero li:not(:first-child) {
+    flex: none;
+  }
+}
 @media (width < 45rem) {
   /* a question under a row comes up above the dock and the chat button */
   .snd-q {
@@ -710,5 +756,9 @@
   }
   .snd-how summary {
     height: 44px;
+  }
+  /* two lines of what failed would leave half of this one in sight */
+  .snd-tw:not(:empty) ~ .snd-how:not([open]) {
+    visibility: hidden;
   }
 }

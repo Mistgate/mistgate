@@ -30,9 +30,9 @@ const wire = { change: PagePasswordAction.CHANGE, remove: PagePasswordAction.REM
  * Changes, removes or brings back the page password of one person. The password is computed from the link and a small number the panel
  * keeps, so the update carries none back: after it the new one is read (GetSubscriptionLink, never cached) and put on every screen that
  * shows it; when only that reading fails, the change is made and the old password is not shown any more. After a failed update both are read
- * again: its answer may have been lost after the change. Every list of people is refreshed.
+ * again: its answer may have been lost after the change. Every list of people is refreshed. `onFail` says why it failed in place of the toast.
  */
-export function usePagePasswordAction(userId: string) {
+export function usePagePasswordAction(userId: string, onFail?: (message: string) => void) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
@@ -52,7 +52,7 @@ export function usePagePasswordAction(userId: string) {
       void qc.invalidateQueries({ queryKey: ["users"] });
     },
     onError: (e, _action, had) => {
-      toast.error(errorText(e, t));
+      (onFail ?? toast.error)(errorText(e, t));
       void qc.invalidateQueries({ queryKey: ["users"], predicate: (q) => q.queryKey[1] !== "link" });
       return putLink(qc, userId, undefined, { gone: had });
     },
@@ -63,8 +63,8 @@ export function usePagePasswordAction(userId: string) {
  * The password block's state: what it asks, whether the password is shown, and what was just done to it. It is apart from the block because the
  * send window draws the question itself, in the place of its QR.
  */
-export function usePagePassword(userId: string, { revealed = false, onDone }: { revealed?: boolean; onDone?: () => void } = {}) {
-  const run = usePagePasswordAction(userId);
+export function usePagePassword(userId: string, { revealed = false, onStart, onDone, onFail }: { revealed?: boolean; onStart?: () => void; onDone?: () => void; onFail?: (message: string) => void } = {}) {
+  const run = usePagePasswordAction(userId, onFail);
   const [shown, setShown] = useState(revealed);
   const [ask, setAsk] = useState<"change" | "remove" | null>(null);
   const [fresh, setFresh] = useState<"change" | "restore" | null>(null);
@@ -73,13 +73,14 @@ export function usePagePassword(userId: string, { revealed = false, onDone }: { 
   async function act(a: PwAction) {
     block.current?.focus(); // the buttons go while it changes
     setAsk(null);
+    onStart?.();
     try {
       await run.mutateAsync(a);
       setFresh(a === "remove" ? null : a);
       setShown(a !== "remove");
       onDone?.();
     } catch {
-      // the toast of the mutation says why; the block shows what is read after it
+      // the mutation says why; the block shows what is read after it
     }
   }
   return { block, menu, busy: run.isPending, shown, setShown, ask, setAsk, fresh, setFresh, act };

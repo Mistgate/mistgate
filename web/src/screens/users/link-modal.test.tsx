@@ -60,8 +60,8 @@ async function mount(props: { initialUrl?: string; initialPassword?: string; amn
   root = createRoot(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const target: LinkTarget = { id: "usr_1", name: "carol", happ: true, amnezia, ...over };
-  const render = async (more?: Partial<LinkTarget>) => {
-    await act(async () => root!.render(<QueryClientProvider client={qc}><ToastProvider>{card && <Card />}<LinkModal target={{ ...target, ...more }} onClose={onClose} {...rest} /></ToastProvider></QueryClientProvider>));
+  const render = async (more?: Partial<LinkTarget> | null) => {
+    await act(async () => root!.render(<QueryClientProvider client={qc}><ToastProvider>{card && <Card />}<LinkModal target={more === null ? null : { ...target, ...more }} onClose={onClose} {...rest} /></ToastProvider></QueryClientProvider>));
     for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
   };
   await render();
@@ -660,5 +660,100 @@ describe("a replacement that failed", () => {
     const go = document.querySelector<HTMLAnchorElement>("a[href='/settings/$section']")!;
     expect(go.textContent).toBe("Open settings");
     expect(go.dataset.params).toBe(JSON.stringify({ section: "domains" }));
+  });
+});
+
+describe("where a failure is said", () => {
+  const refused = () => new ConnectError("no such right", Code.PermissionDenied);
+  const words = "You do not have permission to do this";
+  const inWindow = () => document.querySelector("[role=dialog] .snd-t[role=alert]");
+  const toasts = () => document.querySelector("[data-toast-viewport]")?.textContent ?? "";
+  /** The panel refuses to replace the link; the old one is still read. */
+  const refuse = () => getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? Promise.reject(refused()) : Promise.resolve({ url, pagePassword: "old1-old2" })));
+  const replace = async () => {
+    await click(button("New link"));
+    await click(inQuestion("Replace"));
+    await settle();
+  };
+
+  it("in the window, not behind it: a replacement and a change of the password begun there", async () => {
+    refuse();
+    updateUser.mockRejectedValue(refused());
+    await mount();
+    await replace();
+    expect(inWindow()?.textContent).toContain(words);
+    expect(toasts()).not.toContain(words);
+    // apart from the card with the main button, which works meanwhile
+    expect(document.querySelector(".snd-p")!.contains(inWindow())).toBe(false);
+    expect(stage()).toBe("qr");
+    await click(inWindow()!.querySelector("[aria-label=Close]"));
+    expect(inWindow()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=dialog]")!.contains(document.activeElement)).toBe(true);
+
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
+    await settle();
+    expect(inWindow()?.textContent).toContain(words);
+    expect(toasts()).not.toContain(words);
+    // the next attempt takes it off at once
+    updateUser.mockReturnValue(new Promise(() => {}));
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
+    expect(inWindow()).toBeNull();
+  });
+
+  it("goes when a link is replaced after all", async () => {
+    refuse();
+    await mount();
+    await replace();
+    expect(inWindow()).not.toBeNull();
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => Promise.resolve({ url: req.rotate ? `${url}2` : url, pagePassword: "new1-new2" }));
+    await replace();
+    expect(inWindow()).toBeNull();
+    expect(text()).toContain("Link replaced");
+  });
+
+  it("stays when the window turns to the error, and goes by itself in 8 s", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    await mount();
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => Promise.reject(req.rotate ? refused() : new ConnectError("gone", Code.Unavailable)));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await replace();
+      expect(stage()).toBe("bad");
+      expect(button("Try again")).toBeDefined();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
+      expect(inWindow()?.textContent).toContain(words);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)));
+      expect(inWindow()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("by a toast when the window was closed before the answer", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    const render = await mount();
+    let refuseNow: (e: Error) => void = () => {};
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? new Promise((_, no) => (refuseNow = no)) : Promise.resolve({ url, pagePassword: "old1-old2" })));
+    await replace();
+    await render(null);
+    await act(async () => refuseNow(refused()));
+    await settle();
+    expect(toasts()).toContain(words);
+    expect(inWindow()).toBeNull();
+  });
+
+  it("by a toast for a change begun on the person's card", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    updateUser.mockRejectedValue(refused());
+    await mount({ card: true });
+    const card = document.querySelector("[data-card]")!;
+    await pwMenu("Change password", card);
+    await click([...card.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Change"));
+    await settle();
+    expect(toasts()).toContain(words);
+    expect(inWindow()).toBeNull();
   });
 });

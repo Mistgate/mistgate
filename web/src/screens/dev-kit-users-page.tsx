@@ -45,7 +45,7 @@ import { ShellLayout } from "./shell";
 // group-edit (the edit window of a group; -lose: the panel says who loses a profile, -lose-wg: a plain WireGuard one, -held: it refuses a node the owner holds back) |
 // person-new | person-name (a name typed) | person-done | person-done-pw (with a page password) | person-done-warn (gets nothing yet) | person-done-long (long names) |
 // send (the send window over alice's open row) | send-plain (bob: the password was removed) | send-off (the instance asks for none) | send-warn | send-long | send-keys (AmneziaVPN keys only) |
-// send-na (no address for the subscriptions) | send-err (the panel does not answer) | send-run (a replacement that never ends) | send-lost (a replacement and every reading after it fail) |
+// send-na (no address for the subscriptions) | send-err (the panel does not answer) | send-run (a replacement that never ends) | send-lost (a replacement and every reading after it fail) | send-refused (the panel answers a replacement with an error) |
 // pw-states (the password block in all its states, on a sheet).
 // ui: pw-menu | pw-show | pw-change | pw-remove | pw-changed | pw-restored | link-ask ("New link" pressed) | link-new (and answered with yes) | link-qr ("QR code" of "Done").
 // Made-up data of the board: alice, bob, carol, dave, erin, frank, grace, heidi, ivan, judy; the groups family and friends; the nodes de1,
@@ -196,6 +196,7 @@ function fakeCalls(state: string, count: number) {
       if (state === "send-run") return new Promise(() => {});
       links++;
       if (state === "send-lost") throw down();
+      if (state === "send-refused") throw new ConnectError("refused", Code.Internal);
       pwState.gen.set(n, (pwState.gen.get(n) ?? 0) + 1);
     }
     return { url: `https://sub.example.com/s/${n}-${["7f3k9q", "x2m8vd", "p5t1hc"][links % 3]}`, pagePassword: pwOf(n) };
@@ -269,7 +270,7 @@ export const demoOf: Record<string, UsersDemo> = {
   "group-new": { newGroup: true },
   "person-new": { creating: true },
   "person-name": { creating: true, name: "carol" },
-  ...Object.fromEntries(["warn", "long", "keys", "na", "err", "run", "lost"].map((s) => [`send-${s}`, { open: "usr_alice", send: "usr_alice" }])),
+  ...Object.fromEntries(["warn", "long", "keys", "na", "err", "run", "lost", "refused"].map((s) => [`send-${s}`, { open: "usr_alice", send: "usr_alice" }])),
   "person-done": { creating: true, done: madeUp({}, "") },
   "person-done-pw": { creating: true, done: madeUp() },
   "person-done-warn": { creating: true, done: madeUp({ accessHapp: false }) },
@@ -452,6 +453,8 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "users-send-run", state: "send-run", title: "The link is being replaced", w: 1440, h: 860, params: "&ui=link-new" },
   { id: "users-send-new", state: "send", title: "The link just replaced", w: 1440, h: 860, params: "&ui=link-new" },
   { id: "users-send-lost", state: "send-lost", title: "A replacement with no answer, and the link cannot be read: it may have changed", w: 1440, h: 860, params: "&ui=link-new" },
+  { id: "users-send-refused", state: "send-refused", title: "The panel refused a replacement: said in the window", w: 1440, h: 860, params: "&ui=link-new" },
+  { id: "users-send-refused-phone", state: "send-refused", title: "The same on a phone", w: 390, h: 844, params: "&ui=link-new" },
   { id: "users-send-na", state: "send-na", title: "No address for the subscriptions yet", w: 1440, h: 860 },
   { id: "users-send-err", state: "send-err", title: "The panel does not answer", w: 1440, h: 860 },
   { id: "users-send-warn", state: "send-warn", title: "A person who gets nothing yet", w: 1440, h: 900 },

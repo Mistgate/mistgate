@@ -128,7 +128,27 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
   const [askLink, setAskLink] = useState(false);
   const [replaced, setReplaced] = useState(false);
   const [copies, setCopies] = useState(0);
-  const pw = usePagePassword(target.id, { revealed: true, onDone: () => setReplaced(false) });
+  // what failed is said in the window (the toast is behind its scrim), or by the toast when the window was closed meanwhile
+  const [trouble, setTrouble] = useState<{ text: string; n: number } | null>(null);
+  const troubleBox = useRef<HTMLDivElement>(null);
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = open;
+    return () => void (onScreen.current = false);
+  }, [open]);
+  useEffect(() => {
+    if (!trouble) return;
+    troubleBox.current?.scrollIntoView?.({ block: "nearest" });
+    const id = window.setTimeout(() => setTrouble(null), 8000); // as long as an error toast
+    return () => window.clearTimeout(id);
+  }, [trouble]);
+  const say = (text: string) => (onScreen.current ? setTrouble((was) => ({ text, n: (was?.n ?? 0) + 1 })) : toast.error(text));
+  const pw = usePagePassword(target.id, {
+    revealed: true,
+    onStart: () => setTrouble(null),
+    onDone: () => setReplaced(false),
+    onFail: say,
+  });
 
   const { url, password, hasPassword, removed, ready, replacing, unsure, error, retry } = usePersonLink(target.id, { pageOpen: target.pageOpen, known });
   const rotate = useMutation({
@@ -144,7 +164,7 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
       setReplaced(true);
     },
     onError: (e) => {
-      toast.error(noAnswer(e) ? t("users.swNoAnswer") : errorText(e, t));
+      say(noAnswer(e) ? t("users.swNoAnswer") : errorText(e, t));
       return putLink(qc, target.id, undefined, { unsure: true });
     },
   });
@@ -156,6 +176,7 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
     newLink.current?.focus();
     setAskLink(false);
     setReplaced(false);
+    setTrouble(null);
     pw.setFresh(null); // the password changes with the link
     rotate.mutate();
   }
@@ -348,11 +369,24 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
                 )}
               </div>
             </div>
-            <p role="status" className={cx("snd-n", replaced && "ok")}>
-              {replaced && <G d={P.check} size={16} stroke={2} />}
-              <span>{done ? why || t("users.doneNote") : t(replaced ? "users.sendDone" : hasPassword ? "users.sendNotePw" : "users.sendNote")}</span>
-            </p>
           </>
+        )}
+        <div className="snd-tw">
+          {trouble && (
+            <div key={trouble.n} ref={troubleBox} role="alert" className="snd-t">
+              <i aria-hidden>{glyph(D.bad)}</i>
+              <span>{trouble.text}</span>
+              <IconButton variant="flat" aria-label={t("common.close")} onClick={() => setTrouble(null)}>
+                {glyph(P.x, 14)}
+              </IconButton>
+            </div>
+          )}
+        </div>
+        {!bad && (
+          <p role="status" className={cx("snd-n", replaced && "ok")}>
+            {replaced && <G d={P.check} size={16} stroke={2} />}
+            <span>{done ? why || t("users.doneNote") : t(replaced ? "users.sendDone" : hasPassword ? "users.sendNotePw" : "users.sendNote")}</span>
+          </p>
         )}
         {!done && !bad && (
           <details className="snd-how">

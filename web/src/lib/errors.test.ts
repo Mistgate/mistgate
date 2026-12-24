@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
-import { Code, ConnectError } from "@connectrpc/connect";
-import { describe, expect, it } from "vitest";
+import { Code, ConnectError, createClient } from "@connectrpc/connect";
+import { createConnectTransport } from "@connectrpc/connect-web";
+import { describe, expect, it, vi } from "vitest";
+import { UserService } from "@/gen/mistgate/admin/v1/user_pb";
 import { dictionaries as dict, fill, langs, type Lang, type T } from "@/i18n";
 import { en } from "@/i18n/en";
 import { ru } from "@/i18n/ru";
@@ -150,6 +152,34 @@ describe("the panel's refusal codes", () => {
     expect(errorText(ConnectError.from(new Error("boom")), tOf("en"))).toBe(en["err.generic"]);
     expect([Code.Unavailable, Code.DeadlineExceeded, Code.Internal, Code.PermissionDenied].map((c) => noAnswer(new ConnectError("x", c)))).toEqual([true, true, false, false]);
     expect(noAnswer(new ConnectError("sub_address_missing", Code.Unavailable))).toBe(false);
+  });
+
+  // through the transport the admin uses: only a request that got no answer is one
+  it("tell a lost connection from an error of the panel and from a slow answer", async () => {
+    let answer: () => Promise<Response>;
+    const client = createClient(UserService, createConnectTransport({ baseUrl: "https://panel.example.com", fetch: () => answer() }));
+    const text = async () => errorText(await client.getSubscriptionLink({ userId: "usr_1" }).then(() => null, (e: unknown) => e), tOf("en"));
+    const refuse = (status: number, code: string, message: string) => async () => new Response(JSON.stringify({ code, message }), { status, headers: { "content-type": "application/json" } });
+
+    answer = async () => Promise.reject(new TypeError("Failed to fetch"));
+    expect(await text()).toBe(en["err.network"]);
+    answer = refuse(500, "internal", "rotate token");
+    expect(await text()).toBe(en["err.generic"]);
+    answer = refuse(500, "unknown", "boom");
+    expect(await text()).toBe(en["err.generic"]);
+    answer = refuse(400, "failed_precondition", "page_password_removed");
+    expect(await text()).toBe(en["err.page_password_removed"]);
+
+    vi.useFakeTimers();
+    try {
+      const ok = async () => new Response(JSON.stringify({ url: "https://sub.example.com/s/x" }), { status: 200, headers: { "content-type": "application/json" } });
+      answer = () => new Promise((r) => setTimeout(() => void ok().then(r), 600_000));
+      const slow = client.getSubscriptionLink({ userId: "usr_1" });
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect((await slow).url).toBe("https://sub.example.com/s/x");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leave a code they do not know as the server wrote it, as before", () => {

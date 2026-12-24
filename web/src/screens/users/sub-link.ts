@@ -47,7 +47,9 @@ export const secretGc = 1000;
 /**
  * The link and the password of a person as every screen shows them. While a change is under way the old ones are not given ("" for both,
  * or for the password when only it changes): the panel may have replaced them before its answer comes. `ready` is false then, and while
- * they are being read. `replacing`: a new link is on its way; `error`: why there is no link to show; `unsure`: see SubLink. When `pageOpen` (their password was removed) turns, another admin may have removed or brought back the password: what is shown is taken off and read again. `hasPassword` keeps its value, so the words around it do not jump.
+ * they are being read. `replacing`: a new link is on its way; `error`: why there is no link to show; `unsure`: see SubLink. When `pageOpen`
+ * (their password was removed) turns, another admin may have removed or brought back the password: what is shown is taken off and read
+ * again. `hasPassword` keeps its value, so the words around it do not jump.
  */
 export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { known?: SubLink; pageOpen?: boolean; enabled?: boolean; retry?: false } = {}) {
   const q = useQuery({ ...linkQuery(userId, known), ...opts });
@@ -62,10 +64,12 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
     if (!known || pageOpen === !!known.password) void putLink(qc, userId); // after a change made here the two agree
   }, [qc, userId, pageOpen]);
   const now = q.data ?? { url: "", password: "" };
-  // the next reading (one every 10 s) clears the error of a query with no data: the reason stays until there is a link or "Try again"
-  const [failed, setFailed] = useState<Error | null>(null);
-  const [retrying, setRetrying] = useState(false);
-  if (now.url ? failed : q.error && q.error !== failed) setFailed(now.url ? null : q.error);
+  // the next reading (one every 10 s) clears the error of a query with no data: the reason stays until there is a link or "Try again".
+  // Both are of one person: the same screen may get another one
+  const [failed, setFailed] = useState<{ userId: string; error: Error | null }>({ userId, error: null });
+  const [retrying, setRetrying] = useState("");
+  const error = now.url ? null : (q.error ?? (failed.userId === userId ? failed.error : null));
+  if (failed.userId !== userId || failed.error !== error) setFailed({ userId, error });
   return {
     url: replacing ? "" : now.url,
     password: changing ? "" : now.password,
@@ -74,10 +78,10 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
     replacing,
     unsure: !!now.unsure,
     ready: !changing && !!now.url,
-    error: !changing && !retrying && !now.url ? failed : null,
+    error: !changing && retrying !== userId ? error : null,
     retry: () => {
-      setRetrying(true);
-      void q.refetch().finally(() => setRetrying(false));
+      setRetrying(userId);
+      void q.refetch().finally(() => setRetrying((of) => (of === userId ? "" : of)));
     },
   };
 }
