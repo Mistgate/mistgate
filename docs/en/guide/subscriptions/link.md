@@ -75,7 +75,15 @@ When **Automatic server choice**, a card under the rules of **Who gets what**, i
 
 The Xray `Auto` config holds every server and sends traffic through a `leastPing` balancer fed by Xray's observatory: each new connection takes the server that answered fastest at the last check, the first server until the first check is in. Unlike Mihomo's `url-test`, it has no tolerance, so when two servers answer about as fast, new connections may move between them after a check.
 
-**Planned:** subscription mirrors.
+*Mirror address*
+
+## Subscription mirrors
+
+A mirror is a node that answers subscription requests instead of the panel when the panel’s address is blocked or the panel is down. Turn it on in advance: **Settings → Domains → Subscription mirrors**. A mirror needs a name of its own, such as `m1.example.net`, with a DNS record that points at the node. It answers on TCP port 443. There can be up to 8 mirrors.
+
+While the panel is reachable, the node passes the request on to it, and the answer is always fresh. When it is not, the node serves the last list the same device received, if it is no more than 14 days old. A new device gets a list only once the panel answers again. The subscription page needs a working panel too.
+
+Apps added by link do not switch to a mirror by themselves. Give the person a second link: it is on their page in the panel. Whoever controls the node’s server can read the subscriptions that pass through it and the password typed on the subscription page.
 
 *Profile and format*
 

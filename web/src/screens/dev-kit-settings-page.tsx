@@ -9,23 +9,26 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { BundleStatus } from "@/gen/mistgate/admin/v1/update_pb";
-import { isLang, setLang, useLang } from "@/i18n";
-import { instance as instanceApi, ops as opsApi, updates as updatesApi, auth as authApi, backups as backupsApi, warpReach as warpReachApi } from "@/lib/api";
+import { SubscriptionHostState } from "@/gen/mistgate/subhost/v1/subhost_pb";
+import { isLang, setLang, useLang, useT } from "@/i18n";
+import { instance as instanceApi, ops as opsApi, updates as updatesApi, auth as authApi, backups as backupsApi, warpReach as warpReachApi, subHost as subHostApi, subMirror as subMirrorApi } from "@/lib/api";
 import { sanitizeLogo } from "@/lib/brand";
 import { setEffectsEnabled } from "@/lib/effects";
 import { instanceQuery } from "@/lib/instance";
 import { awaitingQuery } from "@/lib/integrations";
 import { checksQuery } from "@/lib/health";
 import { defaultLogFilter, logSettingsQuery, logsQuery, metricsQuery, retentionQuery } from "@/lib/ops";
-import { nodesQuery, overviewQuery, userCountQuery } from "@/lib/queries";
+import { mirrorsQuery, nodesQuery, overviewQuery, userCountQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { updatesQuery } from "@/lib/updates";
 import { warpReachQuery } from "@/lib/warpreach";
+import { mirrorCheck, mirrorList, mirrorNodeRows, mirrorsDemo } from "@/screens/dev-kit-mirrors";
 import { NODES, NOW, nodeRows, checksOf } from "@/screens/dev-kit-profiles-data";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { SettingsFrame, SettingsTab, isPage, type PageId } from "@/screens/settings";
 import { AuditPage, type AuditDemo } from "@/screens/settings-pages/audit";
+import { DomainsPage } from "@/screens/settings-pages/domains";
 import { BackupsPage, backupsKey, settingsKey as backupSettingsKey, type BackupsDemo } from "@/screens/settings-pages/backups";
 import { securityQuery } from "@/screens/settings-pages/cloudflare";
 import { InterfacePage, type InterfaceDemo } from "@/screens/settings-pages/interface";
@@ -47,7 +50,8 @@ import { ShellLayout } from "./shell";
 // The tab is the board's id: if (Interface), sys (System), sec (Security), ses (Sessions), aud (Audit), adm (Admins), dom (Domains), bk (Backups).
 // The state is the tab's own. Interface: load | err | big | bad | busy | new | dirty | saving | saved. System: load | err | hot | none (a panel that
 // is not Linux) | nologs (a Cloudflare panel) | token (the metrics window) | made (the new token) | warp-own | warp-off | warp-full | warp-bad |
-// warp-many | warp-typed | warp-refused | warp-busy | warp-load | warp-err (the card of the sites WARP is checked against; the built-in list otherwise). Admins: load | err. Domains: load | err | nosub.
+// warp-many | warp-typed | warp-refused | warp-busy | warp-load | warp-err (the card of the sites WARP is checked against; the built-in list otherwise). Admins: load | err. Domains: load | err | nosub, and the subscription mirrors: mr-…
+// (dev-kit-mirrors.ts: mr-empty | mr-full | mr-states | mr-loading | mr-fail for the card, mr-form | mr-dns | mr-ok | mr-rename | mr-off … for the windows).
 // Part B adds its states in `partB` below (Security: lock | nosec, Sessions: one, Audit: none, Backups: none | fail | r2bad, and the windows).
 // Made-up data: a panel called owner, the documentation addresses, nodes de1 … spb1.
 
@@ -166,6 +170,9 @@ const reachDemo = (state: string): ReachDemo | undefined => {
   return undefined;
 };
 
+/** GetSubscriptionHost of a panel whose subscriptions are not on a node. */
+const noHost = { state: SubscriptionHostState.OFF, domain: "", nodeId: "", nextNodeId: "", publicUrl: "", bridges: [], pending: [], caaRecord: "", caaStatus: "", lackingLink: [], siteName: "", ready: false, notReady: [], caaWaived: false, changeId: "", recovery: false, recoveryCleanupPending: false, nextSiteName: "", previousHostLost: false };
+
 /** What the panel's calls of this screen answer in a scene (the scene is its own page, so patching the shared client is safe), and which ones never do. */
 function fakeCalls(v: Variant, nosub: boolean, hot: boolean, none: boolean) {
   const set = (api: unknown, fns: Record<string, unknown>) => Object.assign(api as object, fns);
@@ -175,6 +182,13 @@ function fakeCalls(v: Variant, nosub: boolean, hot: boolean, none: boolean) {
   set(instanceApi, {
     getInstance: stalls("interface") ?? stalls("domains") ?? (async () => instanceData(v.role, nosub)),
     updateInstance: async (r: Record<string, unknown>) => ({ instance: { ...instanceData(v.role, nosub).instance, ...Object.fromEntries(Object.entries(r).filter(([k, x]) => x !== undefined && k !== "logoSvg")), hasLogo: !!r.logoSvg } }),
+  });
+  set(subHostApi, { getSubscriptionHost: async () => ({ host: noHost }) });
+  set(subMirrorApi, {
+    listSubscriptionMirrors: v.state === "mr-loading" ? hang : v.state === "mr-fail" ? fail : async () => mirrorList(v.state),
+    checkSubscriptionMirror: async () => mirrorCheck,
+    setSubscriptionMirror: async () => ({}),
+    removeSubscriptionMirror: async () => ({}),
   });
   const calm = async () => updatesData();
   set(updatesApi, {
@@ -243,7 +257,7 @@ export function seeded(v: Variant) {
   fakeCalls(v, nosub, hot, none);
   const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, retryDelay: 0, refetchOnWindowFocus: false, refetchInterval: false } } });
   c.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role: v.role }, version: "0.1.71", sourceUrl: "https://github.com/example/mistgate", sourceStars: 298, stepUpUntilUnix: 0, ...(v.edge && { edition: "edge", unavailable: ["backups", "panel_update", "health_checks"] }) } as never);
-  c.setQueryData(nodesQuery.queryKey, { nodes: nodeRows(), expectedAgentVersion: "0.1.71" } as never);
+  c.setQueryData(nodesQuery.queryKey, { nodes: v.tab === "domains" ? mirrorNodeRows(v.state) : nodeRows(), expectedAgentVersion: "0.1.71" } as never);
   c.setQueryData(overviewQuery().queryKey, { nodesTotal: NODES.length, nodes: nodeRows().map((n) => ({ id: n.id, name: n.name, countryCode: n.countryCode, location: n.location, status: NodeStatus.ONLINE, online: [], sparkBytes: [] })), alertsActive: 0, alertsCritical: 0 } as never);
   c.setQueryData(userCountQuery.queryKey, { counts: { all: 140, online: 31, devicesUsed: 0, devicesOnline: 0 } } as never);
   c.setQueryData(awaitingQuery.queryKey, { awaiting: 0 } as never);
@@ -254,6 +268,7 @@ export function seeded(v: Variant) {
   if (v.state !== "nologs") c.setQueryData(logSettingsQuery.queryKey, { level: "info", defaultLevel: "info", format: "text", buffered: 1840, capacity: 5000 } as never);
   c.setQueryData(logsQuery(defaultLogFilter, false).queryKey, logPage({ minLevel: "info" }) as never);
   if (v.state !== "warp-load" && v.state !== "warp-err") c.setQueryData(warpReachQuery.queryKey, reachData(v.state) as never);
+  if (v.state !== "mr-loading" && v.state !== "mr-fail") c.setQueryData(mirrorsQuery.queryKey, mirrorList(v.state) as never);
   c.setQueryData(retentionQuery.queryKey, { items: RETENTION } as never);
   c.setQueryData(metricsQuery.queryKey, { enabled: true, hasToken: true } as never);
   c.setQueryData(panelResourcesQuery.queryKey, resources(hot, none) as never);
@@ -275,6 +290,7 @@ export function seeded(v: Variant) {
 /** The frame and the tab of a scene (no shell): the tab picked inside the scene is drawn from the same private cache. */
 export function SettingsSceneBody({ tab, state }: { tab: PageId; state: string }) {
   const [section, setSection] = useState<PageId>(tab);
+  const t = useT();
   const demo = demoOf(section, section === tab ? state : "");
   return (
     <SettingsFrame section={section} onPick={(id) => isPage(id) && setSection(id)}>
@@ -290,6 +306,8 @@ export function SettingsSceneBody({ tab, state }: { tab: PageId; state: string }
         <AuditPage demo={demo.audit} />
       ) : section === "backups" ? (
         <BackupsPage demo={demo.backups} />
+      ) : section === "domains" ? (
+        <DomainsPage mirrors={mirrorsDemo(section === tab ? state : "", { reality: t("set.domains.mirror.why.reality_foreign_target"), name: t("err.sub_mirror_name_invalid"), failed: t("set.domains.mirror.saveFailed") })} />
       ) : (
         <SettingsTab id={section} />
       )}
@@ -389,15 +407,58 @@ export const frames: Frame[] = [
   f("settings-adm-load", "adm", "Data: loading", 640, "load"),
   f("settings-adm-err", "adm", "Data: failed", 520, "err"),
   f("settings-adm-helper", "adm", "Role: a helper", 640, "", 1440, "&role=helper"),
-  f("settings-dom", "dom", "Domains (owner, 1440)", 640),
-  f("settings-dom-light", "dom", "The same on the light theme", 640, "", 1440, "&theme=light"),
-  f("settings-dom-fa", "dom", "Right to left (fa)", 640, "", 1440, "&lang=fa"),
-  f("settings-dom-phone", "dom", "A phone, 400 wide", 800, "", 400),
-  f("settings-dom-nosub", "dom", "No public address for the subscription links", 640, "nosub"),
+  f("settings-dom", "dom", "Domains (owner, 1440)", 980),
+  f("settings-dom-light", "dom", "The same on the light theme", 980, "", 1440, "&theme=light"),
+  f("settings-dom-fa", "dom", "Right to left (fa)", 980, "", 1440, "&lang=fa"),
+  f("settings-dom-phone", "dom", "A phone, 400 wide", 1300, "", 400),
+  f("settings-dom-nosub", "dom", "No public address for the subscription links", 860, "nosub"),
   f("settings-dom-load", "dom", "Data: loading", 640, "load"),
   f("settings-dom-err", "dom", "Data: failed", 520, "err"),
   f("settings-dom-helper", "dom", "Role: a helper (the owner sees the addresses)", 520, "", 1440, "&role=helper"),
-  f("settings-dom-copy", "dom", "Buffer: the copy did not work (press Copy)", 640, "", 1440, "&copy=fail"),
+  f("settings-dom-copy", "dom", "Buffer: the copy did not work (press Copy)", 980, "", 1440, "&copy=fail"),
+  f("settings-dom-mr-open", "dom", "Mirrors: a row open", 1180, "mr-open"),
+  f("settings-dom-mr-empty", "dom", "Mirrors: none yet", 1040, "mr-empty"),
+  f("settings-dom-mr-one", "dom", "Mirrors: one mirror", 820, "mr-one"),
+  f("settings-dom-mr-full", "dom", "Mirrors: all 8 places taken", 1300, "mr-full"),
+  f("settings-dom-mr-states", "dom", "Mirrors: every state of a row", 1400, "mr-states"),
+  f("settings-dom-mr-stops", "dom", "Mirrors: every reason a mirror stops for, an unknown code last", 1400, "mr-stops"),
+  f("settings-dom-mr-loading", "dom", "Mirrors: loading", 760, "mr-loading"),
+  f("settings-dom-mr-fail", "dom", "Mirrors: failed to load", 760, "mr-fail"),
+  f("settings-dom-mr-new", "dom", "Mirrors: window: a new mirror", 900, "mr-new"),
+  f("settings-dom-mr-form", "dom", "Mirrors: window: the node and the name are set", 900, "mr-form"),
+  f("settings-dom-mr-checking", "dom", "Mirrors: window: checking", 900, "mr-checking"),
+  f("settings-dom-mr-badname", "dom", "Mirrors: window: not a name", 900, "mr-badname"),
+  f("settings-dom-mr-unfit", "dom", "Mirrors: window: the node does not fit", 900, "mr-unfit"),
+  f("settings-dom-mr-nonodes", "dom", "Mirrors: window: no node to choose", 900, "mr-nonodes"),
+  f("settings-dom-mr-dns", "dom", "Mirrors: window: the name leads elsewhere", 1000, "mr-dns"),
+  f("settings-dom-mr-dns-none", "dom", "Mirrors: window: no DNS record", 1000, "mr-dns-none"),
+  f("settings-dom-mr-dns-noaddr", "dom", "Mirrors: window: the node's address is not known", 900, "mr-dns-noaddr"),
+  f("settings-dom-mr-force", "dom", "Mirrors: window: 'Turn on anyway' pressed", 1100, "mr-force"),
+  f("settings-dom-mr-cf", "dom", "Mirrors: window: a panel on Cloudflare cannot check DNS", 1100, "mr-cf"),
+  f("settings-dom-mr-ok", "dom", "Mirrors: window: ready, all three warnings", 1100, "mr-ok"),
+  f("settings-dom-mr-saving", "dom", "Mirrors: window: saving", 1100, "mr-saving"),
+  f("settings-dom-mr-unsaved", "dom", "Mirrors: window: not saved", 1100, "mr-unsaved"),
+  f("settings-dom-mr-rename", "dom", "Mirrors: window: another name", 1000, "mr-rename"),
+  f("settings-dom-mr-off", "dom", "Mirrors: window: turn off", 800, "mr-off"),
+  f("settings-dom-mr-off-offline", "dom", "Mirrors: window: turn off, the node is offline", 800, "mr-off-offline"),
+  f("settings-dom-mr-empty-light", "dom", "Mirrors: empty, the light theme", 1040, "mr-empty", 1440, "&theme=light"),
+  f("settings-dom-mr-empty-fa", "dom", "Mirrors: empty, right to left (fa)", 1040, "mr-empty", 1440, "&lang=fa"),
+  f("settings-dom-mr-empty-phone", "dom", "Mirrors: empty, a phone, 390 wide", 1700, "mr-empty", 390),
+  f("settings-dom-mr-states-light", "dom", "Mirrors: states, the light theme", 1400, "mr-states", 1440, "&theme=light"),
+  f("settings-dom-mr-states-fa", "dom", "Mirrors: states, right to left (fa)", 1400, "mr-states", 1440, "&lang=fa"),
+  f("settings-dom-mr-states-phone", "dom", "Mirrors: states, a phone, 390 wide", 1700, "mr-states", 390),
+  f("settings-dom-mr-open-light", "dom", "Mirrors: open, the light theme", 1180, "mr-open", 1440, "&theme=light"),
+  f("settings-dom-mr-open-fa", "dom", "Mirrors: open, right to left (fa)", 1180, "mr-open", 1440, "&lang=fa"),
+  f("settings-dom-mr-open-phone", "dom", "Mirrors: open, a phone, 390 wide", 1700, "mr-open", 390),
+  f("settings-dom-mr-ok-light", "dom", "Mirrors: ok, the light theme", 1100, "mr-ok", 1440, "&theme=light"),
+  f("settings-dom-mr-ok-fa", "dom", "Mirrors: ok, right to left (fa)", 1100, "mr-ok", 1440, "&lang=fa"),
+  f("settings-dom-mr-ok-phone", "dom", "Mirrors: ok, a phone, 390 wide", 900, "mr-ok", 390),
+  f("settings-dom-mr-dns-light", "dom", "Mirrors: dns, the light theme", 1000, "mr-dns", 1440, "&theme=light"),
+  f("settings-dom-mr-dns-fa", "dom", "Mirrors: dns, right to left (fa)", 1000, "mr-dns", 1440, "&lang=fa"),
+  f("settings-dom-mr-dns-phone", "dom", "Mirrors: dns, a phone, 390 wide", 900, "mr-dns", 390),
+  f("settings-dom-mr-off-offline-light", "dom", "Mirrors: off-offline, the light theme", 800, "mr-off-offline", 1440, "&theme=light"),
+  f("settings-dom-mr-off-offline-fa", "dom", "Mirrors: off-offline, right to left (fa)", 800, "mr-off-offline", 1440, "&lang=fa"),
+  f("settings-dom-mr-off-offline-phone", "dom", "Mirrors: off-offline, a phone, 390 wide", 900, "mr-off-offline", 390),
 ];
 
 /** Part B: the frames of Security, Sessions, Audit and Backups, and their windows (every state of the board's switches, and the states of the product it does not draw). */

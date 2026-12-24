@@ -1,0 +1,478 @@
+/* Settings → Domains: the subscription mirrors (screens/settings-pages/mirrors.tsx, mirror-dialogs.tsx), from the boards PnMrCard and PnMrWin.
+   The card lays itself out by its own width (`mrc`), as the settings column is narrower than the window. */
+.sx .mr-c {
+  container: mrc / inline-size;
+  padding-bottom: 0;
+}
+.sx .mr-c .pp-sh .mr-n {
+  margin-inline-start: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.sx .mr-c .pp-sh .mr-n + * {
+  margin-inline-start: auto;
+}
+
+/* no mirrors yet: what one is for, and the way a request takes */
+.sx .mr-e {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 344px;
+  gap: 24px 48px;
+  align-items: center;
+  padding: 12px 20px 24px;
+}
+.sx .mr-e p {
+  margin: 0;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 24px;
+  text-wrap: pretty;
+}
+.sx .mr-e ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 20px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.sx .mr-e li,
+.sx .mr-q li {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sx .mr-e li svg {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.sx .mr-s {
+  display: grid;
+  grid-template: 56px 56px / 112px 56px minmax(0, 1fr);
+  gap: 24px 0;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.sx .mr-s > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sx .mr-s em {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+}
+.sx .mr-s .a {
+  grid-area: 1 / 1 / 3 / 2;
+  align-self: center;
+  height: 56px;
+}
+.sx .mr-s .p {
+  grid-area: 1 / 3;
+  border-style: dashed;
+  color: var(--sec);
+}
+.sx .mr-s .p em {
+  color: var(--danger-text);
+}
+.sx .mr-s .m {
+  grid-area: 2 / 3;
+  border-color: var(--accent-line);
+}
+.sx .mr-s .m em {
+  color: var(--accent-text);
+}
+.sx .mr-s svg {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 100%;
+  height: 136px;
+  fill: none;
+  stroke-width: 1.5;
+}
+[dir="rtl"] .sx .mr-s svg {
+  transform: scaleX(-1);
+}
+.sx .mr-s .x {
+  stroke: var(--muted);
+  stroke-dasharray: 3 5;
+}
+.sx .mr-s .y {
+  stroke: var(--accent-mark);
+}
+
+/* a mirror: the node, the name, the state, what to do with it */
+.sx .mr-w {
+  border-top: 1px solid var(--border);
+}
+.sx .pp-sh + .mr-w {
+  border-top: 0;
+}
+.sx .mr-r {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr) minmax(0, 1.6fr) 40px 40px;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 64px;
+  padding-block: 8px;
+  padding-inline: 20px 12px;
+  cursor: pointer;
+}
+.sx .mr-r:hover {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.sx .mr-nd,
+.sx .mr-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.sx .mr-nd b,
+.sx .mr-one b {
+  font-weight: 500;
+}
+.sx .mr-ci {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sx .mr-ad {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sx .mr-st {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 0 8px;
+  align-items: start;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sx .mr-st .rw-gl {
+  justify-self: center;
+  margin-top: 6px;
+}
+.sx .mr-st .an-sp {
+  margin-top: 3px;
+  color: var(--sec);
+}
+.sx .mr-st b {
+  font-weight: 500;
+}
+.sx .mr-st.bad b {
+  color: var(--danger-text);
+}
+.sx .mr-st.part b {
+  color: var(--warning-text);
+}
+.sx .mr-st.none b,
+.sx .mr-st.busy b {
+  color: var(--sec);
+}
+.sx .mr-ss {
+  display: block;
+  font-size: 13px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.sx .mr-x svg {
+  transition: transform .2s var(--ease-out);
+}
+.sx .mr-x[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.sx .mr-d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px 48px;
+  padding-block: 8px 24px;
+  padding-inline: 48px 20px;
+}
+.sx .mr-a {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sx .mr-a > span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sx .mr-a small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .mr-dl {
+  margin: 0;
+}
+.sx .mr-dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.sx .mr-dl dt {
+  color: var(--sec);
+}
+.sx .mr-dl dd {
+  margin: 0;
+  text-align: end;
+}
+.sx .mr-dl .h {
+  min-height: 24px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.sx .mr-dl .h dt {
+  color: var(--muted);
+}
+
+/* under the list; no address; did not load; loading */
+.sx .mr-f {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sx .mr-f p {
+  margin: 0;
+}
+.sx .mr-na {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 20px 24px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sx .mr-na .rw-gl {
+  margin-top: 6px;
+}
+.sx .mr-er {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px 20px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sx .mr-er > div {
+  flex: 1;
+  min-width: 0;
+}
+.sx .mr-er b {
+  display: block;
+  font-weight: 500;
+}
+.sx .mr-er span {
+  color: var(--sec);
+}
+.sx .mr-sk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 20px 24px;
+}
+.sx .mr-sk .sk {
+  height: 40px;
+  border-radius: 10px;
+}
+
+@container mrc (max-width: 900px) {
+  .sx .mr-e {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sx .mr-s {
+    order: -1;
+    width: 100%;
+    max-width: 400px;
+  }
+  .sx .mr-d {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 16px 20px;
+  }
+  .sx .mr-r {
+    grid-template-columns: auto minmax(0, 1fr) 40px 40px;
+    gap: 4px 8px;
+    padding-block: 12px;
+    padding-inline: 16px 8px;
+  }
+  .sx .mr-ci {
+    display: none;
+  }
+  .sx .mr-ad {
+    color: var(--sec);
+  }
+  .sx .mr-st {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .sx .mr-mw {
+    grid-area: 1 / 3;
+  }
+  .sx .mr-x {
+    grid-area: 1 / 4;
+  }
+}
+@container mrc (max-width: 420px) {
+  .sx .mr-c .pp-sh {
+    flex-wrap: wrap;
+    height: auto;
+    padding-bottom: 8px;
+  }
+  .sx .mr-c .pp-sh .mr-n + * {
+    width: 100%;
+    margin-top: 4px;
+  }
+  .sx .mr-e {
+    padding: 12px 16px 20px;
+  }
+  .sx .mr-s {
+    grid-template-columns: 104px 32px minmax(0, 1fr);
+    padding: 16px;
+  }
+  .sx .mr-f,
+  .sx .mr-na,
+  .sx .mr-er,
+  .sx .mr-sk {
+    padding-inline: 16px;
+  }
+}
+
+/* the windows: the DNS records, a line of a check, the warnings */
+.sx .mr-lb {
+  font-size: 13px;
+  color: var(--sec);
+}
+.sx .an-f.err small:not(.e) {
+  color: var(--muted);
+}
+.sx .mr-b:focus {
+  outline: none;
+}
+.sx .mr-b {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+.sx .mr-bh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.sx .mr-bh b,
+.sx .mr-bt {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.sx .mr-bh b {
+  margin-inline-end: auto;
+}
+.sx .mr-t {
+  width: 100%;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  text-align: start;
+}
+.sx .mr-t th {
+  padding: 8px 0 4px;
+  padding-inline-start: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--muted);
+  text-align: start;
+}
+.sx .mr-t td {
+  padding-block: 10px;
+  padding-inline: 16px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.sx .mr-t :is(th, td):first-child {
+  width: 64px;
+}
+.sx .mr-t :is(th, td):last-child {
+  padding-inline-end: 16px;
+}
+.sx .mr-h {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .mr-m {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.sx .mr-m .rw-gl {
+  margin-top: 6px;
+}
+.sx .mr-m.part,
+.sx .mr-m.bad {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+}
+.sx .mr-m.bad {
+  background: var(--danger-soft);
+}
+.sx .mr-q {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sx .mr-q li svg {
+  margin-top: 2px;
+  color: var(--warning-text);
+}
+.sx .mr-any {
+  margin-inline-end: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx .mr-x svg {
+    transition: none;
+  }
+}

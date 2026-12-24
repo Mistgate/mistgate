@@ -4,6 +4,7 @@ package mirrorrpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"path/filepath"
@@ -148,7 +149,7 @@ func TestSetListRemove(t *testing.T) {
 	}
 
 	rows, err := r.st.ListAuditQuery(r.ctx, store.AuditQuery{Actions: []string{"mirror.set", "mirror.remove"}, Limit: 10})
-	if err != nil || len(rows) != 4 {
+	if err != nil || len(rows) != 3 { // the same name once more is no change
 		t.Fatalf("audit = %v, %v", rows, err)
 	}
 	for _, row := range rows {
@@ -156,8 +157,37 @@ func TestSetListRemove(t *testing.T) {
 			t.Errorf("audit row %+v", row)
 		}
 	}
+	// the journal tells a mirror that was turned on from one that got another name
+	was := func(row store.AuditRow) string {
+		var p map[string]string
+		if err := json.Unmarshal([]byte(row.Params), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p["name"] + " was " + p["was"]
+	}
+	if first, renamed := was(rows[2]), was(rows[1]); first != "m1.example.com was " || renamed != "m2.example.com was m1.example.com" {
+		t.Errorf("audit: %q, then %q", first, renamed)
+	}
 	if strings.Contains(r.logs.String(), "s3cret") {
 		t.Errorf("the secret path is in the log: %s", r.logs.String())
+	}
+}
+
+// Another owner renames the mirror while the names are checked: the journal has what this save changed, not what it had read before.
+func TestAuditNamesWhatTheSaveChanged(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.set("nod_a", "m1.example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	r.c.CheckDNS = func(ctx context.Context, n store.NodeRow, _ string) (bool, []string, []string, error) {
+		return true, nil, nil, r.st.SetSubMirror(ctx, n.ID, "m2.example.com", time.Now())
+	}
+	if _, err := r.set("nod_a", "m1.example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := r.st.ListAuditQuery(r.ctx, store.AuditQuery{Actions: []string{"mirror.set"}, Limit: 10})
+	if err != nil || len(rows) != 2 || !strings.Contains(rows[0].Params, `"was":"m2.example.com"`) {
+		t.Fatalf("audit = %+v, %v", rows, err)
 	}
 }
 
