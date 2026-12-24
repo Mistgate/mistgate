@@ -33,11 +33,14 @@ export type InboundCheck =
 
 export type CheckRequest =
   | { kind: "create"; nodeId: string; profileId: string; port: string; sni: string }
-  | { kind: "update"; inboundId: string; publicPort?: number; port?: string; sni?: string; enabled?: boolean };
+  | { kind: "update"; inboundId: string; publicPort?: number; port?: string; sni?: string; enabled?: boolean; target?: string };
+
+/** The refusal is about the node's role on TCP 443, not about one field. */
+export const isRoleCode = (code: string) => (roleCodes as readonly string[]).includes(code);
 
 /** A refused check with the reason of a role's refusal in words, for the dialogs to put into err.<code>. */
 export function withRoleReason<C extends { state: string; code?: string; vars?: Record<string, string> }>(t: T, c: C): C {
-  return c.state === "refused" && (roleCodes as readonly string[]).includes(c.code!) ? { ...c, vars: subHostVars(t, c.vars!) } : c;
+  return c.state === "refused" && isRoleCode(c.code!) ? { ...c, vars: subHostVars(t, c.vars!) } : c;
 }
 
 const asPort = (p: string) => (p ? Number(p) : 0);
@@ -57,6 +60,7 @@ async function ask(req: CheckRequest, signal: AbortSignal) {
       portOverride: req.port === undefined ? undefined : asPort(req.port),
       tlsServerNameOverride: req.sni,
       enabled: req.enabled,
+      realityTargetOverride: req.target,
       validateOnly: true,
     },
     { signal },

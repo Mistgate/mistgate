@@ -1332,11 +1332,14 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 		removalIDs := make([]string, 0, len(removes))
 		for _, id := range removes {
 			in := byNode[id]
-			// A removal has no check of its own: the panel is asked about switching the server off, which frees the same port. Only the
-			// answer that the node's role on 443 would stop counts; whatever else keeps a server from being switched off does not keep it.
+			// A removal has no check of its own: the panel is asked about switching the server off, which frees the same port. Whatever
+			// else keeps a server from being switched off does not keep it from being removed; a check that failed says nothing of either.
 			_, err := c.cl.Profile.UpdateInbound(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.UpdateInboundRequest{InboundId: in.GetId(), Enabled: new(false), ValidateOnly: true}))
-			if refused := apiError(err); strings.HasSuffix(outcomeOfError(refused).Code, "_inbound_unfit") {
-				return nil, refused
+			if err != nil {
+				refused, code := apiError(err), connect.CodeOf(err)
+				if strings.HasSuffix(outcomeOfError(refused).Code, "_inbound_unfit") || code != connect.CodeInvalidArgument && code != connect.CodeFailedPrecondition {
+					return nil, refused
+				}
 			}
 			removalIDs = append(removalIDs, in.GetId())
 			facts = append(facts, Fact{Key: "remove_node", Value: nm(in.GetNodeName()), Untrusted: true})

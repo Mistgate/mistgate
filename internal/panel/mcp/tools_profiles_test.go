@@ -5,10 +5,13 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 )
@@ -685,6 +688,27 @@ func TestProfileDeployPortRefusedMidwayIsPartial(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The plan of a removal asks the panel about switching the server off. A check that failed stops the plan; a server that cannot be
+// switched off for a reason of its own (it does not build any more) can still be removed.
+func TestProfileDeployRemovalPlanNeedsItsCheck(t *testing.T) {
+	e := newTestEnv(t)
+	seedProfile(e, "prf_test", &adminv1.Inbound{Id: "inb_1", NodeId: nodeA, NodeName: "de1"})
+	_, secret := e.token(ProfileAdmin)
+	s := e.session(secret)
+	args := map[string]any{"profile_id": "prf_test", "remove_node_ids": []string{nodeA}}
+	answer := func(err error) {
+		e.w.mu.Lock()
+		defer e.w.mu.Unlock()
+		e.w.switchOff = err
+	}
+	answer(connect.NewError(connect.CodeInternal, errors.New("internal error")))
+	if got := mustFail(t, s, "profile_deploy_plan", args); !strings.Contains(got, "internal") {
+		t.Fatalf("plan: %s", got)
+	}
+	answer(connect.NewError(connect.CodeInvalidArgument, errors.New("reality_needs_domain: node=de1")))
+	planOf(t, s, "profile_deploy", args)
 }
 
 func TestProfileDeployTimeoutKeepsCompletedStepCount(t *testing.T) {

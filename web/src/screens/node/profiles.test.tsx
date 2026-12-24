@@ -973,6 +973,23 @@ describe("the site of a REALITY server on this node", () => {
     expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")?.disabled).toBe(true);
   });
 
+  it("asks about the whole edit: a site that would stop the mirror on 443 is fine on the port typed with it", async () => {
+    await edit(vless);
+    updateInbound.mockImplementation((r: { portOverride?: number; realityTargetOverride?: string }) =>
+      r.realityTargetOverride && r.portOverride !== 8443 ? Promise.reject(refuse("sub_mirror_inbound_unfit: node=de1&reason=reality_foreign_target", Code.FailedPrecondition)) : Promise.resolve({ inbound: { port: 8443 }, warnings: [] }),
+    );
+    const save = () => document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")!;
+    await type(field(), "shop.example.com:443");
+    await checked();
+    expect(save().disabled).toBe(true);
+    await type(input("Port"), "8443");
+    await checked();
+    expect(text()).not.toContain("is a subscription mirror");
+    expect(save().disabled).toBe(false);
+    await click(save());
+    expect(saves()[0]).toMatchObject({ inboundId: "inb_v", portOverride: 8443, realityTargetOverride: "shop.example.com:443" });
+  });
+
   it("leads to the card of neighbouring sites, which closes the window", async () => {
     await edit(vless);
     const scroll = vi.fn(function (this: Element) {

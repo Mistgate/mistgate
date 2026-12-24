@@ -388,7 +388,7 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
   const touched = { port: port !== was.port, sni: sni !== was.sni, enabled: enabled !== was.enabled };
   const check = useInboundCheck(
     portsValid
-      ? { kind: "update", inboundId: inbound.id, publicPort: changePublicPort, port: touched.port ? port : undefined, sni: touched.sni ? sni.trim() : undefined, enabled: touched.enabled ? enabled : undefined }
+      ? { kind: "update", inboundId: inbound.id, publicPort: changePublicPort, port: touched.port ? port : undefined, sni: touched.sni ? sni.trim() : undefined, enabled: touched.enabled ? enabled : undefined, target: target.save }
       : null,
   );
   // "Change port": the field opens on a port that is free on this node (the server's picker), once

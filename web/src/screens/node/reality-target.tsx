@@ -9,7 +9,7 @@ import { profiles as profilesApi } from "@/lib/api";
 import { useEdition } from "@/lib/edition";
 import { errorCode, errorVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
-import { DecoyNotice, useSettled, withRoleReason, type InboundCheck } from "./inbound-check";
+import { isRoleCode, useSettled, withRoleReason, type InboundCheck } from "./inbound-check";
 import { ShareNotes } from "./share-fix";
 
 /**
@@ -100,7 +100,9 @@ export function useRealityTargetEdit(inbound: Plain<Inbound>, leave: () => void)
   const active = inbound.protocol === "vless" && (own !== "" || (shown !== "" && shown !== "self"));
   const [value, setValue] = useState(own);
   const touched = active && normalizeTarget(value) !== own;
-  const check = useTargetCheck(touched ? { inboundId: inbound.id, target: value.trim() } : null);
+  const alone = useTargetCheck(touched ? { inboundId: inbound.id, target: value.trim() } : null);
+  // whether the node's role on 443 stands is up to the port and the switch beside this field too: the window's own check asks with all of them
+  const check: TargetCheck = alone.state === "refused" && isRoleCode(alone.code) ? { state: "idle" } : alone;
   const withCard = !edition.off("sni_scan");
   const placeholder = own ? "" : shown === "self" ? t("sni.target.own") : t("sni.target.fromProfile", { target: shown });
   const field: ReactNode = active ? (
@@ -142,7 +144,6 @@ export function useRealityTargetEdit(inbound: Plain<Inbound>, leave: () => void)
           )}
         </div>
       ) : null}
-      <DecoyNotice check={asInboundCheck(check)} />
       <ShareNotes check={asInboundCheck(check)} node={{ name: inbound.nodeName, address: "" }} foreign />
     </>
   ) : null;

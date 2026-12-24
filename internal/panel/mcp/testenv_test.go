@@ -429,8 +429,9 @@ type world struct {
 	annWrites           []string                // "create", "update", "delete" in the order the panel was asked
 	nodeUpdateReq       []*adminv1.UpdateNodeRequest
 	inboundUpdateReq    []*adminv1.UpdateInboundRequest
-	inboundStale        bool // a write of an inbound is refused as "changed since it was read"
-	userStale           bool // a write of a user is refused as "changed since it was read"
+	switchOff           error // what UpdateInbound answers to switching a server off
+	inboundStale        bool  // a write of an inbound is refused as "changed since it was read"
+	userStale           bool  // a write of a user is refused as "changed since it was read"
 	warpRestarts        []*adminv1.RestartWarpRequest
 	warpRegistrations   []*adminv1.RegisterWarpRequest
 	nodeDecoyReqs       []*adminv1.SetNodeDecoyModeRequest
@@ -849,6 +850,9 @@ func (w *world) UpdateInbound(_ context.Context, r *connect.Request[adminv1.Upda
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.inboundUpdateReq = append(w.inboundUpdateReq, proto.Clone(r.Msg).(*adminv1.UpdateInboundRequest))
+	if w.switchOff != nil && r.Msg.Enabled != nil && !r.Msg.GetEnabled() {
+		return nil, w.switchOff
+	}
 	if w.inboundStale && !r.Msg.GetValidateOnly() {
 		return nil, connect.NewError(connect.CodeAborted, errors.New("stale_inbound"))
 	}
