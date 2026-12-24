@@ -376,3 +376,29 @@ func TestStoppedSubscriptionMirrorBlocksNothing(t *testing.T) {
 	_, err := e.s.UpdateInbound(e.ctx, req(&adminv1.UpdateInboundRequest{InboundId: in.Id, PortOverride: new(uint32(443))}))
 	wantCoded(t, err, connect.CodeFailedPrecondition, "sub_mirror_inbound_unfit", map[string]string{"node": "m", "reason": plugin.SubHostRealityForeign})
 }
+
+// The address of a mirror is what its servers without a name of their own answer to: under an IP address the node's own site on 443 has no
+// name, does not run, and leaves the port to the Hysteria2 site behind it. A mirror that is stopped already keeps no address.
+func TestMirrorAddressRefusal(t *testing.T) {
+	e := newEnv(t)
+	e.node("nod_m", "m", "m.example.com", "active")
+	own := must(e.s.CreateInbound(e.ctx, req(&adminv1.CreateInboundRequest{ProfileId: e.vlessSelfProfile("own").Id, NodeId: "nod_m"}))).Msg.Inbound.Id
+	e.inbound(e.profile("hy2", `{"tls_mode":"self_signed"}`).Id, "nod_m")
+	refusal := func(address string) error {
+		return e.s.MirrorAddressRefusal(e.ctx, must(e.st.Node(e.ctx, "nod_m")), address)
+	}
+	if err := refusal("203.0.113.9"); err != nil {
+		t.Fatalf("a node that is no mirror: %v", err)
+	}
+	e.mirrorOn("nod_m")
+	wantCoded(t, refusal("203.0.113.9"), connect.CodeFailedPrecondition, "sub_mirror_inbound_unfit", map[string]string{"node": "m", "reason": plugin.SubHostHysteria2Site})
+	if err := refusal("m2.example.com"); err != nil {
+		t.Fatalf("another name: %v", err)
+	}
+	if _, err := e.st.W.ExecContext(e.ctx, `UPDATE inbound SET enabled = 0 WHERE id = ?`, own); err != nil {
+		t.Fatal(err)
+	}
+	if err := refusal("203.0.113.9"); err != nil {
+		t.Fatalf("a stopped mirror: %v", err)
+	}
+}

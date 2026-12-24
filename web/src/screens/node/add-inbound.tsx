@@ -198,7 +198,7 @@ function AddForm({
         : undefined;
   const sniError = refused?.code === "sni_needs_domain" || refused?.code === "sni_invalid" ? t(`err.${refused.code}`, refused.vars) : undefined;
   const effective = check.state === "ok" ? check.inbound : undefined;
-  const blocking = refused && ["hop_taken", "already_on_node", "node_retired"].includes(refused.code) ? refused : null;
+  const blocking = refused && ["hop_taken", "already_on_node", "node_retired", "sub_host_inbound_unfit", "sub_mirror_inbound_unfit"].includes(refused.code) ? refused : null;
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3.5">

@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,8 @@ func TestMirrorKeepsPort443FromTools(t *testing.T) {
 	for name, tc := range map[string]struct {
 		tool, settings string // of the profile that is on the node at port
 		port           uint16
-		applyOnly      bool // the plan of a removal does not ask the panel
+		hy2Behind      bool // the site of a Hysteria2 server waits behind the TCP server on 443
+		reason         string
 		args           func(inbound, onNode, elsewhere string) map[string]any
 	}{
 		"port": {tool: "node_update", settings: foreign, port: 8443,
@@ -45,7 +47,7 @@ func TestMirrorKeepsPort443FromTools(t *testing.T) {
 		"create": {tool: "profile_create", settings: `{}`, port: 8443, args: func(string, string, string) map[string]any {
 			return map[string]any{"protocol": "vless", "name": "new", "node_ids": []any{nodeA}, "settings": map[string]any{"reality": site}}
 		}},
-		"removal": {tool: "profile_deploy", settings: `{}`, port: 443, applyOnly: true, args: func(_, onNode, _ string) map[string]any {
+		"removal": {tool: "profile_deploy", settings: `{}`, port: 443, hy2Behind: true, reason: plugin.SubHostHysteria2Site, args: func(_, onNode, _ string) map[string]any {
 			return map[string]any{"profile_id": onNode, "remove_node_ids": []any{nodeA}}
 		}},
 	} {
@@ -88,7 +90,7 @@ func TestMirrorKeepsPort443FromTools(t *testing.T) {
 				return r.Msg.Inbound.Id
 			}
 			inbound := on(onNode, tc.port)
-			if tc.applyOnly { // its site waits behind the TCP server on 443
+			if tc.hy2Behind {
 				on(profile("hysteria2", "hy2", ""), 0)
 			}
 			e := newTestEnv(t, func(w *world) {
@@ -113,10 +115,14 @@ func TestMirrorKeepsPort443FromTools(t *testing.T) {
 			if got := applyError(t, s, tc.tool, p.ConfirmToken); !strings.Contains(got, "sub_mirror_inbound_unfit") {
 				t.Errorf("apply: %s", got)
 			}
-			if !tc.applyOnly {
-				if got := mustFail(t, s, tc.tool+"_plan", tc.args(inbound, onNode, elsewhere)); !strings.Contains(got, "sub_mirror_inbound_unfit: node=de1&reason="+plugin.SubHostRealityForeign) {
-					t.Errorf("plan: %s", got)
-				}
+			// what the owner's words are made of
+			reason := cmp.Or(tc.reason, plugin.SubHostRealityForeign)
+			if out := storedPlan(t, e, p.PlanID); out.OutcomeCode != "sub_mirror_inbound_unfit" || !strings.Contains(out.OutcomeParams, `"node":"de1"`) || !strings.Contains(out.OutcomeParams, `"reason":"`+reason+`"`) {
+				t.Errorf("outcome: %s %s", out.OutcomeCode, out.OutcomeParams)
+			}
+			want := "sub_mirror_inbound_unfit: node=de1&reason=" + reason
+			if got := mustFail(t, s, tc.tool+"_plan", tc.args(inbound, onNode, elsewhere)); !strings.Contains(got, want) {
+				t.Errorf("plan: %s", got)
 			}
 			if after := state(); after != before {
 				t.Errorf("a refused change was written: %s, was %s", after, before)

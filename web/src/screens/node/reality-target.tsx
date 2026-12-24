@@ -9,7 +9,7 @@ import { profiles as profilesApi } from "@/lib/api";
 import { useEdition } from "@/lib/edition";
 import { errorCode, errorVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
-import { DecoyNotice, useSettled, type InboundCheck } from "./inbound-check";
+import { DecoyNotice, useSettled, withRoleReason, type InboundCheck } from "./inbound-check";
 import { ShareNotes } from "./share-fix";
 
 /**
@@ -20,7 +20,7 @@ import { ShareNotes } from "./share-fix";
  */
 
 /** The refusals that stop the button; the real call would refuse the same way. */
-export const targetRefusals = ["reality_target_invalid", "reality_target_same_node", "reality_target_own", "reality_target_unsupported", "agent_too_old"] as const;
+export const targetRefusals = ["reality_target_invalid", "reality_target_same_node", "reality_target_own", "reality_target_unsupported", "agent_too_old", "sub_host_inbound_unfit", "sub_mirror_inbound_unfit"] as const;
 export type TargetRefusal = (typeof targetRefusals)[number];
 
 export type TargetCheck =
@@ -50,6 +50,7 @@ export const hostOf = (target: string) => (target === "" || target === "self" ? 
 
 /** What the check says about setting `target` ("" = the profile's own) on the inbound; null = nothing to check. */
 export function useTargetCheck(req: { inboundId: string; target: string } | null): TargetCheck {
+  const t = useT();
   const settled = useSettled(req);
   const q = useQuery({
     // under "inbound-check" so that the refresh after a change drops it with the others (useInboundRefresh)
@@ -72,7 +73,7 @@ export function useTargetCheck(req: { inboundId: string; target: string } | null
     placeholderData: keepPreviousData,
   });
   if (req === null || !q.data || q.data.of !== `${req.inboundId}/${req.target}`) return { state: "idle" };
-  return q.data;
+  return withRoleReason<TargetCheck>(t, q.data);
 }
 
 /** The answer in the shape the shared notices (the Hysteria2 site that yields) read. */

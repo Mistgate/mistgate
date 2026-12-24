@@ -1266,6 +1266,11 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 				if strings.EqualFold(strings.TrimSuffix(*m.Address, "."), cur.SubMirrorName) {
 					return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("sub_mirror_name_taken"))
 				}
+				if f.cfg.AddressRefusal != nil {
+					if err := f.cfg.AddressRefusal(ctx, cur, *m.Address); err != nil {
+						return nil, err
+					}
+				}
 			}
 		}
 	}

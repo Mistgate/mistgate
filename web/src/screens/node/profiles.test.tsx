@@ -422,6 +422,19 @@ describe("the check before the click", () => {
     expect(document.querySelector('a[href="/nodes/$id#warp"]')?.textContent).toBe("Open WARP on de1");
   });
 
+  it("says before the click that the profile would stop the node's subscription mirror", async () => {
+    listProfiles.mockResolvedValue({ profiles: [hy()] });
+    createInbound.mockRejectedValue(refuse("sub_mirror_inbound_unfit: node=de1&reason=hysteria2_site_443", Code.FailedPrecondition));
+    await mount(data());
+    await openAdd();
+    await settle();
+    const said = document.querySelector("[role=dialog] [role=alert]")?.textContent ?? "";
+    expect(said).toContain("de1 is a subscription mirror, and this change would stop it");
+    expect(said).not.toContain("hysteria2_site_443");
+    await submit();
+    expect(adds()).toHaveLength(0);
+  });
+
   it("keeps the dialog open with the reason when the add itself fails", async () => {
     listProfiles.mockResolvedValue({ profiles: [hy()] });
     createInbound.mockImplementation((r: { validateOnly?: boolean }) => (r.validateOnly ? Promise.resolve({ inbound: { port: 443 }, warnings: [] }) : Promise.reject(refuse("node_retired", Code.FailedPrecondition))));
@@ -949,6 +962,15 @@ describe("the site of a REALITY server on this node", () => {
     expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")?.disabled).toBe(true);
     await submit();
     expect(saves()).toHaveLength(0);
+  });
+
+  it("says in words that the site typed would stop the node's subscription mirror", async () => {
+    await edit(vless);
+    updateInbound.mockRejectedValue(refuse("sub_mirror_inbound_unfit: node=de1&reason=reality_foreign_target", Code.FailedPrecondition));
+    await type(field(), "shop.example.com:443");
+    await checked();
+    expect(text()).toContain("de1 is a subscription mirror, and this change would stop it: a REALITY profile on its port 443 borrows another site.");
+    expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")?.disabled).toBe(true);
   });
 
   it("leads to the card of neighbouring sites, which closes the window", async () => {

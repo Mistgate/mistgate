@@ -98,6 +98,10 @@ func (s *Service) hostRefusal(n store.NodeRow, before, after []plugin.InboundSpe
 			return coded(connect.CodeFailedPrecondition, "sub_host_inbound_unfit", "node", n.Name, "reason", now)
 		}
 	}
+	return mirrorRefusal(n, before, after)
+}
+
+func mirrorRefusal(n store.NodeRow, before, after []plugin.InboundSpec) error {
 	if mirrorUnfit(n, before) == "" {
 		if now := mirrorUnfit(n, after); now != "" {
 			return coded(connect.CodeFailedPrecondition, "sub_mirror_inbound_unfit", "node", n.Name, "reason", now)
@@ -114,6 +118,37 @@ func mirrorUnfit(n store.NodeRow, specs []plugin.InboundSpec) string {
 	// Without the routes of the node's host role: no inbound changes the names it answers to.
 	_, why := plugin.SubMirrorRoutesOn(plugin.SubHostPort, n.SubMirrorName, specs, nil)
 	return why
+}
+
+// MirrorAddressRefusal refuses address as the new address of n when it would stop the node's mirror (fleet.Config.AddressRefusal): a server
+// with no name of its own answers to the node's address, and has none under an IP address.
+func (s *Service) MirrorAddressRefusal(ctx context.Context, n store.NodeRow, address string) error {
+	if n.SubMirrorName == "" {
+		return nil
+	}
+	all, err := s.st.Access().InboundsFull(ctx, n.ID)
+	if err != nil {
+		return s.internal("inbounds", err)
+	}
+	var before, after []plugin.InboundSpec
+	for _, f := range all {
+		if !f.Inbound.Enabled {
+			continue
+		}
+		merged, err := s.mergedSettings(f.Profile)
+		if err != nil {
+			return s.internal("open profile secrets", err)
+		}
+		// one that does not build is not run
+		if spec, err := s.buildSpec(f, merged); err == nil {
+			before = append(before, spec)
+		}
+		f.Node.Address = address
+		if spec, err := s.buildSpec(f, merged); err == nil {
+			after = append(after, spec)
+		}
+	}
+	return mirrorRefusal(n, before, after)
 }
 
 // roleNode is the node when it has a role on TCP 443, a subscription host or a mirror.

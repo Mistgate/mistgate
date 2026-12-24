@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -194,6 +195,7 @@ type changeSpec[P any] struct {
 	name        string
 	min         Profile
 	procs       []string
+	planProcs   []string // what only the plan calls, to check: the owner's approval does not open these
 	desc        string
 	danger      bool // may need the owner (a danger rule can fire)
 	maxArgs     int  // optional larger validated payload for a bounded upload
@@ -205,7 +207,7 @@ type changeSpec[P any] struct {
 // change builds the two tools of a change.
 func change[P any, PP reasoned[P]](s changeSpec[P]) []toolDef {
 	planTool := toolDef{
-		name: PlanTool(s.name), min: s.min, procs: s.procs, free: true, isPlan: true, danger: s.danger,
+		name: PlanTool(s.name), min: s.min, procs: slices.Concat(s.procs, s.planProcs), free: true, isPlan: true, danger: s.danger,
 		desc: s.desc + " Changes nothing yet: it returns a plan and a confirm_token for " + ApplyTool(s.name) + ".",
 		add: func(srv *mcp.Server, e *env, desc string) {
 			mcp.AddTool(srv, &mcp.Tool{Name: PlanTool(s.name), Description: desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}},
