@@ -147,6 +147,12 @@ const settle = async () => {
 const text = () => document.body.textContent ?? "";
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
 const click = (b: Element | undefined | null) => act(async () => void b?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+/** The menu of the page password in `host`, and its item: only the question comes of it. */
+const pwMenu = async (host: Element, label: string) => {
+  await click(host.querySelector("[aria-label='Password actions']"));
+  await click([...document.querySelectorAll("[role=menuitem]")].find((i) => i.textContent === label));
+  await settle();
+};
 const type = (el: HTMLInputElement, value: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
@@ -347,9 +353,9 @@ describe("an open row", () => {
     expect(getUser).toHaveBeenCalledWith({ userId: "usr_b" }, expect.anything());
     const card = rowOf("bob").parentElement!;
     expect(card.textContent).toContain("https://sub.example.com/s/bob-7f3k9q");
-    expect(card.textContent).toContain("••••••••••••");
+    expect(card.querySelector("[aria-label='Password hidden']")).not.toBeNull();
     expect(card.textContent).not.toContain("lake-2718-moss");
-    await click([...card.querySelectorAll("button")].find((b) => b.textContent === "Show"));
+    await click(card.querySelector("[aria-label='Show']"));
     expect(card.textContent).toContain("lake-2718-moss");
     expect(card.textContent).toContain("Phone");
     expect(card.textContent).toContain("Laptop");
@@ -366,10 +372,10 @@ describe("an open row", () => {
     await click(opener("bob"));
     await settle();
     const card = rowOf("bob").parentElement!;
-    expect(card.textContent).toContain("Page passwords are switched off for everyone.");
+    expect(card.textContent).toContain("Page passwords are switched off for everyone");
     expect(card.textContent).not.toContain("anyone with the link can open the page");
-    expect([...card.querySelectorAll("button")].find((b) => b.textContent === "Change")).toBeUndefined();
-    const setting = [...card.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === "Setting")!;
+    expect(card.querySelector("[aria-label='Password actions']")).toBeNull();
+    const setting = [...card.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === "Open settings")!;
     expect(setting.getAttribute("href")).toBe("/subscriptions");
     expect(JSON.parse(setting.dataset.search!)).toEqual({ tab: "page" });
   });
@@ -388,7 +394,7 @@ describe("an open row", () => {
     expect(card.textContent).toContain("not set, anyone with the link can open the page");
     expect(card.textContent).not.toContain("switched off for everyone");
     expect([...card.querySelectorAll("button")].find((b) => b.textContent === "Bring the password back")).toBeDefined();
-    expect([...card.querySelectorAll("button")].find((b) => b.textContent === "Show")).toBeUndefined();
+    expect(card.querySelector("[aria-label='Show'], [aria-label='Password actions']")).toBeNull();
   });
 
   it("changes the password only after the question in the block, shows the new one with the hint, and refreshes the people", async () => {
@@ -398,14 +404,14 @@ describe("an open row", () => {
     await settle();
     const card = () => rowOf("bob").parentElement!;
     const inCard = (label: string) => [...card().querySelectorAll("button")].find((b) => b.textContent === label);
-    await click(inCard("Change"));
-    expect(card().querySelector("[role=alert]")?.textContent).toContain("Change the page password?");
+    await pwMenu(card(), "Change password");
+    expect(card().querySelector("[role=alertdialog]")?.textContent).toContain("Change the page password?");
     expect(updateUser).not.toHaveBeenCalled();
     await click(inCard("Cancel"));
-    expect(card().querySelector("[role=alert]")).toBeNull();
+    expect(card().querySelector("[role=alertdialog]")).toBeNull();
     getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "fern-4409" });
-    await click(inCard("Change"));
-    await click([...card().querySelectorAll("[role=alert] button")].find((b) => b.textContent === "Change"));
+    await pwMenu(card(), "Change password");
+    await click([...card().querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Change"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_b", pagePasswordAction: PagePasswordAction.CHANGE });
     expect(card().textContent).toContain("fern-4409");
@@ -419,10 +425,10 @@ describe("an open row", () => {
     await click(opener("bob"));
     await settle();
     const card = () => rowOf("bob").parentElement!;
-    await click([...card().querySelectorAll("button")].find((b) => b.textContent === "Remove"));
-    expect(card().querySelector("[role=alert]")?.textContent).toContain("Remove the page password?");
+    await pwMenu(card(), "Remove password");
+    expect(card().querySelector("[role=alertdialog]")?.textContent).toContain("Remove the page password?");
     getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
-    await click([...card().querySelectorAll("[role=alert] button")].find((b) => b.textContent === "Remove"));
+    await click([...card().querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Remove"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_b", pagePasswordAction: PagePasswordAction.REMOVE });
     expect(card().textContent).toContain("not set, anyone with the link can open the page");
@@ -618,7 +624,7 @@ describe("a new person", () => {
     await settle();
     expect(createUser).toHaveBeenCalled();
     expect(written).toEqual([]);
-    expect(text()).toContain("erin gets nothing yet: no profile of the group “empty” runs on a node.");
+    expect(text()).toContain("erin gets nothing yet: no profile of the group “empty” runs on a node");
   });
 
   it("copies the link of a new person who gets something, shows the done screen with the link and the page password", async () => {
@@ -633,7 +639,8 @@ describe("a new person", () => {
     expect(written[0]).toContain("https://sub.example.com/p/T");
     expect(written[0]).toContain("tide-8132-pine");
     const dialog = document.querySelector("[data-shot=create-user]")!;
-    expect(dialog.textContent).toContain("erin added");
+    expect(dialog.querySelector("h2")?.textContent).toBe("erin");
+    expect(dialog.textContent).toContain("Person added");
     expect(dialog.textContent).toContain("tide-8132-pine");
     await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "Add another"));
     await settle();

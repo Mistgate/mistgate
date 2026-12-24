@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useEffect, useState } from "react";
 import { ChatButton } from "@/components/assistant/chat";
 import { LangToggle, ThemeToggle } from "@/components/prefs";
@@ -23,7 +24,10 @@ import { Shot } from "@/screens/dev-kit-redesign";
 import { UsersBulkBar } from "@/screens/users/bulk";
 import type { Avail } from "@/components/bulk";
 import { panelFor, type ActionId } from "@/screens/users/bulk-actions";
+import type { Created } from "@/screens/users/create-user";
 import { UsersScreen, type UsersDemo } from "@/screens/users/list";
+import { userN } from "@/screens/users/model";
+import { PagePasswordBlock, usePagePassword } from "@/screens/users/page-password";
 import { groupsQuery, profileListQuery, protocolsQuery } from "@/screens/users/rpc";
 import { GroupEditModal, type GroupEditDemo } from "@/screens/users/groups";
 import { useTx } from "@/screens/users/t";
@@ -39,7 +43,11 @@ import { ShellLayout } from "./shell";
 // select-ask (the bar asks "Sure?") | job-running | job-done | job-failed (the bar's batch states) | groups (the board's two groups) |
 // ten (ten places each, bars) | sorted (&sort=traffic&desc=1) | filter-expiring | filter-over | open-heidi (no devices) | open-ten (ten devices behind Show all) | groups-many (ten) | groups-none (a search that finds no group) | groups-empty (no group at all) | group-new (the window) |
 // group-edit (the edit window of a group; -lose: the panel says who loses a profile, -lose-wg: a plain WireGuard one, -held: it refuses a node the owner holds back) |
-// person-new | person-name (a name typed) | person-done | person-done-pw (with a page password).
+// person-new | person-name (a name typed) | person-done | person-done-pw (with a page password) | person-done-warn (gets nothing yet) | person-done-long (long names) |
+// send (the send window over alice's open row) | send-plain (bob: the password was removed) | send-off (the instance asks for none) | send-warn | send-long | send-keys (AmneziaVPN keys only) |
+// send-na (no address for the subscriptions) | send-err (the panel does not answer) | send-run (a replacement that never ends) | send-lost (a replacement and every reading after it fail) |
+// pw-states (the password block in all its states, on a sheet).
+// ui: pw-menu | pw-show | pw-change | pw-remove | pw-changed | pw-restored | link-ask ("New link" pressed) | link-new (and answered with yes) | link-qr ("QR code" of "Done").
 // Made-up data of the board: alice, bob, carol, dave, erin, frank, grace, heidi, ivan, judy; the groups family and friends; the nodes de1,
 // fi1, nl1, msk1; documentation addresses.
 
@@ -141,6 +149,14 @@ const resetPasswords = (state: string) => {
   pwState.open = new Set(pwState.off ? [] : ["bob"]);
   pwState.gen = new Map();
 };
+// what a scene of the send window changes in alice
+const longName = "Aleksandra-Konstantinovna-from-the-second-floor";
+const longGroup = "Neighbors and friends of the family, the second house";
+const overOf: Record<string, Record<string, unknown>> = {
+  "send-warn": { accessHapp: false, accessAmnezia: false },
+  "send-long": { name: longName, groupName: longGroup },
+  "send-keys": { apps: { happ: false, amnezia: true, telegram: false, mistgate: false }, accessHapp: false },
+};
 const pwOf = (name: string) => (pwState.off || pwState.open.has(name) ? "" : pwWords[(pwState.gen.get(name) ?? 0) % pwWords.length]!);
 
 /** The panel's calls of this screen, answered here (the scene is its own page, so patching the shared client is safe). */
@@ -157,7 +173,7 @@ function fakeCalls(state: string, count: number) {
     const by = key[req.sort ?? 1] ?? key[1]!;
     list = [...list].sort((a, b) => (by(a) > by(b) ? 1 : by(a) < by(b) ? -1 : 0) * dir);
     return {
-      users: list.slice(req.offset ?? 0, (req.offset ?? 0) + req.pageSize).map((s) => userOf(s)),
+      users: list.slice(req.offset ?? 0, (req.offset ?? 0) + req.pageSize).map((s) => userOf(s, s.n === "alice" ? overOf[state] : undefined)),
       nextPageToken: "",
       counts: { all: list.length === everyone.length ? everyone.length : everyone.length, online: everyone.filter((s) => s.node).length, expiring: everyone.filter((s) => s.st === "soon").length, overQuota: everyone.filter((s) => s.st === "over").length, devicesUsed: everyone.reduce((a, s) => a + s.du, 0), devicesOnline: everyone.filter((s) => s.node).length, overDeviceLimit: 0, telegram: 0 },
     };
@@ -171,10 +187,15 @@ function fakeCalls(state: string, count: number) {
     };
   };
   let links = 0; // a new link and its password are other ones
+  const down = () => new ConnectError("no answer", Code.Unavailable);
   api.getSubscriptionLink = async ({ userId, rotate }: { userId: string; rotate?: boolean }) => {
     const n = userId.replace("usr_", "");
+    if (state === "send-na") throw new ConnectError("sub_address_missing", Code.FailedPrecondition);
+    if (state === "send-err" || (state === "send-lost" && links > 0)) throw down();
     if (rotate) {
+      if (state === "send-run") return new Promise(() => {});
       links++;
+      if (state === "send-lost") throw down();
       pwState.gen.set(n, (pwState.gen.get(n) ?? 0) + 1);
     }
     return { url: `https://sub.example.com/s/${n}-${["7f3k9q", "x2m8vd", "p5t1hc"][links % 3]}`, pagePassword: pwOf(n) };
@@ -219,6 +240,10 @@ export function seeded(state: string, role: Role) {
   return c;
 }
 
+/** The answer of a made-up create call. */
+const madeUp = (over: Record<string, unknown> = {}, password = "tide-8132-pine") =>
+  ({ user: userN(userOf({ n: "carol", g: "friends", du: 0, dm: 3, gb: 0, q: 50, days: 30, last: -1, st: "new", devs: [] }, over) as never), url: "https://sub.example.com/s/carol-7f3k9q", password }) as Created;
+
 /** What a scene starts the screen with (exported for its smoke test). */
 export const demoOf: Record<string, UsersDemo> = {
   search: { find: "ali" },
@@ -244,8 +269,11 @@ export const demoOf: Record<string, UsersDemo> = {
   "group-new": { newGroup: true },
   "person-new": { creating: true },
   "person-name": { creating: true, name: "carol" },
-  "person-done": { creating: true, done: true },
-  "person-done-pw": { creating: true, done: true },
+  ...Object.fromEntries(["warn", "long", "keys", "na", "err", "run", "lost"].map((s) => [`send-${s}`, { open: "usr_alice", send: "usr_alice" }])),
+  "person-done": { creating: true, done: madeUp({}, "") },
+  "person-done-pw": { creating: true, done: madeUp() },
+  "person-done-warn": { creating: true, done: madeUp({ accessHapp: false }) },
+  "person-done-long": { creating: true, done: madeUp({ name: longName, groupName: longGroup }) },
 };
 
 // the batch the floating bar shows when a state asks for one (the bar's own states: running, done, failed)
@@ -273,7 +301,7 @@ export function SceneEdit({ state }: { state: string }) {
 
 /**
  * Presses what a `ui=` names once the page has drawn, in the password block of the send window when it is open and of the row otherwise
- * (for a screenshot of that state): pw-show | pw-change | pw-remove (the question in the block) | pw-changed (a change made) | pw-restored.
+ * (for a screenshot of that state): see "ui" at the top.
  */
 function useUi(ui: string) {
   useEffect(() => {
@@ -282,20 +310,63 @@ function useUi(ui: string) {
       if (!el) return;
       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
     };
-    const act = (name: string) => press((document.querySelector("[data-shot=link-modal]") ?? document).querySelector<HTMLElement>(`[data-pw] [data-act=${name}]`));
+    const act = (name: string) => press((document.querySelector("[data-shot=link-modal], [data-shot=create-user], [data-act-in]") ?? document).querySelector<HTMLElement>(`[data-act=${name}]`));
+    const then = (f: () => void) => window.setTimeout(f, 250);
+    // the two items of the password's menu, drawn apart from the block
+    const item = (name: string) => {
+      act("menu");
+      then(() => press(document.querySelector<HTMLElement>(`[role=menuitem][data-act=${name}]`)));
+    };
     const run: Record<string, () => void> = {
       "pw-show": () => act("show"),
-      "pw-change": () => act("change"),
-      "pw-remove": () => act("remove"),
+      "pw-menu": () => act("menu"),
+      "pw-change": () => item("change"),
+      "pw-remove": () => item("remove"),
       "pw-changed": () => {
-        act("change");
-        window.setTimeout(() => act("yes"), 250);
+        item("change");
+        then(() => then(() => act("yes")));
       },
+      "link-ask": () => act("new-link"),
+      "link-new": () => {
+        act("new-link");
+        then(() => act("yes"));
+      },
+      "link-qr": () => act("qr"),
       "pw-restored": () => act("restore"),
     };
     const t = window.setTimeout(() => run[ui]?.(), 900);
     return () => window.clearTimeout(t);
   }, [ui]);
+}
+
+/** The password block in every state it has, the last one for the picture of its open menu (ui=pw-menu). */
+export function PwStates() {
+  return (
+    <div className="grid grid-cols-1 gap-x-10 gap-y-12 pb-60 md:grid-cols-2">
+      <PwState title="Shown" shown />
+      <PwState title="Hidden" />
+      <PwState title="Just changed" shown fresh="change" />
+      <PwState title="Just brought back" shown fresh="restore" />
+      <PwState title="Changing or being read" ready={false} />
+      <PwState title="Removed" password="" open />
+      <PwState title="Off for everyone" password="" />
+      <PwState title="An observer" readonly />
+      <PwState title="Change asks" shown ask="change" />
+      <PwState title="Remove asks" shown ask="remove" />
+      <PwState title="In “Done”" shown lite />
+      <PwState title="The menu" shown menu />
+    </div>
+  );
+}
+
+function PwState({ title, shown = false, fresh = null, ask = null, menu, password = "fern-4409-dune", open = false, ...block }: { title: string; shown?: boolean; fresh?: "change" | "restore" | null; ask?: "change" | "remove" | null; menu?: boolean; password?: string; open?: boolean; ready?: boolean; readonly?: boolean; lite?: boolean }) {
+  const pw = usePagePassword("usr_carol");
+  return (
+    <div data-act-in={menu || undefined} className="flex flex-col gap-3">
+      <span className="text-sm text-muted">{title}</span>
+      <PagePasswordBlock pw={{ ...pw, shown, fresh, ask }} open={open} password={password} {...block} />
+    </div>
+  );
 }
 
 /** One whole page of the scene: the screen in the real shell, at the window's own width. */
@@ -323,7 +394,7 @@ export function UsersPage() {
       <ToastProvider>
         <AddNodeProvider>
           <ShellLayout current="users" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
-            <UsersScreen demo={job ? { selecting: true, ticked: ["usr_alice", "usr_bob", "usr_carol"] } : { ...demoOf[state], ...(grp && { tab: "groups" as const }) }} />
+            {state === "pw-states" ? <PwStates /> : <UsersScreen demo={job ? { selecting: true, ticked: ["usr_alice", "usr_bob", "usr_carol"] } : { ...demoOf[state], ...(grp && { tab: "groups" as const }) }} />}
           </ShellLayout>
           <SceneEdit state={state} />
           {job && (
@@ -370,12 +441,24 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "users-open-removed", state: "open-removed", title: "bob's row: the password was removed, Bring the password back", w: 1440, h: 860 },
   { id: "users-open-restored", state: "open-removed", title: "bob's row: the password brought back, a new one shown", w: 1440, h: 860, params: "&ui=pw-restored" },
   { id: "users-open-off", state: "open-off", title: "alice's row on an instance that asks for no page password: said so, with the setting", w: 1440, h: 860 },
-  { id: "users-send-pw-change", state: "send", title: "The send window: Change asks first, in the block", w: 1440, h: 900, params: "&ui=pw-change" },
+  { id: "users-send-pw-change", state: "send", title: "The send window: Change asks first, in the place of the QR", w: 1440, h: 900, params: "&ui=pw-change" },
   { id: "users-send-pw-changed", state: "send", title: "The send window after a change: the new password in the block", w: 1440, h: 900, params: "&ui=pw-changed" },
   { id: "users-send-pw-remove", state: "send", title: "The send window: Remove asks first", w: 1440, h: 900, params: "&ui=pw-remove" },
   { id: "users-send-off", state: "send-off", title: "The send window on an instance that asks for no page password", w: 1440, h: 860 },
   { id: "users-send-phone", state: "send", title: "The send window on a phone (a sheet)", w: 400, h: 900 },
   { id: "users-send-fa", state: "send", title: "The send window, right to left (fa)", w: 1440, h: 860, params: "&lang=fa" },
+  { id: "users-send-ask", state: "send", title: "New link asks first, in the place of the QR", w: 1440, h: 860, params: "&ui=link-ask" },
+  { id: "users-send-ask-phone", state: "send", title: "The same on a phone", w: 390, h: 844, params: "&ui=link-ask" },
+  { id: "users-send-run", state: "send-run", title: "The link is being replaced", w: 1440, h: 860, params: "&ui=link-new" },
+  { id: "users-send-new", state: "send", title: "The link just replaced", w: 1440, h: 860, params: "&ui=link-new" },
+  { id: "users-send-lost", state: "send-lost", title: "A replacement with no answer, and the link cannot be read: it may have changed", w: 1440, h: 860, params: "&ui=link-new" },
+  { id: "users-send-na", state: "send-na", title: "No address for the subscriptions yet", w: 1440, h: 860 },
+  { id: "users-send-err", state: "send-err", title: "The panel does not answer", w: 1440, h: 860 },
+  { id: "users-send-warn", state: "send-warn", title: "A person who gets nothing yet", w: 1440, h: 900 },
+  { id: "users-send-keys", state: "send-keys", title: "AmneziaVPN keys only", w: 1440, h: 900 },
+  { id: "users-send-long", state: "send-long", title: "Long names", w: 1440, h: 860 },
+  { id: "users-send-menu", state: "send", title: "The menu of the page password", w: 1440, h: 860, params: "&ui=pw-menu" },
+  { id: "users-pw-states", state: "pw-states", title: "The page password in all its states", w: 1440, h: 1250, params: "&ui=pw-menu" },
   { id: "users-open-phone", state: "open", title: "alice's row open on a phone", w: 400, h: 1100 },
   { id: "users-open-heidi", state: "open-heidi", title: "heidi: never connected, no devices yet", w: 1440, h: 1100 },
   { id: "users-open-ten", state: "open-ten", title: "alice with ten devices: four listed, the rest behind Show all", w: 1440, h: 900 },
@@ -410,6 +493,11 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "person-new-light", state: "person-new", title: "The new-person window, light", w: 1440, h: 900, params: "&theme=light" },
   { id: "person-done", state: "person-done", title: "The done screen", w: 1440, h: 780 },
   { id: "person-done-pw", state: "person-done-pw", title: "The done screen with a page password", w: 1440, h: 780 },
+  { id: "person-done-warn", state: "person-done-warn", title: "Done: the person gets nothing yet", w: 1440, h: 860 },
+  { id: "person-done-long", state: "person-done-long", title: "Done: long names", w: 1440, h: 780 },
+  { id: "person-done-qr", state: "person-done-pw", title: "Done turned into Link and QR, with the way back", w: 1440, h: 860, params: "&ui=link-qr" },
+  { id: "person-done-phone", state: "person-done-pw", title: "Done on a phone", w: 390, h: 844 },
+  { id: "person-done-light", state: "person-done-pw", title: "Done, light", w: 1440, h: 780, params: "&theme=light" },
 ];
 
 export function PnUsersKit() {

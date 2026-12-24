@@ -18,7 +18,7 @@ import { errorText } from "@/lib/errors";
 import { clampPage, useMove, usePaging } from "@/lib/paging";
 import { userCountQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
-import { CreateUserModal } from "./create-user";
+import { CreateUserModal, type Created } from "./create-user";
 import { barButton, UsersBulk, UsersPick } from "./bulk";
 import { maxBulkUsers } from "./bulk-actions";
 import { reachOf } from "./format";
@@ -35,8 +35,6 @@ import { useDebounced } from "./ui";
 import "../nodes.css";
 
 const PAGE = 50;
-/** What the dev kit's done screen shows: the answer of a made-up create call. */
-const demoCreated = { user: { id: "usr_carol", name: "carol", groupId: "grp_friends", groupName: "friends", groupColor: "sky", extraGroupIds: [], extraGroupNames: [], extraGroupColors: [], status: 1, apps: { happ: true, amnezia: false }, quotaBytes: 50e9, expiresUnix: Math.floor(Date.now() / 1000) + 30 * 86400, deviceLimit: 3, accessHapp: true, accessAmnezia: false } as unknown as User, url: "https://sub.example.com/s/carol-7f3k9q", password: "" };
 const pageSizes = [25, PAGE, 100] as const;
 type FilterId = "all" | "online" | "expiring" | "over" | "devices";
 const filterValue: Record<FilterId, UserFilter> = {
@@ -72,9 +70,9 @@ export type UsersDemo = {
   /** The person whose send window ("QR and send") is open at the start. */
   send?: string;
   creating?: boolean;
-  /** The name typed into the new-person window, and whether it starts on the done screen. */
+  /** The name typed into the new-person window, or the person it has just made (it starts on "Done"). */
   name?: string;
-  done?: boolean;
+  done?: Created;
   newGroup?: boolean;
   groupFind?: string;
 };
@@ -390,7 +388,7 @@ function PeopleTab({ groupId, demo, onView, creating, setCreating }: { groupId: 
         </>
       )}
 
-      <CreateUserModal open={creating} onOpenChange={setCreating} startGroup={groupId || undefined} onCreated={afterCreate} startName={demo?.name} startDone={demo?.done ? demoCreated : undefined} />
+      <CreateUserModal open={creating} onOpenChange={setCreating} startGroup={groupId || undefined} onCreated={afterCreate} startName={demo?.name} startDone={demo?.done} />
       <LinkModal target={link} onClose={() => setLink(null)} />
       {manage && <UsersBulk initialAsk={demo?.ask} picked={pickedList} shown={shownIds} allShown={allOnPage} total={rows.length} onAll={toggleAll} onClear={clear} onMerge={merge} />}
     </>

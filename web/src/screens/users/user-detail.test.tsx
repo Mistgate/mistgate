@@ -1168,6 +1168,13 @@ describe("the tabs and the head of the page", () => {
     });
   });
 
+  /** The menu of the password block (of the card, or of the window with `host`), and its item: only the question comes of it. */
+  const pwMenu = async (label: string, host = "") => {
+    await click(document.querySelector(`${host}[data-pw] [aria-label='Password actions']`));
+    await click([...document.querySelectorAll("[role=menuitem]")].find((i) => i.textContent === label));
+    await settle();
+  };
+
   it("shows the link and its password on the Overview, copies the link, and changes the password only after the question in the block", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockResolvedValue({ user });
@@ -1175,18 +1182,18 @@ describe("the tabs and the head of the page", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
     await mount();
     expect(document.querySelector(".up-code code")?.textContent).toBe(link.url);
-    expect(text()).toContain("••••••••••••");
+    expect(document.querySelector("[data-pw] [aria-label='Password hidden']")).not.toBeNull();
     expect(text()).not.toContain(link.pagePassword);
-    await click(button("Show"));
+    await click(document.querySelector("[data-pw] [aria-label='Show']"));
     expect(text()).toContain(link.pagePassword);
     await click(document.querySelector(".up-code button"));
     expect(write).toHaveBeenCalledWith(link.url);
 
     getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "fern-4409-dune" });
-    await click(button("Change"));
-    expect(document.querySelector("[role=alert]")?.textContent).toContain("Change the page password?");
+    await pwMenu("Change password");
+    expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("Change the page password?");
     expect(updateUser).not.toHaveBeenCalled(); // nothing before the question
-    await click([...document.querySelectorAll("[role=alert] button")].find((b) => b.textContent === "Change"));
+    await click([...document.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Change"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.CHANGE });
     expect(getSubscriptionLink).not.toHaveBeenCalledWith({ userId: "usr_1", rotate: true }); // the link stays
@@ -1210,14 +1217,14 @@ describe("the tabs and the head of the page", () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockResolvedValue({ user: { ...user, pageOpen: true } });
     await mount();
-    await click(button("Remove"));
-    expect(document.querySelector("[role=alert]")?.textContent).toContain("Remove the page password?");
+    await pwMenu("Remove password");
+    expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("Remove the page password?");
     getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
-    await click([...document.querySelectorAll("[role=alert] button")].find((b) => b.textContent === "Remove"));
+    await click([...document.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Remove"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.REMOVE });
     expect(text()).toContain("not set, anyone with the link can open the page");
-    expect(button("Show")).toBeUndefined();
+    expect(document.querySelector("[data-pw] [aria-label='Show'], [data-pw] [aria-label='Password actions']")).toBeNull();
 
     updateUser.mockResolvedValue({ user: { ...user, pageOpen: false } });
     getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "back-7788-oak" });
@@ -1230,14 +1237,14 @@ describe("the tabs and the head of the page", () => {
 
   // the card behind and the send window over it change the same link
   const inWindow = (label: string) => [...document.querySelectorAll("[data-shot=link-modal] button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label);
-  const yes = (host: string, label: string) => [...document.querySelectorAll(`${host} [role=alert] button`)].find((b) => b.textContent?.trim() === label);
+  const yes = (host: string, label: string) => [...document.querySelectorAll(`${host} [role=alertdialog] button`)].find((b) => b.textContent?.trim() === label);
   const card = () => [...document.querySelectorAll("[data-pw]")].find((b) => !b.closest("[data-shot=link-modal]"))!;
 
   it("a question left open on the card and answered while the window replaces the link waits for the new link", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockResolvedValue({ user });
     await mount();
-    await click(button("Change")); // asked, not answered
+    await pwMenu("Change password"); // asked, not answered
     await click(document.querySelector(".up-code button:last-of-type"));
     await settle();
     let answer: (v: unknown) => void = () => {};
@@ -1246,7 +1253,7 @@ describe("the tabs and the head of the page", () => {
     await click(yes("[data-shot=link-modal]", "Replace"));
     await click(inWindow("Close"));
     await settle();
-    await click([...card().querySelectorAll("[role=alert] button")].find((b) => b.textContent?.trim() === "Change"));
+    await click([...card().querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent?.trim() === "Change"));
     await settle();
     expect(updateUser).not.toHaveBeenCalled();
     getSubscriptionLink.mockResolvedValue({ url: `${link.url}2`, pagePassword: "last-0009" });
@@ -1262,7 +1269,7 @@ describe("the tabs and the head of the page", () => {
     await mount();
     let answer: (v: unknown) => void = () => {};
     updateUser.mockReturnValueOnce(new Promise((r) => (answer = r)));
-    await click(button("Remove"));
+    await pwMenu("Remove password");
     await click(yes("", "Remove"));
     await click(document.querySelector(".up-code button:last-of-type"));
     await settle();
@@ -1316,7 +1323,7 @@ describe("the tabs and the head of the page", () => {
     };
     updateUser.mockResolvedValue({ user: { ...user, pageOpen: true } });
     getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
-    await click(button("Remove"));
+    await pwMenu("Remove password");
     await click(yes("", "Remove"));
     await settle();
     const own = getSubscriptionLink.mock.calls.length;
@@ -1336,7 +1343,7 @@ describe("the tabs and the head of the page", () => {
     updateUser.mockRejectedValue(new Error("boom"));
     await mount();
     const read = getUser.mock.calls.length;
-    await click(button("Change"));
+    await pwMenu("Change password");
     await click(yes("", "Change"));
     await settle();
     expect(getUser.mock.calls.length).toBeGreaterThan(read);
@@ -1354,7 +1361,7 @@ describe("the tabs and the head of the page", () => {
     await click(document.querySelector(".up-code button:last-of-type"));
     await settle();
     getSubscriptionLink.mockResolvedValue(off);
-    await click(inWindow("Remove"));
+    await pwMenu("Remove password", "[data-shot=link-modal] ");
     await click(yes("[data-shot=link-modal]", "Remove"));
     await settle();
     await click(inWindow("Close"));
@@ -1371,7 +1378,7 @@ describe("the tabs and the head of the page", () => {
     act(() => root?.unmount());
     host?.remove();
     await mount();
-    expect(text()).toContain("Page passwords are switched off for everyone.");
+    expect(text()).toContain("Page passwords are switched off for everyone");
     expect(button("Bring the password back")).toBeUndefined();
   });
 

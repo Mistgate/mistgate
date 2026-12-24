@@ -7,7 +7,7 @@ import { isFresh, resetFresh } from "@/components/fx/registry";
 import { ToastProvider } from "@/components/ui/toast";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
-import { PagePasswordAction, QuotaReset } from "@/gen/mistgate/admin/v1/user_pb";
+import { PagePasswordAction, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { CreateUserModal } from "./create-user";
 
 const listGroups = vi.fn();
@@ -251,7 +251,7 @@ describe("the new user form", () => {
   });
 });
 
-describe("the done screen after a change in the send window", () => {
+describe("the window of the person just made: “Done” and “Link and QR” in one", () => {
   const url = (n: number) => `https://sub.example.com/k7q2/link-${n}`;
   // the panel: one link and one password at a time, both change with a new link
   let now = { n: 1, pw: "aaaa-0001", open: false };
@@ -262,22 +262,34 @@ describe("the done screen after a change in the send window", () => {
     return { promise, done: (v: unknown) => act(async () => done(v)) };
   };
   const written: string[] = [];
-  const done = () => document.querySelector("[data-shot=create-user]")!;
-  const send = () => document.querySelector("[data-shot=link-modal]");
-  const inside = (host: Element | null, label: string) => [...(host?.querySelectorAll("button") ?? [])].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label);
-  const copyBtn = (n: number) => done().querySelectorAll("code + button")[n]; // by its place: it says “Copied” for a while
-  const asked = (label: string) => [...document.querySelectorAll("[role=alert] button")].find((b) => b.textContent?.trim() === label);
-  const shown = () => [...done().querySelectorAll("code")].map((c) => c.textContent);
+  const win = () => document.querySelector("[data-shot=create-user]")!;
+  const inside = (label: string) => [...win().querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label);
+  const copyBtn = (n: number) => win().querySelectorAll(".snd-r")[n]?.querySelector(".a > button:last-child") ?? undefined; // by its place: it says “Copied” for a while
+  const asked = (label: string) => [...win().querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent?.trim() === label);
+  // the link and the password as the window shows them; “…” is one that is being read or changed
+  const shown = () => [...win().querySelectorAll(".snd-r code, .snd-sk")].map((c) => (c.tagName === "CODE" ? c.textContent : "…"));
   const openSend = async () => {
-    await click(inside(done(), "Link and QR"));
+    await click(inside("QR code"));
     await settle();
+    expect(inside("New link")).toBeDefined();
   };
   const closeSend = async () => {
-    await click(inside(send(), "Close"));
+    await click(inside("Back"));
+    await settle();
+    expect(inside("Add another")).toBeDefined();
+  };
+  const askPassword = async (label: string) => {
+    await click(inside("Password actions"));
+    await click([...document.querySelectorAll("[role=menuitem]")].find((i) => i.textContent === `${label} password`));
+    await settle();
+  };
+  const password = async (label: string) => {
+    await askPassword(label);
+    await click(asked(label));
     await settle();
   };
   const replace = async () => {
-    await click(inside(send(), "New link"));
+    await click(inside("New link"));
     await click(asked("Replace"));
     await settle();
   };
@@ -288,7 +300,7 @@ describe("the done screen after a change in the send window", () => {
     return written;
   };
 
-  const start = async () => {
+  const start = async (over: object = {}) => {
     now = { n: 1, pw: "aaaa-0001", open: false };
     Object.defineProperty(navigator, "clipboard", { value: { writeText: (s: string) => (written.push(s), Promise.resolve()) }, configurable: true });
     getSubscriptionLink.mockImplementation(async (req: { rotate?: boolean }) => {
@@ -300,7 +312,7 @@ describe("the done screen after a change in the send window", () => {
       return { user: { pageOpen: now.open } };
     });
     createUser.mockResolvedValue({
-      user: { id: "usr_new", name: "carol", accessHapp: true, apps: { happ: true }, usedBytes: 0n, quotaBytes: 0n, nextResetUnix: 0n, expiresUnix: 0n, lastSeenUnix: 0n, speedLimitBps: 0n, deviceSpeedLimitBps: 0n, createdUnix: 0n },
+      user: { id: "usr_new", name: "carol", accessHapp: true, apps: { happ: true }, usedBytes: 0n, quotaBytes: 0n, nextResetUnix: 0n, expiresUnix: 0n, lastSeenUnix: 0n, speedLimitBps: 0n, deviceSpeedLimitBps: 0n, createdUnix: 0n, ...over },
       subscriptionUrl: url(1),
       pagePassword: "aaaa-0001",
     });
@@ -327,8 +339,8 @@ describe("the done screen after a change in the send window", () => {
       expect(await copied(copyBtn(0))).toEqual([url(n)]);
       expect(await copied(copyBtn(1))).toEqual([`aaaa-000${n}`]);
       await openSend();
-      expect(await copied(inside(send(), "Copy to send"))).toEqual([`Your link: ${url(n)}\nPage password: aaaa-000${n}`]);
-      expect(send()?.querySelector("a[target=_blank]")?.getAttribute("href")).toBe(url(n));
+      expect(await copied(inside("Copy to send"))).toEqual([`Your link: ${url(n)}\nPage password: aaaa-000${n}`]);
+      expect(win().querySelector("a[target=_blank]")?.getAttribute("href")).toBe(url(n));
       await closeSend();
     }
   });
@@ -353,23 +365,27 @@ describe("the done screen after a change in the send window", () => {
     await replace();
     expect(text()).not.toContain("link-1");
     expect(text()).not.toContain("aaaa-0001");
-    expect(send()?.querySelector("a[target=_blank]")).toBeNull();
-    expect(await copied(inside(send(), "Copy to send"))).toEqual([]);
+    expect(win().querySelector("a[target=_blank]")).toBeNull();
+    expect(await copied(inside("Copy to send"))).toEqual([]);
+    // nothing to replace or to change until the answer
+    expect(inside("New link")?.getAttribute("aria-disabled")).toBe("true");
+    expect(inside("Password actions")).toBeUndefined();
     await closeSend();
+    expect(await copied(inside("Copy to send"))).toEqual([]);
     await act(async () => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))); // the panel answers the reading with the old link
     await settle();
     expect(getSubscriptionLink).toHaveBeenCalledTimes(2);
     expect(shown()).toEqual(["…", "…"]);
     expect(await copied(copyBtn(0))).toEqual([]);
     expect(await copied(copyBtn(1))).toEqual([]);
-    // the window opened again meanwhile: nothing to replace or to change until the answer
-    await openSend();
-    expect(inside(send(), "New link")).toHaveProperty("disabled", true);
-    expect(inside(send(), "Change")).toBeUndefined();
+    // nothing to show a QR of until the answer
+    expect(inside("QR code")).toHaveProperty("disabled", true);
     await slow.done({ url: url(2), pagePassword: "aaaa-0002" });
     await settle();
     expect(shown()).toEqual([url(2), "aaaa-0002"]);
-    expect(inside(send(), "New link")).toHaveProperty("disabled", false);
+    await openSend();
+    expect(inside("New link")?.getAttribute("aria-disabled")).not.toBe("true");
+    expect(shown()).toEqual([url(2), "aaaa-0002"]);
   });
 
   it("keeps the link and hides the password while only the password changes", async () => {
@@ -377,12 +393,10 @@ describe("the done screen after a change in the send window", () => {
     await openSend();
     const slow = later();
     updateUser.mockReturnValueOnce(slow.promise);
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
-    await settle();
+    await password("Change");
     expect(shown()).toEqual([url(1), "…"]);
     expect(text()).not.toContain("aaaa-0001");
-    expect(await copied(inside(send(), "Copy to send"))).toEqual([]);
+    expect(await copied(inside("Copy to send"))).toEqual([]);
     now = { ...now, pw: "dddd-0004" };
     await slow.done({ user: { pageOpen: false } });
     await settle();
@@ -392,14 +406,12 @@ describe("the done screen after a change in the send window", () => {
   it("keeps no link in memory once everything is closed, also when the answer comes after that", async () => {
     await start();
     await openSend();
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
-    await settle();
+    await password("Change");
     const slow = later();
     getSubscriptionLink.mockReturnValueOnce(slow.promise);
     await replace();
     await closeSend();
-    await click(inside(done(), "Done"));
+    await click(inside("Done"));
     await settle();
     await slow.done({ url: url(2), pagePassword: "aaaa-0002" });
     await act(async () => void (await new Promise((r) => setTimeout(r, 1200))));
@@ -426,11 +438,16 @@ describe("the done screen after a change in the send window", () => {
     await openSend();
     getSubscriptionLink.mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable)).mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable));
     await replace();
-    expect(shown()).toHaveLength(1);
-    expect(shown()[0]).not.toContain("link-");
-    expect(shown()[0]).not.toBe("…");
-    expect(send()?.querySelector("svg[role=img]")).toBeNull(); // no QR
-    await click(inside(send(), "Try again"));
+    expect(shown()).toEqual([]);
+    expect(win().textContent).toContain("The link may have changed. Do not send the old one for now");
+    expect(win().querySelector("svg[role=img]")).toBeNull(); // no QR
+    await closeSend();
+    expect(shown()).toEqual([]);
+    expect(win().textContent).toContain("Couldn’t read the link");
+    expect(win().textContent).toContain("The link may have changed. Do not send the old one for now");
+    expect(await copied(inside("Copy to send"))).toEqual([]);
+    expect(inside("QR code")).toHaveProperty("disabled", true);
+    await click(inside("Try again"));
     await settle();
     expect(shown()).toEqual([url(1), "aaaa-0001"]);
   });
@@ -438,17 +455,13 @@ describe("the done screen after a change in the send window", () => {
   it("shows the password changed in the window, and none when it was removed; the window remembers that", async () => {
     await start();
     await openSend();
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
-    await settle();
+    await password("Change");
     expect(shown()).toEqual([url(1), "aaaa-0001x"]);
-    await click(inside(send(), "Remove"));
-    await click(asked("Remove"));
-    await settle();
+    await password("Remove");
     expect(shown()).toEqual([url(1)]);
     await closeSend();
     await openSend();
-    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
+    expect(win().textContent).toContain("not set, anyone with the link can open the page");
   });
 
   it("does not show the old password when it was changed and the new one could not be read", async () => {
@@ -456,9 +469,7 @@ describe("the done screen after a change in the send window", () => {
     await openSend();
     const read = later();
     getSubscriptionLink.mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable)).mockReturnValue(read.promise);
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
-    await settle();
+    await password("Change");
     expect(text()).not.toContain("aaaa-0001");
     await read.done({ url: url(1), pagePassword: "bbbb-0002" });
     await settle();
@@ -472,12 +483,10 @@ describe("the done screen after a change in the send window", () => {
       now = { ...now, pw: "cccc-0003" };
       throw new ConnectError("gone", Code.Unavailable);
     });
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
-    await settle();
+    await password("Change");
     expect(shown()).toEqual([url(1), "cccc-0003"]);
     expect(text()).not.toContain("Page password changed");
-    expect(send()?.textContent).not.toContain("The old one no longer works");
+    expect(win().textContent).not.toContain("The old one no longer works");
   });
 
   it("knows the password is removed when its answer was lost and the panel could be read only later", async () => {
@@ -488,28 +497,25 @@ describe("the done screen after a change in the send window", () => {
       throw new ConnectError("gone", Code.Unavailable);
     });
     getSubscriptionLink.mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable));
-    await click(inside(send(), "Remove"));
-    await click(asked("Remove"));
-    await settle();
+    await password("Remove");
     await closeSend();
-    await openSend(); // read again
+    await click(inside("Try again"));
     await settle();
+    await openSend();
     expect(shown()).toEqual([url(1)]);
-    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
+    expect(win().textContent).toContain("not set, anyone with the link can open the page");
   });
 
   it("knows the password is removed even when the link could not be read after it", async () => {
     await start();
     await openSend();
     getSubscriptionLink.mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable));
-    await click(inside(send(), "Remove"));
-    await click(asked("Remove"));
-    await settle();
+    await password("Remove");
     expect(text()).toContain("Page password removed"); // made, only the reading failed
     expect(shown()).toEqual([url(1)]);
     await closeSend();
     await openSend();
-    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
+    expect(win().textContent).toContain("not set, anyone with the link can open the page");
   });
 
   it("tells a removed password from the setting that is off when the answer to the removal is lost, and the same for bringing it back", async () => {
@@ -521,30 +527,28 @@ describe("the done screen after a change in the send window", () => {
         throw new ConnectError("gone", Code.Unavailable);
       });
     lost(true);
-    await click(inside(send(), "Remove"));
-    await click(asked("Remove"));
-    await settle();
-    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
+    await password("Remove");
+    expect(win().textContent).toContain("not set, anyone with the link can open the page");
     await closeSend();
     await openSend();
-    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
+    expect(win().textContent).toContain("not set, anyone with the link can open the page");
     lost(false);
-    await click(inside(send(), "Bring the password back"));
+    await click(inside("Bring the password back"));
     await settle();
     expect(shown()).toEqual([url(1), "eeee-0005"]);
-    expect(send()?.textContent).not.toContain("not set, anyone");
-    expect(inside(send(), "Change")).toBeDefined();
+    expect(win().textContent).not.toContain("not set, anyone");
+    expect(inside("Password actions")).toBeDefined();
   });
 
   it("does not go on saying “Link replaced” after a replacement that failed", async () => {
     await start();
     await openSend();
     await replace();
-    expect(send()?.textContent).toContain("Link replaced");
+    expect(win().textContent).toContain("Link replaced");
     getSubscriptionLink.mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable));
     await replace();
     expect(shown()).toEqual([url(2), "aaaa-0002"]);
-    expect(send()?.textContent).not.toContain("Link replaced");
+    expect(win().textContent).not.toContain("Link replaced");
   });
 
   it("is gone with its link when the window is closed by “Done” and opened again", async () => {
@@ -552,11 +556,87 @@ describe("the done screen after a change in the send window", () => {
     await openSend();
     await replace();
     await closeSend();
-    await click(inside(done(), "Done"));
+    await click(inside("Done"));
     await settle();
     await click(button("open again"));
     await settle();
     expect(text()).not.toContain("link-");
     expect(button("Create")).toBeDefined();
+  });
+
+  it("turns into “Link and QR” in its place and back, and the focus goes with it", async () => {
+    await start();
+    expect(win().querySelector("h2")?.textContent).toBe("carol");
+    expect(win().textContent).toContain("Person added");
+    expect(win().contains(document.activeElement)).toBe(true); // the form that had the focus is gone
+    await openSend();
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
+    expect(win().querySelector("h2")?.textContent).toBe("carol");
+    expect(win().textContent).not.toContain("Person added");
+    expect(document.activeElement).toBe(inside("Back"));
+    // a question left open does not go along
+    await click(inside("New link"));
+    await closeSend();
+    expect(document.activeElement).toBe(inside("QR code"));
+    await openSend();
+    expect(win().querySelector("[role=alertdialog]")).toBeNull();
+    expect(getSubscriptionLink).not.toHaveBeenCalled();
+  });
+
+  it("moves the person's circle to its new place, and does not with reduced motion", async () => {
+    const animate = vi.fn();
+    const media = window.matchMedia;
+    Object.assign(HTMLElement.prototype, { animate });
+    try {
+      await start();
+      await openSend();
+      expect(animate).toHaveBeenCalledTimes(1);
+      Object.assign(window, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+      await closeSend();
+      expect(animate).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(window, { matchMedia: media });
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
+  it("“Done” shows the password with nothing to do to it but copy, and no row for it when there is none", async () => {
+    await start();
+    const row = win().querySelector("[data-pw]")!;
+    expect([...row.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Copy the page password"]);
+    expect(inside("New link")).toBeUndefined();
+    await openSend();
+    expect(inside("Password actions")).toBeDefined();
+    await password("Remove");
+    await closeSend();
+    expect(win().querySelector("[data-pw]")).toBeNull();
+    expect(win().textContent).not.toContain("Page password");
+    expect(await copied(inside("Copy to send"))).toEqual([url(1)]);
+  });
+
+  it("tells the group, the traffic, the term and the devices of the person as the panel made them", async () => {
+    const day = 86400;
+    await start({ groupName: "friends", quotaBytes: 50_000_000_000n, quotaReset: QuotaReset.WEEK, expiresUnix: BigInt(Math.floor(Date.now() / 1000) + 30 * day), deviceLimit: 3 });
+    expect([...win().querySelectorAll("ul li")].map((l) => l.textContent)).toEqual(["friends", "50 GB per week", "30 days", "3 devices"]);
+  });
+
+  it("a person who gets nothing yet: says so with the way to the group, and sending is not the green button", async () => {
+    await start();
+    expect(inside("Copy to send")?.className).toContain("bg-accent");
+    act(() => root?.unmount());
+    host?.remove();
+    await start({ accessHapp: false, status: UserStatus.ACTIVE, groupId: "grp_all", groupName: "Все", extraGroupIds: [] });
+    expect(win().querySelector("[role=alert]")?.textContent).toContain("carol gets nothing yet");
+    expect(win().querySelector("[role=alert] a")?.textContent).toBe("Open group “Все”");
+    expect(inside("Copy to send")?.className).not.toContain("bg-accent");
+    expect(await copied(inside("Copy to send"))).toHaveLength(1); // it still copies
+  });
+
+  it("“Add another” is the empty form again", async () => {
+    await start();
+    await click(inside("Add another"));
+    await settle();
+    expect(text()).not.toContain("link-");
+    expect(document.querySelector<HTMLInputElement>("input[placeholder='For example, carol']")?.value).toBe("");
   });
 });

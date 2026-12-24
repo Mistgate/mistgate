@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dictionaries as dict, fill, langs, type Lang, type T } from "@/i18n";
 import { en } from "@/i18n/en";
 import { ru } from "@/i18n/ru";
-import { errorCodes, errorText, errorVars } from "./errors";
+import { errorCodes, errorText, errorVars, noAnswer } from "./errors";
 
 const tOf = (lang: Lang) => Object.assign((key: keyof typeof en, vars?: Record<string, string | number>) => fill(dict[lang][key], vars), { n: () => "" }) as unknown as T;
 const say = (msg: string, code: Code, lang: Lang = "en") => errorText(new ConnectError(msg, code), tOf(lang));
@@ -143,6 +143,13 @@ describe("the panel's refusal codes", () => {
     expect(say("routing_profiles_owner_only: only the owner can change the routing profiles", Code.PermissionDenied, "ru")).toBe(ru["err.routing_profiles_owner_only"]);
     expect(say("unknown denial", Code.PermissionDenied)).toBe(en["err.permissionDenied"]);
     expect(say("unknown denial", Code.PermissionDenied, "ru")).toBe(ru["err.permissionDenied"]);
+  });
+
+  it("take a fetch that failed for no answer, and a listed code for an answer whatever its status", () => {
+    expect(errorText(ConnectError.from(new TypeError("Failed to fetch")), tOf("en"))).toBe(en["err.network"]);
+    expect(errorText(ConnectError.from(new Error("boom")), tOf("en"))).toBe(en["err.generic"]);
+    expect([Code.Unavailable, Code.DeadlineExceeded, Code.Internal, Code.PermissionDenied].map((c) => noAnswer(new ConnectError("x", c)))).toEqual([true, true, false, false]);
+    expect(noAnswer(new ConnectError("sub_address_missing", Code.Unavailable))).toBe(false);
   });
 
   it("leave a code they do not know as the server wrote it, as before", () => {

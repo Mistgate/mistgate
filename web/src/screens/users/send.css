@@ -1,0 +1,714 @@
+/*
+ * The two views of the send window, "Done" and "Link and QR" (link-modal.tsx), and the page password (page-password.tsx), which also stands on
+ * the person's card and in the open row of the list. Ported from the board (pn.css, .snd...); below 45rem the window is a sheet, as Modal has it.
+ */
+.snd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.snd h2 {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+}
+
+/* the head: only the x over the hero of "Done"; the person (and the way back) in "Link and QR" */
+.snd-h {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding-block: 16px;
+  padding-inline: 24px 12px;
+}
+.snd-h.over {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+}
+.snd-h > .t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.snd-h h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+.snd-h p {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--sec);
+}
+.snd-h .bk {
+  margin-inline: -12px -4px;
+}
+.snd-h .bk:dir(rtl) svg {
+  transform: scaleX(-1);
+}
+
+.snd-b {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.snd-b > * {
+  flex: none;
+}
+
+/* the dotted map */
+.snd-m {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 480px;
+  height: 272px;
+  margin-left: -240px;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--accent-mark);
+  stroke-linecap: round;
+}
+.snd-m :nth-child(1) {
+  stroke-width: 3.4;
+  opacity: 0.46;
+}
+.snd-m :nth-child(2) {
+  stroke-width: 2.6;
+  opacity: 0.28;
+}
+.snd-m :nth-child(3) {
+  stroke-width: 1.8;
+  opacity: 0.2;
+}
+:root[data-theme="light"] .snd-m :nth-child(1) {
+  opacity: 0.5;
+}
+:root[data-theme="light"] .snd-m :nth-child(2) {
+  opacity: 0.36;
+}
+:root[data-theme="light"] .snd-m :nth-child(3) {
+  opacity: 0.3;
+}
+
+/* "Done": who was added */
+.snd-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline: -24px;
+  padding: 56px 24px 24px;
+  text-align: center;
+}
+.snd-hero > :not(.snd-m) {
+  position: relative;
+}
+.snd-hero > .snd-m {
+  top: -44px;
+  mask:
+    radial-gradient(circle at 50% 50%, transparent 52px, #000 66px) intersect,
+    linear-gradient(#000 58%, transparent 76%);
+  animation: snd-in 0.9s var(--e) both;
+}
+.snd-av > i {
+  position: absolute;
+  inset-inline-end: -6px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink-on-accent);
+  box-shadow: 0 0 0 4px var(--surface);
+  animation: snd-pop 0.45s var(--ease-spring) 0.15s both;
+}
+.snd-hero h2 {
+  margin-top: 32px;
+  font-size: 24px;
+  line-height: 32px;
+}
+.snd-hero p {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.snd-hero ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.snd-hero li {
+  display: flex;
+  min-width: 0;
+}
+.snd-hero li > span {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snd-hero li:not(:last-child)::after {
+  content: "·";
+  margin-inline: 8px;
+}
+
+/* "Link and QR": the stage. The QR, a question, the wait and what went wrong take the same place, so the window does not jump */
+.snd-s {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 248px;
+  margin: 0 -24px 16px;
+}
+.snd-s > :not(.snd-m) {
+  position: relative;
+}
+.snd-s > .snd-m {
+  top: -12px;
+  mask: radial-gradient(closest-side, #000 62%, transparent);
+  transition: opacity 0.3s var(--e);
+  animation: snd-in 0.7s var(--e) both;
+}
+.snd-s > .qr {
+  animation: snd-qr 0.5s var(--e) both;
+}
+.snd-s[data-stage="ask"] > .snd-m {
+  opacity: 0.3;
+}
+.snd-s[data-stage="busy"] > .snd-m path {
+  animation: snd-tw 1.8s ease-in-out infinite;
+}
+.snd-s[data-stage="busy"] > .snd-m :nth-child(2) {
+  animation-delay: -0.6s;
+}
+.snd-s[data-stage="busy"] > .snd-m :nth-child(3) {
+  animation-delay: -1.2s;
+}
+.snd-s[data-stage="bad"] {
+  height: 272px;
+  margin-bottom: 0;
+}
+.snd-s[data-stage="bad"] > .snd-m {
+  opacity: 0.4;
+}
+.snd-k,
+.snd-g {
+  isolation: isolate;
+}
+.snd-k {
+  scroll-margin: 24px; /* it slides in from 8px below while the window scrolls to it */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 376px;
+  padding: 0 16px;
+  text-align: center;
+  animation: mg-up 0.25s var(--e) both;
+}
+/* the map steps back behind the words */
+.snd-k::before,
+.snd-g::before {
+  content: "";
+  position: absolute;
+  inset: -32px -48px;
+  z-index: -1;
+  background: radial-gradient(closest-side, var(--surface) 55%, transparent);
+}
+.snd-g::before {
+  inset: -40px -56px;
+  background: radial-gradient(closest-side, var(--surface) 45%, transparent);
+}
+.snd-k b {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.snd-k p {
+  margin: 8px 0 20px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.snd-k > div {
+  display: flex;
+  gap: 8px;
+}
+.snd-k > div > button {
+  min-width: 112px;
+}
+.snd-k > i {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.snd-k > i.warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.snd-g {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.snd-g > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+}
+.snd-g > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--accent-mark) 24%, transparent);
+  border-top-color: var(--accent-mark);
+  border-radius: 50%;
+  animation: mg-ui-spin 0.9s linear infinite;
+}
+.snd-g b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+/* a person of AmneziaVPN keys only: what the QR opens and who makes the key */
+.snd-cap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-align: center;
+  text-wrap: balance;
+}
+/* the person gets nothing yet */
+.snd-w {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 16px 16px;
+  border-radius: 16px;
+  background: var(--warning-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+/* half a disc in a ring: "in part" */
+.snd-w > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border: 1.5px solid var(--warning);
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--warning) 50%, transparent 50%);
+}
+.snd-w > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.snd-w a {
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding-block: 5px;
+  white-space: normal;
+}
+
+/* what is sent: the link, the password and the main button in one card */
+.snd-p {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+  transition: opacity 0.2s var(--e);
+}
+.snd-p[inert] {
+  opacity: 0.4;
+}
+.snd-p > .snd-pw {
+  border-top: 1px solid var(--border);
+}
+.snd-pw {
+  outline: none;
+}
+.snd-pw.box {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.snd-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding-block: 8px;
+  padding-inline: 16px 8px;
+}
+.snd-r > .t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: start;
+}
+.snd-r .l {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.snd-r code {
+  align-self: flex-start;
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--text);
+}
+/* a password is never cut; a long link is, in the middle */
+.snd-pw code {
+  overflow-wrap: anywhere;
+}
+.snd-lk {
+  display: flex;
+}
+.snd-lk > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snd-lk > :last-child {
+  flex: none;
+}
+.snd-r .n {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.snd-r .n.e {
+  color: var(--danger-text);
+}
+.snd-r .h {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--accent-text);
+}
+.snd-r .h svg {
+  flex: none;
+  margin-top: 1px;
+}
+.snd-r > .a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+/* the icon buttons of a row (the named ones; the others have words) */
+.snd-r > .a > button[aria-label] {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+}
+.snd-r > .a > button[aria-label]:not([data-copied]) {
+  color: var(--text);
+}
+.snd-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+}
+.snd-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sec);
+}
+.snd-sk {
+  display: block;
+  width: 120px;
+  height: 8px;
+  margin-block: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  animation: snd-sk 1.4s ease-in-out infinite;
+}
+.snd-sk.w {
+  width: min(264px, 80%);
+}
+
+/* a question under the row of the password, on the card and in the list */
+.snd-q {
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--border);
+  text-align: start;
+  animation: mg-up 0.2s var(--e) both;
+}
+.snd-q b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.snd-q p {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.snd-q > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.snd-a {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.snd-a > button {
+  height: 44px;
+  border-radius: 8px;
+}
+.snd-a > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.snd-n {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 8px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sec);
+  text-align: center;
+  text-wrap: balance;
+}
+.snd-n.ok {
+  color: var(--accent-text);
+}
+.snd-n svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.snd-how {
+  margin: 12px 0 -12px;
+}
+.snd-how summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--sec);
+  list-style: none;
+  cursor: pointer;
+  transition: color 0.15s var(--e);
+}
+.snd-how summary::-webkit-details-marker {
+  display: none;
+}
+.snd-how summary:hover {
+  color: var(--text);
+}
+.snd-how svg {
+  color: var(--muted);
+  transition: transform 0.2s var(--e);
+}
+.snd-how svg:dir(rtl) {
+  transform: scaleX(-1);
+}
+.snd-how[open] svg {
+  transform: rotate(90deg);
+}
+.snd-how ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  counter-reset: s;
+}
+.snd-how li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  counter-increment: s;
+}
+.snd-how li::before {
+  content: counter(s);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.snd-f {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.snd-f.qr {
+  padding-inline: 24px;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+}
+.snd-f > .add {
+  padding-inline: 8px;
+}
+.snd-f > .end {
+  min-width: 112px;
+  margin-inline-start: auto;
+}
+.snd-f > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 4px;
+}
+.snd-f > a:hover {
+  text-decoration-color: currentColor;
+}
+.snd-f > a:dir(rtl) svg {
+  transform: scaleX(-1);
+}
+
+@keyframes snd-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+@keyframes snd-qr {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes snd-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes snd-tw {
+  50% {
+    opacity: 0.08;
+  }
+}
+@keyframes snd-sk {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (width < 45rem) {
+  /* a question under a row comes up above the dock and the chat button */
+  .snd-q {
+    scroll-margin-bottom: 168px;
+  }
+  .snd-b {
+    padding: 0 16px 16px;
+  }
+  .snd-hero,
+  .snd-s {
+    margin-inline: -16px;
+  }
+  .snd-h {
+    padding-block: 12px;
+    padding-inline: 16px 8px;
+  }
+  .snd-h > button {
+    width: 44px;
+    height: 44px;
+  }
+  .snd-h .bk {
+    margin-inline: -12px -8px;
+  }
+  .snd-r > .a > button[aria-label] {
+    width: 40px;
+    height: 40px;
+  }
+  .snd-a > button {
+    height: 48px;
+    padding-inline: 12px;
+  }
+  .snd-a > .qr > svg,
+  .snd-a > .sh > span {
+    display: none;
+  }
+  .snd-a > .sh {
+    width: 48px;
+    padding: 0;
+  }
+  .snd-k {
+    padding: 0 24px;
+  }
+  .snd-k > div > *,
+  .snd-f > button {
+    height: 44px;
+  }
+  .snd-f,
+  .snd-f.qr {
+    padding: 8px 16px;
+  }
+  .snd-how {
+    margin-top: 4px;
+  }
+  .snd-how summary {
+    height: 44px;
+  }
+}

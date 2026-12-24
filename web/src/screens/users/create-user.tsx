@@ -2,11 +2,9 @@ import { ConnectError } from "@connectrpc/connect";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { CopyButton } from "@/components/copy-button";
-import { Flourish } from "@/components/fx/flourish";
 import { markFresh } from "@/components/fx/registry";
 import { Avatar } from "@/components/ui/bits";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
 import { Icon } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
@@ -22,7 +20,7 @@ import { useEdition } from "@/lib/edition";
 import { errorCode, errorText } from "@/lib/errors";
 import { nodesQuery } from "@/lib/queries";
 import { useLinkAppNames } from "@/screens/subscriptions/queries";
-import { avatarIndex, GB, groupTone, reachOf } from "./format";
+import { avatarIndex, DAY, GB, groupTone, nowSec, reachOf } from "./format";
 import { big, userN, type UserN as User } from "./model";
 import { DnsSelect, useInheritedDns } from "./dns-select";
 import { defaultGroup, GroupEditModal, NewGroupModal } from "./groups";
@@ -30,68 +28,47 @@ import { groupsQuery, profileListQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { InfoTip, ResetSelect, resetCode } from "./ui";
 import { MistgateAppRow } from "./mistgate-app";
-import { LinkModal, linkTargetOf, SubscriptionAddressNotice } from "./link-modal";
-import { secretGc, usePersonLink } from "./sub-link";
-import { AppLink } from "./nav";
+import { linkTargetOf, sendSize, SendWindow, SubscriptionAddressNotice } from "./link-modal";
+import { secretGc } from "./sub-link";
 
 export type Created = { user: User; url: string; password: string };
 
 /**
  * The window of a new person, as the redesign board draws it (us-dlg): two columns on a wide window, the form on the left and
- * "What you get" on the right, a bottom sheet on the phone. After "Create" the same window turns into the done screen with the
- * link (and the page password, when the instance asks for one). The content is mounted only while the window is open, so the
- * form starts clean every time.
+ * "What you get" on the right, a bottom sheet on the phone. After "Create" the same window narrows into the send window
+ * (SendWindow) with the link of the person. The content is mounted only while the window is open, so the form starts clean
+ * every time.
  */
 export function CreateUserModal({ open, onOpenChange, onCreated, startName, startDone, startGroup }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (user: User, url: string, password: string) => void; startName?: string; startDone?: Created; startGroup?: string }) {
   const t = useTx();
+  const groupList = useQuery(groupsQuery);
   // `startName` and `startDone` are the dev kit's: a name already typed, or the done screen at once
   const [done, setDone] = useState<Created | null>(startDone ?? null);
-  // "Add another": the form is mounted anew (a new round), the done screen goes
+  // "Add another", or the window opened again: the form is mounted anew (a new round), the done screen goes
   const [round, setRound] = useState(0);
-  const [qr, setQr] = useState(false);
-  const change = (o: boolean) => {
-    if (!o) {
-      setDone(null);
-      setQr(false);
-    }
-    onOpenChange(o);
+  const again = () => {
+    setDone(null);
+    setRound((r) => r + 1);
   };
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (open && done && done !== startDone) again(); // opened before it had closed for good
+  }
   return (
     <Modal
+      bare={!!done}
       open={open}
-      onOpenChange={change}
-      title={done ? t("ul.new.done") : t("users.new")}
+      onOpenChange={onOpenChange}
+      onClosed={() => setDone(null)}
+      title={t("users.new")}
       closeLabel={t("common.close")}
-      // the window is 880 wide, and 520 once the person is made (a window under 720 takes the narrow room on its own); the width moves
-      className={cx("transition-[translate,scale,opacity,max-width]", done ? "md:max-w-[520px]! [&>div:last-child]:justify-start!" : "md:max-w-[880px]!")}
+      // the window is 880 wide, and narrow once the person is made (a window under 720 takes the narrow room on its own); the width moves
+      className={cx("transition-[translate,scale,opacity,max-width]", done ? sendSize : "md:max-w-[880px]!")}
       shot="create-user"
-      footer={
-        done ? (
-          <>
-            {/* the board's foot opens with an empty line (footer>span takes the whole row on a narrow window), which is what its 8 more are */}
-            <span aria-hidden className="basis-full" />
-            <Button variant="secondary" size="lg" onClick={() => setQr(true)}>
-              {t("ul.act.link")}
-            </Button>
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={() => {
-                setDone(null);
-                setRound((r) => r + 1);
-              }}
-            >
-              {t("ul.new.again")}
-            </Button>
-            <Button variant="primary" size="lg" onClick={() => change(false)}>
-              {t("ul.done")}
-            </Button>
-          </>
-        ) : undefined
-      }
     >
       {done ? (
-        <Done created={done} qr={qr} onQr={setQr} />
+        <SendWindow open={open} target={linkTargetOf(done.user, reachOf(done.user, groupList.data ?? []))} known={{ url: done.url, password: done.password }} created={{ facts: factsOf(done.user, t), onAgain: again }} />
       ) : (
         <CreateForm
           key={round}
@@ -637,63 +614,10 @@ function facts({ quotaGb, termDays, devices, sel, total, allNodes, t }: { quotaG
   ];
 }
 
-/** The done screen: a tick, the link with its copy button (and the page password), the facts, "Add another" and "Done". */
-function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (open: boolean) => void }) {
-  const t = useTx();
-  const { user } = created;
-  // the answer to "Create" only starts it: the send window may replace the link or change its password
-  const { url, password, hasPassword, error } = usePersonLink(user.id, { known: { url: created.url, password: created.password } });
-  const groupList = useQuery(groupsQuery);
-  const target = linkTargetOf(user, reachOf(user, groupList.data ?? []));
-  const nothing = !target.access.happ && !target.access.amnezia;
-  return (
-    <div className="relative flex flex-col items-center gap-2 text-center">
-      <Flourish x="50%" y={68} />
-      <span aria-hidden className="grid size-14 animate-[fz-pop_0.45s_var(--ease-spring)_both] place-items-center rounded-full bg-accent text-on-accent">
-        <Icon name="check" size={28} strokeWidth={2.5} />
-      </span>
-      <h3 className="mt-2 text-xl leading-5 font-medium">{t("ul.new.added", { name: user.name })}</h3>
-      <p className="mb-2 max-w-[380px] text-sm leading-5 text-sec">{t("ul.new.sendLink")}</p>
-      <div className="flex w-full min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
-        <code className="min-w-0 flex-1 truncate text-start font-mono text-[13px] text-sec select-all" title={url}>
-          {url || (error ? errorText(error, t) : "…")}
-        </code>
-        <CopyButton value={url} size="md" variant="primary" label={t("common.copy")} />
-      </div>
-      {hasPassword && (
-        <div className="flex w-full min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
-          <span className="flex-none text-xs text-muted">{t("ul.new.password")}</span>
-          <code className="min-w-0 flex-1 truncate text-start font-mono text-[13px] text-sec select-all">{password || "…"}</code>
-          <CopyButton value={password} size="md" label={t("users.copyPassword")} />
-        </div>
-      )}
-      {nothing && (
-        <Notice tone="danger" className="w-full items-start text-start">
-          <span className="flex flex-col items-start gap-2">
-            <span>{t(target.group?.givesNothing ? "users.linkNothing" : "users.linkNothingApps", { name: user.name, group: user.groupName })}</span>
-            <AppLink to="/users/groups/$id" params={{ id: user.groupId }} className={buttonClass("secondary", "sm")}>
-              {t("users.groupOpen", { name: user.groupName })}
-            </AppLink>
-          </span>
-        </Notice>
-      )}
-      <dl className="m-0 grid w-full grid-cols-2 gap-3 px-1 pt-3 text-start">
-        {[
-          [t("users.group"), user.groupName],
-          [t("ul.new.traffic"), user.quotaBytes === 0 ? t("ul.noLimit") : t("ul.new.perMonth", { n: Math.round(user.quotaBytes / GB) })],
-          [t("users.term"), user.expiresUnix === 0 ? t("ul.term.never") : `${termDaysOf(user)} ${t("users.unitD")}`],
-          [t("users.devices"), String(user.deviceLimit)],
-        ].map(([l, v]) => (
-          <div key={l}>
-            <dt className="text-xs leading-5 text-muted">{l}</dt>
-            <dd className="m-0 mt-0.5 text-sm">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <LinkModal target={qr ? target : null} initialUrl={created.url} initialPassword={created.password} onClose={() => onQr(false)} />
-    </div>
-  );
-}
-
-/** Whole days from now to the end of the term (the person is new: it is the term they were given). */
-const termDaysOf = (u: User) => Math.max(0, Math.round((u.expiresUnix - Math.floor(Date.now() / 1000)) / 86400));
+/** What the new person has, in a line: the group, the traffic, the term and the devices. */
+const factsOf = (u: User, t: Tx) => [
+  u.groupName,
+  u.quotaBytes === 0 ? t("ul.noLimit") : `${Math.round(u.quotaBytes / GB)} ${t("users.unitGb")} ${t(`users.quotaPer.${resetCode(u.quotaReset)}`)}`,
+  u.expiresUnix === 0 ? t("ul.term.never") : t.n("ul.days", Math.max(0, Math.round((u.expiresUnix - nowSec()) / DAY))),
+  t.n("users.sum.devices", u.deviceLimit),
+];

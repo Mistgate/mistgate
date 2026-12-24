@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Menu, MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { PagePasswordAction } from "@/gen/mistgate/admin/v1/user_pb";
 import { users } from "@/lib/api";
@@ -11,6 +13,14 @@ import { errorText } from "@/lib/errors";
 import { useTx } from "./t";
 import { hadPassword, linkChange, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
+import "./send.css";
+
+const D = {
+  refresh: "M19 12a7 7 0 1 1-2.05-4.95M19.3 4.75v3.8h-3.8",
+  unlock: "M7 11V8a5 5 0 0 1 9.6-2M6 11h12v9H6z",
+  show: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  hide: "M4 4l16 16M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.3M6.2 7.7A15.5 15.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.2-1M10.2 10.3a2.5 2.5 0 0 0 3.5 3.5",
+};
 
 /** What can be done to the password of a person's page. */
 export type PwAction = "change" | "remove" | "restore";
@@ -37,60 +47,31 @@ export function usePagePasswordAction(userId: string) {
       return { action, link: l ? { url: l.url, password: l.pagePassword } : undefined };
     },
     onSuccess: async (r) => {
-      await putLink(qc, userId, r.link, r.action === "remove");
+      await putLink(qc, userId, r.link, { gone: r.action === "remove" });
       toast(t(r.action === "change" ? "ppw.doneChange" : r.action === "remove" ? "ppw.doneRemove" : "ppw.doneRestore"));
       void qc.invalidateQueries({ queryKey: ["users"] });
     },
     onError: (e, _action, had) => {
       toast.error(errorText(e, t));
       void qc.invalidateQueries({ queryKey: ["users"], predicate: (q) => q.queryKey[1] !== "link" });
-      return putLink(qc, userId, undefined, had);
+      return putLink(qc, userId, undefined, { gone: had });
     },
   });
 }
 
 /**
- * The page password of a person (the board's .us-pw) in every state it has:
- *  - with a password: hidden dots, "Show", "Change" and "Remove" (each asks first, in the block);
- *  - just changed (or brought back): the new password shown and copyable, with "the old one no longer works";
- *  - removed: "not set, anyone with the link can open the page" and "Bring the password back";
- *  - the instance asks for none (the setting is off for every page): said so, with the way to the setting.
- * `open` is the person's own state (their password was removed); `password` is what the panel gives for their link ("" when the instance
- * asks for none or the password was removed); `ready` is false while it is being read or changed. `stacked` puts the buttons under the text (a
- * narrow card); `revealed` starts with the password shown.
+ * The password block's state: what it asks, whether the password is shown, and what was just done to it. It is apart from the block because the
+ * send window draws the question itself, in the place of its QR.
  */
-export function PagePasswordBlock({
-  userId,
-  open,
-  password,
-  ready = true,
-  readonly,
-  stacked,
-  revealed,
-  onDone,
-  className,
-}: {
-  userId: string;
-  open: boolean;
-  password: string;
-  ready?: boolean;
-  readonly?: boolean;
-  stacked?: boolean;
-  /** The password starts shown (the send window: the point is to copy it); else it starts as dots. */
-  revealed?: boolean;
-  /** After a change that was made. */
-  onDone?: () => void;
-  className?: string;
-}) {
-  const t = useTx();
+export function usePagePassword(userId: string, { revealed = false, onDone }: { revealed?: boolean; onDone?: () => void } = {}) {
   const run = usePagePasswordAction(userId);
-  const [shown, setShown] = useState(!!revealed);
+  const [shown, setShown] = useState(revealed);
   const [ask, setAsk] = useState<"change" | "remove" | null>(null);
   const [fresh, setFresh] = useState<"change" | "restore" | null>(null);
-  const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
-  const busy = run.isPending;
-
+  const block = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
   async function act(a: PwAction) {
+    block.current?.focus(); // the buttons go while it changes
     setAsk(null);
     try {
       await run.mutateAsync(a);
@@ -101,81 +82,175 @@ export function PagePasswordBlock({
       // the toast of the mutation says why; the block shows what is read after it
     }
   }
+  return { block, menu, busy: run.isPending, shown, setShown, ask, setAsk, fresh, setFresh, act };
+}
 
-  const value =
-    !ready ? (
-      <span className="truncate text-xs leading-4 text-muted">…</span>
-    ) : state === "set" ? (
-      <code dir="ltr" className="text-start font-mono text-xs leading-4 font-medium break-all text-sec select-all">
-        {shown ? password : "••••••••••••"}
-      </code>
-    ) : state === "removed" ? (
-      <span className="text-xs leading-4 text-muted">{t("up.pwNone")}</span>
-    ) : (
-      <span className="text-xs leading-4 text-muted">
-        {t("ppw.off")}{" "}
-        <Link to="/subscriptions" search={{ tab: "page" }} className="text-fg underline decoration-line underline-offset-4 hover:decoration-current">
-          {t("ppw.offLink")}
-        </Link>
-      </span>
-    );
+/**
+ * The page password of a person (the board's PnPw) in every state it has:
+ *  - with a password: dots or the password, "Show" / "Hide", copy, and "Change" and "Remove" in the menu (each asks first);
+ *  - just changed (or brought back): the new password shown and copyable, with "the old one no longer works";
+ *  - removed: "not set, anyone with the link can open the page" and "Bring the password back";
+ *  - the instance asks for none (the setting is off for every page): said so, with the way to the setting.
+ * `open` is the person's own state (their password was removed); `password` is what the panel gives for their link ("" when the instance
+ * asks for none or the password was removed); `ready` is false while it is being read or changed.
+ */
+export function PagePasswordBlock({
+  pw,
+  open,
+  password,
+  ready = true,
+  readonly,
+  row,
+  lite,
+  className,
+}: {
+  pw: ReturnType<typeof usePagePassword>;
+  open: boolean;
+  password: string;
+  ready?: boolean;
+  readonly?: boolean;
+  /** A row of the send window's card: no frame of its own, and the window draws the question. */
+  row?: boolean;
+  /** Only the password and its copy button. */
+  lite?: boolean;
+  className?: string;
+}) {
+  const t = useTx();
+  const { block, menu, shown, ask, fresh } = pw;
+  const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
 
   return (
-    <div className={cx("grid items-center gap-x-3 gap-y-2 rounded-field border border-line py-2 ps-2.5 pe-2", stacked ? "grid-cols-[28px_minmax(0,1fr)]" : "grid-cols-[28px_minmax(0,1fr)_auto] @max-[520px]/ust:grid-cols-[28px_minmax(0,1fr)]", className)} data-pw={ready ? state : "loading"}>
-      <span aria-hidden className={cx("grid size-7 place-items-center rounded-ctl", ready && state === "set" ? "bg-tone-mint-bg text-accent-text" : "bg-step text-sec")}>
-        <G d={P.lock} size={16} stroke={1.5} />
-      </span>
-      <div className="flex min-w-0 flex-col">
-        <b className="text-[13px] font-medium">{t("users.pagePassword")}</b>
-        {value}
-        {ready && state === "set" && fresh && <small className="text-xs leading-4 text-accent-text">{t(fresh === "change" ? "ppw.fresh" : "ppw.freshRestore")}</small>}
-      </div>
-      {ready && !readonly && state !== "off" && (
-        <div className={cx("flex flex-wrap items-center gap-1.5", stacked ? "col-span-full" : "@max-[520px]/ust:col-span-full")}>
-          {state === "set" ? (
-            <>
-              <Button size="md" data-act="show" aria-pressed={shown} disabled={busy} onClick={() => setShown(!shown)}>
-                {shown ? t("up.pwHide") : t("up.pwShow")}
-              </Button>
-              {shown && <CopyButton iconOnly value={password} size="md" label={t("users.copyPassword")} />}
-              <Button size="md" data-act="change" disabled={busy} aria-expanded={ask === "change"} onClick={() => setAsk("change")}>
-                {t("up.pwChange")}
-              </Button>
-              <Button size="md" data-act="remove" disabled={busy} aria-expanded={ask === "remove"} className="hover:border-danger! hover:text-danger-text!" onClick={() => setAsk("remove")}>
-                {t("ppw.remove")}
-              </Button>
-            </>
+    <div ref={block} tabIndex={-1} className={cx("snd-pw", !row && "box", className)} data-pw={ready ? state : "loading"}>
+      <div className="snd-r">
+        <div className="t">
+          <span className="l">{t("users.pagePassword")}</span>
+          {!ready ? (
+            <span role="img" aria-busy="true" aria-label={t(pw.busy ? "ppw.busy" : "common.loading")} className="snd-sk" />
+          ) : state === "removed" ? (
+            <span className="n">{t("up.pwNone")}</span>
+          ) : state === "off" ? (
+            <span className="n">{t("ppw.off")}</span>
+          ) : shown ? (
+            <code dir="ltr" className="select-all">
+              {password}
+            </code>
           ) : (
-            <Button size="md" data-act="restore" disabled={busy} onClick={() => void act("restore")}>
-              {t("ppw.restore")}
-            </Button>
+            <span role="img" aria-label={t("ppw.hidden")} className="snd-dots">
+              {Array.from({ length: 10 }, (_, i) => (
+                <i key={i} />
+              ))}
+            </span>
+          )}
+          {ready && state === "set" && fresh && !lite && (
+            <span className="h" role="status">
+              <G d={P.check} size={14} stroke={2} />
+              {t(fresh === "change" ? "ppw.fresh" : "ppw.freshRestore")}
+            </span>
           )}
         </div>
-      )}
-      {ask && <Ask what={ask} busy={busy} onNo={() => setAsk(null)} onYes={() => void act(ask)} />}
+        {ready && state === "off" && (
+          <Link to="/subscriptions" search={{ tab: "page" }} className="pe-2 text-[13px] text-fg underline decoration-line underline-offset-4 hover:decoration-current">
+            {t("users.openSettings")}
+          </Link>
+        )}
+        {ready && !readonly && state !== "off" && (
+          <div className="a">
+            {state === "removed" ? (
+              <Button size="md" data-act="restore" onClick={() => void pw.act("restore")}>
+                {t("ppw.restore")}
+              </Button>
+            ) : (
+              <>
+                {!lite && (
+                  <>
+                    <Menu
+                      pop
+                      className="w-[200px] min-w-0!"
+                      aria-label={t("ppw.menu")}
+                      trigger={
+                        <IconButton ref={menu} variant="field" aria-label={t("ppw.menu")} data-act="menu" disabled={!!ask}>
+                          <G d={P.dots} size={16} stroke={3.5} />
+                        </IconButton>
+                      }
+                    >
+                      <MenuItem data-act="change" onClick={() => pw.setAsk("change")}>
+                        <G d={D.refresh} size={16} stroke={1.5} />
+                        {t("ppw.menuChange")}
+                      </MenuItem>
+                      <MenuItem danger className="mt-0! text-danger-text! [&>svg]:text-danger-text!" data-act="remove" onClick={() => pw.setAsk("remove")}>
+                        <G d={D.unlock} size={16} stroke={1.5} />
+                        {t("ppw.menuRemove")}
+                      </MenuItem>
+                    </Menu>
+                    <IconButton variant="field" aria-label={t(shown ? "up.pwHide" : "up.pwShow")} title={t(shown ? "up.pwHide" : "up.pwShow")} data-act="show" disabled={!!ask} onClick={() => pw.setShown(!shown)}>
+                      <G d={shown ? D.hide : D.show} size={16} stroke={1.5} />
+                    </IconButton>
+                  </>
+                )}
+                {(shown || lite) && <CopyButton iconOnly size="md" label={t("users.copyPassword")} value={password} disabled={!!ask} />}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {ask && !row && <PwQuestion pw={pw} ask={ask} />}
     </div>
   );
 }
 
-/** "Change the password?" / "Remove the password?" in the block itself, in red, with its own two buttons (like "Replace the link?" of the send window). */
-function Ask({ what, busy, onNo, onYes }: { what: "change" | "remove"; busy: boolean; onNo: () => void; onYes: () => void }) {
+/** "Change the password?" / "Remove the password?"; `stage`: see Question. */
+export function PwQuestion({ pw, ask, stage }: { pw: ReturnType<typeof usePagePassword>; ask: "change" | "remove"; stage?: boolean }) {
   const t = useTx();
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    el.current?.scrollIntoView?.({ block: "nearest" });
-  }, []);
+  const change = ask === "change";
   return (
-    <div ref={el} role="alert" className="col-span-full flex flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-xl bg-danger-soft p-3">
-      <div className="flex min-w-48 flex-1 basis-56 flex-col gap-0.5">
-        <b className="text-[13px] font-medium">{t(what === "change" ? "ppw.askChangeT" : "ppw.askRemoveT")}</b>
-        <span className="text-xs leading-[17px] text-sec">{t(what === "change" ? "ppw.askChangeBody" : "ppw.askRemoveBody")}</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <Button size="md" data-act="no" disabled={busy} onClick={onNo}>
+    <Question
+      stage={stage}
+      title={t(change ? "ppw.askChangeT" : "ppw.askRemoveT")}
+      body={t(change ? "ppw.askChangeBody" : "ppw.askRemoveBody")}
+      yes={t(change ? "up.pwChange" : "ppw.remove")}
+      danger={!change}
+      opener={pw.menu}
+      onNo={() => pw.setAsk(null)}
+      onYes={() => void pw.act(ask)}
+    />
+  );
+}
+
+/**
+ * A question with its two buttons: a strip under the row that asked, or (`stage`) in the place of the send window's QR. It takes the focus, to
+ * "Cancel", and gives it back to what opened it; Esc is "Cancel" and leaves the window open.
+ */
+export function Question({ title, body, yes, danger, stage, opener, onNo, onYes }: { title: string; body: string; yes: string; danger?: boolean; stage?: boolean; opener: RefObject<HTMLElement | null>; onNo: () => void; onYes: () => void }) {
+  const t = useTx();
+  const id = useId();
+  const el = useRef<HTMLDivElement>(null);
+  const no = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const back = opener.current;
+    no.current?.focus({ preventScroll: true });
+    el.current?.scrollIntoView?.({ block: "nearest" });
+    return () => back?.focus();
+  }, [opener]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !(stage || el.current?.contains(document.activeElement))) return;
+      e.stopPropagation(); // or the window would close too
+      onNo();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [stage, onNo]);
+  const size = stage ? "lg" : "md";
+  return (
+    <div ref={el} role="alertdialog" aria-labelledby={`${id}t`} aria-describedby={`${id}b`} className={stage ? "snd-k" : "snd-q"}>
+      <b id={`${id}t`}>{title}</b>
+      <p id={`${id}b`}>{body}</p>
+      <div>
+        <Button ref={no} size={size} data-act="no" onClick={onNo}>
           {t("users.cancel")}
         </Button>
-        <Button size="md" variant="primary" data-act="yes" disabled={busy} className="bg-danger! hover:bg-danger!" onClick={onYes}>
-          {t(what === "change" ? "up.pwChange" : "ppw.remove")}
+        <Button size={size} variant="primary" data-act="yes" className={danger ? "bg-danger! hover:bg-danger!" : undefined} onClick={onYes}>
+          {yes}
         </Button>
       </div>
     </div>
