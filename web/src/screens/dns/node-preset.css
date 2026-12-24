@@ -131,6 +131,9 @@
   line-height: 20px;
   color: var(--text);
 }
+.sbp .np-a bdi {
+  color: var(--sec);
+}
 .sbp .np-a svg {
   color: var(--accent-text);
 }
@@ -223,12 +226,8 @@
   margin-top: 2px;
   color: var(--muted);
 }
-.rsv-warn.np-bad {
-  background: var(--danger-soft);
-}
-.rsv-warn.np-bad > svg,
-.rsv-warn.np-bad b {
-  color: var(--danger-text);
+.np-ea {
+  color: var(--text);
 }
 
 @media (width <= 900px) {

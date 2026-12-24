@@ -12,7 +12,7 @@ export const en = {
   "np.turnOn": "Turn on",
   "np.more": "{n} more",
   "np.count": "{ready} of {n} node ready|{ready} of {n} nodes ready",
-  "np.answers": "The node answers",
+  "np.answers": "The node answers, {address}",
   "np.spare": "fallback: {list}",
   // the sentences under the nodes, joined by rsv.sep
   "np.s.none": "The resolver is off on all nodes, so with this preset everyone stays on the fallback servers",
@@ -41,7 +41,7 @@ export const en = {
   "np.w.keysLater": "Keys of the nodes where the resolver does not work will have to be fetched once more when it starts working",
   "np.w.singbox": "In sing-box the direct item goes away once the app gets the resolver: traffic of those who have it chosen will go through the VPN",
   "np.w.note": "You can go back to the old preset at any time",
-  "np.ed.lead": "The node answers and the servers below are its fallback. The panel puts in the node’s address itself",
+  "np.ed.lead": "The node answers and the servers below are its fallback. The panel fills in its address, {address}",
 };
 
 export const ru: typeof en = {
@@ -54,7 +54,7 @@ export const ru: typeof en = {
   "np.turnOn": "Включить",
   "np.more": "ещё {n}",
   "np.count": "{ready} из {n} ноды|{ready} из {n} нод|{ready} из {n} нод",
-  "np.answers": "Отвечает нода",
+  "np.answers": "Отвечает нода, {address}",
   "np.spare": "запасные: {list}",
   "np.s.none": "Резолвер выключен на всех нодах, поэтому с этим пресетом все останутся на запасных серверах",
   "np.s.rule": "Подписка по ссылке получит резолвер, когда все её ноды готовы и хотя бы на одной он включён",
@@ -81,7 +81,7 @@ export const ru: typeof en = {
   "np.w.keysLater": "Ключи нод, где резолвер не работает, придётся получить ещё раз, когда он заработает",
   "np.w.singbox": "В sing-box, когда приложение получит резолвер, пропадёт пункт direct: у кого он выбран, трафик пойдёт через VPN",
   "np.w.note": "Вернуть прежний пресет можно в любой момент",
-  "np.ed.lead": "Отвечает нода, а серверы ниже запасные. Адрес ноды панель подставляет сама",
+  "np.ed.lead": "Отвечает нода, а серверы ниже запасные. Её адрес {address} панель подставляет сама",
 };
 
 export const zh: typeof en = {
@@ -94,7 +94,7 @@ export const zh: typeof en = {
   "np.turnOn": "开启",
   "np.more": "另外 {n} 个",
   "np.count": "{n} 个节点中 {ready} 个已就绪",
-  "np.answers": "由节点应答",
+  "np.answers": "由节点应答，{address}",
   "np.spare": "备用：{list}",
   "np.s.none": "所有节点上的解析器都已关闭，因此使用此预设的用户都会留在备用服务器上",
   "np.s.rule": "订阅中的所有节点都就绪且至少一个已开启解析器时，链接订阅才会得到解析器",
@@ -121,7 +121,7 @@ export const zh: typeof en = {
   "np.w.keysLater": "解析器不工作的节点，其密钥在解析器开始工作后还需要再获取一次",
   "np.w.singbox": "在 sing-box 中，应用得到解析器后 direct 选项会消失：选择了它的用户，流量将经过 VPN",
   "np.w.note": "随时可以换回原来的预设",
-  "np.ed.lead": "由节点应答，下面的服务器是备用。节点地址由面板自动填入",
+  "np.ed.lead": "由节点应答，下面的服务器是备用。节点地址 {address} 由面板自动填入",
 };
 
 export const fa: typeof en = {
@@ -134,7 +134,7 @@ export const fa: typeof en = {
   "np.turnOn": "روشن کردن",
   "np.more": "{n} مورد دیگر",
   "np.count": "{ready} از {n} نود آماده",
-  "np.answers": "نود پاسخ می‌دهد",
+  "np.answers": "نود پاسخ می‌دهد، {address}",
   "np.spare": "پشتیبان: {list}",
   "np.s.none": "ریزالور روی همهٔ نودها خاموش است، پس با این پیش‌تنظیم همه روی سرورهای پشتیبان می‌مانند",
   "np.s.rule": "اشتراک لینکی وقتی ریزالور می‌گیرد که همهٔ نودهایش آماده باشند و دست‌کم روی یکی روشن باشد",
@@ -161,7 +161,7 @@ export const fa: typeof en = {
   "np.w.keysLater": "کلیدهای نودهایی که ریزالور در آن‌ها کار نمی‌کند، وقتی ریزالور به کار افتاد باید یک بار دیگر گرفته شوند",
   "np.w.singbox": "در sing-box وقتی برنامه ریزالور را بگیرد، گزینهٔ direct حذف می‌شود: ترافیک کسانی که آن را انتخاب کرده‌اند از VPN می‌رود",
   "np.w.note": "هر وقت بخواهی می‌توانی پیش‌تنظیم قبلی را برگردانی",
-  "np.ed.lead": "نود پاسخ می‌دهد و سرورهای زیر پشتیبان هستند. نشانی نود را خود پنل می‌گذارد",
+  "np.ed.lead": "نود پاسخ می‌دهد و سرورهای زیر پشتیبان هستند. نشانی آن {address} را خود پنل می‌گذارد",
 };
 
 export const tr: typeof en = {
@@ -174,7 +174,7 @@ export const tr: typeof en = {
   "np.turnOn": "Aç",
   "np.more": "{n} tane daha",
   "np.count": "{n} düğümden {ready} hazır",
-  "np.answers": "Düğüm yanıt veriyor",
+  "np.answers": "Düğüm yanıt veriyor, {address}",
   "np.spare": "yedek: {list}",
   "np.s.none": "Çözümleyici tüm düğümlerde kapalı, bu yüzden bu ön ayarla herkes yedek sunucularda kalır",
   "np.s.rule": "Bağlantı aboneliği, tüm düğümleri hazır ve en az birinde çözümleyici açık olunca çözümleyiciyi alır",
@@ -201,5 +201,5 @@ export const tr: typeof en = {
   "np.w.keysLater": "Çözümleyicinin çalışmadığı düğümlerin anahtarları, çözümleyici çalışmaya başlayınca bir kez daha alınmalıdır",
   "np.w.singbox": "sing-box’ta uygulama çözümleyiciyi alınca direct seçeneği kaybolur: onu seçmiş olanların trafiği VPN üzerinden gider",
   "np.w.note": "Önceki ön ayara istediğin an dönebilirsin",
-  "np.ed.lead": "Yanıtı düğüm verir, aşağıdaki sunucular yedektir. Düğümün adresini panel kendisi ekler",
+  "np.ed.lead": "Yanıtı düğüm verir, aşağıdaki sunucular yedektir. Adresini, {address}, panel kendisi ekler",
 };

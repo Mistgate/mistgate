@@ -9,6 +9,8 @@ import { useToast } from "@/components/ui/toast";
 import { DnsClient, DnsServerKind, DnsTransport } from "@/gen/mistgate/admin/v1/dns_pb";
 import { dns } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { nodeAddress } from "@/screens/dns/node-preset";
+import { Filled } from "@/screens/dns/resolver-parts";
 import { useEdition } from "@/lib/edition";
 import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
@@ -184,7 +186,13 @@ export function PresetEditor({ preset, data, t, fallback, onClose, onDefault }: 
             </Section>
 
             <Section tone="sky" icon={path.globe} title={t("subs.dns.servers")}>
-              {preset?.nodeResolver && <p className="sb-lead">{t("np.ed.lead")}</p>}
+              {preset?.nodeResolver && (
+                <p className="sb-lead">
+                  <Filled say={(hole) => t("np.ed.lead", { address: hole })}>
+                    <bdi className="np-ea mono">{nodeAddress(data, d.blockAds)}</bdi>
+                  </Filled>
+                </p>
+              )}
               <p className="sb-lead">{t("sx.dns.serversLead")}</p>
               <ServerList servers={d.servers} t={t} providers={data.providers} catalog={catalog} onChange={setServers} start={!!dnsDemo.catalog} />
               <div className="pp-rows">

@@ -126,7 +126,7 @@ func TestListDnsPresetsSaysHowFarTheFleetIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &adminv1.ResolverReadiness{NodesTotal: 5, NodesReady: 3, NodesBlockReady: 1, NodesOn: 4}
+	want := &adminv1.ResolverReadiness{NodesTotal: 5, NodesReady: 3, NodesBlockReady: 1, NodesOn: 4, Address: "192.0.2.53", BlockAddress: "192.0.2.54"}
 	if !proto.Equal(r.Msg.ResolverReadiness, want) {
 		t.Fatalf("readiness = %v, want %v", r.Msg.ResolverReadiness, want)
 	}

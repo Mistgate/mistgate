@@ -61,6 +61,7 @@ const nodePreset = {
 
 let presets: MessageInitShape<typeof ListDnsPresetsResponseSchema>["presets"];
 let readiness: MessageInitShape<typeof ListDnsPresetsResponseSchema>["resolverReadiness"];
+const addresses = { address: "192.0.2.53", blockAddress: "192.0.2.54" };
 let def: string;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -167,14 +168,27 @@ describe("the card and the row", () => {
     expect(card()!.textContent).toContain(en["np.s.none"]);
   });
   it("shows in the row who answers and what is in reserve", async () => {
+    readiness = addresses;
     await mount();
     expect([...row(NODE).querySelectorAll(".dq-n > b > i")].map((i) => i.textContent)).toEqual([en["np.onNode"], en["subs.dns.builtin"], en["np.new"]]);
     const servers = row(NODE).querySelector(".np-s")!;
-    expect(servers.textContent).toContain(en["np.answers"]);
+    expect(servers.textContent).toContain("The node answers, 192.0.2.53");
     expect(servers.textContent).toContain("2 of 4 nodes ready");
     expect(servers.textContent).toContain("fallback: 9.9.9.9, 1.1.1.1");
     expect(servers.querySelectorAll(".np-pips i.on")).toHaveLength(2);
     expect(row(plainPreset.id).querySelector(".np-s")).toBeNull();
+  });
+  it("names the address with ad blocking when the preset blocks ads, and the editor follows its switch at once", async () => {
+    readiness = addresses;
+    presets = [{ ...nodePreset, blockAds: true }, plainPreset, own];
+    await mount();
+    expect(row(NODE).querySelector(".np-a")!.textContent).toBe("The node answers, 192.0.2.54");
+    await press(row(NODE).querySelector(".dq-open"));
+    const lead = () => document.querySelector(".np-ea")!.textContent;
+    expect(lead()).toBe("192.0.2.54");
+    const block = [...document.querySelectorAll<HTMLElement>("[role=switch]")].find((s) => (s.getAttribute("aria-label") ?? document.getElementById(s.getAttribute("aria-labelledby") ?? "")?.textContent) === en["subs.dns.blockAds"]);
+    await press(block);
+    expect(lead()).toBe("192.0.2.53");
   });
   it("does not call a silent node ready, though it may give its address out", async () => {
     api.fleet.mockImplementation(async () => fleetOf(de1, node("nl1", true, S.DOWN, true)));
@@ -331,7 +345,7 @@ describe("the question before it goes to everyone", () => {
     expect(warnings()).toEqual([...said, en["np.w.keys"]]);
     expect(dialog()!.textContent).toContain(en["np.w.singbox"]);
     expect(dialog()!.textContent!.includes(en["np.w.keysLater"])).toBe(nodes.some((n) => !n.enabled || !n.resolver?.ready || n.resolver.state === S.DEGRADED));
-    expect(dialog()!.querySelectorAll(".np-bad")).toHaveLength(said.filter((s) => /do(es)? not answer|only in some/.test(s)).length);
+    expect(dialog()!.querySelectorAll(".rsv-warn.bad")).toHaveLength(said.filter((s) => /do(es)? not answer|only in some/.test(s)).length);
     expect(confirm()!.disabled).toBe(false);
   });
   it("warns by the counts where the nodes are not listed", async () => {
@@ -358,9 +372,10 @@ describe("the question before it goes to everyone", () => {
 
 describe("the editor", () => {
   it("says the servers are the fallback, sends them as they were and no address of the node, and has no delete", async () => {
+    readiness = addresses;
     await mount();
     await press(row(NODE).querySelector(".dq-open"));
-    expect(text()).toContain(en["np.ed.lead"]);
+    expect(text()).toContain("The panel fills in its address, 192.0.2.53");
     expect(inside(document, en["subs.dns.delete"])).toBeUndefined();
     const desc = document.querySelector<HTMLTextAreaElement>("#dns-desc")!;
     await act(async () => {

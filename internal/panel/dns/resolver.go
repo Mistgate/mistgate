@@ -9,6 +9,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -113,7 +114,7 @@ func (s *Service) resolverReadiness(ctx context.Context) (*adminv1.ResolverReadi
 	if err != nil {
 		return nil, err
 	}
-	out := &adminv1.ResolverReadiness{}
+	out := &adminv1.ResolverReadiness{Address: dnsdefaults.NodeResolver, BlockAddress: dnsdefaults.NodeResolverBlock}
 	for _, n := range nodes {
 		if n.State != "active" {
 			continue

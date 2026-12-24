@@ -6,6 +6,7 @@ import { dns, subscriptions } from "@/lib/api";
 import { setDnsDemo, type DnsDemo } from "./subscriptions/demo-dns";
 import type { DnsData, Preset } from "./subscriptions/model";
 import { dnsPresetsQuery } from "./subscriptions/queries";
+import { readiness } from "./dev-kit-resolver-data";
 import { boardPresets, cat, clientSupport, ids, longPresets, manyPresets, own, ownDefault, providers, rule } from "./dev-kit-subs-dns-data";
 import type { SceneDef, World } from "./dev-kit-subs-page";
 
@@ -26,7 +27,7 @@ function panel(w: World, presets: Preset[]) {
   let list = presets.map((p) => ({ ...p }));
   let def = list.find((p) => p.isDefault)?.id ?? "";
   let n = 0;
-  const view = (): DnsData => ({ presets: list.map((p) => ({ ...p, isDefault: p.id === def })), providers, clientSupport });
+  const view = (): DnsData => ({ presets: list.map((p) => ({ ...p, isDefault: p.id === def })), providers, clientSupport, resolverReadiness: readiness as DnsData["resolverReadiness"] });
   const server = (s: Preset["servers"][number]) => ({ kind: s.kind, address: s.address, providerVariant: s.providerVariant ?? "" });
   type Req = { id?: string; name: string; description: string; servers: Preset["servers"]; split: Preset["split"]; ipv4Only: boolean; splitDirect: boolean; blockAds?: boolean; blockMax?: boolean; torrentDirect?: boolean; preferredTransport: DnsTransport };
   w.patch(dns, {

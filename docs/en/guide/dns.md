@@ -219,6 +219,14 @@ If the resolver was switched on at a node only after the person got the key, the
 
 You can switch the resolver off at any time, and no key has to be changed: the node goes on answering at the same address and passes the requests to other servers. It does not block ads then.
 
+### If you enter the DNS by hand
+
+The panel usually fills in the address. You need it by hand if a key was issued without the **Mistgate resolver** preset or the app takes DNS from its own settings. Both addresses, each with a copy button, are on the **Resolver** tab, in the card **Addresses for manual setup**: `192.0.2.53` and, with ad blocking, `192.0.2.54`. The card also says which nodes are answering now. A panel on Cloudflare shows only the first address: it does not block ads on the nodes.
+
+1. **Enter the address without `https://`.** This is ordinary DNS on port 53, `https://192.0.2.53` will not work.
+2. **If the app asks for two addresses, enter the same one twice.** The panel does the same in the keys. With another server as the second one, some of the requests go past the resolver.
+3. **The addresses are the same on all nodes, but they answer only inside the VPN and only where the resolver is on.** On a node without it sites may not open. If so, go back to the previous DNS.
+
 ### Ad blocking
 
 It is off in this preset. Turn on **Block ads and trackers in the apps** in it, and besides the apps the nodes with the resolver on start to block ads, by their own lists, for AmneziaWG and TrustTunnel keys as well. The keys have to be fetched again after that.
@@ -252,6 +260,7 @@ A node can find the addresses of sites itself. The tab shows how that works on e
 - **State**: answers, on the fallback path, does not answer, trouble in AmneziaWG, no data, the agent is outdated, or off. Beside it are the shares of answers from the cache and of blocked queries in 24 hours. No log of queries is kept, there are only counters.
 - **A switch** for each node; only the owner changes it. The card on the node's **Exit** tab does the same. Before the resolver is switched on at a node in Russia the panel reminds you to check **DNS resolvers for this node**. When the country of a node with the resolver on is changed to Russia, the panel reminds you to check that the node answers by itself.
 - **Names sent by apps.** Some apps give the node the name of a site rather than its address. When the resolver is on, it looks such names up for everybody on the node, with the preset or without it, on the direct exit and through WARP. If it fails, ordinary DNS looks the name up, as before.
+- **Addresses for manual setup**: the two addresses of the resolver, each with a copy button, and the nodes that are answering now. The card is not there while the resolver is off on all nodes. How to enter them: "If you enter the DNS by hand" above.
 - **Who gets the resolver's address**: only people on a preset that gives it out. A link subscription gets it when all its nodes are ready and the resolver is on at one of them at least. An AmneziaWG or TrustTunnel key needs only its own node. Mihomo stays on the fallback servers, except for its AmneziaWG servers. App by app: "Mistgate resolver" above.
 - **A node that is off** still forwards requests to other servers if a subscription may have received its address. It does not block ads then.
 
@@ -259,7 +268,7 @@ If the agent of a node is old, update the node first.
 
 ## The Ad blocking tab
 
-A node with its own resolver can leave the names of ads and trackers without an answer. Only people on a preset that gives out the resolver of the node get the blocking. When the panel has no such preset, the tab says so, and the lists and rules affect nobody.
+A node with its own resolver can leave the names of ads and trackers without an answer. People on a preset that gives out the resolver of the node get the blocking when **Block ads and trackers in the apps** is on in it, and so do those who typed the address with ad blocking by hand. When the panel has no such preset, the tab says so, and the lists and rules work only for the address typed by hand.
 
 - **Lists**: HaGeZi Multi NORMAL and the AdGuard DNS filter. They are always on. Each shows how many names it has and when it was updated. When a list did not download, the reason and the time of the next try are beside it, and the owner can press **Try again**. The last copy, if there is one, keeps working.
 - **Your own rules**: **Block** adds names to the lists, **Never block** is stronger than both. One name per line, up to 1000 in a field, and subdomains are covered too. Only the owner changes them; every admin can read them. When somebody else changed them meanwhile, nothing is saved over their work: the panel offers to load the new rules and keeps your edits.
