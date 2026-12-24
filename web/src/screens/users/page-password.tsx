@@ -9,6 +9,7 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useTx } from "./t";
+import { linkScope, putLink, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
 
 /** What can be done to the password of a person's page. */
@@ -20,24 +21,29 @@ const wire = { change: PagePasswordAction.CHANGE, remove: PagePasswordAction.REM
 
 /**
  * Changes, removes or brings back the page password of one person. The password is computed from the link and a small number the panel
- * keeps, so the update carries none back: after it the new one is read (GetSubscriptionLink, never cached). Every list of people and every
- * link read is refreshed, so the row, the person's page and the send window agree.
+ * keeps, so the update carries none back: after it the new one is read (GetSubscriptionLink, never cached) and put on every screen that
+ * shows it; when only that reading fails, the change is made and the old password is not shown any more. Every list of people is refreshed.
  */
 export function usePagePasswordAction(userId: string) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (action: PwAction): Promise<PwNow & { action: PwAction }> => {
+    scope: linkScope(userId),
+    mutationFn: async (action: PwAction): Promise<PwNow & { action: PwAction; link?: SubLink }> => {
       const r = await users.updateUser({ userId, pagePasswordAction: wire[action] });
-      const l = await users.getSubscriptionLink({ userId });
-      return { action, open: r.user?.pageOpen ?? false, password: l.pagePassword };
+      const l = await users.getSubscriptionLink({ userId }).catch(() => null);
+      return { action, open: r.user?.pageOpen ?? false, password: l?.pagePassword ?? "", link: l ? { url: l.url, password: l.pagePassword } : undefined };
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      await putLink(qc, userId, r.link);
       toast(t(r.action === "change" ? "ppw.doneChange" : r.action === "remove" ? "ppw.doneRemove" : "ppw.doneRestore"));
       void qc.invalidateQueries({ queryKey: ["users"] });
     },
-    onError: (e) => toast.error(errorText(e, t)),
+    onError: (e) => {
+      toast.error(errorText(e, t));
+      return putLink(qc, userId);
+    },
   });
 }
 

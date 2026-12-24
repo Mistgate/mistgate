@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { FilterChips } from "@/components/ui/chips";
 import { Flag } from "@/components/ui/flag";
 import { ProtocolTag } from "@/components/ui/protocol-tag";
-import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useFmt, type Fmt } from "@/lib/format";
@@ -22,6 +21,7 @@ import { ConnectionAlerts } from "./user-connection";
 import { CopyBtn, CardHead, G, GroupTags, P } from "./user-bits";
 import type { DetailN, UserN as User } from "./model";
 import { PagePasswordBlock } from "./page-password";
+import { linkQuery } from "./sub-link";
 import { protocolsQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { useReadonly } from "./user-actions";
@@ -175,17 +175,8 @@ function NowCard({ data, nodeName, onDevices, blocked }: { data: DetailN; nodeNa
 export function useSubLink(user: User) {
   const t = useTx();
   const readonly = useReadonly();
-  const q = useQuery({
-    queryKey: ["users", "link", user.id],
-    queryFn: async ({ signal }) => {
-      const r = await users.getSubscriptionLink({ userId: user.id }, { signal });
-      return { url: r.url, password: r.pagePassword };
-    },
-    enabled: !readonly,
-    gcTime: 0,
-    staleTime: 0,
-  });
-  return { readonly, url: q.data?.url ?? "", password: q.data?.password ?? "", ready: !q.isPending, error: q.isError ? errorText(q.error, t) : "" };
+  const q = useQuery({ ...linkQuery(user.id), enabled: !readonly });
+  return { readonly, url: q.data?.url ?? "", password: q.data?.password ?? "", ready: !!q.data?.url, error: q.isError ? errorText(q.error, t) : "" };
 }
 
 /** The page password (the board's .us-pw): see PagePasswordBlock. */

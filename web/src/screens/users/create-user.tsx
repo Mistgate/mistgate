@@ -31,6 +31,7 @@ import { useTx, type Tx } from "./t";
 import { InfoTip, ResetSelect, resetCode } from "./ui";
 import { MistgateAppRow } from "./mistgate-app";
 import { LinkModal, linkTargetOf, SubscriptionAddressNotice } from "./link-modal";
+import { linkQuery } from "./sub-link";
 import { AppLink } from "./nav";
 
 export type Created = { user: User; url: string; password: string };
@@ -48,16 +49,17 @@ export function CreateUserModal({ open, onOpenChange, onCreated, startName, star
   // "Add another": the form is mounted anew (a new round), the done screen goes
   const [round, setRound] = useState(0);
   const [qr, setQr] = useState(false);
+  const change = (o: boolean) => {
+    if (!o) {
+      setDone(null);
+      setQr(false);
+    }
+    onOpenChange(o);
+  };
   return (
     <Modal
       open={open}
-      onOpenChange={(o) => {
-        if (!o) {
-          setDone(null);
-          setQr(false);
-        }
-        onOpenChange(o);
-      }}
+      onOpenChange={change}
       title={done ? t("ul.new.done") : t("users.new")}
       closeLabel={t("common.close")}
       // the window is 880 wide, and 520 once the person is made (a window under 720 takes the narrow room on its own); the width moves
@@ -81,7 +83,7 @@ export function CreateUserModal({ open, onOpenChange, onCreated, startName, star
             >
               {t("ul.new.again")}
             </Button>
-            <Button variant="primary" size="lg" onClick={() => onOpenChange(false)}>
+            <Button variant="primary" size="lg" onClick={() => change(false)}>
               {t("ul.done")}
             </Button>
           </>
@@ -637,9 +639,13 @@ function facts({ quotaGb, termDays, devices, sel, total, allNodes, t }: { quotaG
 /** The done screen: a tick, the link with its copy button (and the page password), the facts, "Add another" and "Done". */
 function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (open: boolean) => void }) {
   const t = useTx();
-  const { user, url, password } = created;
+  const { user } = created;
+  // the answer to "Create" only starts it: the send window may replace the link or change its password
+  const link = useQuery(linkQuery(user.id, { url: created.url, password: created.password }));
+  const { url = "", password = "" } = link.data ?? {};
+  const [pageOpen, setPageOpen] = useState(user.pageOpen);
   const groupList = useQuery(groupsQuery);
-  const target = linkTargetOf(user, reachOf(user, groupList.data ?? []));
+  const target = linkTargetOf({ ...user, pageOpen }, reachOf(user, groupList.data ?? []));
   const nothing = !target.access.happ && !target.access.amnezia;
   return (
     <div className="relative flex flex-col items-center gap-2 text-center">
@@ -651,7 +657,7 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
       <p className="mb-2 max-w-[380px] text-sm leading-5 text-sec">{t("ul.new.sendLink")}</p>
       <div className="flex w-full min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
         <code className="min-w-0 flex-1 truncate text-start font-mono text-[13px] text-sec select-all" title={url}>
-          {url}
+          {url || (link.isError ? errorText(link.error, t) : "…")}
         </code>
         <CopyButton value={url} size="md" variant="primary" label={t("common.copy")} />
       </div>
@@ -685,7 +691,7 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
           </div>
         ))}
       </dl>
-      <LinkModal target={qr ? target : null} initialUrl={url} initialPassword={password} onClose={() => onQr(false)} />
+      <LinkModal target={qr ? target : null} initialUrl={created.url} initialPassword={created.password} onPageOpen={setPageOpen} onClose={() => onQr(false)} />
     </div>
   );
 }

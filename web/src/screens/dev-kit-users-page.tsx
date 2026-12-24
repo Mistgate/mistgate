@@ -170,7 +170,15 @@ function fakeCalls(state: string, count: number) {
       dailyTraffic: [], nodeTraffic: [], profiles: [], nodeAccess: [], blockedDevices: [],
     };
   };
-  api.getSubscriptionLink = async ({ userId }: { userId: string }) => ({ url: `https://sub.example.com/s/${userId.replace("usr_", "")}-7f3k9q`, pagePassword: pwOf(userId.replace("usr_", "")) });
+  let links = 0; // a new link and its password are other ones
+  api.getSubscriptionLink = async ({ userId, rotate }: { userId: string; rotate?: boolean }) => {
+    const n = userId.replace("usr_", "");
+    if (rotate) {
+      links++;
+      pwState.gen.set(n, (pwState.gen.get(n) ?? 0) + 1);
+    }
+    return { url: `https://sub.example.com/s/${n}-${["7f3k9q", "x2m8vd", "p5t1hc"][links % 3]}`, pagePassword: pwOf(n) };
+  };
   api.updateUser = async ({ userId, pagePasswordAction }: { userId: string; pagePasswordAction: PagePasswordAction }) => {
     const n = userId.replace("usr_", "");
     const bump = () => pwState.gen.set(n, (pwState.gen.get(n) ?? 0) + 1);

@@ -17,6 +17,7 @@ import { errorCode, errorText } from "@/lib/errors";
 import { settingsQuery, useLinkAppNames } from "@/screens/subscriptions/queries";
 import type { UserN } from "./model";
 import { PagePasswordBlock, type PwNow } from "./page-password";
+import { linkQuery, linkScope, putLink } from "./sub-link";
 import { G, P } from "./user-bits";
 import { QueryError } from "@/components/ui/query-error";
 import { plainText } from "@/i18n";
@@ -77,10 +78,11 @@ const glyph = (d: string) => <G d={d} size={16} stroke={1.5} />;
  * the room, the link row copies the link, the password block shows, changes, removes and brings back the page password (each asks first,
  * in the block), the primary button copies a ready-to-paste message (the link, and the page password when the person has one; Share where
  * the browser has it), and "New link" (asks first, in the window) replaces the pair.
- * `initialUrl` and `initialPassword` are passed right after creating a user (the create call already returned them); otherwise both
- * are fetched when the window opens and never cached (gcTime 0): they are secrets.
+ * `initialUrl` and `initialPassword` are passed right after creating a user (the create call already returned them) and only start the
+ * query of the link; otherwise both are fetched when the window opens. `onPageOpen` tells the state of the password after an action, for
+ * a page that does not read the person again.
  */
-export function LinkModal({ target, initialUrl, initialPassword, onClose }: { target: LinkTarget | null; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
+export function LinkModal({ target, initialUrl, initialPassword, onPageOpen, onClose }: { target: LinkTarget | null; initialUrl?: string; initialPassword?: string; onPageOpen?: (open: boolean) => void; onClose: () => void }) {
   // the window is built anew for every opening (its state, the new link and "Copied", starts fresh); the last target is kept so the
   // title does not go blank during the closing animation
   const [last, setLast] = useState(target);
@@ -93,55 +95,44 @@ export function LinkModal({ target, initialUrl, initialPassword, onClose }: { ta
   }
   const shown = target ?? last;
   if (!shown) return null;
-  return <LinkWindow key={`${opening}-${shown.id}`} open={target !== null} target={shown} initialUrl={initialUrl} initialPassword={initialPassword} onClose={onClose} />;
+  return <LinkWindow key={`${opening}-${shown.id}`} open={target !== null} target={shown} initialUrl={initialUrl} initialPassword={initialPassword} onPageOpen={onPageOpen} onClose={onClose} />;
 }
 
-function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
+function LinkWindow({ open, target, initialUrl, initialPassword, onPageOpen, onClose }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onPageOpen?: (open: boolean) => void; onClose: () => void }) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
   const apps = useLinkAppNames();
-  const [rotated, setRotated] = useState<{ url: string; password: string } | null>(null);
   const [ask, setAsk] = useState(false);
   const [replaced, setReplaced] = useState(false);
-  // the password block's own changes (change, remove, bring back) in this window: the state they gave, until a new link replaces the password
+  // the password was removed or brought back in this window: the state that gave
   const [pwOpen, setPwOpen] = useState<boolean | undefined>(undefined);
-  const [pwText, setPwText] = useState<string | undefined>(undefined);
 
-  const fetched = useQuery({
-    queryKey: ["users", "link", target.id],
-    queryFn: async ({ signal }) => {
-      const r = await users.getSubscriptionLink({ userId: target.id }, { signal });
-      return { url: r.url, password: r.pagePassword };
-    },
-    enabled: !initialUrl,
-    gcTime: 0,
-    staleTime: 0,
-  });
+  const fetched = useQuery(linkQuery(target.id, initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined));
   const rotate = useMutation({
+    scope: linkScope(target.id),
     mutationFn: async () => {
       const r = await users.getSubscriptionLink({ userId: target.id, rotate: true });
       return { url: r.url, password: r.pagePassword };
     },
     onSuccess: async (r) => {
-      setRotated(r);
-      setPwText(undefined); // the new link has its own password (and the person's removed state stays as it was)
+      await putLink(qc, target.id, r); // the new link has its own password (and the person's removed state stays as it was)
       setAsk(false);
       setReplaced(true);
-      // the page behind has the link too, and the one through a mirror; a reading begun before the change must not bring the old one back
-      const queryKey = ["users", "link", target.id];
-      await qc.cancelQueries({ queryKey });
-      if (qc.getQueryState(queryKey)) qc.setQueryData(queryKey, r);
     },
-    onError: (e) => toast.error(errorText(e, t)),
+    onError: (e) => {
+      toast.error(errorText(e, t));
+      setReplaced(false);
+      return putLink(qc, target.id);
+    },
   });
-  const url = rotated?.url ?? initialUrl ?? fetched.data?.url ?? "";
+  const url = fetched.data?.url ?? "";
   // "" when the instance does not ask for a password (the setting is off) or the person's password was removed: then there is nothing to show
-  const password = pwText ?? (rotated ? rotated.password : initialUrl ? (initialPassword ?? "") : (fetched.data?.password ?? ""));
+  const password = fetched.data?.password ?? "";
   const pageOpen = pwOpen ?? target.pageOpen ?? false;
   const passwordDone = (r: PwNow) => {
     setPwOpen(r.open);
-    setPwText(r.password);
+    onPageOpen?.(r.open);
     setReplaced(false);
   };
 
@@ -164,7 +155,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
   }
 
   const keysOnly = target.amnezia && !target.happ;
-  const error = fetched.isError && !initialUrl && !rotated;
+  const error = fetched.isError && !url;
   return (
     <Modal
       open={open}

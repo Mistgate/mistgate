@@ -1195,6 +1195,17 @@ describe("the tabs and the head of the page", () => {
     expect(text()).toContain("A new password. The old one no longer works");
   });
 
+  it("without the link says why, copies nothing and does not say that the passwords are off", async () => {
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+    await mount();
+    await settle();
+    expect(document.querySelector("[data-pw]")?.getAttribute("data-pw")).toBe("loading");
+    await click(document.querySelector(".up-code button"));
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("removes the password after the question, and brings it back as a new one", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockResolvedValue({ user: { ...user, pageOpen: true } });
