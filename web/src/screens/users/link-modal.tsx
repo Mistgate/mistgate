@@ -16,7 +16,8 @@ import { cx } from "@/lib/cx";
 import { errorCode, errorText } from "@/lib/errors";
 import { settingsQuery, useLinkAppNames } from "@/screens/subscriptions/queries";
 import type { UserN } from "./model";
-import { PagePasswordBlock, type PwNow } from "./page-password";
+import { PagePasswordBlock } from "./page-password";
+import { linkChange, linkScope, putLink, secretGc, usePersonLink } from "./sub-link";
 import { G, P } from "./user-bits";
 import { QueryError } from "@/components/ui/query-error";
 import { plainText } from "@/i18n";
@@ -77,12 +78,12 @@ const glyph = (d: string) => <G d={d} size={16} stroke={1.5} />;
  * the room, the link row copies the link, the password block shows, changes, removes and brings back the page password (each asks first,
  * in the block), the primary button copies a ready-to-paste message (the link, and the page password when the person has one; Share where
  * the browser has it), and "New link" (asks first, in the window) replaces the pair.
- * `initialUrl` and `initialPassword` are passed right after creating a user (the create call already returned them); otherwise both
- * are fetched when the window opens and never cached (gcTime 0): they are secrets.
+ * `initialUrl` and `initialPassword` are passed right after creating a user (the create call already returned them) and only start the
+ * query of the link; otherwise both are fetched when the window opens.
  */
 export function LinkModal({ target, initialUrl, initialPassword, onClose }: { target: LinkTarget | null; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
   // the window is built anew for every opening (its state, the new link and "Copied", starts fresh); the last target is kept so the
-  // title does not go blank during the closing animation
+  // title does not go blank during the closing animation, then the window is gone, and the link with it
   const [last, setLast] = useState(target);
   const [opening, setOpening] = useState(0);
   if (target && (target.id !== last?.id || !last)) setLast(target);
@@ -93,60 +94,40 @@ export function LinkModal({ target, initialUrl, initialPassword, onClose }: { ta
   }
   const shown = target ?? last;
   if (!shown) return null;
-  return <LinkWindow key={`${opening}-${shown.id}`} open={target !== null} target={shown} initialUrl={initialUrl} initialPassword={initialPassword} onClose={onClose} />;
+  return <LinkWindow key={`${opening}-${shown.id}`} open={target !== null} target={shown} initialUrl={initialUrl} initialPassword={initialPassword} onClose={onClose} onClosed={() => setLast(null)} />;
 }
 
-function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
+function LinkWindow({ open, target, initialUrl, initialPassword, onClose, onClosed }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void; onClosed: () => void }) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
   const apps = useLinkAppNames();
-  const [rotated, setRotated] = useState<{ url: string; password: string } | null>(null);
   const [ask, setAsk] = useState(false);
   const [replaced, setReplaced] = useState(false);
-  // the password block's own changes (change, remove, bring back) in this window: the state they gave, until a new link replaces the password
-  const [pwOpen, setPwOpen] = useState<boolean | undefined>(undefined);
-  const [pwText, setPwText] = useState<string | undefined>(undefined);
 
-  const fetched = useQuery({
-    queryKey: ["users", "link", target.id],
-    queryFn: async ({ signal }) => {
-      const r = await users.getSubscriptionLink({ userId: target.id }, { signal });
-      return { url: r.url, password: r.pagePassword };
-    },
-    enabled: !initialUrl,
-    gcTime: 0,
-    staleTime: 0,
-  });
+  const { url, password, hasPassword, removed, ready, error, refetch } = usePersonLink(target.id, { pageOpen: target.pageOpen, known: initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined });
   const rotate = useMutation({
+    mutationKey: linkChange(target.id, "link"),
+    scope: linkScope(target.id),
+    gcTime: secretGc,
     mutationFn: async () => {
       const r = await users.getSubscriptionLink({ userId: target.id, rotate: true });
       return { url: r.url, password: r.pagePassword };
     },
     onSuccess: async (r) => {
-      setRotated(r);
-      setPwText(undefined); // the new link has its own password (and the person's removed state stays as it was)
+      await putLink(qc, target.id, r); // the new link has its own password (and the person's removed state stays as it was)
       setAsk(false);
       setReplaced(true);
-      // the page behind has the link too, and the one through a mirror; a reading begun before the change must not bring the old one back
-      const queryKey = ["users", "link", target.id];
-      await qc.cancelQueries({ queryKey });
-      if (qc.getQueryState(queryKey)) qc.setQueryData(queryKey, r);
     },
-    onError: (e) => toast.error(errorText(e, t)),
+    onError: (e) => {
+      toast.error(errorText(e, t));
+      setReplaced(false);
+      return putLink(qc, target.id);
+    },
   });
-  const url = rotated?.url ?? initialUrl ?? fetched.data?.url ?? "";
-  // "" when the instance does not ask for a password (the setting is off) or the person's password was removed: then there is nothing to show
-  const password = pwText ?? (rotated ? rotated.password : initialUrl ? (initialPassword ?? "") : (fetched.data?.password ?? ""));
-  const pageOpen = pwOpen ?? target.pageOpen ?? false;
-  const passwordDone = (r: PwNow) => {
-    setPwOpen(r.open);
-    setPwText(r.password);
-    setReplaced(false);
-  };
 
-  // what the friend gets: both lines when there is a page password, else the bare link
-  const message = password ? t("users.shareText", { url, password }) : url;
+  // what the friend gets: both lines when there is a page password, else the bare link (the setting is off, or the person's was removed)
+  const message = !ready ? "" : password ? t("users.shareText", { url, password }) : url;
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   async function share() {
     try {
@@ -164,11 +145,11 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
   }
 
   const keysOnly = target.amnezia && !target.happ;
-  const error = fetched.isError && !initialUrl && !rotated;
   return (
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
+      onClosed={onClosed}
       title={target.name}
       description={target.happ && target.amnezia ? t("users.qrSubBoth", { apps }) : target.happ ? t("users.qrSubHapp", { apps }) : t("users.qrSubAwg")}
       lead={<Avatar name={target.name} index={avatarIndex(target.name)} size={28} fontSize={12} />}
@@ -184,7 +165,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
                 {t("users.openPage")}
               </a>
             )}
-            <Button size="lg" disabled={!url || rotate.isPending} aria-disabled={ask || undefined} className={cx("ms-auto", ask && "opacity-45")} onClick={() => setAsk(true)}>
+            <Button size="lg" disabled={!ready} aria-disabled={ask || undefined} className={cx("ms-auto", ask && "opacity-45")} onClick={() => setAsk(true)}>
               {glyph(D.refresh)}
               {t("users.rotate")}
             </Button>
@@ -193,10 +174,10 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
       }
     >
       {error ? (
-        errorCode(ConnectError.from(fetched.error).rawMessage) === "sub_address_missing" ? (
+        errorCode(ConnectError.from(error).rawMessage) === "sub_address_missing" ? (
           <SubscriptionAddressNotice />
         ) : (
-          <QueryError error={fetched.error} onRetry={() => void fetched.refetch()} />
+          <QueryError error={error} onRetry={() => void refetch()} />
         )
       ) : (
         <>
@@ -208,19 +189,19 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
           <Row icon={D.link} label={t("users.linkQr")} action={<CopyButton iconOnly variant="outline" size="md" label={t("users.copyUrl")} value={url} />}>
             <MiddleText text={url} />
           </Row>
-          <PagePasswordBlock userId={target.id} open={pageOpen} password={password} ready={!!url} onDone={passwordDone} stacked revealed className="bg-canvas" />
+          <PagePasswordBlock userId={target.id} open={target.pageOpen || removed} password={password} ready={ready} onDone={() => setReplaced(false)} stacked revealed className="bg-canvas" />
           <Nothing target={target} />
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <CopyButton variant="primary" size="lg" full label={t("users.copyShare")} value={message} />
             {canShare && (
               // on a phone the word steps aside, so the long main button keeps its room
-              <Button size="lg" disabled={!url} aria-label={t("users.share")} title={t("users.share")} className="@max-[420px]/win:w-10 @max-[420px]/win:px-0" onClick={() => void share()}>
+              <Button size="lg" disabled={!ready} aria-label={t("users.share")} title={t("users.share")} className="@max-[420px]/win:w-10 @max-[420px]/win:px-0" onClick={() => void share()}>
                 {glyph(D.share)}
                 <span className="@max-[420px]/win:hidden">{t("users.share")}</span>
               </Button>
             )}
           </div>
-          <p className="text-center text-sm leading-6 text-balance text-sec">{replaced ? t("users.sendDone") : password ? t("users.sendNotePw") : t("users.sendNote")}</p>
+          <p className="text-center text-sm leading-6 text-balance text-sec">{replaced ? t("users.sendDone") : hasPassword ? t("users.sendNotePw") : t("users.sendNote")}</p>
           <details className="group rounded-xl border border-line">
             <summary className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-[13px] text-sec [&::-webkit-details-marker]:hidden">
               <span className="text-muted">
@@ -235,7 +216,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
               {target.amnezia && <li>{t("users.how3")}</li>}
             </ol>
           </details>
-          {ask && <ReplaceAsk pw={!!password} busy={rotate.isPending} onNo={() => setAsk(false)} onYes={() => rotate.mutate()} />}
+          {ask && <ReplaceAsk pw={hasPassword} busy={rotate.isPending} onNo={() => setAsk(false)} onYes={() => rotate.mutate()} />}
         </>
       )}
     </Modal>

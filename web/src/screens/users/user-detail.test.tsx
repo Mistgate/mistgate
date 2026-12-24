@@ -1195,6 +1195,17 @@ describe("the tabs and the head of the page", () => {
     expect(text()).toContain("A new password. The old one no longer works");
   });
 
+  it("without the link says why, copies nothing and does not say that the passwords are off", async () => {
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+    await mount();
+    await settle();
+    expect(document.querySelector("[data-pw]")?.getAttribute("data-pw")).toBe("loading");
+    await click(document.querySelector(".up-code button"));
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("removes the password after the question, and brings it back as a new one", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockResolvedValue({ user: { ...user, pageOpen: true } });
@@ -1215,6 +1226,127 @@ describe("the tabs and the head of the page", () => {
     expect(updateUser).toHaveBeenLastCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.RESTORE });
     expect(text()).toContain("back-7788-oak");
     expect(text()).toContain("The password is back, and it is a new one. The old one no longer works");
+  });
+
+  // the card behind and the send window over it change the same link
+  const inWindow = (label: string) => [...document.querySelectorAll("[data-shot=link-modal] button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label);
+  const yes = (host: string, label: string) => [...document.querySelectorAll(`${host} [role=alert] button`)].find((b) => b.textContent?.trim() === label);
+  const card = () => [...document.querySelectorAll("[data-pw]")].find((b) => !b.closest("[data-shot=link-modal]"))!;
+
+  it("a question left open on the card and answered while the window replaces the link waits for the new link", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    updateUser.mockResolvedValue({ user });
+    await mount();
+    await click(button("Change")); // asked, not answered
+    await click(document.querySelector(".up-code button:last-of-type"));
+    await settle();
+    let answer: (v: unknown) => void = () => {};
+    getSubscriptionLink.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await click(inWindow("New link"));
+    await click(yes("[data-shot=link-modal]", "Replace"));
+    await click(inWindow("Close"));
+    await settle();
+    await click([...card().querySelectorAll("[role=alert] button")].find((b) => b.textContent?.trim() === "Change"));
+    await settle();
+    expect(updateUser).not.toHaveBeenCalled();
+    getSubscriptionLink.mockResolvedValue({ url: `${link.url}2`, pagePassword: "last-0009" });
+    await act(async () => answer({ url: `${link.url}2`, pagePassword: "mid-0008" }));
+    await settle();
+    expect(updateUser).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".up-code code")?.textContent).toBe(`${link.url}2`);
+    expect(card().textContent).toContain("last-0009");
+  });
+
+  it("a window opened while the password is being removed does not take that for the setting switched off", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    let answer: (v: unknown) => void = () => {};
+    updateUser.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await click(button("Remove"));
+    await click(yes("", "Remove"));
+    await click(document.querySelector(".up-code button:last-of-type"));
+    await settle();
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
+    await act(async () => answer({ user: { ...user, pageOpen: true } }));
+    await settle();
+    expect(document.querySelector("[data-shot=link-modal] [data-pw]")?.getAttribute("data-pw")).toBe("removed");
+  });
+
+  it("a password removed by someone else does not stay on the card", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    expect(card().getAttribute("data-pw")).toBe("set");
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
+    getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen: true } });
+    await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+    await settle();
+    expect(card().getAttribute("data-pw")).toBe("removed");
+  });
+
+  it("a password someone else removed is off the card also when the link cannot be read again", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    expect(card().getAttribute("data-pw")).toBe("set");
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen: true } });
+    await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+    await settle();
+    expect(card().getAttribute("data-pw")).toBe("loading");
+    expect(document.querySelector(".up-code code")?.textContent).not.toContain(link.url);
+  });
+
+  it("a password brought back by someone else is on the card, also after it was removed here", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    const openIs = async (pageOpen: boolean) => {
+      getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen } });
+      await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+      await settle();
+    };
+    updateUser.mockResolvedValue({ user: { ...user, pageOpen: true } });
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
+    await click(button("Remove"));
+    await click(yes("", "Remove"));
+    await openIs(true);
+    expect(card().getAttribute("data-pw")).toBe("removed");
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "back-7788-oak" });
+    await openIs(false);
+    expect(card().getAttribute("data-pw")).toBe("set");
+    const read = getSubscriptionLink.mock.calls.length;
+    await openIs(false); // the next readings of the person leave the link alone
+    expect(getSubscriptionLink.mock.calls.length).toBe(read);
+  });
+
+  it("reads the person again when the change of the password failed: it may have been made", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    updateUser.mockRejectedValue(new Error("boom"));
+    await mount();
+    const read = getUser.mock.calls.length;
+    await click(button("Change"));
+    await click(yes("", "Change"));
+    await settle();
+    expect(getUser.mock.calls.length).toBeGreaterThan(read);
+  });
+
+  it("the card follows a password removed in the window after it was brought back on the card", async () => {
+    const off = { url: link.url, pagePassword: "" };
+    getSubscriptionLink.mockResolvedValue(off);
+    updateUser.mockResolvedValue({ user });
+    await mount(1, undefined, undefined, { ...detail, user: { ...user, pageOpen: true } });
+    getSubscriptionLink.mockResolvedValue({ ...off, pagePassword: "back-7788-oak" });
+    await click(button("Bring the password back"));
+    await settle();
+    expect(card().textContent).toContain("back-7788-oak");
+    await click(document.querySelector(".up-code button:last-of-type"));
+    await settle();
+    getSubscriptionLink.mockResolvedValue(off);
+    await click(inWindow("Remove"));
+    await click(yes("[data-shot=link-modal]", "Remove"));
+    await settle();
+    await click(inWindow("Close"));
+    await settle();
+    expect(card().getAttribute("data-pw")).toBe("removed");
+    expect(text()).not.toContain("back-7788-oak");
   });
 
   it("a person whose password was removed starts as such, and an instance that asks for none says so", async () => {

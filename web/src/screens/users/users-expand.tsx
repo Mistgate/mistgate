@@ -12,6 +12,7 @@ import { agoText, devicesView, lastOnlineOf, nowSec, warnOf, type Reach } from "
 import { detailN, type DeviceN, type UserN as User } from "./model";
 import { AppLink } from "./nav";
 import { PagePasswordBlock } from "./page-password";
+import { usePersonLink } from "./sub-link";
 import { platformLabel } from "./awg-devices";
 import { useTx, type Tx } from "./t";
 import { G, P } from "./user-bits";
@@ -90,23 +91,13 @@ function DeviceLine({ d, t }: { d: DeviceN; t: Tx }) {
  */
 function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
   const t = useTx();
-  const q = useQuery({
-    queryKey: ["users", "link", u.id],
-    queryFn: async ({ signal }) => {
-      const r = await users.getSubscriptionLink({ userId: u.id }, { signal });
-      return { url: r.url, password: r.pagePassword };
-    },
-    gcTime: 0,
-    staleTime: 0,
-    retry: false,
-  });
-  const url = q.data?.url ?? "";
+  const { url, password, removed, ready, error } = usePersonLink(u.id, { pageOpen: u.pageOpen, retry: false });
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-xs leading-5 text-muted">{t("ul.link")}</span>
       <div className="flex min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
         <code className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-sec select-all" title={url}>
-          {q.isError ? "—" : url || "…"}
+          {url || (error ? "—" : "…")}
         </code>
         <CopyButton value={url} size="md" label={t("common.copy")} />
         <Button size="md" className="gap-1.5!" onClick={onLink}>
@@ -115,7 +106,7 @@ function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
         </Button>
       </div>
       <small className="text-xs leading-5 text-muted">{t("ul.link.hint")}</small>
-      <PagePasswordBlock userId={u.id} open={u.pageOpen} password={q.data?.password ?? ""} ready={!q.isPending} className="mt-2.5" />
+      <PagePasswordBlock userId={u.id} open={u.pageOpen || removed} password={password} ready={ready} className="mt-2.5" />
     </div>
   );
 }

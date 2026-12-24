@@ -130,6 +130,7 @@ export function CopyBtn({ value, label, doneLabel, variant = "secondary", size =
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   async function copy() {
+    if (!value) return; // still being read: what is in the clipboard stays
     try {
       await navigator.clipboard.writeText(plainText(value));
       setDone(true);

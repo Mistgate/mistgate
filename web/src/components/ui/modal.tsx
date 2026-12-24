@@ -8,6 +8,8 @@ import { Icon } from "./icons";
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** After the closing animation: the window is off the screen. */
+  onClosed?: () => void;
   title: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
@@ -35,10 +37,10 @@ type Props = {
  * It opens the way the board's window does: a spring from 90% on a desktop, a slide up on the phone. That motion is part of
  * the effects (Settings -> Interface); with them off, or with reduced motion, the window just fades in.
  */
-export function Modal({ open, onOpenChange, title, description, children, footer, className, closeLabel, wide, lead, shot }: Props) {
+export function Modal({ open, onOpenChange, onClosed, title, description, children, footer, className, closeLabel, wide, lead, shot }: Props) {
   const fx = useEffectsEnabled();
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(o) => !o && onClosed?.()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-(--scrim) transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Viewport className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto md:items-center md:p-4">

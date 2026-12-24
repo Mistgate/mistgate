@@ -41,6 +41,7 @@ export function CopyButton({
   const [done, setDone] = useState(false);
 
   async function copy() {
+    if (!value) return; // still being read: what is in the clipboard stays
     try {
       await navigator.clipboard.writeText(exact ? value : plainText(value));
       setDone(true);

@@ -9,35 +9,43 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useTx } from "./t";
+import { hadPassword, linkChange, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
 
 /** What can be done to the password of a person's page. */
 export type PwAction = "change" | "remove" | "restore";
-/** The state after an action: the person's password was removed (the page opens on the link alone), and the new password ("" when there is none to show). */
-export type PwNow = { open: boolean; password: string };
-
 const wire = { change: PagePasswordAction.CHANGE, remove: PagePasswordAction.REMOVE, restore: PagePasswordAction.RESTORE } as const;
 
 /**
  * Changes, removes or brings back the page password of one person. The password is computed from the link and a small number the panel
- * keeps, so the update carries none back: after it the new one is read (GetSubscriptionLink, never cached). Every list of people and every
- * link read is refreshed, so the row, the person's page and the send window agree.
+ * keeps, so the update carries none back: after it the new one is read (GetSubscriptionLink, never cached) and put on every screen that
+ * shows it; when only that reading fails, the change is made and the old password is not shown any more. After a failed update both are read
+ * again: its answer may have been lost after the change. Every list of people is refreshed.
  */
 export function usePagePasswordAction(userId: string) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (action: PwAction): Promise<PwNow & { action: PwAction }> => {
-      const r = await users.updateUser({ userId, pagePasswordAction: wire[action] });
-      const l = await users.getSubscriptionLink({ userId });
-      return { action, open: r.user?.pageOpen ?? false, password: l.pagePassword };
+    mutationKey: linkChange(userId, "password"),
+    scope: linkScope(userId),
+    gcTime: secretGc,
+    onMutate: () => hadPassword(qc, userId),
+    mutationFn: async (action: PwAction): Promise<{ action: PwAction; link?: SubLink }> => {
+      await users.updateUser({ userId, pagePasswordAction: wire[action] });
+      const l = await users.getSubscriptionLink({ userId }).catch(() => null);
+      return { action, link: l ? { url: l.url, password: l.pagePassword } : undefined };
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      await putLink(qc, userId, r.link, r.action === "remove");
       toast(t(r.action === "change" ? "ppw.doneChange" : r.action === "remove" ? "ppw.doneRemove" : "ppw.doneRestore"));
       void qc.invalidateQueries({ queryKey: ["users"] });
     },
-    onError: (e) => toast.error(errorText(e, t)),
+    onError: (e, _action, had) => {
+      toast.error(errorText(e, t));
+      void qc.invalidateQueries({ queryKey: ["users"], predicate: (q) => q.queryKey[1] !== "link" });
+      return putLink(qc, userId, undefined, had);
+    },
   });
 }
 
@@ -48,8 +56,8 @@ export function usePagePasswordAction(userId: string) {
  *  - removed: "not set, anyone with the link can open the page" and "Bring the password back";
  *  - the instance asks for none (the setting is off for every page): said so, with the way to the setting.
  * `open` is the person's own state (their password was removed); `password` is what the panel gives for their link ("" when the instance
- * asks for none or the password was removed); `ready` is false while it is being read. `stacked` puts the buttons under the text (a narrow
- * card); `revealed` starts with the password shown. The state after an action is kept here until the props catch up, and also given to `onDone` (the send window keeps its own copy).
+ * asks for none or the password was removed); `ready` is false while it is being read or changed. `stacked` puts the buttons under the text (a
+ * narrow card); `revealed` starts with the password shown.
  */
 export function PagePasswordBlock({
   userId,
@@ -70,7 +78,8 @@ export function PagePasswordBlock({
   stacked?: boolean;
   /** The password starts shown (the send window: the point is to copy it); else it starts as dots. */
   revealed?: boolean;
-  onDone?: (r: PwNow) => void;
+  /** After a change that was made. */
+  onDone?: () => void;
   className?: string;
 }) {
   const t = useTx();
@@ -78,24 +87,18 @@ export function PagePasswordBlock({
   const [shown, setShown] = useState(!!revealed);
   const [ask, setAsk] = useState<"change" | "remove" | null>(null);
   const [fresh, setFresh] = useState<"change" | "restore" | null>(null);
-  // what the last action gave, with the props it was made against. Each prop is read again on its own (the person's row and the link
-  // come back at different moments), so until one has changed the block shows what the action gave and never a half-old state.
-  const [last, setLast] = useState<{ res: PwNow; from: PwNow } | null>(null);
-  const isOpen = last && last.from.open === open ? last.res.open : open;
-  const pw = last && last.from.password === password ? last.res.password : password;
-  const state = isOpen ? "removed" : pw ? "set" : "off";
+  const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
   const busy = run.isPending;
 
   async function act(a: PwAction) {
     setAsk(null);
     try {
-      const r = await run.mutateAsync(a);
-      setLast({ res: { open: r.open, password: r.password }, from: { open, password } });
+      await run.mutateAsync(a);
       setFresh(a === "remove" ? null : a);
       setShown(a !== "remove");
-      onDone?.({ open: r.open, password: r.password });
+      onDone?.();
     } catch {
-      // the toast of the mutation says why; the block stays as it was
+      // the toast of the mutation says why; the block shows what is read after it
     }
   }
 
@@ -104,7 +107,7 @@ export function PagePasswordBlock({
       <span className="truncate text-xs leading-4 text-muted">…</span>
     ) : state === "set" ? (
       <code dir="ltr" className="text-start font-mono text-xs leading-4 font-medium break-all text-sec select-all">
-        {shown ? pw : "••••••••••••"}
+        {shown ? password : "••••••••••••"}
       </code>
     ) : state === "removed" ? (
       <span className="text-xs leading-4 text-muted">{t("up.pwNone")}</span>
@@ -134,7 +137,7 @@ export function PagePasswordBlock({
               <Button size="md" data-act="show" aria-pressed={shown} disabled={busy} onClick={() => setShown(!shown)}>
                 {shown ? t("up.pwHide") : t("up.pwShow")}
               </Button>
-              {shown && <CopyButton iconOnly value={pw} size="md" label={t("users.copyPassword")} />}
+              {shown && <CopyButton iconOnly value={password} size="md" label={t("users.copyPassword")} />}
               <Button size="md" data-act="change" disabled={busy} aria-expanded={ask === "change"} onClick={() => setAsk("change")}>
                 {t("up.pwChange")}
               </Button>
