@@ -329,6 +329,9 @@ describe("a new mirror", () => {
     expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled();
     expect(dialog()!.querySelector("[role=alert]")).toBeNull();
     expect(button(w("turnOn"), dialog())).toBeTruthy();
+    list(mirror("msk1", null, { name: "m1.example.net" })); // another owner did it: this window has saved nothing
+    await poll();
+    expect(dialog()).toBeTruthy();
   });
 
   it("a name that leads elsewhere: both addresses, the records to copy, and a way past it with the warnings", async () => {

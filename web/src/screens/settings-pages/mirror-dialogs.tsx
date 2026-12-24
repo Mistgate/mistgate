@@ -81,8 +81,8 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
   }, []);
 
   // a save that seemed lost has landed after all: the mirror is there, and a window left open would be about the next node
-  const [sent, setSent] = useState<{ nodeId: string; name: string } | null>(null);
-  const landed = !busy && sent?.name === name && mirrors.some((m) => m.nodeId === sent.nodeId && m.name === name);
+  const [lost, setLost] = useState<{ nodeId: string; name: string } | null>(null);
+  const landed = !busy && lost?.name === name && mirrors.some((m) => m.nodeId === lost.nodeId && m.name === name);
   useEffect(() => {
     if (landed) onClose();
   }, [landed, onClose]);
@@ -136,13 +136,15 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
   async function save() {
     setFailure("");
     setBusy("save");
-    setSent({ nodeId, name });
     try {
       await guard(() => subMirror.setSubscriptionMirror({ nodeId, name, skipDns: force }), t(mirror ? "set.domains.mirror.ask.rename" : "set.domains.mirror.ask.on", { name }));
     } catch (e) {
       if (isStepUpCancelled(e) || !isTransient(e)) throw e;
       const end = await lostSave(qc, (list) => list.some((m) => m.nodeId === nodeId && m.name === name));
-      if (end !== "saved") return setFailure(t(end === "failed" ? "set.domains.mirror.saveFailed" : "set.domains.mirror.saveUnknown"));
+      if (end !== "saved") {
+        setLost({ nodeId, name });
+        return setFailure(t(end === "failed" ? "set.domains.mirror.saveFailed" : "set.domains.mirror.saveUnknown"));
+      }
     }
     await qc.invalidateQueries({ queryKey: mirrorsQuery.queryKey });
     onClose();
