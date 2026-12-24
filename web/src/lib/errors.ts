@@ -159,6 +159,12 @@ export const errorCodes = [
   "sub_mirror_inbound_unfit",
   "sub_mirror_relay_conflict",
   "sub_mirror_name_taken",
+  // choosing the node of a mirror (submirror.proto)
+  "sub_mirror_name_invalid",
+  "sub_mirror_node_unfit",
+  "sub_mirror_dns_mismatch",
+  "sub_mirror_limit",
+  "sub_mirror_no_public_address",
   // finishing a move before the next node can carry the subdomain: "sub_host_next_not_ready: not_ready=<steps, comma-separated>"
   "sub_host_next_not_ready",
   "sub_host_recovery_failed",
@@ -303,6 +309,25 @@ export function subHostVars(t: T, vars: Record<string, string>): Record<string, 
   };
 }
 
+const mirrorWhy = ["retired", "agent_too_old", "reality_foreign_target", "hysteria2_site_443", "port_443_unshareable", "name_taken", "relay_tcp_443", "relay_bridge_tcp_443", "front_down"] as const;
+
+/** Why a node cannot be a mirror, or (`on`) why the mirror it already is has stopped. A code without words reads as "see the node's log", never as the code. */
+export function mirrorUnfit(t: T, code: string, on = false): string {
+  const why = mirrorWhy.find((c) => c === code);
+  if (!why) return t("err.sub_mirror_node_unfit");
+  return t(on && why === "reality_foreign_target" ? "set.domains.mirror.why.reality_foreign_target.on" : `set.domains.mirror.why.${why}`);
+}
+
+/** Where the name of a mirror leads instead of its node: the words and their addresses (the window draws the addresses itself). */
+export function mirrorDns(found: readonly string[], expected: readonly string[]) {
+  const list = { found: found.join(", "), expected: expected.join(", "), address: expected.join(", ") };
+  if (!expected.length) return { key: "set.domains.mirror.dnsNoAddress", vars: list } as const;
+  return { key: found.length ? "err.sub_mirror_dns_mismatch" : "set.domains.mirror.dnsNone", vars: list } as const;
+}
+
+/** A comma-separated list of a coded message. */
+export const listVar = (v: string | undefined) => (v ?? "").split(",").filter(Boolean);
+
 /** Our sentence for a message whose code is listed, else undefined. */
 function known(c: ConnectError, t: T): string | undefined {
   const code = errorCode(c.rawMessage) as (typeof errorCodes)[number];
@@ -321,6 +346,11 @@ function known(c: ConnectError, t: T): string | undefined {
   // a relay holds the port: the panel names it "relay" or "relay to <exit>", not a profile
   if (code === "port_taken" && /^relay($| )/.test(vars.profile ?? "")) return t("err.port_taken_relay", vars);
   if (code === "sni_taken" || code === "share_unsupported") return shareRefusalText(t, code, vars);
+  if (code === "sub_mirror_node_unfit") return mirrorUnfit(t, vars.reason ?? "");
+  if (code === "sub_mirror_dns_mismatch") {
+    const dns = mirrorDns(listVar(vars.found), listVar(vars.expected));
+    return t(dns.key, dns.vars);
+  }
   if (code === "device_limit") return t("err.device_limit", deviceLimitVars(vars));
   // where a site stands is the node ids the panel sent (a screen that knows the names words it itself: lib/decoysites.ts decoyErrorText)
   if (code === "decoy_site_in_use") return t("err.decoy_site_in_use", { where: inUseWhere(t, (vars.nodes ?? "").split(",").filter(Boolean), vars.panel === "1") });

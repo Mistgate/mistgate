@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { OverviewRange } from "@/gen/mistgate/admin/v1/fleet_pb";
 import { UserFilter } from "@/gen/mistgate/admin/v1/user_pb";
-import { fleet, nodes, subHost, users } from "./api";
+import { fleet, nodes, subHost, subMirror, users } from "./api";
 import { plain } from "./plain";
 
 // Everything the screens read. The fleet changes under you, so every list polls every 10 s (agents report
@@ -23,6 +23,13 @@ export const subHostQuery = queryOptions({
   queryKey: ["subhost"],
   queryFn: async ({ signal }) => (await subHost.getSubscriptionHost({}, { signal })).host ?? null,
   refetchInterval: 5_000,
+});
+
+/** The subscription mirrors and how each of them does. */
+export const mirrorsQuery = queryOptions({
+  queryKey: ["submirrors"],
+  queryFn: async ({ signal }) => plain(await subMirror.listSubscriptionMirrors({}, { signal })),
+  refetchInterval: pollMs,
 });
 
 export const nodesQuery = queryOptions({

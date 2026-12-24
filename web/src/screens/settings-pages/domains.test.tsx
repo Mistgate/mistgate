@@ -28,7 +28,7 @@ const subHost = vi.hoisted(() => ({
   waiveSubscriptionHostCAA: vi.fn(),
   checkSubscriptionHostDomain: vi.fn(),
 }));
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), auth, instance, nodes, subHost }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), auth, instance, nodes, subHost, subMirror: { listSubscriptionMirrors: async () => ({ mirrors: [], max: 8 }) } }));
 vi.mock("@/components/step-up", async () => {
   const actual = await vi.importActual<typeof StepUpModule>("@/components/step-up");
   return {

@@ -66,6 +66,8 @@ const keys: Record<string, MessageKey> = {
   inbound_update: "audit.inbound_update",
   inbound_remove: "audit.inbound_remove",
   inbounds_remove: "audit.inbounds_remove",
+  "mirror.set": "audit.mirror.set",
+  "mirror.remove": "audit.mirror.remove",
   "relay.create": "audit.relay.create",
   "relay.update": "audit.relay.update",
   "relay.delete": "audit.relay.delete",
@@ -187,6 +189,8 @@ function sentenceKey(e: Pick<AuditEntry, "action" | "result">, p: Record<string,
       return p.count === "1" ? variant("one") : { key: base, worded: false };
     case "inbound_update":
       return p.enabled === "false" ? variant("off") : { key: base, worded: false };
+    case "mirror.set":
+      return p.was ? variant("renamed") : { key: base, worded: false };
     case "relay.update":
       // switched off by its own failed check (relay_check.go relaySettle), by the owner, switched on, or moved
       if (p.reason === "check_failed") return variant("auto");

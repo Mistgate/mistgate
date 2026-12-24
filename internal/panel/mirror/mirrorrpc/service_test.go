@@ -4,6 +4,7 @@ package mirrorrpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"path/filepath"
@@ -155,6 +156,17 @@ func TestSetListRemove(t *testing.T) {
 		if row.Actor != "adm_1" || !strings.Contains(row.Params, "nod_a") || strings.Contains(row.Params, "s3cret") {
 			t.Errorf("audit row %+v", row)
 		}
+	}
+	// the journal tells a mirror that was turned on from one that got another name
+	was := func(row store.AuditRow) string {
+		var p map[string]string
+		if err := json.Unmarshal([]byte(row.Params), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p["name"] + " was " + p["was"]
+	}
+	if first, renamed := was(rows[3]), was(rows[2]); first != "m1.example.com was " || renamed != "m2.example.com was m1.example.com" {
+		t.Errorf("audit: %q, then %q", first, renamed)
 	}
 	if strings.Contains(r.logs.String(), "s3cret") {
 		t.Errorf("the secret path is in the log: %s", r.logs.String())

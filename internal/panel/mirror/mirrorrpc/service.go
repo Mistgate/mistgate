@@ -63,12 +63,17 @@ func (r rpc) stepUp(ctx context.Context) error {
 }
 
 // audit records a change: the node and the mirror's name, never the secret path or the pass.
-func (r rpc) audit(ctx context.Context, action, nodeID, name string) {
+// was is the name the mirror had before, "" when the node was none.
+func (r rpc) audit(ctx context.Context, action, nodeID, name, was string) {
 	actor := "unknown"
 	if a, ok := auth.AdminFrom(ctx); ok {
 		actor = a.ID
 	}
-	params, _ := json.Marshal(map[string]string{"node_id": nodeID, "name": name})
+	p := map[string]string{"node_id": nodeID, "name": name}
+	if was != "" && was != name {
+		p["was"] = was
+	}
+	params, _ := json.Marshal(p)
 	e := store.AuditEntry{Actor: actor, Action: action, Params: string(params), Result: "ok"}
 	if err := r.c.Store.Audit(ctx, r.c.Now(), e); err != nil {
 		r.c.Log.Warn("subscription mirrors audit", "code", "sub_mirror_audit_failed", "action", action, "err", err)
@@ -302,7 +307,7 @@ func (r rpc) SetSubscriptionMirror(ctx context.Context, req *connect.Request[sub
 	case err != nil:
 		return nil, r.internal("save", err)
 	}
-	r.audit(ctx, "mirror.set", n.ID, name)
+	r.audit(ctx, "mirror.set", n.ID, name, n.SubMirrorName)
 	r.c.Changed()
 	mirrors, _ := r.list(ctx) // saved already: a failed read (logged) must not look like a refusal
 	out := &submirrorv1.SetSubscriptionMirrorResponse{}
@@ -321,7 +326,7 @@ func (r rpc) RemoveSubscriptionMirror(ctx context.Context, req *connect.Request[
 		return nil, r.internal("remove", err)
 	}
 	if was {
-		r.audit(ctx, "mirror.remove", req.Msg.NodeId, name)
+		r.audit(ctx, "mirror.remove", req.Msg.NodeId, name, "")
 		r.c.Changed()
 	}
 	return connect.NewResponse(&submirrorv1.RemoveSubscriptionMirrorResponse{}), nil
