@@ -376,6 +376,28 @@ describe("the page password in the window", () => {
     expect(text()).toContain("back-7788-oak");
   });
 
+  it("a password another admin changed, and a link they replaced, take the place of the old ones", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const props of [{}, { initialUrl: url, initialPassword: "lake-2718-moss" }]) {
+        getSubscriptionLink.mockResolvedValue({ url, pagePassword: "lake-2718-moss" });
+        await mount(props);
+        expect(text()).toContain("lake-2718-moss");
+        getSubscriptionLink.mockResolvedValue({ url: `${url}2`, pagePassword: "tide-8132-pine" });
+        await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+        expect(text()).not.toContain("lake-2718-moss");
+        written.length = 0;
+        await click(button("Copy to send"));
+        expect(written[0]).toContain(`${url}2`);
+        expect(written[0]).toContain("tide-8132-pine");
+        act(() => root?.unmount());
+        host?.remove();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("closed, it is off the page: the link is not kept and not read again", async () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
     host = document.createElement("div");

@@ -29,6 +29,7 @@ const linkQuery = (userId: string, known?: SubLink) =>
     },
     gcTime: 0,
     staleTime: 0,
+    refetchInterval: 10_000, // as often as the person: a link or a password another admin changed says nothing in the row
     ...(known && { initialData: known, refetchOnMount: (q: Query<SubLink>) => !q.state.data?.url }),
   });
 
@@ -44,8 +45,7 @@ export const secretGc = 1000;
 /**
  * The link and the password of a person as every screen shows them. While a change is under way the old ones are not given ("" for both,
  * or for the password when only it changes): the panel may have replaced them before its answer comes. `ready` is false then, and while
- * they are being read. The row of the person is read all the time and the link is not, so when `pageOpen` (their password was removed) turns,
- * another admin may have removed or brought back the password: what is shown is taken off and read again. `hasPassword` keeps its value, so the words around it do not jump.
+ * they are being read. When `pageOpen` (their password was removed) turns, another admin may have removed or brought back the password: what is shown is taken off and read again. `hasPassword` keeps its value, so the words around it do not jump.
  */
 export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { known?: SubLink; pageOpen?: boolean; enabled?: boolean; retry?: false } = {}) {
   const q = useQuery({ ...linkQuery(userId, known), ...opts });
