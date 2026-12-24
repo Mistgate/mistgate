@@ -208,6 +208,9 @@ function PeopleTab({ groupId, demo, onView, creating, setCreating }: { groupId: 
   });
 
   const rows = useMemo(() => list.data?.users ?? [], [list.data]);
+  // the send window is open while the list is read again: another admin may have removed the password. A row that is gone changes nothing
+  const linkRow = link && rows.find((u) => u.id === link.id);
+  if (linkRow && linkRow.pageOpen !== link.pageOpen) setLink({ ...link, pageOpen: linkRow.pageOpen });
   const counts = list.data?.counts;
   const total = counts ? { all: counts.all, online: counts.online, expiring: counts.expiring, over: counts.overQuota, devices: counts.overDeviceLimit }[filter] : 0;
   const page = clampPage(paging.page, total, paging.size);

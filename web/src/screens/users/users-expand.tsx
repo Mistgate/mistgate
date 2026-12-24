@@ -91,7 +91,7 @@ function DeviceLine({ d, t }: { d: DeviceN; t: Tx }) {
  */
 function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
   const t = useTx();
-  const { url, password, removed, ready, error } = usePersonLink(u.id, { retry: false });
+  const { url, password, removed, ready, error } = usePersonLink(u.id, { pageOpen: u.pageOpen, retry: false });
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-xs leading-5 text-muted">{t("ul.link")}</span>

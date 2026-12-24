@@ -124,11 +124,12 @@ afterEach(() => {
   written.length = 0;
 });
 
+let client: QueryClient;
 async function mount() {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -771,6 +772,57 @@ describe("the people list, sorted", () => {
     expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["false", "true", "false", "false", "false", "false", "false"]);
     await click(chips[3]); // the term
     expect(moved()({ sort: "traffic", desc: 1 })).toEqual({ sort: "expiry" });
+  });
+});
+
+describe("the send window over the list", () => {
+  const win = () => document.querySelector("[data-shot=link-modal]");
+  const pw = () => win()?.querySelector("[data-pw]")?.getAttribute("data-pw");
+  const answer = (users: object[]) => ({ users, nextPageToken: "", counts: { all: users.length, online: 0, expiring: 0, overQuota: 0 } });
+  const again = async (users: object[]) => {
+    listUsers.mockResolvedValue(answer(users));
+    await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+    await settle();
+  };
+  const bob = (pageOpen: boolean) => person({ id: "usr_b", name: "bob", accessHapp: true, pageOpen });
+
+  it("drops a password another admin removed, and stays as it is when the row of the person is gone", async () => {
+    listUsers.mockResolvedValue(answer([bob(false)]));
+    await mount();
+    await click(document.querySelector("[aria-expanded=false][aria-controls], [aria-expanded=false]"));
+    await settle();
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "QR and send"));
+    await settle();
+    expect(pw()).toBe("set");
+    expect(win()?.textContent).toContain("lake-2718-moss");
+
+    await again([]); // deleted, or the filter no longer finds them
+    expect(pw()).toBe("set");
+    expect(win()?.textContent).toContain("bob");
+
+    getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
+    await again([bob(true)]);
+    expect(pw()).toBe("removed");
+    expect(win()?.textContent).not.toContain("lake-2718-moss");
+
+    await again([]);
+    expect(pw()).toBe("removed");
+  });
+
+  it("says the setting is off when it gives no password to bring back", async () => {
+    getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
+    listUsers.mockResolvedValue(answer([bob(true)]));
+    await mount();
+    await click(document.querySelector("[aria-expanded=false][aria-controls], [aria-expanded=false]"));
+    await settle();
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "QR and send"));
+    await settle();
+    expect(pw()).toBe("removed");
+    updateUser.mockResolvedValue({ user: { id: "usr_b", pageOpen: false } });
+    listUsers.mockResolvedValue(answer([bob(false)]));
+    await click([...(win()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Bring the password back"));
+    await settle();
+    expect(pw()).toBe("off");
   });
 });
 

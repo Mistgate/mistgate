@@ -105,7 +105,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose, onClos
   const [ask, setAsk] = useState(false);
   const [replaced, setReplaced] = useState(false);
 
-  const { url, password, hasPassword, removed, ready, error, refetch } = usePersonLink(target.id, { known: initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined });
+  const { url, password, hasPassword, removed, ready, error, refetch } = usePersonLink(target.id, { pageOpen: target.pageOpen, known: initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined });
   const rotate = useMutation({
     mutationKey: linkChange(target.id, "link"),
     scope: linkScope(target.id),

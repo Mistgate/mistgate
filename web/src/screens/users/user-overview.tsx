@@ -175,7 +175,7 @@ function NowCard({ data, nodeName, onDevices, blocked }: { data: DetailN; nodeNa
 export function useSubLink(user: User) {
   const t = useTx();
   const readonly = useReadonly();
-  const { url, password, removed, ready, error } = usePersonLink(user.id, { enabled: !readonly });
+  const { url, password, removed, ready, error } = usePersonLink(user.id, { pageOpen: user.pageOpen, enabled: !readonly });
   return { readonly, url, password, removed, ready, error: error ? errorText(error, t) : "" };
 }
 

@@ -1283,6 +1283,28 @@ describe("the tabs and the head of the page", () => {
     expect(card().getAttribute("data-pw")).toBe("removed");
   });
 
+  it("a password brought back by someone else is on the card, also after it was removed here", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    const openIs = async (pageOpen: boolean) => {
+      getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen } });
+      await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+      await settle();
+    };
+    updateUser.mockResolvedValue({ user: { ...user, pageOpen: true } });
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
+    await click(button("Remove"));
+    await click(yes("", "Remove"));
+    await openIs(true);
+    expect(card().getAttribute("data-pw")).toBe("removed");
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "back-7788-oak" });
+    await openIs(false);
+    expect(card().getAttribute("data-pw")).toBe("set");
+    const read = getSubscriptionLink.mock.calls.length;
+    await openIs(false); // the next readings of the person leave the link alone
+    expect(getSubscriptionLink.mock.calls.length).toBe(read);
+  });
+
   it("reads the person again when the change of the password failed: it may have been made", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockRejectedValue(new Error("boom"));

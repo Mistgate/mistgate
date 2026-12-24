@@ -1,4 +1,5 @@
-import { queryOptions, useIsMutating, useQuery, type Query, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useIsMutating, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { users } from "@/lib/api";
 
 /**
@@ -8,7 +9,7 @@ import { users } from "@/lib/api";
  */
 export type SubLink = { url: string; password: string; gone?: boolean };
 
-export const linkKey = (userId: string) => ["users", "link", userId];
+const linkKey = (userId: string) => ["users", "link", userId];
 
 const isGone = (qc: QueryClient, userId: string) => !!qc.getQueryData<SubLink>(linkKey(userId))?.gone;
 
@@ -43,12 +44,20 @@ export const secretGc = 1000;
 /**
  * The link and the password of a person as every screen shows them. While a change is under way the old ones are not given ("" for both,
  * or for the password when only it changes): the panel may have replaced them before its answer comes. `ready` is false then, and while
- * they are being read; `hasPassword` keeps its value, so the words around it do not jump.
+ * they are being read. The row of the person is read all the time and the link is not, so when `pageOpen` (their password was removed) turns,
+ * another admin may have removed or brought back the password, and the link is read again. `hasPassword` keeps its value, so the words around it do not jump.
  */
-export function usePersonLink(userId: string, { known, ...opts }: { known?: SubLink; enabled?: boolean; retry?: false } = {}) {
+export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { known?: SubLink; pageOpen?: boolean; enabled?: boolean; retry?: false } = {}) {
   const q = useQuery({ ...linkQuery(userId, known), ...opts });
   const changing = useIsMutating({ mutationKey: linkKey(userId) }) > 0;
   const replacing = useIsMutating({ mutationKey: linkChange(userId, "link") }) > 0;
+  const qc = useQueryClient();
+  const seen = useRef(pageOpen);
+  useEffect(() => {
+    if (seen.current === pageOpen) return;
+    seen.current = pageOpen;
+    void qc.invalidateQueries({ queryKey: linkKey(userId) });
+  }, [qc, userId, pageOpen]);
   const now = q.data ?? { url: "", password: "" };
   return {
     url: replacing ? "" : now.url,

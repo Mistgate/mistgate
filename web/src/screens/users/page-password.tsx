@@ -9,7 +9,7 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useTx } from "./t";
-import { hadPassword, linkChange, linkKey, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
+import { hadPassword, linkChange, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
 
 /** What can be done to the password of a person's page. */
@@ -89,12 +89,6 @@ export function PagePasswordBlock({
   const [fresh, setFresh] = useState<"change" | "restore" | null>(null);
   const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
   const busy = run.isPending;
-  // removed by someone else: the row of the person is read all the time, the link is not
-  const qc = useQueryClient();
-  const stale = open && !!password;
-  useEffect(() => {
-    if (stale) void qc.invalidateQueries({ queryKey: linkKey(userId) });
-  }, [stale, qc, userId]);
 
   async function act(a: PwAction) {
     setAsk(null);
