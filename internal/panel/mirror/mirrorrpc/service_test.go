@@ -149,7 +149,7 @@ func TestSetListRemove(t *testing.T) {
 	}
 
 	rows, err := r.st.ListAuditQuery(r.ctx, store.AuditQuery{Actions: []string{"mirror.set", "mirror.remove"}, Limit: 10})
-	if err != nil || len(rows) != 4 {
+	if err != nil || len(rows) != 3 { // the same name once more is no change
 		t.Fatalf("audit = %v, %v", rows, err)
 	}
 	for _, row := range rows {
@@ -165,7 +165,7 @@ func TestSetListRemove(t *testing.T) {
 		}
 		return p["name"] + " was " + p["was"]
 	}
-	if first, renamed := was(rows[3]), was(rows[2]); first != "m1.example.com was " || renamed != "m2.example.com was m1.example.com" {
+	if first, renamed := was(rows[2]), was(rows[1]); first != "m1.example.com was " || renamed != "m2.example.com was m1.example.com" {
 		t.Errorf("audit: %q, then %q", first, renamed)
 	}
 	if strings.Contains(r.logs.String(), "s3cret") {

@@ -40,6 +40,8 @@ export function MirrorsCard({ addressed, demo }: { addressed: boolean; demo?: Mi
   const target = mirrors.find((m) => m.nodeId === asked?.nodeId);
   const shown = asked && (asked.kind === "new" || target) ? asked : null;
 
+  if (asked && asked.kind !== "new" && q.data && !target) setAsked(null); // or the window would open by itself when the mirror is back
+
   const ask = (next: Asked, from: HTMLElement | null) => {
     trigger.current = from;
     setAsked(next);
@@ -227,10 +229,12 @@ function Details({ id, mirror: { url, status: s } }: { id: string; mirror: Mirro
           <dt>{t("set.domains.mirror.keeps")}</dt>
           <dd>{s?.snapshots ? t.n("set.domains.mirror.keepsLists", s.snapshots, { size: fmt.bytes(s.bytes) }) : t("set.domains.mirror.keepsNone")}</dd>
         </div>
-        <div>
-          <dt>{t("set.domains.mirror.cert")}</dt>
-          <dd>{t(`set.domains.mirror.${cert}`)}</dd>
-        </div>
+        {s?.error !== "role_not_saved" && ( // then it is about the name the mirror had before
+          <div>
+            <dt>{t("set.domains.mirror.cert")}</dt>
+            <dd>{t(`set.domains.mirror.${cert}`)}</dd>
+          </div>
+        )}
         <div>
           <dt>{t("set.domains.mirror.lastPass")}</dt>
           <dd>{s?.lastPassUnix ? fmt.ago(s.lastPassUnix, now) : t("set.domains.mirror.never")}</dd>

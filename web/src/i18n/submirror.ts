@@ -3,7 +3,7 @@
 // the other four are type-checked against it. The admin speaks «ты» in Russian.
 export const en = {
   "err.sub_mirror_name_invalid": "That doesn’t look like a name. It should be like m1.example.net",
-  // the fallback for a reason this page has no words for (lib/submirror.ts mirrorUnfit)
+  // the fallback for a reason this page has no words for (lib/errors.ts mirrorUnfit)
   "err.sub_mirror_node_unfit": "The mirror didn’t start. Details are in the node’s log",
   "err.sub_mirror_dns_mismatch": "The name still points to {found}, it should be {expected}",
   "err.sub_mirror_limit": "All {max} slots are taken. To add a mirror, turn off one of these",

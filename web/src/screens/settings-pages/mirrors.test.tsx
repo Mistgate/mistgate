@@ -7,6 +7,7 @@ import { StepUpCancelled } from "@/components/step-up";
 import type * as StepUpModule from "@/components/step-up";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
+import { mirrorsQuery } from "@/lib/queries";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { dictionaries, langs, setLang } from "@/i18n";
 import { en } from "@/i18n/en";
@@ -35,6 +36,9 @@ beforeAll(() => {
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
+let client: QueryClient;
+let ahead = 0;
+const now = Date.now;
 
 const ran = { reportedUnix: 1n, error: "", certPublic: true, certError: "", lastSyncUnix: 1n, synced: true, snapshots: 24, bytes: 1_200_000n, served: 318n, refusedDevices: 4n, lastPassUnix: 0n, passFailed: 0n };
 const mirror = (node: string, status: object | null = {}, more: object = {}) => ({
@@ -46,6 +50,7 @@ const checks = (more: object = {}) => subMirror.checkSubscriptionMirror.mockReso
 const lost = new ConnectError("Failed to fetch", Code.Unavailable);
 
 beforeEach(() => {
+  vi.spyOn(Date, "now").mockImplementation(() => now() + ahead);
   stepUp.beforeCall.mockResolvedValue(undefined);
   auth.me.mockResolvedValue({ admin: { id: "adm_1", displayName: "owner", role: Role.OWNER }, unavailable: [] });
   instance.getInstance.mockResolvedValue({ instance: { adminUrl: "https://admin.example/x/", subscriptionBase: "https://sub.example.com/s/" } });
@@ -78,7 +83,7 @@ async function mount() {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -109,7 +114,26 @@ async function type(value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-const press = (key: Key) => click(button(w(key), dialog()));
+/** A button of the window, pressed after a look at it: a press on the heels of an answer is let go (the double click, below). */
+async function press(key: Key) {
+  ahead += 1000;
+  await click(button(w(key), dialog()));
+}
+/** The lists as the next poll brings them. */
+async function poll() {
+  await act(async () => void (await client.invalidateQueries()));
+  await settle();
+}
+const node = (name: string) => [...dialog()!.querySelectorAll<HTMLElement>("[role=radio]")].find((c) => c.textContent === name);
+/** An answer that waits to be given. */
+function later(call: { mockReturnValue: (v: Promise<unknown>) => unknown }) {
+  let give: (answer: object) => void;
+  call.mockReturnValue(new Promise((done) => (give = done)));
+  return async (answer: object) => {
+    await act(async () => give(answer));
+    await settle();
+  };
+}
 async function menu(key: "rename" | "turnOff" | "copyAddress") {
   await click(card()!.querySelector<HTMLElement>(`[aria-label^="${w("actions")}"]`));
   await click(button(w(key)));
@@ -182,11 +206,14 @@ describe("the card", () => {
     ["waits for its certificate", mirror("de1", { certPublic: false }), "part", ["st.cert", "st.certHint"]],
     ["got no certificate", mirror("de1", { certPublic: false, certError: "connection" }), "bad", ["st.certBad", "st.certBadHint"]],
     ["is held by the certificate authority", mirror("de1", { certPublic: false, certError: "rateLimited" }), "bad", ["st.certBad", "st.certRate"]],
+    ["is stopped, with no certificate either", mirror("de1", { error: "front_down", certPublic: false }), "bad", ["st.stopped", "why.front_down"]],
+    ["has neither a certificate nor the subscriptions", mirror("de1", { certPublic: false, synced: false }), "part", ["st.cert", "st.certHint"]],
     ["takes the subscriptions", mirror("de1", { synced: false }), "busy", ["st.sync"]],
     ["did not save its settings", mirror("de1", { error: "role_not_saved" }), "bad", ["st.notSaved", "st.notSavedHint"]],
     ["went offline while it worked", mirror("de1", {}, { nodeOnline: false }), "none", ["st.offline", "st.offlineWorked"]],
     ["went offline before its certificate", mirror("de1", { certPublic: false }, { nodeOnline: false }), "none", ["st.offline", "st.offlineNew"]],
     ["went offline after it had stopped", mirror("de1", { error: "front_down" }, { nodeOnline: false }), "none", ["st.offline", "st.offlineNew"]],
+    ["went offline with settings it had not saved", mirror("de1", { error: "role_not_saved" }, { nodeOnline: false }), "none", ["st.offline", "st.offlineNew"]],
     ["was offline all along", mirror("de1", null, { nodeOnline: false }), "none", ["st.offline", "st.offlineNew"]],
     ["has a profile with a foreign site", mirror("de1", { error: "reality_foreign_target" }), "bad", ["st.stopped", "why.reality_foreign_target.on"]],
     ["lost its port to a program", mirror("de1", { error: "front_down" }), "bad", ["st.stopped", "why.front_down"]],
@@ -196,6 +223,38 @@ describe("the card", () => {
     await mount();
     expect(row().querySelector(".mr-st")?.classList.contains(tone)).toBe(true);
     expect(row().querySelector(".mr-st")?.textContent).toBe(words.map((k) => w(k)).join(""));
+  });
+
+  it("asks for the list again every ten seconds", () => {
+    expect(mirrorsQuery.refetchInterval).toBe(10_000);
+  });
+
+  it.each([["rateLimited", "certNo"], ["connection", "certBad"], ["", "certNo"]] as const)("the certificate in the details: %s", async (certError, words) => {
+    list(mirror("de1", { certPublic: false, certError }));
+    await mount();
+    await click(row().querySelector<HTMLElement>(".mr-x"));
+    expect([...row().querySelectorAll("dd")].map((d) => d.textContent)).toContain(w(words)); // the authority's limit is not cured by DNS
+  });
+
+  it("a window of a mirror that is gone does not open by itself when the mirror is back", async () => {
+    list(mirror("de1"));
+    await mount();
+    await menu("rename");
+    list();
+    await poll();
+    expect(dialog()).toBeNull();
+    list(mirror("de1"));
+    await poll();
+    expect(row()).toBeTruthy();
+    expect(dialog()).toBeNull();
+  });
+
+  it("says nothing of a certificate while the node has not saved the settings: that one is of the name before", async () => {
+    list(mirror("de1", { error: "role_not_saved" }));
+    await mount();
+    await click(row().querySelector<HTMLElement>(".mr-x"));
+    expect(row().textContent).toContain(w("keeps"));
+    expect(row().textContent).not.toContain(w("certYes"));
   });
 
   it("never shows a code it has no words for, in any language", async () => {
@@ -273,16 +332,99 @@ describe("a new mirror", () => {
   });
 
   it("a name that leads elsewhere: both addresses, the records to copy, and a way past it with the warnings", async () => {
-    checks({ dnsMatches: false, dnsFound: ["203.0.113.99"], dnsExpected: ["203.0.113.20", "2001:db8::20"] });
+    checks({ dnsMatches: false, dnsFound: ["203.0.113.99"], dnsExpected: ["203.0.113.20", "2001:db8::20"], takesOverPort: true, strangersSeeMirror: true });
     await checked();
     expect(said()).toContain("The name still points to 203.0.113.99, it should be 203.0.113.20, 2001:db8::20");
     expect([...dialog()!.querySelectorAll("tbody tr")].map((r) => r.textContent)).toEqual(["Am1.example.net203.0.113.20", "AAAAm1.example.net2001:db8::20"]);
     expect(said()).not.toContain(w("before"));
     expect(button(w("checkAgain"), dialog())).toBeTruthy();
     await press("anyway");
-    expect(said()).toContain(w("warn.reads"));
+    expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled(); // the warnings come first
+    expect([...dialog()!.querySelectorAll(".mr-q li")].map((li) => li.textContent)).toEqual([w("warn.reads"), w("warn.port"), w("warn.strangers")]);
     await press("turnOn");
     expect(subMirror.setSubscriptionMirror).toHaveBeenCalledWith({ nodeId: "nod_msk1", name: "m1.example.net", skipDns: true });
+  });
+
+  it("a check is of the node it was asked of: when the node is taken meanwhile, the next one is checked anew", async () => {
+    checks({ dnsMatches: false, dnsFound: ["203.0.113.99"] });
+    await checked();
+    await press("anyway");
+    expect(button(w("turnOn"), dialog())).toBeTruthy();
+    list(mirror("msk1")); // somebody made msk1 a mirror; the window falls on another node
+    await poll();
+    expect(dialog()!.querySelector("[role=radio][aria-checked=true]")?.textContent).toBe("de1");
+    expect(said()).not.toContain(w("before"));
+    expect(button(w("turnOn"), dialog())).toBeUndefined();
+    await press("check");
+    expect(subMirror.checkSubscriptionMirror).toHaveBeenLastCalledWith({ nodeId: "nod_de1", name: "m1.example.net" });
+    expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled();
+  });
+
+  it("an answer that comes when the window is on another node says nothing of it", async () => {
+    const answer = later(subMirror.checkSubscriptionMirror);
+    await checked();
+    list(mirror("msk1"));
+    await poll();
+    await answer({ ...good, unfit: "reality_foreign_target" });
+    expect(dialog()!.querySelector(".an-f.err")).toBeNull();
+    expect(button(w("check"), dialog())).toBeTruthy();
+  });
+
+  it("another node chosen by hand asks for another check", async () => {
+    await checked();
+    await click(node("de1"));
+    expect(node("de1")?.getAttribute("aria-checked")).toBe("true");
+    expect(button(w("turnOn"), dialog())).toBeUndefined();
+    await press("check");
+    expect(subMirror.checkSubscriptionMirror).toHaveBeenLastCalledWith({ nodeId: "nod_de1", name: "m1.example.net" });
+  });
+
+  it("while a check runs the node and the name stay, and a second press asks nothing", async () => {
+    const answer = later(subMirror.checkSubscriptionMirror);
+    await checked();
+    await click(node("de1"));
+    expect(node("msk1")?.getAttribute("aria-checked")).toBe("true");
+    expect(dialog()!.querySelector<HTMLInputElement>("input.mono")?.readOnly).toBe(true);
+    await act(async () => dialog()!.querySelector("form")!.requestSubmit());
+    expect(subMirror.checkSubscriptionMirror).toHaveBeenCalledTimes(1);
+    await answer(good);
+    expect(button(w("turnOn"), dialog())).toBeTruthy();
+  });
+
+  it("a double click or a held Enter on 'Check' does not turn the mirror on", async () => {
+    await checked();
+    const enter = () => act(async () => dialog()!.querySelector("form")!.requestSubmit());
+    for (let i = 0; i < 4; i++) {
+      ahead += 400; // a key repeats sooner than this
+      await enter();
+    }
+    await settle();
+    expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled();
+    ahead += 600;
+    await enter();
+    await settle();
+    expect(subMirror.setSubscriptionMirror).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refusal over DNS takes back 'anyway'", async () => {
+    checks({ dnsMatches: false, dnsFound: ["203.0.113.99"] });
+    subMirror.setSubscriptionMirror.mockRejectedValue(new ConnectError("sub_mirror_dns_mismatch: expected=203.0.113.20&found=", Code.FailedPrecondition));
+    await checked();
+    await press("anyway");
+    await press("turnOn");
+    expect(button(w("turnOn"), dialog())).toBeUndefined();
+    expect(button(w("anyway"), dialog())).toBeTruthy();
+  });
+
+  it("does not close while it saves", async () => {
+    const answer = later(subMirror.setSubscriptionMirror);
+    await checked();
+    await press("turnOn");
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await settle();
+    expect(dialog()).toBeTruthy();
+    await answer({});
+    expect(dialog()).toBeNull();
   });
 
   it("no record, and a node whose address is not known, each in its own words", async () => {
@@ -315,6 +457,7 @@ describe("a new mirror", () => {
     checks({ unfit: "name_taken" });
     await checked();
     expect(dialog()!.querySelector("[role=alert]")?.textContent).toBe(en["err.sub_mirror_name_taken"]);
+    expect(dialog()!.querySelector<HTMLInputElement>("input.mono")?.getAttribute("aria-invalid")).toBe("true");
     checks({ unfit: "brand_new_code" });
     await press("check");
     expect(dialog()!.querySelector("[role=alert]")?.textContent).toBe(en["err.sub_mirror_node_unfit"]);
@@ -323,6 +466,7 @@ describe("a new mirror", () => {
 
   it.each<[string, Code, string]>([
     ["sub_mirror_node_unfit: reason=relay_tcp_443", Code.FailedPrecondition, w("why.relay_tcp_443")],
+    ["sub_mirror_node_unfit: reason=name_taken", Code.FailedPrecondition, en["err.sub_mirror_name_taken"]],
     ["sub_mirror_node_unfit: reason=brand_new_code", Code.FailedPrecondition, en["err.sub_mirror_node_unfit"]],
     ["sub_mirror_dns_mismatch: expected=203.0.113.20&found=203.0.113.99", Code.FailedPrecondition, "The name still points to 203.0.113.99, it should be 203.0.113.20"],
     ["sub_mirror_dns_mismatch: expected=203.0.113.20&found=", Code.FailedPrecondition, w("dnsNone", { address: "203.0.113.20" })],
@@ -352,6 +496,17 @@ describe("an answer that was lost", () => {
     if (!words) return expect(dialog()).toBeNull();
     expect(dialog()!.querySelector("[role=alert]")?.textContent).toBe(words);
     expect(button(en["sx.err.retry"], dialog())).toBeTruthy();
+  });
+
+  it("closes when the list shows later that the mirror was made, and offers no other node instead", async () => {
+    subMirror.setSubscriptionMirror.mockRejectedValue(lost);
+    await checked();
+    await press("turnOn");
+    expect(said()).toContain(w("saveFailed"));
+    list(mirror("msk1", null, { name: "m1.example.net" }));
+    await poll();
+    expect(dialog()).toBeNull();
+    expect(row().textContent).toContain("m1.example.net");
   });
 
   it("brings the failure into view: on a phone the buttons would hide it", async () => {
@@ -425,6 +580,7 @@ describe("another name", () => {
     await type("m2.example.net");
     await press("check");
     await press("renameAnyway");
+    expect(subMirror.setSubscriptionMirror).not.toHaveBeenCalled();
     await press("rename");
     expect(subMirror.setSubscriptionMirror).toHaveBeenCalledWith({ nodeId: "nod_de1", name: "m2.example.net", skipDns: true });
   });

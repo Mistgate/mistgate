@@ -70,7 +70,7 @@ func (r rpc) audit(ctx context.Context, action, nodeID, name, was string) {
 		actor = a.ID
 	}
 	p := map[string]string{"node_id": nodeID, "name": name}
-	if was != "" && was != name {
+	if was != "" {
 		p["was"] = was
 	}
 	params, _ := json.Marshal(p)
@@ -307,7 +307,9 @@ func (r rpc) SetSubscriptionMirror(ctx context.Context, req *connect.Request[sub
 	case err != nil:
 		return nil, r.internal("save", err)
 	}
-	r.audit(ctx, "mirror.set", n.ID, name, n.SubMirrorName)
+	if name != n.SubMirrorName { // saved once more, nothing to tell
+		r.audit(ctx, "mirror.set", n.ID, name, n.SubMirrorName)
+	}
 	r.c.Changed()
 	mirrors, _ := r.list(ctx) // saved already: a failed read (logged) must not look like a refusal
 	out := &submirrorv1.SetSubscriptionMirrorResponse{}
