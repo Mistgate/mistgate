@@ -16,7 +16,7 @@ const runChecksNow = vi.fn();
 const restartInbounds = vi.fn();
 const streamLogs = vi.fn();
 let search: Record<string, string> = {};
-const mirrorsOf = vi.hoisted(() => ({ v: [] as { nodeId: string; name: string }[] }));
+const mirrorsOf = vi.hoisted(() => ({ v: [] as { nodeId: string; name: string }[], asked: 0 }));
 const role = vi.hoisted(() => ({ v: 1 }));
 vi.mock("@/lib/api", () => ({
   nodeCheck: {
@@ -37,7 +37,7 @@ vi.mock("@/lib/api", () => ({
   profiles: { listProfiles: () => Promise.resolve({ profiles: [] }) },
   auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role: role.v } }) },
   users: {},
-  subMirror: { listSubscriptionMirrors: () => Promise.resolve({ mirrors: mirrorsOf.v, max: 8 }) },
+  subMirror: { listSubscriptionMirrors: () => (mirrorsOf.asked++, Promise.resolve({ mirrors: mirrorsOf.v, max: 8 })) },
   assetUrl: (p: string) => p,
   isUnauthenticated: () => false,
 }));
@@ -80,6 +80,7 @@ let host: HTMLDivElement | null = null;
 beforeEach(() => {
   search = {};
   mirrorsOf.v = [];
+  mirrorsOf.asked = 0;
   role.v = 1;
   listAlerts.mockResolvedValue({ nowUnix: 1000, active: [], history: [] });
   getDoctor.mockResolvedValue({ nowUnix: 1n, nodes: [] });
@@ -150,16 +151,18 @@ describe("a node that is a subscription mirror", () => {
     expect(mark()?.textContent).toBe("Subscription mirror · m1.example.net");
   });
 
-  it("says nothing on another node, and to anyone but the owner", async () => {
+  it("says nothing on another node", async () => {
     mirrorsOf.v = [{ nodeId: "nod_2", name: "m2.example.net" }];
     await mount(data());
     expect(mark()).toBeUndefined();
-    act(() => root?.unmount());
-    host?.remove();
+  });
+
+  it.each([2, 3])("is the owner's: role %i neither sees it nor asks for the mirrors", async (r) => {
     mirrorsOf.v = [{ nodeId: "nod_1", name: "m1.example.net" }];
-    role.v = 2;
+    role.v = r;
     await mount(data());
     expect(mark()).toBeUndefined();
+    expect(mirrorsOf.asked).toBe(0);
   });
 });
 

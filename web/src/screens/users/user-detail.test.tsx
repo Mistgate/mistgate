@@ -1108,6 +1108,27 @@ describe("the tabs and the head of the page", () => {
       expect(codes()[1]).toBe(`https://m4.example.net/k7q2/${token}`);
     });
 
+    it("keeps the choice when the list is read again, and falls on one that runs when the chosen one is gone", async () => {
+      const poll = async (mirrors: object[]) => {
+        listSubscriptionMirrors.mockReturnValue({ mirrors, max: 8 });
+        await act(async () => void (await client.invalidateQueries({ queryKey: ["submirrors"] })));
+        await settle();
+      };
+      await open([mirror(1), mirror(2)]);
+      await click(document.querySelectorAll(".up-mr [role=radio]")[1]);
+      await poll([mirror(3), mirror(1), mirror(2)]);
+      expect(codes()[1]).toBe(`https://m2.example.net/k7q2/${token}`);
+      await poll([mirror(3), mirror(1), mirror(2, { error: "front_down" })]);
+      expect(codes()[1]).toBe(`https://m3.example.net/k7q2/${token}`);
+      await poll([]);
+      expect(document.querySelector(".up-mr")).toBeNull();
+    });
+
+    it.each(["https://sub.example.com", "https://host.example.com/deep/path", "https://panel.example.com/k7q2vx9m"])("takes the token of a link under %s", async (base) => {
+      await open([mirror(1)], 1, `${base}/${token}`);
+      expect(codes()[1]).toBe(`https://m1.example.net/k7q2/${token}`);
+    });
+
     it("is not there when no mirror runs, and nobody but the owner asks for the mirrors", async () => {
       await open([mirror(1, { synced: false })]);
       expect(document.querySelector(".up-mr")).toBeNull();
