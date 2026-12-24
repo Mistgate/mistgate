@@ -268,7 +268,7 @@ If the agent of a node is old, update the node first.
 
 ## The Ad blocking tab
 
-A node with its own resolver can leave the names of ads and trackers without an answer. People on a preset that gives out the resolver of the node get the blocking, and so do those who typed the address with ad blocking by hand. When the panel has no such preset, the tab says so, and the lists and rules work only for the address typed by hand.
+A node with its own resolver can leave the names of ads and trackers without an answer. People on a preset that gives out the resolver of the node get the blocking when **Block ads and trackers in the apps** is on in it, and so do those who typed the address with ad blocking by hand. When the panel has no such preset, the tab says so, and the lists and rules work only for the address typed by hand.
 
 - **Lists**: HaGeZi Multi NORMAL and the AdGuard DNS filter. They are always on. Each shows how many names it has and when it was updated. When a list did not download, the reason and the time of the next try are beside it, and the owner can press **Try again**. The last copy, if there is one, keeps working.
 - **Your own rules**: **Block** adds names to the lists, **Never block** is stronger than both. One name per line, up to 1000 in a field, and subdomains are covered too. Only the owner changes them; every admin can read them. When somebody else changed them meanwhile, nothing is saved over their work: the panel offers to load the new rules and keeps your edits.
