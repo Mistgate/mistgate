@@ -1,5 +1,5 @@
 import { ConnectError } from "@connectrpc/connect";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
@@ -99,6 +99,7 @@ export function LinkModal({ target, initialUrl, initialPassword, onClose }: { ta
 function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
   const t = useTx();
   const toast = useToast();
+  const qc = useQueryClient();
   const apps = useLinkAppNames();
   const [rotated, setRotated] = useState<{ url: string; password: string } | null>(null);
   const [ask, setAsk] = useState(false);
@@ -124,6 +125,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
     },
     onSuccess: (r) => {
       setRotated(r);
+      qc.setQueryData(["users", "link", target.id], (old: typeof r | undefined) => old && r); // the page behind has the link too, and the one through a mirror
       setPwText(undefined); // the new link has its own password (and the person's removed state stays as it was)
       setAsk(false);
       setReplaced(true);

@@ -1081,7 +1081,7 @@ describe("the tabs and the head of the page", () => {
       nodeId: `nod_m${n}`, nodeName: `m${n}`, name: `m${n}.example.net`, url: `https://m${n}.example.net/k7q2/`, nodeOnline: true, agentSupported: true, status: { ...runs, ...status }, ...more,
     });
     const token = "alice-7f3k9q";
-    const open = async (mirrors: object[], role = 1, url = `https://sub.example.com/s/${token}`) => {
+    const open = async (mirrors: object[], role = 1, url = `https://sub.example.com/k7q2/${token}`) => { // the path is the panel's, the same at a mirror
       getSubscriptionLink.mockResolvedValue({ url, pagePassword: "" });
       listSubscriptionMirrors.mockReturnValue({ mirrors, max: 8 });
       await mount(role);
@@ -1092,7 +1092,7 @@ describe("the tabs and the head of the page", () => {
       const write = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
       await open([mirror(1)]);
-      expect(codes()).toEqual([`https://sub.example.com/s/${token}`, `https://m1.example.net/k7q2/${token}`]);
+      expect(codes()).toEqual([`https://sub.example.com/k7q2/${token}`, `https://m1.example.net/k7q2/${token}`]);
       expect(text()).toContain("Link through the mirror");
       expect(document.querySelector(".up-mr [role=radio]")).toBeNull(); // one mirror: nothing to choose
       await click(document.querySelector(".up-mr .up-code button"));
@@ -1120,7 +1120,27 @@ describe("the tabs and the head of the page", () => {
       expect(codes()[1]).toBe(`https://m2.example.net/k7q2/${token}`);
       await poll([mirror(3), mirror(1), mirror(2, { error: "front_down" })]);
       expect(codes()[1]).toBe(`https://m3.example.net/k7q2/${token}`);
+      await poll([mirror(1), mirror(2)]);
+      expect(codes()[1]).toBe(`https://m2.example.net/k7q2/${token}`); // it runs again
       await poll([]);
+      expect(document.querySelector(".up-mr")).toBeNull();
+    });
+
+    it("has the new token as soon as the link is replaced in the send window", async () => {
+      await open([mirror(1)]);
+      await click(document.querySelector("[aria-label='Subscription link']"));
+      await settle();
+      getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/k7q2/new-1", pagePassword: "" });
+      await click(button("New link"));
+      await click(button("Replace"));
+      await settle();
+      expect(codes().slice(0, 2)).toEqual(["https://sub.example.com/k7q2/new-1", "https://m1.example.net/k7q2/new-1"]);
+    });
+
+    it("waits for the person's link: no address without a token", async () => {
+      getSubscriptionLink.mockReturnValue(new Promise(() => {}));
+      listSubscriptionMirrors.mockReturnValue({ mirrors: [mirror(1)], max: 8 });
+      await mount();
       expect(document.querySelector(".up-mr")).toBeNull();
     });
 
@@ -1136,7 +1156,7 @@ describe("the tabs and the head of the page", () => {
       host?.remove();
       listSubscriptionMirrors.mockClear();
       await open([mirror(1)], 2);
-      expect(codes()).toEqual([`https://sub.example.com/s/${token}`]); // a helper sees the usual link
+      expect(codes()).toEqual([`https://sub.example.com/k7q2/${token}`]); // a helper sees the usual link
       expect(document.querySelector(".up-mr")).toBeNull();
       expect(listSubscriptionMirrors).not.toHaveBeenCalled();
     });

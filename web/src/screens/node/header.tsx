@@ -61,7 +61,7 @@ function MirrorMark({ nodeId }: { nodeId: string }) {
   if (!owner || !name) return null;
   return (
     <Link to="/settings/$section" params={{ section: "domains" }} className="inline-flex items-center gap-1.5 underline decoration-border underline-offset-4 hover:text-fg">
-      <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
         <path d="M4 4.5h10v6H4zM10 13.5h10v6H10zM7 7.5h.01M13 16.5h.01M7 10.5v6h3" />
       </svg>
       <span>

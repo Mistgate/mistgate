@@ -59,8 +59,8 @@ vi.mock("@/components/ui/tabs", () => ({
 vi.mock("@/lib/updates", async (orig) => ({ ...(await orig<object>()), useOlderNodes: () => new Set<string>() }));
 // no router in the test: a link is an anchor that carries its target, the search is what the test says
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, search: s, hash, className, title }: { children?: ReactNode; to: string; search?: object; hash?: string; className?: string; title?: string }) => (
-    <a href={to + (hash ? `#${hash}` : "")} data-search={JSON.stringify(s ?? {})} className={className} title={title}>
+  Link: ({ children, to, params, search: s, hash, className, title }: { children?: ReactNode; to: string; params?: object; search?: object; hash?: string; className?: string; title?: string }) => (
+    <a href={to + (hash ? `#${hash}` : "")} data-params={JSON.stringify(params ?? {})} data-search={JSON.stringify(s ?? {})} className={className} title={title}>
       {children}
     </a>
   ),
@@ -149,6 +149,7 @@ describe("a node that is a subscription mirror", () => {
     mirrorsOf.v = [{ nodeId: "nod_2", name: "m2.example.net" }, { nodeId: "nod_1", name: "m1.example.net" }];
     await mount(data());
     expect(mark()?.textContent).toBe("Subscription mirror · m1.example.net");
+    expect(mark()?.getAttribute("data-params")).toBe('{"section":"domains"}');
   });
 
   it("says nothing on another node", async () => {

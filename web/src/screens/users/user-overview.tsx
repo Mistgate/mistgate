@@ -212,10 +212,10 @@ function MirrorLink({ url }: { url: string }) {
       {running.length > 1 && (
         <FilterChips
           aria-label={t("up.mirror.title")}
-          className="gap-1.5 *:data-checked:border-accent-line! *:data-checked:bg-[color-mix(in_srgb,var(--accent-mark)_8%,transparent)]!"
+          className="gap-1.5 *:max-w-full *:data-checked:border-accent-line! *:data-checked:bg-[color-mix(in_srgb,var(--accent-mark)_8%,transparent)]!"
           value={mirror.nodeId}
           onValueChange={setPicked}
-          options={running.map((m) => ({ value: m.nodeId, label: <span className="font-mono text-xs" dir="ltr">{m.name}</span> }))}
+          options={running.map((m) => ({ value: m.nodeId, label: <span className="min-w-0 truncate font-mono text-xs" dir="ltr">{m.name}</span> }))}
         />
       )}
       <div className="up-code">
