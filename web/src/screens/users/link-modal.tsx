@@ -123,12 +123,15 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
       const r = await users.getSubscriptionLink({ userId: target.id, rotate: true });
       return { url: r.url, password: r.pagePassword };
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       setRotated(r);
-      qc.setQueryData(["users", "link", target.id], (old: typeof r | undefined) => old && r); // the page behind has the link too, and the one through a mirror
       setPwText(undefined); // the new link has its own password (and the person's removed state stays as it was)
       setAsk(false);
       setReplaced(true);
+      // the page behind has the link too, and the one through a mirror; a reading begun before the change must not bring the old one back
+      const queryKey = ["users", "link", target.id];
+      await qc.cancelQueries({ queryKey });
+      if (qc.getQueryState(queryKey)) qc.setQueryData(queryKey, r);
     },
     onError: (e) => toast.error(errorText(e, t)),
   });

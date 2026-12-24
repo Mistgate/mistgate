@@ -1130,11 +1130,17 @@ describe("the tabs and the head of the page", () => {
       await open([mirror(1)]);
       await click(document.querySelector("[aria-label='Subscription link']"));
       await settle();
-      getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/k7q2/new-1", pagePassword: "" });
+      let late: (v: object) => void = () => {};
+      getSubscriptionLink.mockReturnValueOnce(new Promise((r) => (late = r))); // read again before the change, answered after it
+      act(() => void client.invalidateQueries({ queryKey: ["users", "link"] }));
+      getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/k7q2/new-1", pagePassword: "fern-4409" });
       await click(button("New link"));
       await click(button("Replace"));
       await settle();
+      late({ url: `https://sub.example.com/k7q2/${token}`, pagePassword: "old-1" });
+      await settle();
       expect(codes().slice(0, 2)).toEqual(["https://sub.example.com/k7q2/new-1", "https://m1.example.net/k7q2/new-1"]);
+      expect(client.getQueryData(["users", "link", "usr_1"])).toMatchObject({ password: "fern-4409" });
     });
 
     it("waits for the person's link: no address without a token", async () => {
