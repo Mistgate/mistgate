@@ -597,6 +597,7 @@ describe("the addresses to type by hand", () => {
     answers([node("de1", S.OK, true)]);
     await mount();
     expect(listed()).toEqual([["Resolver", "192.0.2.53"], ["With ad blocking", "192.0.2.54"]]);
+    expect([...card()!.querySelectorAll("[role=group]")].map((g) => document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Resolver", "With ad blocking"]); // two buttons "Copy"
     expect(card()!.textContent).toContain(en["rsv.adr.how"]);
     for (const b of card()!.querySelectorAll("button")) await click(b);
     expect(writeText.mock.calls).toEqual([["192.0.2.53"], ["192.0.2.54"]]);
@@ -611,6 +612,7 @@ describe("the addresses to type by hand", () => {
       node("awg1", S.DEGRADED, true),
       node("old1", S.AGENT_OLD, true),
       node("off1", S.OFF, false, { mode: M.STANDBY, addressGiven: true, ready: true }),
+      node("first1", S.OK, true, { latencyMs: 0, checkedUnix: 0 }),
       node("just1", S.OK, false),
     ]);
     await mount();
@@ -652,7 +654,15 @@ describe("the addresses to type by hand", () => {
     host?.remove();
     location.hash = "#addresses";
     await mount();
-    expect(scroll.mock.instances).toEqual([card()]);
+    const first = card();
+    await poll();
+    answers([node("de1", S.OFF, false)]); // the card goes and comes back with the switch
+    await poll();
+    expect(card()).toBeNull();
+    answers([node("de1", S.OK, true), node("nl1", S.OK, true)]);
+    await poll();
+    expect(card()).toBeTruthy();
+    expect(scroll.mock.instances).toEqual([first]);
     location.hash = "";
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });

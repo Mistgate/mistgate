@@ -141,6 +141,8 @@ func checkNodeAddresses(t *testing.T) {
 		"mistgate.admin.v1.DnsProviderVariant.ipv6":                   "a public DNS resolver of the built-in catalog",
 		"mistgate.admin.v1.DnsServer.address":                         "a resolver of a DNS preset the owner wrote",
 		"mistgate.admin.v1.Inbound.tls_server_name_override":          "the server name the owner set on the inbound",
+		"mistgate.admin.v1.ResolverReadiness.address":                 "the resolver's address inside the VPN, the same constant on every node",
+		"mistgate.admin.v1.ResolverReadiness.block_address":           "the resolver's address inside the VPN, the same constant on every node",
 		"mistgate.admin.v1.RoutingInfo.geoip_address":                 "a public rule-set address of the subscription page's routing",
 		"mistgate.admin.v1.RoutingInfo.geosite_address":               "a public rule-set address of the subscription page's routing",
 		"mistgate.admin.v1.SubscriptionSettings.server_name_template": "a template of the names the apps show",

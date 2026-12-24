@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { buttonClass } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
@@ -76,6 +76,14 @@ function Fleet({ data }: { data: ResolverFleet }) {
   const nodes = [...data.nodes].sort((a, b) => place(a.nodeId) - place(b.nodeId));
   const answer = answerOf(nodes);
   const { quiet } = answer;
+  // "Learn more" on a node's page leads to the addresses, and their card is drawn only after the answers of the panel: too late for the
+  // router's own scroll. Once: the card goes and comes back with the switches, and the page must not jump under the hand then
+  const arrived = useRef(false);
+  const arrive = useCallback((card: HTMLElement | null) => {
+    if (!card || arrived.current || location.hash !== `#${ADDRESSES}`) return;
+    arrived.current = true;
+    card.scrollIntoView?.({ block: "center" });
+  }, []);
 
   return (
     <div className="rsv-tab">
@@ -113,7 +121,7 @@ function Fleet({ data }: { data: ResolverFleet }) {
         </p>
       </section>
       {!owner && <p className="rsv-ro">{t("rsv.ownerOnly")}</p>}
-      {answer.on > 0 && readiness?.address && <Addresses plain={readiness.address} block={readiness.blockAddress} nodes={nodes.filter((n) => answersNow(n.resolver, n.enabled)).map((n) => n.name)} />}
+      {answer.on > 0 && readiness?.address && <Addresses shown={arrive} plain={readiness.address} block={readiness.blockAddress} nodes={nodes.filter((n) => answersNow(n.resolver, n.enabled)).map((n) => n.name)} />}
       {!quiet && preset && <WhoGets />}
       <p className="rsv-src">
         <span>{t("rsv.src")}</span>
@@ -344,18 +352,13 @@ function Row({ n, owner, now }: { n: ResolverRow; owner: boolean; now: number })
 }
 
 /** The resolver's addresses for a person who types the DNS server by hand, and where they answer at this moment (the board's PnRsAdr). */
-function Addresses({ plain, block, nodes }: { plain: string; block: string; nodes: readonly string[] }) {
+function Addresses({ shown, plain, block, nodes }: { shown: (card: HTMLElement | null) => void; plain: string; block: string; nodes: readonly string[] }) {
   const t = useT();
   const edition = useEdition();
-  const card = useRef<HTMLElement>(null);
-  // "Learn more" on a node's page leads here, and the card is drawn only after the answers of the panel: too late for the router's own scroll
-  useEffect(() => {
-    if (location.hash === `#${ADDRESSES}`) card.current?.scrollIntoView?.({ block: "center" });
-  }, []);
   const list = [["plain", plain] as const, ...(edition.off("node_blocking") ? [] : [["block", block] as const])];
   const none = nodes.length === 0;
   return (
-    <section ref={card} id={ADDRESSES} className="rsv-c" aria-labelledby="rsv-adr">
+    <section ref={shown} id={ADDRESSES} className="rsv-c" aria-labelledby="rsv-adr">
       <h3 id="rsv-adr" className="rsv-wh">
         {t("rsv.adr.title")}
       </h3>

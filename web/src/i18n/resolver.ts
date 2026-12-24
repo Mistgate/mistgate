@@ -76,7 +76,7 @@ export const en = {
   "rsv.ownerOnly": "Only the owner can switch the resolver on and off",
   "rsv.empty": "The resolver works on nodes: add the first one and it will be here",
   "rsv.toNodes": "Open nodes",
-  // who gets the address
+  // the addresses to type by hand
   "rsv.adr.title": "Addresses for manual setup",
   "rsv.adr.sub": "The panel usually fills in the address. You need it by hand if a key was issued without the “Mistgate resolver” preset or the app takes DNS from its own settings",
   "rsv.adr.plain": "Resolver",
@@ -88,6 +88,7 @@ export const en = {
   "rsv.adr.noneText": "Don’t enter the address until this is fixed",
   "rsv.adr.node": "Address for manual setup: {address}",
   "rsv.adr.more": "Learn more",
+  // who gets the address
   "rsv.who": "Who gets the resolver’s address",
   "rsv.who.link": "Link subscription",
   "rsv.who.link.apps": "Happ, INCY, sing-box, Xray, the Mistgate app",

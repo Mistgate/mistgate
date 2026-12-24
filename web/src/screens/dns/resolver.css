@@ -600,6 +600,10 @@
 .rsv-u .rsv-lk {
   margin-inline-start: auto;
 }
+/* a link leads to it, under a bar that stays */
+#addresses {
+  scroll-margin-top: 80px;
+}
 .rsv-ad {
   display: flex;
   flex-wrap: wrap;
