@@ -356,7 +356,10 @@ func (s *Service) unfitReason(ctx context.Context, node store.NodeRow, domain, s
 	if err != nil {
 		return "", err
 	}
-	_, reason := plugin.SubHostRoutes(plugin.SubHostRole{Names: []string{domain}, Path: "/x", SiteName: siteName}, specs)
+	routes, reason := plugin.SubHostRoutes(plugin.SubHostRole{Names: []string{domain}, Path: "/x", SiteName: siteName}, specs)
+	if reason == "" && slices.ContainsFunc(routes, func(r plugin.TCPExtraRoute) bool { return slices.Contains(r.Route.Names, node.SubMirrorName) }) {
+		reason = plugin.SubHostNameTaken // the node serves its subscription mirror under this name
+	}
 	return reason, nil
 }
 

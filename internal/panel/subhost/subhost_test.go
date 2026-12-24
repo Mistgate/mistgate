@@ -386,6 +386,14 @@ func TestNodeFitness(t *testing.T) {
 	wantCode(t, e.set(bare, "sub.example.com", true), "sub_host_node_unfit: reason=site_name_required")
 	wantCode(t, e.set(foreign, "sub.example.com", true), "sub_host_node_unfit: reason=reality_foreign_target")
 	wantCode(t, e.set(hy2, "sub.example.com", true), "sub_host_node_unfit: reason=hysteria2_site_443")
+	// A name the node serves its subscription mirror under, as the subdomain or as the site name.
+	if err := e.st.SetSubMirror(e.ctx, bare, "m1.example.com", e.now); err != nil {
+		t.Fatal(err)
+	}
+	for _, names := range [][2]string{{"m1.example.com", "bare.example.com"}, {"sub.example.com", "m1.example.com"}} {
+		_, err := e.rpc.SetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.SetSubscriptionHostRequest{NodeId: bare, Domain: names[0], SiteName: names[1], SkipDnsCheck: true}))
+		wantCode(t, err, "sub_host_node_unfit: reason=name_taken")
+	}
 	if _, err := e.rpc.SetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.SetSubscriptionHostRequest{NodeId: bare, Domain: "sub.example.com",
 		SiteName: "bare.example.com", SkipDnsCheck: true})); err != nil {
 		t.Fatalf("a bare node with a site name: %v", err)

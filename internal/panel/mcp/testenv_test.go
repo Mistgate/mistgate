@@ -328,6 +328,7 @@ type callRec struct {
 type world struct {
 	tasks            *fakeTasks // the scheduled tasks (tools_tasks_test.go)
 	recordUserChange func(context.Context, int)
+	realityInbound   string                               // the id of the REALITY inbound of GetNode; "" = inb_vl
 	realProfiles     adminv1connect.ProfileServiceHandler // nil = the world's own fake; the panel's own service in wg_test.go
 	adminv1connect.UnimplementedFleetServiceHandler
 	adminv1connect.UnimplementedNodeServiceHandler
@@ -428,8 +429,9 @@ type world struct {
 	annWrites           []string                // "create", "update", "delete" in the order the panel was asked
 	nodeUpdateReq       []*adminv1.UpdateNodeRequest
 	inboundUpdateReq    []*adminv1.UpdateInboundRequest
-	inboundStale        bool // a write of an inbound is refused as "changed since it was read"
-	userStale           bool // a write of a user is refused as "changed since it was read"
+	switchOff           error // what UpdateInbound answers to switching a server off
+	inboundStale        bool  // a write of an inbound is refused as "changed since it was read"
+	userStale           bool  // a write of a user is refused as "changed since it was read"
 	warpRestarts        []*adminv1.RestartWarpRequest
 	warpRegistrations   []*adminv1.RegisterWarpRequest
 	nodeDecoyReqs       []*adminv1.SetNodeDecoyModeRequest
@@ -751,7 +753,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		w.mu.Lock()
 		over := w.realityOverride
 		w.mu.Unlock()
-		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
+		inbounds = append(inbounds, &adminv1.Inbound{Id: cmp.Or(w.realityInbound, "inb_vl"), ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
 			Enabled: true, RealityTarget: realityShown(over, w.realityBroken), RealityTargetOverride: over})
 	}
 	if w.sharedTCP {
@@ -848,6 +850,9 @@ func (w *world) UpdateInbound(_ context.Context, r *connect.Request[adminv1.Upda
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.inboundUpdateReq = append(w.inboundUpdateReq, proto.Clone(r.Msg).(*adminv1.UpdateInboundRequest))
+	if w.switchOff != nil && r.Msg.Enabled != nil && !r.Msg.GetEnabled() {
+		return nil, w.switchOff
+	}
 	if w.inboundStale && !r.Msg.GetValidateOnly() {
 		return nil, connect.NewError(connect.CodeAborted, errors.New("stale_inbound"))
 	}

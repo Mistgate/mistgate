@@ -14,11 +14,11 @@ import { groupsQuery } from "@/screens/users/rpc";
 // Development only. What the Servers and People tabs and the windows of the profile page add to the scenes of dev-kit-profile.tsx: the made-up
 // answers of their own calls (check before the click, put on nodes, take off, copy, delete) and the frames that show their states. A scene's
 // address is /dev-kit?only=profile-page&state=<profile>.<tab>[.<variant>…]; the variants of these parts are, by tab:
-//   servers: menu (the first row's ⋯ open) | ask (its "Take off" asked once more) | edit [port | sni] (its port and domain open) | load | err |
+//   servers: menu (the first row's ⋯ open) | ask (its "Take off" asked once more) | edit [port | sni | mirror (saving is refused: the node is a mirror)] (its port and domain open) | load | err |
 //     nochecks | out (nl3 out of touch) | chk | chkd (the check walk, mid-way and just done) | apply | applied (the apply course) | own (a port of its
 //     own, a switched-off server, an address left out of the subscriptions) | mix | upd | unk (different versions, a node being updated, a version not said) | cert (a certificate about to end) | warp (the profile exits through WARP)
 //   people: menu (the "Add to a group" menu open) | nogroups (the panel has no group at all)
-//   windows: put [many (36 nodes) | pchk | run [hang | fail] on-de2+nl3+fi2 (out: nl3 is out of touch)] | take [pick-de1+nl1] | del [typed | run | err-deployed | err-name | err-stale | err-gone |
+//   windows: put [many (36 nodes) | pchk | mirror (nl3 is a mirror) | run [hang | fail] on-de2+nl3+fi2 (out: nl3 is out of touch)] | take [pick-de1+nl1] | del [typed | run | err-deployed | err-name | err-stale | err-gone |
 //     err-partial] | twin [done]
 
 const NEVER = new Promise<never>(() => {});
@@ -26,6 +26,8 @@ const tokens = (state: string) => state.split(".").slice(2);
 const profileKey = (state: string) => state.split(".")[0] ?? "hy1";
 const nodeOfId = (id: string) => id.replace("nod_", "");
 const err = (msg: string, code = Code.FailedPrecondition) => new ConnectError(msg, code);
+/** A subscription mirror keeps its port 443: the panel refuses to save what would stop it. */
+const MIRROR = (node: string) => `sub_mirror_inbound_unfit: node=${node}&reason=reality_foreign_target`;
 const PORT = (key: string) => PROFILES.find((p) => p.id === `prf_${key}`)?.port ?? 443;
 
 /** The panel's answers to the calls of the tabs and windows, for the state a scene asks for. Every method is set on every call: scenes share the client. */
@@ -40,6 +42,7 @@ function fakeCalls(state: string) {
   const inboundOf = (node: string, st: InboundState, lastError = "") => ({ id: `inb_${key}_${node}`, profileId: `prf_${key}`, nodeId: nid(node), nodeName: node, port, state: st, lastError });
   p.createInbound = async (req: { nodeId: string; validateOnly?: boolean; tlsServerNameOverride?: string; portOverride?: number }) => {
     const node = nodeOfId(req.nodeId);
+    if (v.has("mirror") && node === "nl3") throw err(MIRROR(node));
     if (req.validateOnly) {
       if (v.has("pchk")) return NEVER;
       // "share": the port is shared by name (TCP 443 of these nodes is held under the node's own name; an IP address has no subdomain to suggest)
@@ -64,7 +67,10 @@ function fakeCalls(state: string) {
     settingsJson: "{}",
     inbounds: NODES.map((x) => (v.has("fail") && x.n === "fi2" ? inboundOf(x.n, InboundState.FAILED, `listen udp [::]:${port}: bind: address already in use`) : inboundOf(x.n, InboundState.ACTIVE))),
   });
-  p.updateInbound = async (req: { validateOnly?: boolean; portOverride?: number }) => ({ inbound: { port: req.portOverride || port, tlsServerName: "" }, warnings: [], freePort: req.validateOnly ? port + 1000 : 0 });
+  p.updateInbound = async (req: { inboundId?: string; validateOnly?: boolean; portOverride?: number }) => {
+    if (v.has("mirror")) throw err(MIRROR(req.inboundId?.split("_").pop() ?? ""));
+    return { inbound: { port: req.portOverride || port, tlsServerName: "" }, warnings: [], freePort: req.validateOnly ? port + 1000 : 0 };
+  };
   p.removeProfileFromNodes = async (req: { nodeIds: string[]; deleteProfile?: boolean }) => (v.has("run") ? NEVER : { removed: req.nodeIds.length, profileDeleted: !!req.deleteProfile });
   p.deleteProfile = async () => ({});
   p.twinProfile = async (req: { dryRun?: boolean; egress?: string; port?: number }) => {

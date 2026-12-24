@@ -6,7 +6,7 @@ import { Notice } from "@/components/ui/notice";
 import type { Inbound, StatusReason } from "@/gen/mistgate/admin/v1/common_pb";
 import { useT, type T } from "@/i18n";
 import { profiles as profilesApi } from "@/lib/api";
-import { errorCode, errorVars } from "@/lib/errors";
+import { errorCode, errorVars, subHostVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
 import { decoyNote, takenNote } from "@/lib/port-check";
 import { shareCodes } from "@/lib/tcpshare";
@@ -16,12 +16,14 @@ import { shareCodes } from "@/lib/tcpshare";
 // field it is about, or the inbound as it would be (its real port and domain, for the placeholders), warnings and a port
 // that is free on the node.
 
+const roleCodes = ["sub_host_inbound_unfit", "sub_mirror_inbound_unfit"] as const; // the node's role on TCP 443 would stop
+
 /**
  * The refusals that stop the button: the real call would refuse the same way (port_lossy: from the stored UDP checks, never a run).
  * Every one of them shows its reason and its way out in the dialog (a block that stops the button and says nothing is a bug): the share
  * codes in screens/node/share-fix.tsx, the rest as a sentence under the field they are about or the notice at the foot of the dialog.
  */
-export const refusals = ["acme_needs_domain", "reality_needs_domain", "mtproto_needs_domain", "port_taken", "public_port_taken", "hop_taken", "port_in_hop", "sni_needs_domain", "sni_invalid", "already_on_node", "node_retired", "port_lossy", ...shareCodes] as const;
+export const refusals = [...roleCodes, "acme_needs_domain", "reality_needs_domain", "mtproto_needs_domain", "port_taken", "public_port_taken", "hop_taken", "port_in_hop", "sni_needs_domain", "sni_invalid", "already_on_node", "node_retired", "port_lossy", ...shareCodes] as const;
 export type Refusal = (typeof refusals)[number];
 
 export type InboundCheck =
@@ -31,7 +33,15 @@ export type InboundCheck =
 
 export type CheckRequest =
   | { kind: "create"; nodeId: string; profileId: string; port: string; sni: string }
-  | { kind: "update"; inboundId: string; publicPort?: number; port?: string; sni?: string; enabled?: boolean };
+  | { kind: "update"; inboundId: string; publicPort?: number; port?: string; sni?: string; enabled?: boolean; target?: string };
+
+/** The refusal is about the node's role on TCP 443, not about one field. */
+export const isRoleCode = (code: string) => (roleCodes as readonly string[]).includes(code);
+
+/** A refused check with the reason of a role's refusal in words, for the dialogs to put into err.<code>. */
+export function withRoleReason<C extends { state: string; code?: string; vars?: Record<string, string> }>(t: T, c: C): C {
+  return c.state === "refused" && isRoleCode(c.code!) ? { ...c, vars: subHostVars(t, c.vars!) } : c;
+}
 
 const asPort = (p: string) => (p ? Number(p) : 0);
 const subject = (r: CheckRequest) => (r.kind === "create" ? `${r.nodeId}/${r.profileId}` : r.inboundId);
@@ -50,6 +60,7 @@ async function ask(req: CheckRequest, signal: AbortSignal) {
       portOverride: req.port === undefined ? undefined : asPort(req.port),
       tlsServerNameOverride: req.sni,
       enabled: req.enabled,
+      realityTargetOverride: req.target,
       validateOnly: true,
     },
     { signal },
@@ -71,6 +82,7 @@ export function useSettled<V>(value: V, ms = 300): V {
 
 /** What the check says about `req` (null = nothing to check: a closed dialog, a port that is not a number yet). */
 export function useInboundCheck(req: CheckRequest | null): InboundCheck {
+  const t = useT();
   const settled = useSettled(req);
   const q = useQuery({
     queryKey: ["inbound-check", settled],
@@ -93,7 +105,7 @@ export function useInboundCheck(req: CheckRequest | null): InboundCheck {
   });
   // the answer about another profile (the choice changed, its own check is on the way) says nothing about this one
   if (req === null || !q.data || q.data.of !== subject(req)) return { state: "idle" };
-  return q.data;
+  return withRoleReason<InboundCheck>(t, q.data);
 }
 
 /** Refresh what an inbound change touched: the node itself and the lists that count its profiles. */

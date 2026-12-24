@@ -1262,6 +1262,15 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 				if a, ok := auth.AdminFrom(ctx); !ok || a.Role != store.RoleOwner {
 					return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner can change the address of a node"))
 				}
+				// The node's servers answer to its address on TCP 443: under the mirror's name they would stop the mirror.
+				if strings.EqualFold(strings.TrimSuffix(*m.Address, "."), cur.SubMirrorName) {
+					return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("sub_mirror_name_taken"))
+				}
+				if f.cfg.AddressRefusal != nil {
+					if err := f.cfg.AddressRefusal(ctx, cur, *m.Address); err != nil {
+						return nil, err
+					}
+				}
 			}
 		}
 	}

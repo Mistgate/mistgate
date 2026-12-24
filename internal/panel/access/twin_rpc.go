@@ -429,6 +429,7 @@ func (s *Service) TwinProfile(ctx context.Context, req *connect.Request[adminv1.
 		return nil, s.internal("inbounds", err)
 	}
 	var nodes []store.AccessNode
+	var copies []store.AccessInboundFull // the twin's inbounds: those of the profile without their port overrides
 	network := ""
 	sni := map[string]twinOverrides{}
 	resp := &adminv1.TwinProfileResponse{Egress: to}
@@ -442,6 +443,8 @@ func (s *Service) TwinProfile(ctx context.Context, req *connect.Request[adminv1.
 				network = spec.Listen.Network
 			}
 			nodes = append(nodes, f.Node)
+			f.Inbound.PortOverride, f.Inbound.PublicPort = 0, 0
+			copies = append(copies, f)
 			sni[f.Node.ID] = twinOverrides{f.Inbound.TLSServerNameOverride, f.Inbound.RealityTargetOverride}
 			resp.NodeIds = append(resp.NodeIds, f.Node.ID)
 		}
@@ -475,12 +478,23 @@ func (s *Service) TwinProfile(ctx context.Context, req *connect.Request[adminv1.
 		return nil, s.internal("twin settings", err)
 	}
 	resp.Name, resp.Port, resp.HopDropped, resp.PortChecks = twinName(p.Name, to, taken), uint32(port), hopDropped, portChecks
-	if _, errs, err := s.resolveSettings(proto, string(input), nil, false); err != nil {
+	settings, errs, err := s.resolveSettings(proto, string(input), nil, false)
+	if err != nil {
 		return nil, err
 	} else if len(errs) > 0 {
 		return nil, fieldErrors(errs)
 	}
 	if m.DryRun {
+		for _, f := range copies { // the plan refuses what CreateInbound would
+			spec, err := s.buildSpec(f, settings)
+			if err != nil {
+				continue // CreateInbound says why
+			}
+			spec.ID = "" // beside the profile's own inbound, not instead of it
+			if err := s.hostRefusalOf(ctx, f.Node.ID, spec, true); err != nil {
+				return nil, err
+			}
+		}
 		return connect.NewResponse(resp), nil
 	}
 

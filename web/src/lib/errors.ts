@@ -155,6 +155,10 @@ export const errorCodes = [
   "sub_host_in_use",
   "sub_host_inbound_unfit",
   "sub_host_relay_conflict",
+  // the same for a node that is a subscription mirror, and an address that would take its name
+  "sub_mirror_inbound_unfit",
+  "sub_mirror_relay_conflict",
+  "sub_mirror_name_taken",
   // finishing a move before the next node can carry the subdomain: "sub_host_next_not_ready: not_ready=<steps, comma-separated>"
   "sub_host_next_not_ready",
   "sub_host_recovery_failed",
@@ -282,7 +286,7 @@ const recoveryReasons = {
 } as const;
 
 /** The words of a subscription host refusal: why a node cannot serve it (a key of "subhost.unfit.*"), and its lists spaced out. */
-function subHostVars(t: T, vars: Record<string, string>): Record<string, string> {
+export function subHostVars(t: T, vars: Record<string, string>): Record<string, string> {
   const reason = vars.reason ?? "";
   const list = (v: string | undefined) => (v ?? "").split(",").filter(Boolean).join(", ");
   return {
@@ -334,7 +338,7 @@ function known(c: ConnectError, t: T): string | undefined {
             ? relayVars(t, vars)
             : code === "os_blocked"
               ? osVars(t, vars)
-              : code.startsWith("sub_host_")
+              : code.startsWith("sub_host_") || code === "sub_mirror_inbound_unfit"
                 ? subHostVars(t, vars)
                 : vars;
   return t(`err.${code}`, filled);

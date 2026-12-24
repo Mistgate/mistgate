@@ -9,8 +9,7 @@ import { profiles as profilesApi } from "@/lib/api";
 import { useEdition } from "@/lib/edition";
 import { errorCode, errorVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
-import { DecoyNotice, useSettled, type InboundCheck } from "./inbound-check";
-import { ShareNotes } from "./share-fix";
+import { isRoleCode, useSettled, withRoleReason, type InboundCheck } from "./inbound-check";
 
 /**
  * The site a node shows strangers at a REALITY server instead of its profile's target (Inbound.reality_target_override): the check before
@@ -20,7 +19,7 @@ import { ShareNotes } from "./share-fix";
  */
 
 /** The refusals that stop the button; the real call would refuse the same way. */
-export const targetRefusals = ["reality_target_invalid", "reality_target_same_node", "reality_target_own", "reality_target_unsupported", "agent_too_old"] as const;
+export const targetRefusals = ["reality_target_invalid", "reality_target_same_node", "reality_target_own", "reality_target_unsupported", "agent_too_old", "sub_host_inbound_unfit", "sub_mirror_inbound_unfit"] as const;
 export type TargetRefusal = (typeof targetRefusals)[number];
 
 export type TargetCheck =
@@ -50,6 +49,7 @@ export const hostOf = (target: string) => (target === "" || target === "self" ? 
 
 /** What the check says about setting `target` ("" = the profile's own) on the inbound; null = nothing to check. */
 export function useTargetCheck(req: { inboundId: string; target: string } | null): TargetCheck {
+  const t = useT();
   const settled = useSettled(req);
   const q = useQuery({
     // under "inbound-check" so that the refresh after a change drops it with the others (useInboundRefresh)
@@ -72,7 +72,7 @@ export function useTargetCheck(req: { inboundId: string; target: string } | null
     placeholderData: keepPreviousData,
   });
   if (req === null || !q.data || q.data.of !== `${req.inboundId}/${req.target}`) return { state: "idle" };
-  return q.data;
+  return withRoleReason<TargetCheck>(t, q.data);
 }
 
 /** The answer in the shape the shared notices (the Hysteria2 site that yields) read. */
@@ -99,7 +99,9 @@ export function useRealityTargetEdit(inbound: Plain<Inbound>, leave: () => void)
   const active = inbound.protocol === "vless" && (own !== "" || (shown !== "" && shown !== "self"));
   const [value, setValue] = useState(own);
   const touched = active && normalizeTarget(value) !== own;
-  const check = useTargetCheck(touched ? { inboundId: inbound.id, target: value.trim() } : null);
+  const alone = useTargetCheck(touched ? { inboundId: inbound.id, target: value.trim() } : null);
+  // whether the node's role on 443 stands is up to the port and the switch beside this field too: the window's own check asks with all of them
+  const check: TargetCheck = alone.state === "refused" && isRoleCode(alone.code) ? { state: "idle" } : alone;
   const withCard = !edition.off("sni_scan");
   const placeholder = own ? "" : shown === "self" ? t("sni.target.own") : t("sni.target.fromProfile", { target: shown });
   const field: ReactNode = active ? (
@@ -141,8 +143,6 @@ export function useRealityTargetEdit(inbound: Plain<Inbound>, leave: () => void)
           )}
         </div>
       ) : null}
-      <DecoyNotice check={asInboundCheck(check)} />
-      <ShareNotes check={asInboundCheck(check)} node={{ name: inbound.nodeName, address: "" }} foreign />
     </>
   ) : null;
   return { field, active, own: own !== "", touched, blocked: check.state === "refused", save: touched ? value.trim() : undefined };

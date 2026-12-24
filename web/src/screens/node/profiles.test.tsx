@@ -422,6 +422,19 @@ describe("the check before the click", () => {
     expect(document.querySelector('a[href="/nodes/$id#warp"]')?.textContent).toBe("Open WARP on de1");
   });
 
+  it("says before the click that the profile would stop the node's subscription mirror", async () => {
+    listProfiles.mockResolvedValue({ profiles: [hy()] });
+    createInbound.mockRejectedValue(refuse("sub_mirror_inbound_unfit: node=de1&reason=hysteria2_site_443", Code.FailedPrecondition));
+    await mount(data());
+    await openAdd();
+    await settle();
+    const said = document.querySelector("[role=dialog] [role=alert]")?.textContent ?? "";
+    expect(said).toContain("de1 is a subscription mirror, and this change would stop it");
+    expect(said).not.toContain("hysteria2_site_443");
+    await submit();
+    expect(adds()).toHaveLength(0);
+  });
+
   it("keeps the dialog open with the reason when the add itself fails", async () => {
     listProfiles.mockResolvedValue({ profiles: [hy()] });
     createInbound.mockImplementation((r: { validateOnly?: boolean }) => (r.validateOnly ? Promise.resolve({ inbound: { port: 443 }, warnings: [] }) : Promise.reject(refuse("node_retired", Code.FailedPrecondition))));
@@ -949,6 +962,59 @@ describe("the site of a REALITY server on this node", () => {
     expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")?.disabled).toBe(true);
     await submit();
     expect(saves()).toHaveLength(0);
+  });
+
+  it("says in words that the site typed would stop the node's subscription mirror", async () => {
+    await edit(vless);
+    updateInbound.mockRejectedValue(refuse("sub_mirror_inbound_unfit: node=de1&reason=reality_foreign_target", Code.FailedPrecondition));
+    await type(field(), "shop.example.com:443");
+    await checked();
+    expect(text()).toContain("de1 is a subscription mirror, and this change would stop it: a REALITY profile on its port 443 borrows another site.");
+    expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")?.disabled).toBe(true);
+  });
+
+  it("asks about the whole edit: a site that would stop the mirror on 443 is fine on the port typed with it", async () => {
+    await edit(vless);
+    updateInbound.mockImplementation((r: { portOverride?: number; realityTargetOverride?: string }) =>
+      r.realityTargetOverride && r.portOverride !== 8443 ? Promise.reject(refuse("sub_mirror_inbound_unfit: node=de1&reason=reality_foreign_target", Code.FailedPrecondition)) : Promise.resolve({ inbound: { port: 8443 }, warnings: [] }),
+    );
+    const save = () => document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")!;
+    await type(field(), "shop.example.com:443");
+    await checked();
+    expect(save().disabled).toBe(true);
+    await type(input("Port"), "8443");
+    await checked();
+    expect(text()).not.toContain("is a subscription mirror");
+    expect(save().disabled).toBe(false);
+    await click(save());
+    expect(saves()[0]).toMatchObject({ inboundId: "inb_v", portOverride: 8443, realityTargetOverride: "shop.example.com:443" });
+  });
+
+  it("says what the port typed with the site brings, once and without a DNS record for a site of somebody else's", async () => {
+    await edit(vless);
+    updateInbound.mockImplementation((r: { portOverride?: number }) =>
+      Promise.resolve({
+        inbound: { port: 8443, tlsServerName: "shop.example.com", realityTarget: "shop.example.com:443" },
+        warnings: r.portOverride === 8443 ? [{ code: "tcp_port_shared", params: { node: "de1", port: "8443", profiles: "“vl” and “TT”", default: "TT" } }] : [],
+        freePort: 0,
+      }),
+    );
+    await type(field(), "shop.example.com:443");
+    await type(input("Port"), "8443");
+    await checked();
+    const notes = document.querySelectorAll("[role=dialog] [data-testid=share-notes]");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.textContent).toContain("TCP 8443 on de1 is shared by");
+    expect(notes[0]!.textContent).not.toContain("shop.example.com");
+  });
+
+  it("says why the profile's site cannot come back on a node without a domain: the name has no field here", async () => {
+    await edit({ ...vless, realityTarget: "shop.example.com:443", realityTargetOverride: "shop.example.com:443", tlsServerName: "shop.example.com" });
+    updateInbound.mockRejectedValue(refuse("reality_needs_domain: address=203.0.113.10&node=ip1"));
+    await type(field(), "");
+    await checked();
+    expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")!.disabled).toBe(true);
+    expect(text()).toContain("203.0.113.10");
   });
 
   it("leads to the card of neighbouring sites, which closes the window", async () => {

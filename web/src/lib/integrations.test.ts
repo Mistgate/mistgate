@@ -278,6 +278,9 @@ describe("coded facts and outcomes, in Russian", () => {
     expect(out(ApprovalState.APPLIED, "node_install_queued", { job_id: "job_1" })).toBe("Установка поставлена в очередь");
     expect(out(ApprovalState.APPLIED, "node_ssh_password_rotated")).toBe("SSH-пароль сменён");
     expect(out(ApprovalState.FAILED, "no_trusted_bundle", { detail: "x" })).toBe("Ошибка: нет проверенного пакета обновлений");
+    expect(out(ApprovalState.FAILED, "sub_mirror_inbound_unfit", { node: "de1", reason: "reality_foreign_target", detail: "x" })).toBe(
+      "Ошибка: На de1 работает зеркало подписок, и это изменение его остановит: профиль REALITY на её порту 443 заимствует чужой сайт. Выбери другой порт или сначала выключи зеркало.",
+    );
     expect(out(ApprovalState.FAILED, "something_else")).toBeNull();
     expect(out(ApprovalState.APPLIED, "")).toBeNull();
     expect(ru["approval.fact.duration"]).toBe("На сколько");

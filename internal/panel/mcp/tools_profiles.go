@@ -1198,7 +1198,7 @@ var profileDeployProcs = procs(adminv1connect.ProfileServiceGetProfileProcedure,
 	adminv1connect.GroupServiceUpdateGroupProcedure, adminv1connect.NodeServiceListNodesProcedure)
 
 var profileDeploy = changeSpec[profileDeployArgs]{
-	name: "profile_deploy", min: ProfileAdmin, danger: true, procs: profileDeployProcs,
+	name: "profile_deploy", min: ProfileAdmin, danger: true, procs: profileDeployProcs, planProcs: procs(adminv1connect.ProfileServiceUpdateInboundProcedure),
 	desc: "Add or remove a profile on nodes and in groups; to change the port of a profile on a node that has it already use node_update. The plan checks additions and counts users affected by removals; every change needs the owner's approval.",
 	plan: func(c *call, a profileDeployArgs) (*planned, error) {
 		if err := validID("profile_id", a.ProfileID); err != nil {
@@ -1332,6 +1332,15 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 		removalIDs := make([]string, 0, len(removes))
 		for _, id := range removes {
 			in := byNode[id]
+			// A removal has no check of its own: the panel is asked about switching the server off, which frees the same port. Whatever
+			// else keeps a server from being switched off does not keep it from being removed; a check that failed says nothing of either.
+			_, err := c.cl.Profile.UpdateInbound(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.UpdateInboundRequest{InboundId: in.GetId(), Enabled: new(false), ValidateOnly: true}))
+			if err != nil {
+				refused, code := apiError(err), connect.CodeOf(err)
+				if strings.HasSuffix(outcomeOfError(refused).Code, "_inbound_unfit") || code != connect.CodeInvalidArgument && code != connect.CodeFailedPrecondition {
+					return nil, refused
+				}
+			}
 			removalIDs = append(removalIDs, in.GetId())
 			facts = append(facts, Fact{Key: "remove_node", Value: nm(in.GetNodeName()), Untrusted: true})
 		}
@@ -1439,10 +1448,14 @@ func profileDeployFailure(step string, err error, completed profileDeployProgres
 		out.Code = "profile_deploy_failed"
 	}
 	code := out.Code
-	if (code == "port_lossy" || code == "port_taken") && completed.completed() > 0 {
+	if (code == "port_lossy" || code == "port_taken" || code == "sub_mirror_inbound_unfit") && completed.completed() > 0 {
 		out.Code = "profile_deploy_failed" // the words of the port alone would hide from the owner that a part is applied
 	}
-	out.Params = map[string]string{"step": step, "completed_steps": strconv.Itoa(completed.completed())}
+	params := map[string]string{"step": step, "completed_steps": strconv.Itoa(completed.completed())}
+	if out.Code == "sub_mirror_inbound_unfit" { // the owner's words name the node and why its mirror would stop
+		params["node"], params["reason"] = out.Params["node"], out.Params["reason"]
+	}
+	out.Params = params
 	msg := "Profile deployment failed during " + step + " (panel code " + code + ") after " + strconv.Itoa(completed.completed()) + " completed steps."
 	if out.Code == "changed_since_plan" {
 		msg = "Profile deployment stopped during " + step + " (panel code " + out.Code + ") because a planned target changed or disappeared after " + strconv.Itoa(completed.completed()) + " completed steps."
