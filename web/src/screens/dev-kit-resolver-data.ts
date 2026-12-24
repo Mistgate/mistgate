@@ -41,6 +41,9 @@ const sg1Down = () => row("sg1", "SG", true, resolver(S.DOWN, { stateSinceUnix: 
 const est1Awg = () => row("est1", "EE", true, resolver(S.DEGRADED, { errorCode: "firewall_failed" }));
 const msk1Old = () => row("msk1", "RU", false, old());
 
+/** What ListDnsPresets says of the resolver: its two addresses. */
+export const readiness = { nodesTotal: 4, nodesReady: 2, nodesBlockReady: 0, nodesOn: 2, address: "192.0.2.53", blockAddress: "192.0.2.54" };
+
 export const fleets: Record<string, () => ResolverFleet> = {
   off: () => fleetOf([row("de1", "DE", false, off()), row("nl1", "NL", false, off()), row("fi1", "FI", false, off()), row("msk1", "RU", false, off())]),
   part: () => fleetOf([de1(), nl1(), row("fi1", "FI", false, off({ mode: M.STANDBY, addressGiven: true })), msk1Old()]),
@@ -65,6 +68,8 @@ export const fleets: Record<string, () => ResolverFleet> = {
   fresh: () => fleetOf([row("de1", "DE", true, resolver(S.UNKNOWN, { mode: M.UNSPECIFIED, latencyMs: 0, checkedUnix: 0 })), row("nl1", "NL", true, old())]),
   many: () => fleetOf(["sg1", "sg2", "sg3", "sg4", "sg5"].map((n) => row(n, "SG", true, resolver(S.DOWN, { stateSinceUnix: at(14, 32) })))),
   long: () => fleetOf([row("frankfurt-primary-edge-1", "DE", true, resolver(S.FALLBACK, { stateSinceUnix: NOW - 3 * 86_400, day: day(12_480, 0.871, 0.004) })), nl1(), msk1Old()]),
+  // more nodes answer than the card with the addresses names
+  eight: () => fleetOf(["de1", "de2", "fi1", "fi2", "nl1", "nl2", "sg1", "us1"].map((n) => row(n, n.slice(0, 2).toUpperCase(), true, resolver(S.OK, { day: day(140, 0.8, 0.1) })))),
   empty: () => fleetOf([]),
 };
 

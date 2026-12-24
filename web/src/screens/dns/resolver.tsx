@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
 import { buttonClass } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
 import { EmptyState } from "@/components/ui/notice";
@@ -9,8 +10,9 @@ import { Switch } from "@/components/ui/switch";
 import { NodeResolverMode, NodeResolverState } from "@/gen/mistgate/admin/v1/node_pb";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
+import { useEdition } from "@/lib/edition";
 import { useFmt } from "@/lib/format";
-import { NODE_PRESET, queryShare, resolverDetail, resolverFleetQuery, resolverStateNow, resolverTone, resolverWhy, resolverWord, type ResolverFleet, type ResolverRow, type ResolverTone } from "@/lib/resolver";
+import { ADDRESSES, answersNow, NODE_PRESET, queryShare, resolverDetail, resolverFleetQuery, resolverStateNow, resolverTone, resolverWhy, resolverWord, type ResolverFleet, type ResolverRow, type ResolverTone } from "@/lib/resolver";
 import { useNow } from "@/lib/time";
 import { useIsOwner } from "@/lib/updates";
 import { Glyph, glyphs } from "@/screens/overview-parts";
@@ -59,7 +61,9 @@ function Fleet({ data }: { data: ResolverFleet }) {
   const t = useT();
   const owner = useIsOwner();
   const now = useNow();
-  const presets = useQuery(dnsPresetsQuery).data?.presets;
+  const dns = useQuery(dnsPresetsQuery).data;
+  const presets = dns?.presets;
+  const readiness = dns?.resolverReadiness;
   const nodePreset = presets?.find((p) => p.id === NODE_PRESET);
   const preset = !!nodePreset;
   // with the preset in use people move as soon as a node is switched on; one that may still carry an address leaves nothing to promise
@@ -109,6 +113,7 @@ function Fleet({ data }: { data: ResolverFleet }) {
         </p>
       </section>
       {!owner && <p className="rsv-ro">{t("rsv.ownerOnly")}</p>}
+      {answer.on > 0 && readiness?.address && <Addresses plain={readiness.address} block={readiness.blockAddress} nodes={nodes.filter((n) => answersNow(n.resolver, n.enabled)).map((n) => n.name)} />}
       {!quiet && preset && <WhoGets />}
       <p className="rsv-src">
         <span>{t("rsv.src")}</span>
@@ -335,6 +340,52 @@ function Row({ n, owner, now }: { n: ResolverRow; owner: boolean; now: number })
         {sw.dialog}
       </span>
     </div>
+  );
+}
+
+/** The resolver's addresses for a person who types the DNS server by hand, and where they answer at this moment (the board's PnRsAdr). */
+function Addresses({ plain, block, nodes }: { plain: string; block: string; nodes: readonly string[] }) {
+  const t = useT();
+  const edition = useEdition();
+  const card = useRef<HTMLElement>(null);
+  // "Learn more" on a node's page leads here, and the card is drawn only after the answers of the panel: too late for the router's own scroll
+  useEffect(() => {
+    if (location.hash === `#${ADDRESSES}`) card.current?.scrollIntoView?.({ block: "center" });
+  }, []);
+  const list = [["plain", plain] as const, ...(edition.off("node_blocking") ? [] : [["block", block] as const])];
+  const none = nodes.length === 0;
+  return (
+    <section ref={card} id={ADDRESSES} className="rsv-c" aria-labelledby="rsv-adr">
+      <h3 id="rsv-adr" className="rsv-wh">
+        {t("rsv.adr.title")}
+      </h3>
+      <p className="rsv-as">{t("rsv.adr.sub")}</p>
+      <div className="rsv-al">
+        {list.map(([k, address]) => (
+          <div key={k} role="group" aria-labelledby={`rsv-adr-${k}`}>
+            <span id={`rsv-adr-${k}`}>{t(`rsv.adr.${k}`)}</span>
+            <bdi className="rsv-m">{address}</bdi>
+            <CopyButton value={address} />
+          </div>
+        ))}
+      </div>
+      <p className="rsv-ah">{t("rsv.adr.how")}</p>
+      <div className={cx("rsv-warn", none && "bad")}>
+        <Glyph d={warnPath} size={16} stroke={1.5} />
+        <div>
+          <b>
+            {none ? (
+              t("rsv.adr.none")
+            ) : (
+              <Filled say={(hole) => t("rsv.adr.now", { nodes: hole })}>
+                <Names names={nodes} />
+              </Filled>
+            )}
+          </b>
+          <span>{t(none ? "rsv.adr.noneText" : "rsv.adr.nowText")}</span>
+        </div>
+      </div>
+    </section>
   );
 }
 

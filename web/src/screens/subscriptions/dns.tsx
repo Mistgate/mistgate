@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { DnsCategory, DnsTransport } from "@/gen/mistgate/admin/v1/dns_pb";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
-import { NodePresetAsk, NodePresetCard, NodeServers, useNodePreset, type Readiness } from "@/screens/dns/node-preset";
+import { NodePresetAsk, NodePresetCard, nodeAddress, NodeServers, useNodePreset, type Readiness } from "@/screens/dns/node-preset";
 import { useTx, type Key, type Tx } from "@/screens/users/t";
 import { dnsDemo } from "./demo-dns";
 import { ChipText, useDnsRole } from "./dns-parts";
@@ -183,7 +183,7 @@ export function DnsTab() {
           </div>
           {presets.length === 0 && <p className="dq-emp">{t("subs.dns.none")}</p>}
           {shown.map((p) => (
-            <PresetRow key={p.id} p={p} t={t} catalog={catalog} ready={node.ready} isDef={p.id === defId} just={just === p.id} canPick={write} onDefault={() => (p.nodeResolver ? setAsking(true) : void makeDefault(p.id))} onOpen={() => show(p.id)} />
+            <PresetRow key={p.id} p={p} t={t} catalog={catalog} address={nodeAddress(q.data, p.blockAds)} ready={node.ready} isDef={p.id === defId} just={just === p.id} canPick={write} onDefault={() => (p.nodeResolver ? setAsking(true) : void makeDefault(p.id))} onOpen={() => show(p.id)} />
           ))}
         </section>
         <p className="dq-foot">{t("sx.dns.foot")}</p>
@@ -243,8 +243,8 @@ function DefaultNow({ preset, catalog, t, just }: { preset: Preset | undefined; 
   );
 }
 
-/** One row of the list: the dot that makes the preset the default for everyone, and the button that opens it. `ready` is for the preset the nodes answer in. */
-function PresetRow({ p, t, catalog, ready, isDef, just, canPick, onDefault, onOpen }: { p: Preset; t: Tx; catalog: Catalog; ready: Readiness | undefined; isDef: boolean; just: boolean; canPick: boolean; onDefault: () => void; onOpen: () => void }) {
+/** One row of the list: the dot that makes the preset the default for everyone, and the button that opens it. `address` and `ready` are for the preset the nodes answer in. */
+function PresetRow({ p, t, catalog, address, ready, isDef, just, canPick, onDefault, onOpen }: { p: Preset; t: Tx; catalog: Catalog; address: string; ready: Readiness | undefined; isDef: boolean; just: boolean; canPick: boolean; onDefault: () => void; onOpen: () => void }) {
   const ref = useFresh<HTMLDivElement>("dns", p.id);
   const name = presetName(p, t.lang);
   const text = describePreset(p.description, t.lang);
@@ -290,7 +290,7 @@ function PresetRow({ p, t, catalog, ready, isDef, just, canPick, onDefault, onOp
           <em>{text || t("subs.dns.noDesc")}</em>
         </span>
         {p.nodeResolver ? (
-          <NodeServers p={p} ready={ready} catalog={catalog} t={t} />
+          <NodeServers p={p} address={address} ready={ready} catalog={catalog} t={t} />
         ) : (
           <span className="dq-s">
             <span className="mono" title={line}>

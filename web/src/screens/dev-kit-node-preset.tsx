@@ -2,7 +2,7 @@ import { DnsCategory, DnsTransport } from "@/gen/mistgate/admin/v1/dns_pb";
 import { NodeResolverState as S } from "@/gen/mistgate/admin/v1/node_pb";
 import { nodes } from "@/lib/api";
 import { NODE_PRESET, resolverFleetQuery, type ResolverFleet, type ResolverRow } from "@/lib/resolver";
-import { fleets, resolver } from "./dev-kit-resolver-data";
+import { fleets, readiness, resolver } from "./dev-kit-resolver-data";
 import { looks, scene } from "./dev-kit-subs-dns";
 import { boardPresets, cat, ids } from "./dev-kit-subs-dns-data";
 import type { SceneDef, World } from "./dev-kit-subs-page";
@@ -40,7 +40,7 @@ const listed = (make: () => ResolverFleet) => (w: World) => {
   w.seed(resolverFleetQuery.queryKey, fleet);
 };
 /** The panel only counts them: no list of nodes. */
-const counted = (w: World) => w.qc.setQueryData(dnsPresetsQuery.queryKey, (d) => d && { ...d, resolverReadiness: { nodesTotal: 4, nodesReady: 2, nodesBlockReady: 0, nodesOn: 2 } });
+const counted = (w: World) => w.qc.setQueryData(dnsPresetsQuery.queryKey, (d) => d && { ...d, resolverReadiness: readiness });
 
 const silent = but({ fi1: { enabled: true, resolver: resolver(S.DOWN, { addressGiven: true, ready: true }) } });
 const trouble = but({ fi1: { enabled: true, resolver: resolver(S.DOWN, { addressGiven: true, ready: true }) }, nl1: { resolver: resolver(S.DEGRADED, { ready: true }) } });

@@ -121,6 +121,12 @@ export function resolverStateNow(r: Resolver | undefined, enabled: boolean): Nod
   return stale ? NodeResolverState.UNSPECIFIED : s;
 }
 
+/** Switched on and answering now, so its address can be typed by hand. One in trouble in its AmneziaWG tunnels is not: that is where people type it. */
+export const answersNow = (r: Resolver | undefined, enabled: boolean): boolean => enabled && [NodeResolverState.OK, NodeResolverState.FALLBACK].includes(resolverStateNow(r, enabled));
+
+/** The hash of the card with the addresses on DNS → Resolver. */
+export const ADDRESSES = "addresses";
+
 /** A share of the day's queries in the language's own way, a dash when nobody asked anything. A few are "<1", not "0". */
 export const queryShare = (t: T, fmt: Fmt, part: number, queries: number): string => {
   if (queries <= 0) return "—";

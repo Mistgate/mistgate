@@ -996,7 +996,12 @@ type ResolverReadiness struct {
 	// Of the ready ones, those that also block ads (block_supported and block_names above 0).
 	NodesBlockReady uint32 `protobuf:"varint,3,opt,name=nodes_block_ready,json=nodesBlockReady,proto3" json:"nodes_block_ready,omitempty"`
 	// Of all, those with the resolver switched on (Node.node_resolver_enabled).
-	NodesOn       uint32 `protobuf:"varint,4,opt,name=nodes_on,json=nodesOn,proto3" json:"nodes_on,omitempty"`
+	NodesOn uint32 `protobuf:"varint,4,opt,name=nodes_on,json=nodesOn,proto3" json:"nodes_on,omitempty"`
+	// The resolver's addresses inside the VPN, for a person who types the DNS server by hand: without and with ad blocking. The
+	// same two on every node, and sent whatever the counts say. A preset with node_resolver hands out block_address when it has
+	// block_ads, else address. A panel without blocking (the Cloudflare edition) sends both: there the second blocks nothing.
+	Address       string `protobuf:"bytes,5,opt,name=address,proto3" json:"address,omitempty"`
+	BlockAddress  string `protobuf:"bytes,6,opt,name=block_address,json=blockAddress,proto3" json:"block_address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1057,6 +1062,20 @@ func (x *ResolverReadiness) GetNodesOn() uint32 {
 		return x.NodesOn
 	}
 	return 0
+}
+
+func (x *ResolverReadiness) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *ResolverReadiness) GetBlockAddress() string {
+	if x != nil {
+		return x.BlockAddress
+	}
+	return ""
 }
 
 type ListDnsPresetsRequest struct {
@@ -2868,14 +2887,16 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\tblock_ads\x18\x0e \x01(\bR\bblockAds\x12\x1b\n" +
 	"\tblock_max\x18\x0f \x01(\bR\bblockMax\x12%\n" +
 	"\x0etorrent_direct\x18\x10 \x01(\bR\rtorrentDirect\x12#\n" +
-	"\rnode_resolver\x18\x11 \x01(\bR\fnodeResolver\"\x9c\x01\n" +
+	"\rnode_resolver\x18\x11 \x01(\bR\fnodeResolver\"\xdb\x01\n" +
 	"\x11ResolverReadiness\x12\x1f\n" +
 	"\vnodes_total\x18\x01 \x01(\rR\n" +
 	"nodesTotal\x12\x1f\n" +
 	"\vnodes_ready\x18\x02 \x01(\rR\n" +
 	"nodesReady\x12*\n" +
 	"\x11nodes_block_ready\x18\x03 \x01(\rR\x0fnodesBlockReady\x12\x19\n" +
-	"\bnodes_on\x18\x04 \x01(\rR\anodesOn\"\x17\n" +
+	"\bnodes_on\x18\x04 \x01(\rR\anodesOn\x12\x18\n" +
+	"\aaddress\x18\x05 \x01(\tR\aaddress\x12#\n" +
+	"\rblock_address\x18\x06 \x01(\tR\fblockAddress\"\x17\n" +
 	"\x15ListDnsPresetsRequest\"\xaf\x02\n" +
 	"\x16ListDnsPresetsResponse\x126\n" +
 	"\apresets\x18\x01 \x03(\v2\x1c.mistgate.admin.v1.DnsPresetR\apresets\x12<\n" +
