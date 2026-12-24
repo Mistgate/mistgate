@@ -18,9 +18,11 @@ import { setEffectsEnabled } from "@/lib/effects";
 import { changeDemo, type ChangeDemo } from "./users/group-membership";
 import { alertsQuery } from "@/lib/health";
 import { userConnectionQuery } from "@/lib/connections";
+import { mirrorsQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { dnsPresetsQuery, settingsQuery } from "@/screens/subscriptions/queries";
+import { runningMirrors } from "./dev-kit-mirrors";
 import { seeded } from "./dev-kit-nodes";
 import { notifyDemoOf, seedNotify, withAppStates } from "./dev-kit-user-notify";
 import { fakeWgCalls, wgAct, wgKeysOf, withWgNodes, withWgProfiles } from "./dev-kit-user-wg";
@@ -275,6 +277,8 @@ export function cacheOf(s: Scene) {
   c.setQueryData(clientApiQuery.queryKey, { enabled: true } as never);
   // the page password: pw-removed (alice's was removed) and pw-off (the instance asks for none) give the link no password to show
   c.setQueryData(["users", "link", "usr_alice"], { url: "https://sub.example.com/s/alice-7f3k9q", password: s.state === "pw-removed" || s.state === "pw-off" ? "" : "lake-2718-moss" });
+  // the second link through a mirror: one that runs, or a choice of two
+  c.setQueryData(mirrorsQuery.queryKey, runningMirrors(s.state === "mirrors" ? 2 : s.state === "mirror" ? 1 : 0));
   fakePasswordCalls(s);
   fakeWgCalls(s.state);
   c.setQueryData(["users", "dns-choices", "usr_alice"], {

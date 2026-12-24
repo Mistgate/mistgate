@@ -16,6 +16,8 @@ const runChecksNow = vi.fn();
 const restartInbounds = vi.fn();
 const streamLogs = vi.fn();
 let search: Record<string, string> = {};
+const mirrorsOf = vi.hoisted(() => ({ v: [] as { nodeId: string; name: string }[] }));
+const role = vi.hoisted(() => ({ v: 1 }));
 vi.mock("@/lib/api", () => ({
   nodeCheck: {
     getIpRegion: () => Promise.reject(new ConnectError("not built", Code.Unimplemented)),
@@ -33,8 +35,9 @@ vi.mock("@/lib/api", () => ({
   fleet: { overview: () => Promise.resolve({ nodes: [], traffic: [], online: [], events: [], topConsumers: [], nowUnix: 0n }) },
   updates: { getUpdates: () => Promise.resolve({ nodes: [] }) },
   profiles: { listProfiles: () => Promise.resolve({ profiles: [] }) },
-  auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role: 1 } }) },
+  auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role: role.v } }) },
   users: {},
+  subMirror: { listSubscriptionMirrors: () => Promise.resolve({ mirrors: mirrorsOf.v, max: 8 }) },
   assetUrl: (p: string) => p,
   isUnauthenticated: () => false,
 }));
@@ -76,6 +79,8 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 beforeEach(() => {
   search = {};
+  mirrorsOf.v = [];
+  role.v = 1;
   listAlerts.mockResolvedValue({ nowUnix: 1000, active: [], history: [] });
   getDoctor.mockResolvedValue({ nowUnix: 1n, nodes: [] });
   getChecks.mockResolvedValue({ nowUnix: 1n, intervalS: 300, columns: [], rows: [] });
@@ -135,6 +140,28 @@ const text = () => document.body.textContent ?? "";
 const buttons = (label: string) => [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === label);
 const click = (b: Element | undefined | null) => act(async () => void b?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 const disabled = (b: Element | undefined) => !!b && (b.hasAttribute("disabled") || b.hasAttribute("data-disabled"));
+
+describe("a node that is a subscription mirror", () => {
+  const mark = () => [...document.querySelectorAll('a[href="/settings/$section"]')].find((a) => a.textContent?.includes("Subscription mirror"));
+
+  it("says so by the mirror's name, with the way to its card", async () => {
+    mirrorsOf.v = [{ nodeId: "nod_2", name: "m2.example.net" }, { nodeId: "nod_1", name: "m1.example.net" }];
+    await mount(data());
+    expect(mark()?.textContent).toBe("Subscription mirror · m1.example.net");
+  });
+
+  it("says nothing on another node, and to anyone but the owner", async () => {
+    mirrorsOf.v = [{ nodeId: "nod_2", name: "m2.example.net" }];
+    await mount(data());
+    expect(mark()).toBeUndefined();
+    act(() => root?.unmount());
+    host?.remove();
+    mirrorsOf.v = [{ nodeId: "nod_1", name: "m1.example.net" }];
+    role.v = 2;
+    await mount(data());
+    expect(mark()).toBeUndefined();
+  });
+});
 
 describe("the agent is on the line", () => {
   it("counts a node with no traffic as linked: its restart and its logs work", () => {

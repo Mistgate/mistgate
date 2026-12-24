@@ -3,13 +3,17 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Scramble } from "@/components/fx/scramble-react";
 import { Button } from "@/components/ui/button";
+import { FilterChips } from "@/components/ui/chips";
 import { Flag } from "@/components/ui/flag";
 import { ProtocolTag } from "@/components/ui/protocol-tag";
 import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useFmt, type Fmt } from "@/lib/format";
+import { mirrorsQuery } from "@/lib/queries";
 import { onlyWireGuard, protocolName, shownAs } from "@/lib/series";
+import { mirrorState } from "@/lib/submirror";
+import { useIsOwner } from "@/lib/updates";
 import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { useLinkAppNames } from "@/screens/subscriptions/queries";
 import { useDnsLabel } from "./dns-select";
@@ -189,6 +193,40 @@ export function PagePassword({ user, link }: { user: User; link: ReturnType<type
   return <PagePasswordBlock userId={user.id} open={user.pageOpen} password={link.password} ready={link.ready} readonly={link.readonly} stacked className="mt-1" />;
 }
 
+/**
+ * The same subscription through a mirror (the board's .mr-u): a second link for the apps that do not know of mirrors. For the owner, and
+ * only while a mirror runs. A mirror has the subscriptions at its own address, so the link is that and the person's token.
+ */
+function MirrorLink({ url }: { url: string }) {
+  const t = useTx();
+  const owner = useIsOwner();
+  const [picked, setPicked] = useState("");
+  const q = useQuery({ ...mirrorsQuery, enabled: owner });
+  const running = owner ? (q.data?.mirrors ?? []).filter((m) => m.url && mirrorState(t, m).tone === "ok") : [];
+  const mirror = running.find((m) => m.nodeId === picked) ?? running[0];
+  if (!url || !mirror) return null;
+  const link = mirror.url + url.slice(url.lastIndexOf("/") + 1);
+  return (
+    <div className="up-mr">
+      <b>{t("up.mirror.title")}</b>
+      {running.length > 1 && (
+        <FilterChips
+          aria-label={t("up.mirror.title")}
+          className="gap-1.5 *:data-checked:border-accent-line! *:data-checked:bg-[color-mix(in_srgb,var(--accent-mark)_8%,transparent)]!"
+          value={mirror.nodeId}
+          onValueChange={setPicked}
+          options={running.map((m) => ({ value: m.nodeId, label: <span className="font-mono text-xs" dir="ltr">{m.name}</span> }))}
+        />
+      )}
+      <div className="up-code">
+        <code dir="ltr">{link}</code>
+        <CopyBtn value={link} label={t("common.copy")} ariaLabel={`${t("common.copy")}: ${t("up.mirror.title")}`} />
+      </div>
+      <small>{t("up.mirror.hint")}</small>
+    </div>
+  );
+}
+
 /** The link card (the board's .up-lkc): the subscription link to copy, a way to the QR window, the page's password. */
 export function LinkCard({ user, onQr }: { user: User; onQr: () => void }) {
   const t = useTx();
@@ -215,6 +253,7 @@ export function LinkCard({ user, onQr }: { user: User; onQr: () => void }) {
               </Button>
             </div>
             <small>{t("up.linkHint")}</small>
+            <MirrorLink url={link.url} />
             <PagePassword user={user} link={link} />
           </>
         )}

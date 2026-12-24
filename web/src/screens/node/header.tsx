@@ -18,7 +18,7 @@ import type { Plain } from "@/lib/plain";
 import { useNow } from "@/lib/time";
 import { useIsOwner, useOlderNodes } from "@/lib/updates";
 import { warpKind, warpWord } from "@/lib/warp";
-import { nodesQuery } from "@/lib/queries";
+import { mirrorsQuery, nodesQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
 
 type Data = Plain<GetNodeResponse>;
@@ -49,6 +49,24 @@ function WarpTag({ node }: { node: NonNullable<Data["node"]> }) {
           {label}
         </Chip>
       )}
+    </Link>
+  );
+}
+
+/** "Subscription mirror · m1.example.net": the node serves the subscriptions when the panel cannot be reached; the way to its card (owner only). */
+function MirrorMark({ nodeId }: { nodeId: string }) {
+  const t = useT();
+  const owner = useIsOwner();
+  const name = useQuery({ ...mirrorsQuery, enabled: owner }).data?.mirrors.find((m) => m.nodeId === nodeId)?.name;
+  if (!owner || !name) return null;
+  return (
+    <Link to="/settings/$section" params={{ section: "domains" }} className="inline-flex items-center gap-1.5 underline decoration-border underline-offset-4 hover:text-fg">
+      <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M4 4.5h10v6H4zM10 13.5h10v6H10zM7 7.5h.01M13 16.5h.01M7 10.5v6h3" />
+      </svg>
+      <span>
+        {t("np.mirror")} · <bdi dir="ltr" className="font-mono text-xs">{name}</bdi>
+      </span>
     </Link>
   );
 }
@@ -190,6 +208,7 @@ export function NodeHeader({ data, doctorN, restartOff, onRestart, onDoctor }: {
               </Link>
             )}
             <LoadText data={data} />
+            {!retired && <MirrorMark nodeId={node.id} />}
           </div>
         </div>
         {!retired && (

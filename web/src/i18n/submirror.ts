@@ -105,6 +105,10 @@ export const en = {
   "set.domains.mirror.ask.on": "Turn on the mirror {name}",
   "set.domains.mirror.ask.rename": "Change the mirror’s name to {name}",
   "set.domains.mirror.ask.off": "Turn off the mirror {name}",
+  // the same subscription through a mirror on the page of a person, and the mark on the page of its node
+  "up.mirror.title": "Link through the mirror",
+  "up.mirror.hint": "Backup link for Happ, INCY and other apps: add it as a second subscription. It works if the panel’s address is blocked",
+  "np.mirror": "Subscription mirror",
 };
 
 export const ru: typeof en = {
@@ -209,6 +213,9 @@ export const ru: typeof en = {
   "set.domains.mirror.ask.on": "Включить зеркало {name}",
   "set.domains.mirror.ask.rename": "Сменить имя зеркала на {name}",
   "set.domains.mirror.ask.off": "Выключить зеркало {name}",
+  "up.mirror.title": "Ссылка через зеркало",
+  "up.mirror.hint": "Запасная ссылка для Happ, INCY и других приложений: добавь её второй подпиской. Она сработает, если адрес панели заблокируют",
+  "np.mirror": "Зеркало подписок",
 };
 
 export const zh: typeof en = {
@@ -313,6 +320,9 @@ export const zh: typeof en = {
   "set.domains.mirror.ask.on": "开启镜像 {name}",
   "set.domains.mirror.ask.rename": "将镜像名称改为 {name}",
   "set.domains.mirror.ask.off": "关闭镜像 {name}",
+  "up.mirror.title": "镜像链接",
+  "up.mirror.hint": "供 Happ、INCY 和其他应用使用的备用链接：添加为第二个订阅。面板地址被封锁时可用",
+  "np.mirror": "订阅镜像",
 };
 
 export const fa: typeof en = {
@@ -417,6 +427,9 @@ export const fa: typeof en = {
   "set.domains.mirror.ask.on": "روشن کردن آینهٔ {name}",
   "set.domains.mirror.ask.rename": "تغییر نام آینه به {name}",
   "set.domains.mirror.ask.off": "خاموش کردن آینهٔ {name}",
+  "up.mirror.title": "لینک از راه آینه",
+  "up.mirror.hint": "لینک پشتیبان برای Happ، INCY و برنامه‌های دیگر: آن را به‌عنوان اشتراک دوم اضافه کن. اگر نشانی پنل مسدود شود کار می‌کند",
+  "np.mirror": "آینهٔ اشتراک",
 };
 
 export const tr: typeof en = {
@@ -521,4 +534,7 @@ export const tr: typeof en = {
   "set.domains.mirror.ask.on": "Aynayı aç: {name}",
   "set.domains.mirror.ask.rename": "Aynanın yeni adı: {name}",
   "set.domains.mirror.ask.off": "Aynayı kapat: {name}",
+  "up.mirror.title": "Ayna üzerinden bağlantı",
+  "up.mirror.hint": "Happ, INCY ve diğer uygulamalar için yedek bağlantı: ikinci abonelik olarak ekle. Panelin adresi engellenirse çalışır",
+  "np.mirror": "Abonelik aynası",
 };

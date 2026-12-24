@@ -48,6 +48,9 @@ const LISTS: Record<string, Mirror[]> = {
 /** Three mirrors under the usual Domains, none behind a window that adds the first one. */
 export const mirrorList = (state: string) => ({ mirrors: LISTS[state] ?? (state === "nosub" || (state.startsWith("mr-") && state !== "mr-open") ? [] : three), max: 8 });
 
+/** Mirrors that run, for the page of a person and of a node: `n` of them. */
+export const runningMirrors = (n: number) => ({ mirrors: [mirror("de1", 1), mirror("msk1", 2)].slice(0, n), max: 8 });
+
 /** ListNodes: the four, and the ones of a long list. */
 export const mirrorNodeRows = (state: string) => [...NODES, ...mirrorList(state).mirrors.filter((m) => !NODES.some((n) => n.id === m.nodeId)).map((m) => ({ ...NODES.find((n) => n.name === m.nodeName)!, id: m.nodeId }))].map(row);
 
