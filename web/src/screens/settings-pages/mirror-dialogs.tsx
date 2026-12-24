@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConnectError } from "@connectrpc/connect";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,10 @@ export type MirrorFormDemo = { nodeId?: string; name?: string; check?: MirrorChe
 
 const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 
+const moment = () => Date.now();
+/** Sooner than a person reads what a window has just said: a double click, a held key. */
+const justAfter = (at: number) => moment() - at < 500;
+
 /** The last line of a window, brought into view: on a phone the window is longer than the screen, and the buttons would hide it. */
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
 const Failure = ({ children }: { children: ReactNode }) => (
@@ -48,13 +52,28 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
   const nodeId = mirror?.nodeId ?? node?.id ?? "";
   const [text, setText] = useState(demo?.name ?? mirror?.name ?? "");
   const name = shareName(text);
-  const [check, setCheck] = useState<MirrorCheck | null>(demo?.check ?? null);
-  const [force, setForce] = useState(demo?.force ?? false);
-  const [nodeError, setNodeError] = useState(demo?.nodeError ?? "");
-  const [nameError, setNameError] = useState(demo?.nameError ?? "");
-  const [failure, setFailure] = useState(demo?.failure ?? "");
+  // What the window says is about the node it asked of: the lists are read again behind it, and the choice may fall on another node.
+  const [asked, setAsked] = useState("");
+  const about = !asked || asked === nodeId;
+  const [gotCheck, setCheck] = useState<MirrorCheck | null>(demo?.check ?? null);
+  const [gotForce, setForce] = useState(demo?.force ?? false);
+  const [gotNodeError, setNodeError] = useState(demo?.nodeError ?? "");
+  const [gotNameError, setNameError] = useState(demo?.nameError ?? "");
+  const [gotFailure, setFailure] = useState(demo?.failure ?? "");
+  const check = about ? gotCheck : null;
+  const force = about && gotForce;
+  const nodeError = about ? gotNodeError : "";
+  const nameError = about ? gotNameError : "";
+  const failure = about ? gotFailure : "";
   const [busy, setBusy] = useState<"check" | "save" | null>(demo?.busy ?? null);
   const lock = useRef(false);
+  const quiet = useRef(0);
+
+  // a save that seemed lost has landed after all: the mirror is there, and a window left open would be about the next node
+  const landed = !busy && !!asked && mirrors.some((m) => m.nodeId === asked && m.name === name);
+  useEffect(() => {
+    if (landed) onClose();
+  }, [landed, onClose]);
 
   const matches = !!check && (!check.dnsChecked || check.dnsMatches);
   const ready = matches || force;
@@ -75,6 +94,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
     switch (errorCode(message)) {
       case "sub_mirror_node_unfit":
         reset();
+        if (errorVars(message).reason === "name_taken") return setNameError(t("err.sub_mirror_name_taken")); // as the check says it
         return setNodeError(said);
       case "sub_mirror_name_taken":
       case "sub_mirror_name_invalid":
@@ -91,6 +111,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
 
   async function runCheck() {
     reset();
+    setAsked(nodeId);
     if (!validShareName(name)) return setNameError(t("err.sub_mirror_name_invalid"));
     setBusy("check");
     const c = plain(await subMirror.checkSubscriptionMirror({ nodeId, name }));
@@ -116,7 +137,11 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (lock.current || blocked) return;
+    // One button checks and then turns on: a double click or a held Enter must not go on past the warnings it has just brought up.
+    if (lock.current || blocked || justAfter(quiet.current)) {
+      quiet.current = moment();
+      return;
+    }
     lock.current = true;
     try {
       await (ready ? save() : runCheck());
@@ -124,6 +149,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
       if (!isStepUpCancelled(err)) refuse(err);
     } finally {
       lock.current = false;
+      quiet.current = moment();
       setBusy(null);
     }
   }
