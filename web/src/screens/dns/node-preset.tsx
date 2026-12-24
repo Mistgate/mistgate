@@ -151,14 +151,21 @@ export function NodePresetCard({ preset, ready, isDef, t, owner, onAsk }: { pres
 /** What a server of the preset is known by in its row: the address (of a catalog server, the first one). */
 const addressOf = (s: Preset["servers"][number], catalog: Catalog) => (s.address ? shortAddress(s.kind, s.address) : (catalog.get(s.providerVariant)?.variant.ipv4[0] ?? s.providerVariant));
 
+/** The address the preset hands out: the second one while its own switch "block ads" is on (dns.proto, DnsPreset.node_resolver). */
+export const nodeAddress = (data: DnsData | undefined, blockAds: boolean): string => (blockAds ? data?.resolverReadiness?.blockAddress : data?.resolverReadiness?.address) ?? "";
+
 /** The servers' column of its row: the node answers, how many are ready, and the preset's servers in reserve. */
-export function NodeServers({ p, ready, catalog, t }: { p: Preset; ready: Readiness | undefined; catalog: Catalog; t: Tx }) {
+export function NodeServers({ p, address, ready, catalog, t }: { p: Preset; address: string; ready: Readiness | undefined; catalog: Catalog; t: Tx }) {
   const spare = p.servers.map((s) => addressOf(s, catalog)).join(t("cn.sep"));
   return (
     <span className="dq-s np-s">
       <span className="np-a">
         <Glyph d={serverPath} size={14} stroke={1.5} />
-        {t("np.answers")}
+        <span>
+          <Filled say={(hole) => t("np.answers", { address: hole })}>
+            <bdi className="mono">{address}</bdi>
+          </Filled>
+        </span>
       </span>
       {ready && ready.total > 0 && (
         <span className="np-c">
@@ -185,7 +192,7 @@ export function NodeServers({ p, ready, catalog, t }: { p: Preset; ready: Readin
 
 function Warn({ bad, title, children }: { bad?: boolean; title: ReactNode; children: ReactNode }) {
   return (
-    <div className={cx("rsv-warn", bad && "np-bad")}>
+    <div className={cx("rsv-warn", bad && "bad")}>
       <Glyph d={warnPath} size={16} stroke={1.5} />
       <div>
         <b>{title}</b>

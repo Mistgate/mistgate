@@ -17,7 +17,7 @@ import { relaysQuery } from "@/lib/relay";
 import { meQuery } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { seeded } from "./dev-kit-overview";
-import { cardKindOf, cardKinds, cards, installUpdateNode, type CardKind } from "./dev-kit-resolver-data";
+import { cardKindOf, cardKinds, cards, installUpdateNode, readiness, type CardKind } from "./dev-kit-resolver-data";
 import { nowKindOf, nowKinds, nowRoundOf, ruChecksOf, ruKindOf, ruKinds, type NowKind, type RuKind } from "./dev-kit-node-ru";
 import { seedWays, waysFrames, waysSceneOf } from "./dev-kit-node-ways";
 import { Shot } from "./dev-kit-redesign";
@@ -541,7 +541,7 @@ export function NodePageFrame() {
       const doctor = made.qc.getQueryData(doctorQuery("nod_de1").queryKey);
       made.qc.setQueryData(doctorQuery(id).queryKey, doctor && { ...doctor, nodes: doctor.nodes.map((n) => ({ ...n, nodeId: id })) });
       for (const q of [warpQuery, nodeAlertsQuery]) made.qc.setQueryData<unknown>(q(id).queryKey, made.qc.getQueryData(q("nod_de1").queryKey));
-      made.qc.setQueryData(dnsPresetsQuery.queryKey, (d) => d && { ...d, presets: [{ id: "dns_builtin_node", name: "Mistgate resolver", servers: [], split: [], userCount: rsv === "unused" ? 0 : 3 } as never, ...d.presets] });
+      made.qc.setQueryData(dnsPresetsQuery.queryKey, (d) => d && { ...d, resolverReadiness: readiness as never, presets: [{ id: "dns_builtin_node", name: "Mistgate resolver", servers: [], split: [], userCount: rsv === "unused" ? 0 : 3 } as never, ...d.presets] });
       installUpdateNode(params.get("refuse") === "1", () => ru, () => {});
     }
     // the decoy site card: its library, and the state of the node it opens with

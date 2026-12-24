@@ -22,8 +22,8 @@ vi.mock("@/lib/api", () => ({
   auth: { me: (...a: unknown[]) => api.me(...a) },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, search, className }: { children?: ReactNode; to: string; search?: object; className?: string }) => (
-    <a href={to} data-search={JSON.stringify(search ?? {})} className={className}>
+  Link: ({ children, to, search, hash, className }: { children?: ReactNode; to: string; search?: object; hash?: string; className?: string }) => (
+    <a href={hash ? `${to}#${hash}` : to} data-search={JSON.stringify(search ?? {})} className={className}>
       {children}
     </a>
   ),
@@ -33,7 +33,7 @@ const NOW = Math.floor(Date.now() / 1000);
 const day = (queries: number, cacheHits = 0, blocked = 0) => ({ queries, cacheHits, blocked, fallbacks: 0, servfail: 0, queriesPerMin: 0 });
 const resolver = (state: S, o: Record<string, unknown> = {}) => ({ state, mode: M.SELF, latencyMs: 12, errorCode: "", checkedUnix: NOW - 120, stateSinceUnix: 0, addressGiven: false, ready: false, blockSupported: false, blockNames: 0, blockUpdatedUnix: 0, ...o });
 const nodeOf = (enabled: boolean, r?: ReturnType<typeof resolver>, o: Record<string, unknown> = {}) => ({ id: "nod_1", name: "de1", countryCode: "DE", address: "203.0.113.7", location: "", provider: "", status: NodeStatus.ONLINE, agentVersion: "0.1.86", nodeResolverEnabled: enabled, nodeResolverSupported: true, resolver: r, ...o });
-const presets = (...list: { id: string; userCount: number }[]) => api.listDnsPresets.mockResolvedValue({ presets: list, providers: [], clientSupport: [] });
+const presets = (...list: { id: string; userCount: number }[]) => api.listDnsPresets.mockResolvedValue({ presets: list, providers: [], clientSupport: [], resolverReadiness: { address: "192.0.2.53", blockAddress: "192.0.2.54" } });
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -106,6 +106,26 @@ describe("the resolver's card", () => {
     expect(lead()).toBe(en["rsv.ex.standby"]);
     expect(text()).toContain(en["rsv.ex.standbyNote"]);
     expect(text()).not.toContain(en["rsv.ex.offNote"]);
+  });
+
+  it("gives the address to type by hand, only while it is on and answers", async () => {
+    const line = () => document.querySelector(".rsv-ad");
+    for (const state of [S.OK, S.FALLBACK]) {
+      await mount(nodeOf(true, resolver(state)));
+      expect(line()!.querySelector("span")!.textContent).toBe("Address for manual setup: 192.0.2.53");
+      expect(line()!.querySelector("button")!.getAttribute("aria-label")).toBe("Copy: 192.0.2.53");
+      const more = line()!.querySelector("a")!;
+      expect([more.getAttribute("href"), more.dataset.search]).toEqual(["/dns#addresses", '{"tab":"resolver"}']);
+      act(() => root?.unmount());
+      host?.remove();
+    }
+    const quiet: [boolean, S][] = [[true, S.DOWN], [true, S.DEGRADED], [true, S.UNKNOWN], [true, S.AGENT_OLD], [false, S.OFF], [false, S.OK]];
+    for (const [enabled, state] of quiet) {
+      await mount(nodeOf(enabled, resolver(state, { addressGiven: true })));
+      expect(line()).toBeNull();
+      act(() => root?.unmount());
+      host?.remove();
+    }
   });
 
   it("on: how it answers, the shares of the day, where the lists are", async () => {

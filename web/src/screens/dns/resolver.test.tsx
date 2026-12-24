@@ -58,7 +58,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLang("en");
   api.me.mockResolvedValue({ admin: { id: "adm_1", role: Role.OWNER } });
-  api.listDnsPresets.mockResolvedValue({ presets: [{ id: "dns_builtin_node", userCount: 2 }], providers: [], clientSupport: [] });
+  api.listDnsPresets.mockResolvedValue({ presets: [{ id: "dns_builtin_node", userCount: 2 }], providers: [], clientSupport: [], resolverReadiness: { address: "192.0.2.53", blockAddress: "192.0.2.54" } });
   api.updateNode.mockResolvedValue({});
 });
 afterEach(() => {
@@ -583,5 +583,87 @@ describe("no table", () => {
     await mount();
     expect(text()).toContain(en["nodes.emptyTitle"]);
     expect(document.querySelector("a")!.getAttribute("href")).toBe("/nodes");
+  });
+});
+
+describe("the addresses to type by hand", () => {
+  const card = () => document.getElementById("addresses");
+  const listed = () => [...card()!.querySelectorAll(".rsv-al > div")].map((d) => [...d.querySelectorAll("span[id], bdi")].map((x) => x.textContent));
+  const warn = () => card()!.querySelector(".rsv-warn")!;
+
+  it("gives both, says how to type them and copies the one that was pressed", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    answers([node("de1", S.OK, true)]);
+    await mount();
+    expect(listed()).toEqual([["Resolver", "192.0.2.53"], ["With ad blocking", "192.0.2.54"]]);
+    expect([...card()!.querySelectorAll("[role=group]")].map((g) => document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Resolver", "With ad blocking"]); // two buttons "Copy"
+    expect(card()!.textContent).toContain(en["rsv.adr.how"]);
+    for (const b of card()!.querySelectorAll("button")) await click(b);
+    expect(writeText.mock.calls).toEqual([["192.0.2.53"], ["192.0.2.54"]]);
+    vi.unstubAllGlobals();
+  });
+  it("names only the nodes that are on and answer now", async () => {
+    answers([
+      node("de1", S.OK, true),
+      node("nl1", S.FALLBACK, true),
+      node("lost1", S.UNKNOWN, true),
+      node("down1", S.DOWN, true),
+      node("awg1", S.DEGRADED, true),
+      node("old1", S.AGENT_OLD, true),
+      node("off1", S.OFF, false, { mode: M.STANDBY, addressGiven: true, ready: true }),
+      node("first1", S.OK, true, { latencyMs: 0, checkedUnix: 0 }),
+      node("just1", S.OK, false),
+    ]);
+    await mount();
+    expect(warn().querySelector("b")!.textContent).toBe("Answering now: nl1 and de1");
+    expect(warn().textContent).toContain(en["rsv.adr.nowText"]);
+    expect(warn().classList).not.toContain("bad");
+  });
+  it("names three of many", async () => {
+    answers(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"].map((n) => node(n, S.OK, true)));
+    await mount();
+    expect(warn().querySelector("b")!.textContent).toBe("Answering now: a1, a2, a3 and 5 more");
+  });
+  it("keeps the addresses and warns when no node answers", async () => {
+    answers([node("de1", S.DOWN, true), node("nl1", S.UNKNOWN, true)]);
+    await mount();
+    expect(listed()).toHaveLength(2);
+    expect(warn().textContent).toBe(en["rsv.adr.none"] + en["rsv.adr.noneText"]);
+    expect(warn().classList).toContain("bad");
+  });
+  it("is not there while the resolver is off everywhere, though a marked node may be silent", async () => {
+    answers([node("de1", S.OFF, false), node("nl1", S.DOWN, false, { mode: M.STANDBY, addressGiven: true })]);
+    await mount();
+    expect(card()).toBeNull();
+  });
+  it("has one address on the Cloudflare edition, and is the same for an observer", async () => {
+    api.me.mockResolvedValue({ admin: { id: "adm_1", role: Role.READONLY }, edition: "edge", unavailable: ["node_blocking"] });
+    answers([node("de1", S.OK, true)]);
+    await mount();
+    expect(listed()).toEqual([["Resolver", "192.0.2.53"]]);
+    expect(card()!.querySelectorAll("button")).toHaveLength(1);
+  });
+  it("comes into view for a link that leads to it, and only then", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    answers([node("de1", S.OK, true)]);
+    await mount();
+    expect(scroll).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    host?.remove();
+    location.hash = "#addresses";
+    await mount();
+    const first = card();
+    await poll();
+    answers([node("de1", S.OFF, false)]); // the card goes and comes back with the switch
+    await poll();
+    expect(card()).toBeNull();
+    answers([node("de1", S.OK, true), node("nl1", S.OK, true)]);
+    await poll();
+    expect(card()).toBeTruthy();
+    expect(scroll.mock.instances).toEqual([first]);
+    location.hash = "";
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 });
