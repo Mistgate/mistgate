@@ -31,7 +31,7 @@ import { useTx, type Tx } from "./t";
 import { InfoTip, ResetSelect, resetCode } from "./ui";
 import { MistgateAppRow } from "./mistgate-app";
 import { LinkModal, linkTargetOf, SubscriptionAddressNotice } from "./link-modal";
-import { linkQuery } from "./sub-link";
+import { secretGc, usePersonLink } from "./sub-link";
 import { AppLink } from "./nav";
 
 export type Created = { user: User; url: string; password: string };
@@ -249,6 +249,7 @@ function CreateForm({ onCreated, onClose, startName, startGroup }: { onCreated: 
   const ttOff = edition.edge || edition.off("trusttunnel");
 
   const create = useMutation({
+    gcTime: secretGc, // the answer has the link and the password
     mutationFn: () =>
       users.createUser({
         name: name.trim(),
@@ -641,8 +642,7 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
   const t = useTx();
   const { user } = created;
   // the answer to "Create" only starts it: the send window may replace the link or change its password
-  const link = useQuery(linkQuery(user.id, { url: created.url, password: created.password }));
-  const { url = "", password = "" } = link.data ?? {};
+  const { url, password, hasPassword, error } = usePersonLink(user.id, { known: { url: created.url, password: created.password } });
   const [pageOpen, setPageOpen] = useState(user.pageOpen);
   const groupList = useQuery(groupsQuery);
   const target = linkTargetOf({ ...user, pageOpen }, reachOf(user, groupList.data ?? []));
@@ -657,14 +657,14 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
       <p className="mb-2 max-w-[380px] text-sm leading-5 text-sec">{t("ul.new.sendLink")}</p>
       <div className="flex w-full min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
         <code className="min-w-0 flex-1 truncate text-start font-mono text-[13px] text-sec select-all" title={url}>
-          {url || (link.isError ? errorText(link.error, t) : "…")}
+          {url || (error ? errorText(error, t) : "…")}
         </code>
         <CopyButton value={url} size="md" variant="primary" label={t("common.copy")} />
       </div>
-      {password && (
+      {hasPassword && (
         <div className="flex w-full min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
           <span className="flex-none text-xs text-muted">{t("ul.new.password")}</span>
-          <code className="min-w-0 flex-1 truncate text-start font-mono text-[13px] text-sec select-all">{password}</code>
+          <code className="min-w-0 flex-1 truncate text-start font-mono text-[13px] text-sec select-all">{password || "…"}</code>
           <CopyButton value={password} size="md" label={t("users.copyPassword")} />
         </div>
       )}

@@ -21,7 +21,7 @@ import { ConnectionAlerts } from "./user-connection";
 import { CopyBtn, CardHead, G, GroupTags, P } from "./user-bits";
 import type { DetailN, UserN as User } from "./model";
 import { PagePasswordBlock } from "./page-password";
-import { linkQuery } from "./sub-link";
+import { usePersonLink } from "./sub-link";
 import { protocolsQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { useReadonly } from "./user-actions";
@@ -175,8 +175,8 @@ function NowCard({ data, nodeName, onDevices, blocked }: { data: DetailN; nodeNa
 export function useSubLink(user: User) {
   const t = useTx();
   const readonly = useReadonly();
-  const q = useQuery({ ...linkQuery(user.id), enabled: !readonly });
-  return { readonly, url: q.data?.url ?? "", password: q.data?.password ?? "", ready: !!q.data?.url, error: q.isError ? errorText(q.error, t) : "" };
+  const { url, password, ready, error } = usePersonLink(user.id, { enabled: !readonly });
+  return { readonly, url, password, ready, error: error ? errorText(error, t) : "" };
 }
 
 /** The page password (the board's .us-pw): see PagePasswordBlock. */

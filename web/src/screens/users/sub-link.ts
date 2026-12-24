@@ -1,4 +1,4 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useIsMutating, useQuery, type QueryClient } from "@tanstack/react-query";
 import { users } from "@/lib/api";
 
 /** The subscription link of a person and the password of their page. */
@@ -7,10 +7,10 @@ export type SubLink = { url: string; password: string };
 const linkKey = (userId: string) => ["users", "link", userId];
 
 /**
- * The link of a person: every screen that shows it reads this one query, never kept after the screens are gone (it is a secret).
+ * The link of a person: one query for every screen, never kept after the screens are gone (it is a secret).
  * `known` is what the panel has just answered (a new person): the value to start with, and nothing is asked until something changes.
  */
-export const linkQuery = (userId: string, known?: SubLink) =>
+const linkQuery = (userId: string, known?: SubLink) =>
   queryOptions({
     queryKey: linkKey(userId),
     queryFn: async ({ signal }): Promise<SubLink> => {
@@ -22,8 +22,31 @@ export const linkQuery = (userId: string, known?: SubLink) =>
     ...(known && { initialData: known, refetchOnMount: false }),
   });
 
-/** The changes of one person's link and password go one after another, so the answer that comes last is the one that holds. */
-export const linkScope = (userId: string) => ({ id: `link:${userId}` });
+/** The key of a change of the link or of the password alone: while one is under way no screen shows what it is about to replace. */
+export const linkChange = (userId: string, what: "link" | "password") => ["users", "link", userId, what];
+
+/** How long an answer with the link stays in memory after its screen is gone (0 would make a request under way spin). */
+export const secretGc = 1000;
+
+/**
+ * The link and the password of a person as every screen shows them. While a change is under way the old ones are not given ("" for both,
+ * or for the password when only it changes): the panel may have replaced them before its answer comes. `ready` is false then, and while
+ * they are being read; `hasPassword` keeps its value, so the words around it do not jump.
+ */
+export function usePersonLink(userId: string, { known, ...opts }: { known?: SubLink; enabled?: boolean; retry?: false } = {}) {
+  const q = useQuery({ ...linkQuery(userId, known), ...opts });
+  const changing = useIsMutating({ mutationKey: linkKey(userId) }) > 0;
+  const replacing = useIsMutating({ mutationKey: linkChange(userId, "link") }) > 0;
+  const now = q.data ?? { url: "", password: "" };
+  return {
+    url: replacing ? "" : now.url,
+    password: changing ? "" : now.password,
+    hasPassword: !!now.password,
+    ready: !changing && !!now.url,
+    error: !changing && !now.url ? q.error : null,
+    refetch: q.refetch,
+  };
+}
 
 /**
  * Puts a new link on every screen that shows it; a reading begun before the change must not bring the old one back. Without a link (the

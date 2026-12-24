@@ -15,12 +15,14 @@ const listProfiles = vi.fn();
 const createUser = vi.fn();
 const getSubscriptionLink = vi.fn();
 const updateUser = vi.fn();
+const getUser = vi.fn();
+let client: QueryClient;
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   groups: { listGroups: (...a: unknown[]) => listGroups(...a), createGroup: vi.fn(), updateGroup: vi.fn() },
   profiles: { listProfiles: (...a: unknown[]) => listProfiles(...a), listProtocols: () => Promise.resolve({ protocols: [{ id: "hysteria2", apps: [App.HAPP] }, { id: "awg", apps: [App.AMNEZIA] }] }) },
   nodes: { listNodes: () => Promise.resolve({ nodes: [] }) },
-  users: { createUser: (...a: unknown[]) => createUser(...a), getSubscriptionLink: (...a: unknown[]) => getSubscriptionLink(...a), updateUser: (...a: unknown[]) => updateUser(...a) },
+  users: { createUser: (...a: unknown[]) => createUser(...a), getSubscriptionLink: (...a: unknown[]) => getSubscriptionLink(...a), updateUser: (...a: unknown[]) => updateUser(...a), getUser: (...a: unknown[]) => getUser(...a) },
   dns: { listDnsPresets: () => Promise.resolve({ presets: [], providers: [], clientSupport: [] }) },
   subscriptions: { getSubscriptionSettings: () => Promise.resolve({ settings: { apps: [{ kind: App.HAPP, name: "Happ" }] }, effectiveTitle: "" }) },
 }));
@@ -42,7 +44,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [listGroups, listProfiles, createUser, getSubscriptionLink, updateUser]) m.mockReset();
+  for (const m of [listGroups, listProfiles, createUser, getSubscriptionLink, updateUser, getUser]) m.mockReset();
 });
 
 const group = (over: Record<string, unknown> = {}) =>
@@ -68,7 +70,7 @@ async function mount(groups: Group[], ps = profiles) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -298,6 +300,7 @@ describe("the done screen after a change in the send window", () => {
       now = { ...now, pw: `${now.pw}x`, open: req.pagePasswordAction === PagePasswordAction.REMOVE };
       return { user: { pageOpen: now.open } };
     });
+    getUser.mockImplementation(async () => ({ user: { pageOpen: now.open } }));
     createUser.mockResolvedValue({
       user: { id: "usr_new", name: "carol", accessHapp: true, apps: { happ: true }, usedBytes: 0n, quotaBytes: 0n, nextResetUnix: 0n, expiresUnix: 0n, lastSeenUnix: 0n, speedLimitBps: 0n, deviceSpeedLimitBps: 0n, createdUnix: 0n },
       subscriptionUrl: url(1),
@@ -344,20 +347,63 @@ describe("the done screen after a change in the send window", () => {
     expect(shown()).toEqual([url(7), "aaaa-0007"]);
   });
 
-  it("sends a second replacement only after the first has answered, so the last one holds", async () => {
+  it("shows and copies nothing while the replacement is under way, also when the tab comes back into focus", async () => {
+    await start();
+    await openSend();
+    const slow = later();
+    getSubscriptionLink.mockReturnValueOnce(slow.promise);
+    await replace();
+    expect(text()).not.toContain("link-1");
+    expect(text()).not.toContain("aaaa-0001");
+    expect(send()?.querySelector("a[target=_blank]")).toBeNull();
+    expect(await copied(inside(send(), "Copy to send"))).toEqual([]);
+    await closeSend();
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))); // the panel answers the reading with the old link
+    await settle();
+    expect(getSubscriptionLink).toHaveBeenCalledTimes(2);
+    expect(shown()).toEqual(["…", "…"]);
+    expect(await copied(copyBtn(0))).toEqual([]);
+    expect(await copied(copyBtn(1))).toEqual([]);
+    // the window opened again meanwhile: nothing to replace or to change until the answer
+    await openSend();
+    expect(inside(send(), "New link")).toHaveProperty("disabled", true);
+    expect(inside(send(), "Change")).toBeUndefined();
+    await slow.done({ url: url(2), pagePassword: "aaaa-0002" });
+    await settle();
+    expect(shown()).toEqual([url(2), "aaaa-0002"]);
+    expect(inside(send(), "New link")).toHaveProperty("disabled", false);
+  });
+
+  it("keeps the link and hides the password while only the password changes", async () => {
+    await start();
+    await openSend();
+    const slow = later();
+    updateUser.mockReturnValueOnce(slow.promise);
+    await click(inside(send(), "Change"));
+    await click(asked("Change"));
+    await settle();
+    expect(shown()).toEqual([url(1), "…"]);
+    expect(text()).not.toContain("aaaa-0001");
+    expect(await copied(inside(send(), "Copy to send"))).toEqual([]);
+    now = { ...now, pw: "dddd-0004" };
+    await slow.done({ user: { pageOpen: false } });
+    await settle();
+    expect(shown()).toEqual([url(1), "dddd-0004"]);
+  });
+
+  it("keeps no link in memory once everything is closed, also when the answer comes after that", async () => {
     await start();
     await openSend();
     const slow = later();
     getSubscriptionLink.mockReturnValueOnce(slow.promise);
     await replace();
     await closeSend();
-    await openSend();
-    await replace();
-    expect(getSubscriptionLink).toHaveBeenCalledTimes(1);
-    await slow.done({ url: url(1), pagePassword: "late-0001" });
+    await click(inside(done(), "Done"));
     await settle();
-    expect(getSubscriptionLink).toHaveBeenCalledTimes(2);
-    expect(shown()).toEqual([url(2), "aaaa-0002"]);
+    await slow.done({ url: url(2), pagePassword: "aaaa-0002" });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1200))));
+    expect(client.getQueryCache().findAll({ queryKey: ["users", "link"] })).toEqual([]);
+    expect(JSON.stringify(client.getMutationCache().getAll().map((m) => m.state.data ?? null), (_, v) => (typeof v === "bigint" ? Number(v) : v))).not.toContain("link-");
   });
 
   it("takes the old link off when the replacement fails, and shows what the panel has now", async () => {
@@ -429,6 +475,24 @@ describe("the done screen after a change in the send window", () => {
     await click(asked("Change"));
     await settle();
     expect(shown()).toEqual([url(1), "cccc-0003"]);
+    expect(text()).not.toContain("Page password changed");
+    expect(send()?.textContent).not.toContain("The old one no longer works");
+  });
+
+  it("reads the password again also when the person could not be read after the failure", async () => {
+    await start();
+    await openSend();
+    getUser.mockRejectedValue(new ConnectError("gone", Code.Unavailable));
+    updateUser.mockImplementationOnce(async () => {
+      now = { ...now, pw: "cccc-0003" };
+      throw new ConnectError("gone", Code.Unavailable);
+    });
+    await click(inside(send(), "Change"));
+    await click(asked("Change"));
+    await settle();
+    expect(shown()).toEqual([url(1), "cccc-0003"]);
+    expect(text()).not.toContain("Page password changed");
+    expect(send()?.textContent).not.toContain("The old one no longer works");
   });
 
   it("knows the password is removed even when the link could not be read after it", async () => {
@@ -444,22 +508,28 @@ describe("the done screen after a change in the send window", () => {
     expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
   });
 
-  it("changes the password only after a replacement under way has answered", async () => {
+  it("tells a removed password from the setting that is off when the answer to the removal is lost, and the same for bringing it back", async () => {
     await start();
     await openSend();
-    const slow = later();
-    getSubscriptionLink.mockReturnValueOnce(slow.promise);
-    await replace();
+    const lost = (open: boolean) =>
+      updateUser.mockImplementationOnce(async () => {
+        now = { ...now, open, pw: "eeee-0005" };
+        throw new ConnectError("gone", Code.Unavailable);
+      });
+    lost(true);
+    await click(inside(send(), "Remove"));
+    await click(asked("Remove"));
+    await settle();
+    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
     await closeSend();
     await openSend();
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
+    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
+    lost(false);
+    await click(inside(send(), "Bring the password back"));
     await settle();
-    expect(updateUser).not.toHaveBeenCalled();
-    await slow.done(answer());
-    await settle();
-    expect(updateUser).toHaveBeenCalledTimes(1);
-    expect(shown()).toEqual([url(1), "aaaa-0001x"]);
+    expect(shown()).toEqual([url(1), "eeee-0005"]);
+    expect(send()?.textContent).not.toContain("not set, anyone");
+    expect(inside(send(), "Change")).toBeDefined();
   });
 
   it("does not go on saying “Link replaced” after a replacement that failed", async () => {

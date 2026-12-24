@@ -279,6 +279,24 @@ describe("the page password in the window", () => {
     expect(button("Change")).toBeDefined();
   });
 
+  it("closed, it is off the page: the link is not kept and not read again", async () => {
+    getSubscriptionLink.mockResolvedValue(link("old1-old2"));
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const show = (target: LinkTarget | null) => act(async () => root!.render(<QueryClientProvider client={qc}><LinkModal target={target} onClose={() => {}} /></QueryClientProvider>));
+    await show({ id: "usr_1", name: "carol", happ: true, amnezia: false });
+    await settle();
+    expect(qc.getQueryCache().findAll({ queryKey: ["users", "link"] })).toHaveLength(1);
+    await show(null);
+    await settle();
+    expect(qc.getQueryCache().findAll({ queryKey: ["users", "link"] })).toEqual([]);
+    await show({ id: "usr_1", name: "carol", happ: true, amnezia: false });
+    await settle();
+    expect(text()).toContain("old1-old2");
+  });
+
   it("a new link keeps a removed password removed", async () => {
     getSubscriptionLink.mockImplementation(async (req: { rotate?: boolean }) => (req.rotate ? { url: `${url}2`, pagePassword: "" } : { url, pagePassword: "" }));
     await mount({ target: { pageOpen: true } });
