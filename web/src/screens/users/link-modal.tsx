@@ -1,5 +1,5 @@
 import { ConnectError } from "@connectrpc/connect";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
@@ -99,6 +99,7 @@ export function LinkModal({ target, initialUrl, initialPassword, onClose }: { ta
 function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
   const t = useTx();
   const toast = useToast();
+  const qc = useQueryClient();
   const apps = useLinkAppNames();
   const [rotated, setRotated] = useState<{ url: string; password: string } | null>(null);
   const [ask, setAsk] = useState(false);
@@ -122,11 +123,15 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose }: { op
       const r = await users.getSubscriptionLink({ userId: target.id, rotate: true });
       return { url: r.url, password: r.pagePassword };
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       setRotated(r);
       setPwText(undefined); // the new link has its own password (and the person's removed state stays as it was)
       setAsk(false);
       setReplaced(true);
+      // the page behind has the link too, and the one through a mirror; a reading begun before the change must not bring the old one back
+      const queryKey = ["users", "link", target.id];
+      await qc.cancelQueries({ queryKey });
+      if (qc.getQueryState(queryKey)) qc.setQueryData(queryKey, r);
     },
     onError: (e) => toast.error(errorText(e, t)),
   });

@@ -12,7 +12,7 @@ import { useLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
 import { applyScene, SceneKeep } from "./dev-kit-scene";
 import { alertsQuery, checksQuery, doctorQuery } from "@/lib/health";
-import { nodeQuery, nodesQuery, overviewQuery } from "@/lib/queries";
+import { mirrorsQuery, nodeQuery, nodesQuery, overviewQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
 import { meQuery } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
@@ -20,6 +20,7 @@ import { seeded } from "./dev-kit-overview";
 import { cardKindOf, cardKinds, cards, installUpdateNode, readiness, type CardKind } from "./dev-kit-resolver-data";
 import { nowKindOf, nowKinds, nowRoundOf, ruChecksOf, ruKindOf, ruKinds, type NowKind, type RuKind } from "./dev-kit-node-ru";
 import { seedWays, waysFrames, waysSceneOf } from "./dev-kit-node-ways";
+import { runningMirrors } from "./dev-kit-mirrors";
 import { Shot } from "./dev-kit-redesign";
 import { ShellLayout } from "./shell";
 import { NodeDetail } from "./node";
@@ -506,6 +507,8 @@ export function NodePageFrame() {
     const made = nodePageData(state, { long: params.get("long") === "1", wg: params.get("wg") === "1", os: os === "ok" || os === "upd" || os === "boot" ? os : undefined, dbg: dbg === "rec" || dbg === "done" ? dbg : undefined, wp: kind, rc, ru: ruKindOf(params.get("ru")), cn: nowKindOf(params.get("cn")) });
     // "Check now": the round is scheduled, and the cells do not change (the card keeps looking until the panel gives up waiting)
     (health as unknown as Record<string, unknown>).runChecksNow = async () => ({ scheduled: 3, skipped: 0, countryNow: params.get("cn") === "early" ? nowRoundOf("early", Math.floor(Date.now() / 1000))[0] : nowRoundOf("running", Math.floor(Date.now() / 1000))[0] });
+    // mr=1: the node is a subscription mirror
+    made.qc.setQueryData(mirrorsQuery.queryKey, runningMirrors(params.get("mr") === "1" ? 1 : 0));
     // the Ways in tab: the scene's relays, checks and ports (w=1 and the switches of dev-kit-node-ways.tsx)
     if (params.get("w")) made.data = seedWays(made.qc, made.data as never, waysSceneOf(params), (made.data.node as { status: NodeStatus }).status) as never;
     // no WARP yet: the registration the scene plays takes nine seconds (four steps), then the account is there

@@ -23,6 +23,7 @@ const renameDevice = vi.fn();
 const getUserConnection = vi.fn();
 const deleteUsers = vi.fn();
 const getSubscriptionLink = vi.fn();
+const listSubscriptionMirrors = vi.fn();
 const extendUsers = vi.fn();
 const resetUserTraffic = vi.fn();
 const createGroup = vi.fn();
@@ -50,6 +51,7 @@ vi.mock("@/components/step-up", async (orig) => {
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   health: { listAlerts: (...a: unknown[]) => listAlerts(...a) },
+  subMirror: { listSubscriptionMirrors: () => Promise.resolve(listSubscriptionMirrors() ?? { mirrors: [], max: 8 }) },
   users: {
     getUser: (...a: unknown[]) => getUser(...a),
     updateUser: (...a: unknown[]) => updateUser(...a),
@@ -119,7 +121,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [getUser, updateUser, setUsersEnabled, getUserDnsChoices, resetUserDnsChoices, me, listAlerts, revokeDevice, unblockDevice, renameDevice, getUserConnection, deleteUsers, getSubscriptionLink, extendUsers, resetUserTraffic, createGroup, navigate]) m.mockReset();
+  for (const m of [getUser, updateUser, setUsersEnabled, getUserDnsChoices, resetUserDnsChoices, me, listAlerts, revokeDevice, unblockDevice, renameDevice, getUserConnection, deleteUsers, getSubscriptionLink, listSubscriptionMirrors, extendUsers, resetUserTraffic, createGroup, navigate]) m.mockReset();
   subsMode.v = LinkDeviceLimit.ENFORCE;
   stepUp.cancel = false;
   panelApp.enabled = true;
@@ -1071,6 +1073,99 @@ describe("the tabs and the head of the page", () => {
     await click(button("Never"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", expiresUnix: 0n });
+  });
+
+  describe("the link through a mirror", () => {
+    const runs = { reportedUnix: 5, error: "", certPublic: true, certError: "", lastSyncUnix: 5, synced: true };
+    const mirror = (n: number, status: object = {}, more: object = {}) => ({
+      nodeId: `nod_m${n}`, nodeName: `m${n}`, name: `m${n}.example.net`, url: `https://m${n}.example.net/k7q2/`, nodeOnline: true, agentSupported: true, status: { ...runs, ...status }, ...more,
+    });
+    const token = "alice-7f3k9q";
+    const open = async (mirrors: object[], role = 1, url = `https://sub.example.com/k7q2/${token}`) => { // the path is the panel's, the same at a mirror
+      getSubscriptionLink.mockResolvedValue({ url, pagePassword: "" });
+      listSubscriptionMirrors.mockReturnValue({ mirrors, max: 8 });
+      await mount(role);
+    };
+    const codes = () => [...document.querySelectorAll(".up-code code")].map((c) => c.textContent);
+
+    it("is the mirror's address and the person's token, and is copied whole", async () => {
+      const write = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+      await open([mirror(1)]);
+      expect(codes()).toEqual([`https://sub.example.com/k7q2/${token}`, `https://m1.example.net/k7q2/${token}`]);
+      expect(text()).toContain("Link through the mirror");
+      expect(document.querySelector(".up-mr [role=radio]")).toBeNull(); // one mirror: nothing to choose
+      await click(document.querySelector(".up-mr .up-code button"));
+      expect(write).toHaveBeenCalledWith(`https://m1.example.net/k7q2/${token}`);
+    });
+
+    it("offers a choice of the mirrors that run and leaves out the others", async () => {
+      await open([mirror(1, { error: "front_down" }), mirror(2), mirror(3, { certPublic: false }), mirror(4), mirror(5, {}, { nodeOnline: false }), mirror(6, {}, { url: "" })]);
+      const chips = [...document.querySelectorAll(".up-mr [role=radio]")];
+      expect(chips.map((c) => c.textContent)).toEqual(["m2.example.net", "m4.example.net"]);
+      expect(codes()[1]).toBe(`https://m2.example.net/k7q2/${token}`);
+      await click(chips[1]);
+      expect(codes()[1]).toBe(`https://m4.example.net/k7q2/${token}`);
+    });
+
+    it("keeps the choice when the list is read again, and falls on one that runs when the chosen one is gone", async () => {
+      const poll = async (mirrors: object[]) => {
+        listSubscriptionMirrors.mockReturnValue({ mirrors, max: 8 });
+        await act(async () => void (await client.invalidateQueries({ queryKey: ["submirrors"] })));
+        await settle();
+      };
+      await open([mirror(1), mirror(2)]);
+      await click(document.querySelectorAll(".up-mr [role=radio]")[1]);
+      await poll([mirror(3), mirror(1), mirror(2)]);
+      expect(codes()[1]).toBe(`https://m2.example.net/k7q2/${token}`);
+      await poll([mirror(3), mirror(1), mirror(2, { error: "front_down" })]);
+      expect(codes()[1]).toBe(`https://m3.example.net/k7q2/${token}`);
+      await poll([mirror(1), mirror(2)]);
+      expect(codes()[1]).toBe(`https://m2.example.net/k7q2/${token}`); // it runs again
+      await poll([]);
+      expect(document.querySelector(".up-mr")).toBeNull();
+    });
+
+    it("has the new token as soon as the link is replaced in the send window", async () => {
+      await open([mirror(1)]);
+      await click(document.querySelector("[aria-label='Subscription link']"));
+      await settle();
+      let late: (v: object) => void = () => {};
+      getSubscriptionLink.mockReturnValueOnce(new Promise((r) => (late = r))); // read again before the change, answered after it
+      act(() => void client.invalidateQueries({ queryKey: ["users", "link"] }));
+      getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/k7q2/new-1", pagePassword: "fern-4409" });
+      await click(button("New link"));
+      await click(button("Replace"));
+      await settle();
+      late({ url: `https://sub.example.com/k7q2/${token}`, pagePassword: "old-1" });
+      await settle();
+      expect(codes().slice(0, 2)).toEqual(["https://sub.example.com/k7q2/new-1", "https://m1.example.net/k7q2/new-1"]);
+      expect(client.getQueryData(["users", "link", "usr_1"])).toMatchObject({ password: "fern-4409" });
+    });
+
+    it("waits for the person's link: no address without a token", async () => {
+      getSubscriptionLink.mockReturnValue(new Promise(() => {}));
+      listSubscriptionMirrors.mockReturnValue({ mirrors: [mirror(1)], max: 8 });
+      await mount();
+      expect(document.querySelector(".up-mr")).toBeNull();
+    });
+
+    it.each(["https://sub.example.com", "https://host.example.com/deep/path", "https://panel.example.com/k7q2vx9m"])("takes the token of a link under %s", async (base) => {
+      await open([mirror(1)], 1, `${base}/${token}`);
+      expect(codes()[1]).toBe(`https://m1.example.net/k7q2/${token}`);
+    });
+
+    it("is not there when no mirror runs, and nobody but the owner asks for the mirrors", async () => {
+      await open([mirror(1, { synced: false })]);
+      expect(document.querySelector(".up-mr")).toBeNull();
+      act(() => root?.unmount());
+      host?.remove();
+      listSubscriptionMirrors.mockClear();
+      await open([mirror(1)], 2);
+      expect(codes()).toEqual([`https://sub.example.com/k7q2/${token}`]); // a helper sees the usual link
+      expect(document.querySelector(".up-mr")).toBeNull();
+      expect(listSubscriptionMirrors).not.toHaveBeenCalled();
+    });
   });
 
   it("shows the link and its password on the Overview, copies the link, and changes the password only after the question in the block", async () => {

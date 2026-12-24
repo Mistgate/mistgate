@@ -367,6 +367,20 @@ a.up-gtag:hover {
   line-height: 16px;
   color: var(--muted);
 }
+/* the same link through a mirror */
+.up-mr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block: 4px 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--up-hair);
+}
+.up-mr > b {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
 .up-empty {
   margin: 0;
   padding: 4px 24px 20px;
