@@ -1,4 +1,4 @@
-import { queryOptions, useIsMutating, useQuery, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useIsMutating, useQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import { users } from "@/lib/api";
 
 /** The subscription link of a person and the password of their page. */
@@ -8,7 +8,7 @@ const linkKey = (userId: string) => ["users", "link", userId];
 
 /**
  * The link of a person: one query for every screen, never kept after the screens are gone (it is a secret).
- * `known` is what the panel has just answered (a new person): the value to start with, and nothing is asked until something changes.
+ * `known` is what the panel has just answered (a new person): the value to start with, and nothing is asked while it holds.
  */
 const linkQuery = (userId: string, known?: SubLink) =>
   queryOptions({
@@ -19,11 +19,14 @@ const linkQuery = (userId: string, known?: SubLink) =>
     },
     gcTime: 0,
     staleTime: 0,
-    ...(known && { initialData: known, refetchOnMount: false }),
+    ...(known && { initialData: known, refetchOnMount: (q: Query<SubLink>) => !q.state.data?.url }),
   });
 
 /** The key of a change of the link or of the password alone: while one is under way no screen shows what it is about to replace. */
 export const linkChange = (userId: string, what: "link" | "password") => ["users", "link", userId, what];
+
+/** The changes of one person's link and password go one after another: a question left open on another screen may be answered meanwhile. */
+export const linkScope = (userId: string) => ({ id: `link:${userId}` });
 
 /** How long an answer with the link stays in memory after its screen is gone (0 would make a request under way spin). */
 export const secretGc = 1000;

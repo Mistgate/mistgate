@@ -16,8 +16,8 @@ import { cx } from "@/lib/cx";
 import { errorCode, errorText } from "@/lib/errors";
 import { settingsQuery, useLinkAppNames } from "@/screens/subscriptions/queries";
 import type { UserN } from "./model";
-import { PagePasswordBlock, type PwNow } from "./page-password";
-import { linkChange, putLink, secretGc, usePersonLink } from "./sub-link";
+import { PagePasswordBlock } from "./page-password";
+import { linkChange, linkScope, putLink, secretGc, usePersonLink } from "./sub-link";
 import { G, P } from "./user-bits";
 import { QueryError } from "@/components/ui/query-error";
 import { plainText } from "@/i18n";
@@ -79,10 +79,9 @@ const glyph = (d: string) => <G d={d} size={16} stroke={1.5} />;
  * in the block), the primary button copies a ready-to-paste message (the link, and the page password when the person has one; Share where
  * the browser has it), and "New link" (asks first, in the window) replaces the pair.
  * `initialUrl` and `initialPassword` are passed right after creating a user (the create call already returned them) and only start the
- * query of the link; otherwise both are fetched when the window opens. `onPageOpen` tells the state of the password after an action, for
- * a page that does not read the person again.
+ * query of the link; otherwise both are fetched when the window opens.
  */
-export function LinkModal({ target, initialUrl, initialPassword, onPageOpen, onClose }: { target: LinkTarget | null; initialUrl?: string; initialPassword?: string; onPageOpen?: (open: boolean) => void; onClose: () => void }) {
+export function LinkModal({ target, initialUrl, initialPassword, onClose }: { target: LinkTarget | null; initialUrl?: string; initialPassword?: string; onClose: () => void }) {
   // the window is built anew for every opening (its state, the new link and "Copied", starts fresh); the last target is kept so the
   // title does not go blank during the closing animation, then the window is gone, and the link with it
   const [last, setLast] = useState(target);
@@ -95,22 +94,21 @@ export function LinkModal({ target, initialUrl, initialPassword, onPageOpen, onC
   }
   const shown = target ?? last;
   if (!shown) return null;
-  return <LinkWindow key={`${opening}-${shown.id}`} open={target !== null} target={shown} initialUrl={initialUrl} initialPassword={initialPassword} onPageOpen={onPageOpen} onClose={onClose} onClosed={() => setLast(null)} />;
+  return <LinkWindow key={`${opening}-${shown.id}`} open={target !== null} target={shown} initialUrl={initialUrl} initialPassword={initialPassword} onClose={onClose} onClosed={() => setLast(null)} />;
 }
 
-function LinkWindow({ open, target, initialUrl, initialPassword, onPageOpen, onClose, onClosed }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onPageOpen?: (open: boolean) => void; onClose: () => void; onClosed: () => void }) {
+function LinkWindow({ open, target, initialUrl, initialPassword, onClose, onClosed }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void; onClosed: () => void }) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
   const apps = useLinkAppNames();
   const [ask, setAsk] = useState(false);
   const [replaced, setReplaced] = useState(false);
-  // the password was removed or brought back in this window: the state that gave
-  const [pwOpen, setPwOpen] = useState<boolean | undefined>(undefined);
 
   const { url, password, hasPassword, ready, error, refetch } = usePersonLink(target.id, { known: initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined });
   const rotate = useMutation({
     mutationKey: linkChange(target.id, "link"),
+    scope: linkScope(target.id),
     gcTime: secretGc,
     mutationFn: async () => {
       const r = await users.getSubscriptionLink({ userId: target.id, rotate: true });
@@ -127,15 +125,8 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onPageOpen, onC
       return putLink(qc, target.id);
     },
   });
-  // no password when the instance does not ask for one (the setting is off) or the person's was removed: then there is nothing to show
-  const pageOpen = pwOpen ?? target.pageOpen ?? false;
-  const passwordDone = (r: PwNow) => {
-    setPwOpen(r.open);
-    onPageOpen?.(r.open);
-    setReplaced(false);
-  };
 
-  // what the friend gets: both lines when there is a page password, else the bare link
+  // what the friend gets: both lines when there is a page password, else the bare link (the setting is off, or the person's was removed)
   const message = !ready ? "" : password ? t("users.shareText", { url, password }) : url;
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   async function share() {
@@ -198,7 +189,8 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onPageOpen, onC
           <Row icon={D.link} label={t("users.linkQr")} action={<CopyButton iconOnly variant="outline" size="md" label={t("users.copyUrl")} value={url} />}>
             <MiddleText text={url} />
           </Row>
-          <PagePasswordBlock userId={target.id} open={pageOpen} password={password} ready={ready} onDone={passwordDone} stacked revealed className="bg-canvas" />
+          {/* opened while the password is being removed: `target` does not know it yet, the link still has the old one */}
+          <PagePasswordBlock userId={target.id} open={target.pageOpen || hasPassword} password={password} ready={ready} onDone={() => setReplaced(false)} stacked revealed className="bg-canvas" />
           <Nothing target={target} />
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <CopyButton variant="primary" size="lg" full label={t("users.copyShare")} value={message} />

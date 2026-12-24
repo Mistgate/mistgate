@@ -642,8 +642,8 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
   const t = useTx();
   const { user } = created;
   // the answer to "Create" only starts it: the send window may replace the link or change its password
-  const { url, password, hasPassword, error } = usePersonLink(user.id, { known: { url: created.url, password: created.password } });
-  const [pageOpen, setPageOpen] = useState(user.pageOpen);
+  const { url, password, hasPassword, ready, error } = usePersonLink(user.id, { known: { url: created.url, password: created.password } });
+  const pageOpen = !!created.password && ready && !password; // removed in the send window: the person came with one
   const groupList = useQuery(groupsQuery);
   const target = linkTargetOf({ ...user, pageOpen }, reachOf(user, groupList.data ?? []));
   const nothing = !target.access.happ && !target.access.amnezia;
@@ -691,7 +691,7 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
           </div>
         ))}
       </dl>
-      <LinkModal target={qr ? target : null} initialUrl={created.url} initialPassword={created.password} onPageOpen={setPageOpen} onClose={() => onQr(false)} />
+      <LinkModal target={qr ? target : null} initialUrl={created.url} initialPassword={created.password} onClose={() => onQr(false)} />
     </div>
   );
 }

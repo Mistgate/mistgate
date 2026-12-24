@@ -15,14 +15,13 @@ const listProfiles = vi.fn();
 const createUser = vi.fn();
 const getSubscriptionLink = vi.fn();
 const updateUser = vi.fn();
-const getUser = vi.fn();
 let client: QueryClient;
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   groups: { listGroups: (...a: unknown[]) => listGroups(...a), createGroup: vi.fn(), updateGroup: vi.fn() },
   profiles: { listProfiles: (...a: unknown[]) => listProfiles(...a), listProtocols: () => Promise.resolve({ protocols: [{ id: "hysteria2", apps: [App.HAPP] }, { id: "awg", apps: [App.AMNEZIA] }] }) },
   nodes: { listNodes: () => Promise.resolve({ nodes: [] }) },
-  users: { createUser: (...a: unknown[]) => createUser(...a), getSubscriptionLink: (...a: unknown[]) => getSubscriptionLink(...a), updateUser: (...a: unknown[]) => updateUser(...a), getUser: (...a: unknown[]) => getUser(...a) },
+  users: { createUser: (...a: unknown[]) => createUser(...a), getSubscriptionLink: (...a: unknown[]) => getSubscriptionLink(...a), updateUser: (...a: unknown[]) => updateUser(...a) },
   dns: { listDnsPresets: () => Promise.resolve({ presets: [], providers: [], clientSupport: [] }) },
   subscriptions: { getSubscriptionSettings: () => Promise.resolve({ settings: { apps: [{ kind: App.HAPP, name: "Happ" }] }, effectiveTitle: "" }) },
 }));
@@ -44,7 +43,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [listGroups, listProfiles, createUser, getSubscriptionLink, updateUser, getUser]) m.mockReset();
+  for (const m of [listGroups, listProfiles, createUser, getSubscriptionLink, updateUser]) m.mockReset();
 });
 
 const group = (over: Record<string, unknown> = {}) =>
@@ -300,7 +299,6 @@ describe("the done screen after a change in the send window", () => {
       now = { ...now, pw: `${now.pw}x`, open: req.pagePasswordAction === PagePasswordAction.REMOVE };
       return { user: { pageOpen: now.open } };
     });
-    getUser.mockImplementation(async () => ({ user: { pageOpen: now.open } }));
     createUser.mockResolvedValue({
       user: { id: "usr_new", name: "carol", accessHapp: true, apps: { happ: true }, usedBytes: 0n, quotaBytes: 0n, nextResetUnix: 0n, expiresUnix: 0n, lastSeenUnix: 0n, speedLimitBps: 0n, deviceSpeedLimitBps: 0n, createdUnix: 0n },
       subscriptionUrl: url(1),
@@ -394,6 +392,9 @@ describe("the done screen after a change in the send window", () => {
   it("keeps no link in memory once everything is closed, also when the answer comes after that", async () => {
     await start();
     await openSend();
+    await click(inside(send(), "Change"));
+    await click(asked("Change"));
+    await settle();
     const slow = later();
     getSubscriptionLink.mockReturnValueOnce(slow.promise);
     await replace();
@@ -479,20 +480,22 @@ describe("the done screen after a change in the send window", () => {
     expect(send()?.textContent).not.toContain("The old one no longer works");
   });
 
-  it("reads the password again also when the person could not be read after the failure", async () => {
+  it("knows the password is removed when its answer was lost and the panel could be read only later", async () => {
     await start();
     await openSend();
-    getUser.mockRejectedValue(new ConnectError("gone", Code.Unavailable));
     updateUser.mockImplementationOnce(async () => {
-      now = { ...now, pw: "cccc-0003" };
+      now = { ...now, open: true };
       throw new ConnectError("gone", Code.Unavailable);
     });
-    await click(inside(send(), "Change"));
-    await click(asked("Change"));
+    getSubscriptionLink.mockRejectedValueOnce(new ConnectError("gone", Code.Unavailable));
+    await click(inside(send(), "Remove"));
+    await click(asked("Remove"));
     await settle();
-    expect(shown()).toEqual([url(1), "cccc-0003"]);
-    expect(text()).not.toContain("Page password changed");
-    expect(send()?.textContent).not.toContain("The old one no longer works");
+    await closeSend();
+    await openSend(); // read again
+    await settle();
+    expect(shown()).toEqual([url(1)]);
+    expect(send()?.textContent).toContain("not set, anyone with the link can open the page");
   });
 
   it("knows the password is removed even when the link could not be read after it", async () => {
@@ -502,6 +505,7 @@ describe("the done screen after a change in the send window", () => {
     await click(inside(send(), "Remove"));
     await click(asked("Remove"));
     await settle();
+    expect(text()).toContain("Page password removed"); // made, only the reading failed
     expect(shown()).toEqual([url(1)]);
     await closeSend();
     await openSend();
