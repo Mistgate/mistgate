@@ -225,6 +225,11 @@ message ResolverReadiness {
   uint32 nodes_block_ready = 3;
   // Of all, those with the resolver switched on (Node.node_resolver_enabled).
   uint32 nodes_on = 4;
+  // The resolver's addresses inside the VPN, for a person who types the DNS server by hand: without and with ad blocking. The
+  // same two on every node, and sent whatever the counts say. A preset with node_resolver hands out block_address when it has
+  // block_ads, else address. A panel without blocking (the Cloudflare edition) sends both: there the second blocks nothing.
+  string address = 5;
+  string block_address = 6;
 }
 
 message ListDnsPresetsRequest {}

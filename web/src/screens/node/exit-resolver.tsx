@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
 import { buttonClass } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { NodeResolverMode, NodeResolverState, type GetNodeResponse } from "@/gen/mistgate/admin/v1/node_pb";
@@ -8,7 +9,7 @@ import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
-import { NODE_PRESET, queryShare, resolverStateNow, resolverTone, resolverWhy, type ResolverTone } from "@/lib/resolver";
+import { ADDRESSES, answersNow, NODE_PRESET, queryShare, resolverStateNow, resolverTone, resolverWhy, type ResolverTone } from "@/lib/resolver";
 import { useNow } from "@/lib/time";
 import { useIsOwner } from "@/lib/updates";
 import { BlockingLink, Filled, PresetsLink, serverPath, slidersPath, syncPath, warnPath } from "@/screens/dns/resolver-parts";
@@ -28,7 +29,8 @@ export function ResolverCard({ node }: { node: NonNullable<Plain<GetNodeResponse
   const fmt = useFmt();
   const now = useNow();
   const owner = useIsOwner();
-  const preset = useQuery(dnsPresetsQuery).data?.presets.find((p) => p.id === NODE_PRESET);
+  const dns = useQuery(dnsPresetsQuery).data;
+  const preset = dns?.presets.find((p) => p.id === NODE_PRESET);
   const sw = useResolverSwitch({ id: node.id, name: node.name, countryCode: node.countryCode, enabled: node.nodeResolverEnabled });
   const { on } = sw;
   const state = resolverStateNow(node.resolver, on);
@@ -36,6 +38,7 @@ export function ResolverCard({ node }: { node: NonNullable<Plain<GetNodeResponse
   const tone = resolverTone(state);
   const old = r ? state === S.AGENT_OLD : !node.nodeResolverSupported;
   const counted = state === S.OK || state === S.FALLBACK;
+  const address = answersNow(node.resolver, on) && dns?.resolverReadiness?.address;
   const day = counted ? r?.day : undefined;
   // the preset is there and nobody was given this node's address in any way
   const unused = counted && preset?.userCount === 0 && !r?.addressGiven && !day?.queries;
@@ -100,6 +103,19 @@ export function ResolverCard({ node }: { node: NonNullable<Plain<GetNodeResponse
           <Glyph d={slidersPath} size={16} stroke={1.5} />
           <span>{t("rsv.ex.unused")}</span>
           <PresetsLink />
+        </p>
+      )}
+      {address && (
+        <p className="rsv-ad">
+          <span>
+            <Filled say={(hole) => t("rsv.adr.node", { address: hole })}>
+              <bdi className="rsv-m">{address}</bdi>
+            </Filled>
+          </span>
+          <CopyButton value={address} iconOnly label={t("common.labeled", { label: t("common.copy"), value: address })} />
+          <Link to="/dns" search={{ tab: "resolver" }} hash={ADDRESSES} className="rsv-lk">
+            {t("rsv.adr.more")}
+          </Link>
         </p>
       )}
       {state === S.OK && (

@@ -11,7 +11,7 @@ import { meQuery } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { seeded } from "./dev-kit-overview";
 import { Shot } from "./dev-kit-redesign";
-import { installFleet } from "./dev-kit-resolver-data";
+import { installFleet, readiness } from "./dev-kit-resolver-data";
 import { applyScene, SceneKeep } from "./dev-kit-scene";
 import { ResolverTab } from "./dns/resolver";
 import { ShellLayout } from "./shell";
@@ -36,8 +36,8 @@ export function ResolverScenePage() {
     const role = params.get("role");
     installFleet(params.get("state") ?? "part", params.get("refuse") === "1");
     const c = seeded("calm");
-    c.setQueryData(meQuery.queryKey, (d) => d && { ...d, admin: { ...d.admin!, role: role === "helper" ? Role.HELPER : role === "readonly" ? Role.READONLY : Role.OWNER } });
-    c.setQueryData(dnsPresetsQuery.queryKey, { presets: params.get("preset") === "0" ? [] : [{ id: "dns_builtin_node", name: "Mistgate resolver", userCount: 3 }], providers: [], clientSupport: [] } as never);
+    c.setQueryData(meQuery.queryKey, (d) => d && { ...d, admin: { ...d.admin!, role: role === "helper" ? Role.HELPER : role === "readonly" ? Role.READONLY : Role.OWNER }, ...(params.get("edge") === "1" && { edition: "edge", unavailable: ["node_blocking"] }) });
+    c.setQueryData(dnsPresetsQuery.queryKey, { presets: params.get("preset") === "0" ? [] : [{ id: "dns_builtin_node", name: "Mistgate resolver", userCount: 3 }], providers: [], clientSupport: [], resolverReadiness: readiness } as never);
     return c;
   });
   const names = strip[lang === "ru" ? "ru" : "en"];
@@ -75,6 +75,8 @@ export const frames: { id: string; q: string; title: string; w: number; h: numbe
   { id: "resolver-versions", q: "state=versions", title: "Different versions, one unknown", w: 1440, h: 1100 },
   { id: "resolver-fresh", q: "state=fresh", title: "Just switched on, no report yet; an old agent that runs the resolver", w: 1440, h: 1000 },
   { id: "resolver-many", q: "state=many", title: "Five nodes do not answer: three names and how many more", w: 1440, h: 1200 },
+  { id: "resolver-eight", q: "state=eight", title: "Eight nodes answer: the addresses to type by hand name three and how many more", w: 1440, h: 1500 },
+  { id: "resolver-edge", q: "state=part&edge=1", title: "The Cloudflare edition: only the address without ad blocking", w: 1440, h: 1300 },
   { id: "resolver-long", q: "state=long", title: "A long name, big numbers, a date instead of a time", w: 1440, h: 1000 },
   { id: "resolver-nopreset", q: "state=part&preset=0", title: "A panel without the built-in preset: nobody can get the address, so nothing is said about it", w: 1440, h: 800 },
   { id: "resolver-refuse", q: "state=part&refuse=1", title: "Every change is refused: a pressed switch goes back", w: 1440, h: 1200 },
