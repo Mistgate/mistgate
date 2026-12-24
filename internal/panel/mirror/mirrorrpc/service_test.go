@@ -173,6 +173,24 @@ func TestSetListRemove(t *testing.T) {
 	}
 }
 
+// Another owner renames the mirror while the names are checked: the journal has what this save changed, not what it had read before.
+func TestAuditNamesWhatTheSaveChanged(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.set("nod_a", "m1.example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	r.c.CheckDNS = func(ctx context.Context, n store.NodeRow, _ string) (bool, []string, []string, error) {
+		return true, nil, nil, r.st.SetSubMirror(ctx, n.ID, "m2.example.com", time.Now())
+	}
+	if _, err := r.set("nod_a", "m1.example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := r.st.ListAuditQuery(r.ctx, store.AuditQuery{Actions: []string{"mirror.set"}, Limit: 10})
+	if err != nil || len(rows) != 2 || !strings.Contains(rows[0].Params, `"was":"m2.example.com"`) {
+		t.Fatalf("audit = %+v, %v", rows, err)
+	}
+}
+
 // No token is told the address, whatever the policy lets it call.
 func TestURLIsForTheSignedInOwner(t *testing.T) {
 	r := newRig(t)

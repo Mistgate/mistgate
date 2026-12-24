@@ -30,7 +30,7 @@ export type MirrorFormDemo = { nodeId?: string; name?: string; check?: MirrorChe
 const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 
 const moment = () => Date.now();
-/** Sooner than a person reads what a window has just said: a double click, a held key. */
+/** Sooner than a person reads what a window has just said: a double click. */
 const justAfter = (at: number) => moment() - at < 500;
 
 /** The last line of a window, brought into view: on a phone the window is longer than the screen, and the buttons would hide it. */
@@ -70,6 +70,15 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
   const [busy, setBusy] = useState<"check" | "save" | null>(demo?.busy ?? null);
   const lock = useRef(false);
   const quiet = useRef(0);
+
+  // One button checks and then turns on, so a held Enter presses once: the key may begin to repeat only after the warnings are there.
+  useEffect(() => {
+    const held = (e: KeyboardEvent) => {
+      if (e.repeat && e.key === "Enter") e.preventDefault();
+    };
+    document.addEventListener("keydown", held, true);
+    return () => document.removeEventListener("keydown", held, true);
+  }, []);
 
   // a save that seemed lost has landed after all: the mirror is there, and a window left open would be about the next node
   const landed = !busy && !!asked && mirrors.some((m) => m.nodeId === asked && m.name === name);
@@ -139,7 +148,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    // One button checks and then turns on: a double click or a held Enter must not go on past the warnings it has just brought up.
+    // a double click on "Check" must not go on past the warnings it has just brought up
     if (lock.current || blocked || justAfter(quiet.current)) {
       quiet.current = moment();
       return;
