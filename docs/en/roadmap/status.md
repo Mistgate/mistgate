@@ -143,13 +143,15 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
         - "**A Keenetic router** has a card of its own among a person's devices. The client for Keenetic is still in trial and is not published."
     - title: Trial versions of the Windows app
       section: settings
-      release: "0.1.14"
+      release: "0.1.15"
       tag: Trial release
-      text: "Versions 0.1.13 and 0.1.14 of the Mistgate app are published as trial releases; the stable version is 0.1.12."
+      text: "Versions 0.1.13, 0.1.14 and 0.1.15 of the Mistgate app are published as trial releases; the stable version is 0.1.12."
       points:
         - "**0.1.13: against DNS spoofing.** **Bypass** ignores a forged \"no such site\"; when the system DNS cannot find the subscription or server address, the app asks over DoH and DNS over TCP; the network check shows spoofing and firewall rules that did not take. Not checked on a network that really spoofs DNS yet."
         - "**0.1.14.** The app refreshes the subscription before connecting; a Mist session holds up to 64 connections instead of 16 with a v0.2.4-dev.2 node and up to 256 with a v0.2.4-dev.3 node; with a stable v0.2.3 node it stays at 16; **Bypass** works better with Discord and QUIC; disconnecting from a silent Hysteria2 server no longer hangs."
-        - "**Known in 0.1.14.** After the subscription is extended, press Connect yourself: the app does not reconnect on its own yet; Discord voice is not fixed by this release; the **Bypass** changes are not checked on a network that blocks these services."
+        - "**0.1.15: the VPN comes back by itself.** After the subscription is renewed the app connects on its own, unless you had disconnected; the renew button and the plan cards open the subscription page; the admin can ask for diagnostics, and nothing goes out until you press **Send**."
+        - "**0.1.15: reliability.** Fast downloads no longer break off or get damaged; the service no longer crashes under a heavy UDP stream; when the kill switch has closed the network, the app says so, and one button brings the internet back."
+        - "**Known in 0.1.15.** If a download takes the whole processor, new connections can open more slowly than in 0.1.14; Discord voice is not fixed in **Bypass**; a real restart of the PC, and **Bypass** on a network that blocks these services, are not tested. The full list is in the [release notes](https://github.com/Mistgate/mistgate-client/releases/tag/v0.1.15)."
     - title: Mist in production
       section: profiles
       text: "New in v0.2.3 and experimental. Only the Mistgate app connects with it: give it to one or two people first and check that it works from their networks. See [Profiles](../guide/profiles.md)."
