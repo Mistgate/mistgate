@@ -642,10 +642,9 @@ function Done({ created, qr, onQr }: { created: Created; qr: boolean; onQr: (ope
   const t = useTx();
   const { user } = created;
   // the answer to "Create" only starts it: the send window may replace the link or change its password
-  const { url, password, hasPassword, ready, error } = usePersonLink(user.id, { known: { url: created.url, password: created.password } });
-  const pageOpen = !!created.password && ready && !password; // removed in the send window: the person came with one
+  const { url, password, hasPassword, error } = usePersonLink(user.id, { known: { url: created.url, password: created.password } });
   const groupList = useQuery(groupsQuery);
-  const target = linkTargetOf({ ...user, pageOpen }, reachOf(user, groupList.data ?? []));
+  const target = linkTargetOf(user, reachOf(user, groupList.data ?? []));
   const nothing = !target.access.happ && !target.access.amnezia;
   return (
     <div className="relative flex flex-col items-center gap-2 text-center">

@@ -175,13 +175,13 @@ function NowCard({ data, nodeName, onDevices, blocked }: { data: DetailN; nodeNa
 export function useSubLink(user: User) {
   const t = useTx();
   const readonly = useReadonly();
-  const { url, password, ready, error } = usePersonLink(user.id, { enabled: !readonly });
-  return { readonly, url, password, ready, error: error ? errorText(error, t) : "" };
+  const { url, password, removed, ready, error } = usePersonLink(user.id, { enabled: !readonly });
+  return { readonly, url, password, removed, ready, error: error ? errorText(error, t) : "" };
 }
 
 /** The page password (the board's .us-pw): see PagePasswordBlock. */
 export function PagePassword({ user, link }: { user: User; link: ReturnType<typeof useSubLink> }) {
-  return <PagePasswordBlock userId={user.id} open={user.pageOpen} password={link.password} ready={link.ready} readonly={link.readonly} stacked className="mt-1" />;
+  return <PagePasswordBlock userId={user.id} open={user.pageOpen || link.removed} password={link.password} ready={link.ready} readonly={link.readonly} stacked className="mt-1" />;
 }
 
 /**

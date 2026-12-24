@@ -105,7 +105,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose, onClos
   const [ask, setAsk] = useState(false);
   const [replaced, setReplaced] = useState(false);
 
-  const { url, password, hasPassword, ready, error, refetch } = usePersonLink(target.id, { known: initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined });
+  const { url, password, hasPassword, removed, ready, error, refetch } = usePersonLink(target.id, { known: initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined });
   const rotate = useMutation({
     mutationKey: linkChange(target.id, "link"),
     scope: linkScope(target.id),
@@ -189,8 +189,7 @@ function LinkWindow({ open, target, initialUrl, initialPassword, onClose, onClos
           <Row icon={D.link} label={t("users.linkQr")} action={<CopyButton iconOnly variant="outline" size="md" label={t("users.copyUrl")} value={url} />}>
             <MiddleText text={url} />
           </Row>
-          {/* opened while the password is being removed: `target` does not know it yet, the link still has the old one */}
-          <PagePasswordBlock userId={target.id} open={target.pageOpen || hasPassword} password={password} ready={ready} onDone={() => setReplaced(false)} stacked revealed className="bg-canvas" />
+          <PagePasswordBlock userId={target.id} open={target.pageOpen || removed} password={password} ready={ready} onDone={() => setReplaced(false)} stacked revealed className="bg-canvas" />
           <Nothing target={target} />
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <CopyButton variant="primary" size="lg" full label={t("users.copyShare")} value={message} />

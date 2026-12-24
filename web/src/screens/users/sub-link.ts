@@ -1,10 +1,19 @@
 import { queryOptions, useIsMutating, useQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import { users } from "@/lib/api";
 
-/** The subscription link of a person and the password of their page. */
-export type SubLink = { url: string; password: string };
+/**
+ * The subscription link of a person and the password of their page. `gone`: there was a password before its last change here and there is
+ * none now, so it was removed (the row of the person says that later, or not at all when the answer was lost). Without it "" may also mean
+ * that the panel asks nobody for a password.
+ */
+export type SubLink = { url: string; password: string; gone?: boolean };
 
-const linkKey = (userId: string) => ["users", "link", userId];
+export const linkKey = (userId: string) => ["users", "link", userId];
+
+const isGone = (qc: QueryClient, userId: string) => !!qc.getQueryData<SubLink>(linkKey(userId))?.gone;
+
+/** Asked before a change of the password: whether the person has one, or had one that was removed here. */
+export const hadPassword = (qc: QueryClient, userId: string) => !!qc.getQueryData<SubLink>(linkKey(userId))?.password || isGone(qc, userId);
 
 /**
  * The link of a person: one query for every screen, never kept after the screens are gone (it is a secret).
@@ -13,9 +22,9 @@ const linkKey = (userId: string) => ["users", "link", userId];
 const linkQuery = (userId: string, known?: SubLink) =>
   queryOptions({
     queryKey: linkKey(userId),
-    queryFn: async ({ signal }): Promise<SubLink> => {
+    queryFn: async ({ signal, client }): Promise<SubLink> => {
       const r = await users.getSubscriptionLink({ userId }, { signal });
-      return { url: r.url, password: r.pagePassword };
+      return { url: r.url, password: r.pagePassword, gone: !r.pagePassword && isGone(client, userId) };
     },
     gcTime: 0,
     staleTime: 0,
@@ -45,6 +54,7 @@ export function usePersonLink(userId: string, { known, ...opts }: { known?: SubL
     url: replacing ? "" : now.url,
     password: changing ? "" : now.password,
     hasPassword: !!now.password,
+    removed: !!now.gone,
     ready: !changing && !!now.url,
     error: !changing && !now.url ? q.error : null,
     refetch: q.refetch,
@@ -53,11 +63,11 @@ export function usePersonLink(userId: string, { known, ...opts }: { known?: SubL
 
 /**
  * Puts a new link on every screen that shows it; a reading begun before the change must not bring the old one back. Without a link (the
- * change failed, and the panel may have made it all the same) the old one is taken off the screens and read again.
+ * change failed, and the panel may have made it all the same) the old one is taken off the screens and read again. `gone`: see SubLink.
  */
-export async function putLink(qc: QueryClient, userId: string, link?: SubLink) {
+export async function putLink(qc: QueryClient, userId: string, link?: SubLink, gone = isGone(qc, userId)) {
   const queryKey = linkKey(userId);
   await qc.cancelQueries({ queryKey });
-  if (qc.getQueryState(queryKey)) qc.setQueryData<SubLink>(queryKey, link ?? { url: "", password: "" });
+  if (qc.getQueryState(queryKey)) qc.setQueryData<SubLink>(queryKey, { url: "", password: "", ...link, gone });
   if (!link) void qc.invalidateQueries({ queryKey });
 }

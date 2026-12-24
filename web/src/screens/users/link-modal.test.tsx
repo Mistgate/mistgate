@@ -279,6 +279,88 @@ describe("the page password in the window", () => {
     expect(button("Change")).toBeDefined();
   });
 
+  const pw = () => document.querySelector("[data-pw]")?.getAttribute("data-pw");
+  const focus = async () => {
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await settle();
+  };
+
+  it("removed, and the link could not be read after it: read later, it still says removed", async () => {
+    getSubscriptionLink.mockResolvedValue(link("old1-old2"));
+    updateUser.mockResolvedValue({ user: { id: "usr_1", pageOpen: true } });
+    await mount();
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    await click(button("Remove"));
+    await click(inAlert("Remove"));
+    await settle();
+    expect(document.querySelector("[data-pw]")).toBeNull(); // the error is there instead
+    getSubscriptionLink.mockResolvedValue(link(""));
+    await click(button("Try again"));
+    await settle();
+    expect(pw()).toBe("removed");
+    // bringing it back is refused: removed as before
+    updateUser.mockRejectedValueOnce(new Error("boom"));
+    await click(button("Bring the password back"));
+    await settle();
+    expect(pw()).toBe("removed");
+    // brought back, but the setting was switched off for everybody meanwhile: there is no password to give
+    await click(button("Bring the password back"));
+    await settle();
+    expect(pw()).toBe("off");
+  });
+
+  it("a password that is gone with no change here is the setting switched off for everybody", async () => {
+    getSubscriptionLink.mockResolvedValue(link("old1-old2"));
+    updateUser.mockResolvedValue({ user: { id: "usr_1", pageOpen: false } });
+    await mount();
+    await click(button("Change"));
+    await click(inAlert("Change"));
+    await settle();
+    expect(pw()).toBe("set");
+    getSubscriptionLink.mockResolvedValue(link(""));
+    await focus();
+    expect(pw()).toBe("off");
+  });
+
+  it("knows a removal also when the link was read before its answer came", async () => {
+    getSubscriptionLink.mockResolvedValue(link("old1-old2"));
+    await mount();
+    let answer: (v: unknown) => void = () => {};
+    updateUser.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await click(button("Remove"));
+    await click(inAlert("Remove"));
+    getSubscriptionLink.mockResolvedValue(link(""));
+    await focus();
+    await act(async () => answer({ user: { id: "usr_1", pageOpen: true } }));
+    await settle();
+    expect(pw()).toBe("removed");
+    await focus();
+    expect(pw()).toBe("removed");
+  });
+
+  it("a replacement confirmed while the password changes waits for it", async () => {
+    getSubscriptionLink.mockResolvedValue(link("old1-old2"));
+    await mount();
+    let answer: (v: unknown) => void = () => {};
+    updateUser.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await click(button("New link")); // asked, not answered
+    await click(button("Change"));
+    await click(inAlert("Change") ?? [...document.querySelectorAll("[data-pw] [role=alert] button")].find((b) => b.textContent === "Change"));
+    await settle();
+    expect(updateUser).toHaveBeenCalledTimes(1);
+    const before = getSubscriptionLink.mock.calls.length;
+    await click(button("Replace"));
+    await settle();
+    expect(getSubscriptionLink.mock.calls.length).toBe(before);
+    getSubscriptionLink.mockImplementation(async (req: { rotate?: boolean }) => (req.rotate ? { url: `${url}2`, pagePassword: "last-0009" } : link("mid-0008")));
+    await act(async () => answer({ user: { id: "usr_1", pageOpen: false } }));
+    await settle();
+    await settle();
+    expect(getSubscriptionLink).toHaveBeenCalledWith(expect.objectContaining({ rotate: true }));
+    expect(text()).toContain("last-0009");
+    expect(text()).not.toContain("mid-0008");
+  });
+
   it("closed, it is off the page: the link is not kept and not read again", async () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
     host = document.createElement("div");

@@ -1272,6 +1272,17 @@ describe("the tabs and the head of the page", () => {
     expect(document.querySelector("[data-shot=link-modal] [data-pw]")?.getAttribute("data-pw")).toBe("removed");
   });
 
+  it("a password removed by someone else does not stay on the card", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    expect(card().getAttribute("data-pw")).toBe("set");
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
+    getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen: true } });
+    await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+    await settle();
+    expect(card().getAttribute("data-pw")).toBe("removed");
+  });
+
   it("reads the person again when the change of the password failed: it may have been made", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     updateUser.mockRejectedValue(new Error("boom"));

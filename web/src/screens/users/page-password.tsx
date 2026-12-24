@@ -9,7 +9,7 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useTx } from "./t";
-import { linkChange, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
+import { hadPassword, linkChange, linkKey, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
 
 /** What can be done to the password of a person's page. */
@@ -30,20 +30,21 @@ export function usePagePasswordAction(userId: string) {
     mutationKey: linkChange(userId, "password"),
     scope: linkScope(userId),
     gcTime: secretGc,
+    onMutate: () => hadPassword(qc, userId),
     mutationFn: async (action: PwAction): Promise<{ action: PwAction; link?: SubLink }> => {
       await users.updateUser({ userId, pagePasswordAction: wire[action] });
       const l = await users.getSubscriptionLink({ userId }).catch(() => null);
       return { action, link: l ? { url: l.url, password: l.pagePassword } : undefined };
     },
     onSuccess: async (r) => {
-      await putLink(qc, userId, r.link);
+      await putLink(qc, userId, r.link, r.action === "remove");
       toast(t(r.action === "change" ? "ppw.doneChange" : r.action === "remove" ? "ppw.doneRemove" : "ppw.doneRestore"));
       void qc.invalidateQueries({ queryKey: ["users"] });
     },
-    onError: (e) => {
+    onError: (e, _action, had) => {
       toast.error(errorText(e, t));
       void qc.invalidateQueries({ queryKey: ["users"], predicate: (q) => q.queryKey[1] !== "link" });
-      return putLink(qc, userId);
+      return putLink(qc, userId, undefined, had);
     },
   });
 }
@@ -56,8 +57,7 @@ export function usePagePasswordAction(userId: string) {
  *  - the instance asks for none (the setting is off for every page): said so, with the way to the setting.
  * `open` is the person's own state (their password was removed); `password` is what the panel gives for their link ("" when the instance
  * asks for none or the password was removed); `ready` is false while it is being read or changed. `stacked` puts the buttons under the text (a
- * narrow card); `revealed` starts with the password shown. `open` may come later than the password (the person's row is read on its own), so
- * a password that was here and is gone is a removed one: the setting that is off for everybody never had one to show.
+ * narrow card); `revealed` starts with the password shown.
  */
 export function PagePasswordBlock({
   userId,
@@ -87,10 +87,14 @@ export function PagePasswordBlock({
   const [shown, setShown] = useState(!!revealed);
   const [ask, setAsk] = useState<"change" | "remove" | null>(null);
   const [fresh, setFresh] = useState<"change" | "restore" | null>(null);
-  const [on, setOn] = useState(false); // the instance asks for passwords: this person has, had or gave up one
-  if (!on && (open || password)) setOn(true);
-  const state = password ? "set" : on ? "removed" : "off";
+  const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
   const busy = run.isPending;
+  // removed by someone else: the row of the person is read all the time, the link is not
+  const qc = useQueryClient();
+  const stale = open && !!password;
+  useEffect(() => {
+    if (stale) void qc.invalidateQueries({ queryKey: linkKey(userId) });
+  }, [stale, qc, userId]);
 
   async function act(a: PwAction) {
     setAsk(null);
