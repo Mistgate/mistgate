@@ -990,6 +990,33 @@ describe("the site of a REALITY server on this node", () => {
     expect(saves()[0]).toMatchObject({ inboundId: "inb_v", portOverride: 8443, realityTargetOverride: "shop.example.com:443" });
   });
 
+  it("says what the port typed with the site brings, once and without a DNS record for a site of somebody else's", async () => {
+    await edit(vless);
+    updateInbound.mockImplementation((r: { portOverride?: number }) =>
+      Promise.resolve({
+        inbound: { port: 8443, tlsServerName: "shop.example.com", realityTarget: "shop.example.com:443" },
+        warnings: r.portOverride === 8443 ? [{ code: "tcp_port_shared", params: { node: "de1", port: "8443", profiles: "“vl” and “TT”", default: "TT" } }] : [],
+        freePort: 0,
+      }),
+    );
+    await type(field(), "shop.example.com:443");
+    await type(input("Port"), "8443");
+    await checked();
+    const notes = document.querySelectorAll("[role=dialog] [data-testid=share-notes]");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.textContent).toContain("TCP 8443 on de1 is shared by");
+    expect(notes[0]!.textContent).not.toContain("shop.example.com");
+  });
+
+  it("says why the profile's site cannot come back on a node without a domain: the name has no field here", async () => {
+    await edit({ ...vless, realityTarget: "shop.example.com:443", realityTargetOverride: "shop.example.com:443", tlsServerName: "shop.example.com" });
+    updateInbound.mockRejectedValue(refuse("reality_needs_domain: address=203.0.113.10&node=ip1"));
+    await type(field(), "");
+    await checked();
+    expect(document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")!.disabled).toBe(true);
+    expect(text()).toContain("203.0.113.10");
+  });
+
   it("leads to the card of neighbouring sites, which closes the window", async () => {
     await edit(vless);
     const scroll = vi.fn(function (this: Element) {

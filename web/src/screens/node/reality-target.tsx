@@ -10,7 +10,6 @@ import { useEdition } from "@/lib/edition";
 import { errorCode, errorVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
 import { isRoleCode, useSettled, withRoleReason, type InboundCheck } from "./inbound-check";
-import { ShareNotes } from "./share-fix";
 
 /**
  * The site a node shows strangers at a REALITY server instead of its profile's target (Inbound.reality_target_override): the check before
@@ -144,7 +143,6 @@ export function useRealityTargetEdit(inbound: Plain<Inbound>, leave: () => void)
           )}
         </div>
       ) : null}
-      <ShareNotes check={asInboundCheck(check)} node={{ name: inbound.nodeName, address: "" }} foreign />
     </>
   ) : null;
   return { field, active, own: own !== "", touched, blocked: check.state === "refused", save: touched ? value.trim() : undefined };

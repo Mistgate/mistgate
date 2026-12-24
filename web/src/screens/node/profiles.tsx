@@ -425,7 +425,8 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
   const lossy = refused?.code === "port_lossy" ? refused.vars : lossyRefusal(save.error);
   const fieldError = (codes: string[]) => (refused && codes.includes(refused.code) ? t(`err.${refused.code}`, refused.vars) : undefined);
   const portError = !portOk(port) ? t("node.profiles.portError") : fieldError(["port_taken", "port_in_hop", "hop_taken"]);
-  const sniError = fieldError(["sni_needs_domain", "sni_invalid", "acme_needs_domain", "reality_needs_domain", "mtproto_needs_domain"]);
+  // the field is not there for every server: without it the refusal is worded at the foot
+  const sniError = !named || isAwg || isDns ? undefined : fieldError(["sni_needs_domain", "sni_invalid", "acme_needs_domain", "reality_needs_domain", "mtproto_needs_domain"]);
   const effective = check.state === "ok" ? check.inbound : undefined;
   const dirty = changePublicPort !== undefined || touched.port || touched.sni || touched.enabled || target.touched;
   // a refusal no field above words (the Save button is off for it): a notice at the foot says why, so the button is never off in silence
@@ -534,7 +535,7 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
         </label>
         <WarpWarnings check={check} nodeId={nodeId} onLeave={onClose} />
         <DecoyNotice check={check} />
-        {!target.touched && <ShareNotes check={check} node={{ name: inbound.nodeName, address: nodeAddress }} />}
+        <ShareNotes check={check} node={{ name: inbound.nodeName, address: nodeAddress }} foreign={!!effective?.realityTarget && effective.realityTarget !== "self"} />
         {unexplained && (
           <Notice tone="danger" className="items-start">
             {t(`err.${unexplained.code}`, unexplained.vars)}
