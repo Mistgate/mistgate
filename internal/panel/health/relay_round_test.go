@@ -407,21 +407,71 @@ func TestPassingRelayRoundBacksOffAfterOneRetry(t *testing.T) {
 	e.fl.relayCheck = func(context.Context, string, ...string) (store.RelayCheck, error) {
 		return store.RelayCheck{}, context.DeadlineExceeded
 	}
-	run := func(after time.Duration, want int) {
+	run := func(after time.Duration, want int, retry bool) {
 		t.Helper()
 		e.clock.Advance(after)
 		res, ran := e.s.roundRelay(e.ctx, relayTargetID(id))
-		if !ran || res.Status != cOK || len(e.fl.relayCalls) != want {
-			t.Fatalf("ran=%v status=%v checks=%d, want %d", ran, res.Status, len(e.fl.relayCalls), want)
+		if !ran || res.Status != cOK || len(e.fl.relayCalls) != want || res.retryRelay != retry {
+			t.Fatalf("ran=%v status=%v checks=%d retry=%v, want %d %v", ran, res.Status, len(e.fl.relayCalls), res.retryRelay, want, retry)
 		}
 	}
-	run(0, 1)
-	run(e.s.cfg.FailedEvery-time.Second, 1)
-	run(time.Second, 2)
+	run(0, 1, true)
+	run(e.s.cfg.FailedEvery-time.Second, 1, true)
+	run(time.Second, 2, false)
 	e.s = New(e.st, e.v, e.s.reg, e.fl, e.s.cfg) // restarting the checker must not rearm the retry
-	run(relayAutoCheckInterval-time.Second, 2)
-	run(time.Second, 3)
-	run(e.s.cfg.FailedEvery, 3)
+	run(relayAutoCheckInterval-e.s.cfg.FailedEvery-time.Second, 2, false)
+	run(time.Second, 3, false)
+	run(e.s.cfg.FailedEvery, 3, false)
+}
+
+// The retry waits for the first passing client, so it may come late. The relay that fails again is diagnosed when it was due.
+func TestLateRelayRetryKeepsTheScheduledDiagnosis(t *testing.T) {
+	e, id := newPassingRelayMonitorEnv(t)
+	up := e.s.cfg.Dialers["hysteria2"]
+	down := Dialer(func(context.Context, Target, DialOptions) (Tunnel, error) {
+		return nil, errors.New("probe dial failed")
+	})
+	e.fl.relayCheck = func(context.Context, string, ...string) (store.RelayCheck, error) {
+		return store.RelayCheck{}, context.DeadlineExceeded
+	}
+	run := func(client Dialer, after time.Duration, want int) {
+		t.Helper()
+		e.clock.Advance(after)
+		e.s.cfg.Dialers["hysteria2"] = client
+		if _, ran := e.s.roundRelay(e.ctx, relayTargetID(id)); !ran || len(e.fl.relayCalls) != want {
+			t.Fatalf("ran=%v checks=%d, want %d", ran, len(e.fl.relayCalls), want)
+		}
+	}
+	run(down, 0, 1)
+	run(up, 20*time.Minute, 2)
+	run(down, time.Minute, 2)
+	run(down, relayAutoCheckInterval-21*time.Minute, 3)
+}
+
+// A reservation that was not stored lets no check run and spends nothing: the check stays owed.
+func TestFailedRelayReservationSpendsNothing(t *testing.T) {
+	e, id := newPassingRelayMonitorEnv(t)
+	e.fl.relayCheck = func(context.Context, string, ...string) (store.RelayCheck, error) {
+		return store.RelayCheck{}, context.DeadlineExceeded
+	}
+	// only the first write of a round fails, the one at its end is stored
+	e.exec(`CREATE TABLE refused (n INTEGER)`)
+	e.exec(`INSERT INTO refused VALUES (0)`)
+	e.exec(`CREATE TRIGGER refuse_once BEFORE UPDATE OF check_json ON relay WHEN (SELECT n FROM refused) = 0
+		BEGIN UPDATE refused SET n = 1; SELECT RAISE(FAIL, 'refused'); END`)
+	run := func(want int, retry bool) {
+		t.Helper()
+		res, ran := e.s.roundRelay(e.ctx, relayTargetID(id))
+		if !ran || len(e.fl.relayCalls) != want || res.retryRelay != retry {
+			t.Fatalf("ran=%v checks=%d retry=%v, want %d %v", ran, len(e.fl.relayCalls), res.retryRelay, want, retry)
+		}
+		e.clock.Advance(e.s.cfg.FailedEvery)
+	}
+	run(0, true) // the first diagnosis
+	run(1, true)
+	e.exec(`UPDATE refused SET n = 0`)
+	run(1, true) // its retry
+	run(2, false)
 }
 
 func TestPassingRelayRoundRenewsChangedExitOnce(t *testing.T) {

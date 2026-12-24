@@ -107,7 +107,7 @@ func (s *Service) roundRelay(ctx context.Context, id string) (Result, bool) {
 		}
 		checked, res.retryRelay = s.diagnoseRelay(ctx, link, &monitor)
 	}
-	// The other family's own schedule must not slip when a proof retry moves AutoCheckAt.
+	// Beside a passing client the other family keeps its own schedule, also between the diagnoses of a missing proof.
 	if checked || monitor.OK {
 		s.probeOtherLeg(ctx, link, monitor.OK, sn.legProbe(link.ID))
 	}
@@ -157,10 +157,12 @@ func (s *Service) probeOtherLeg(ctx context.Context, link store.RelayLink, monit
 
 // A passing client probe with a missing proof gets one early retry. Reserve it before
 // the RPC so a restart or a failed check cannot turn it into a retry every minute.
-// The budget resets on recovery or a target change.
+// The budget resets on recovery or a target change. The retry leaves AutoCheckAt alone: it may come late in the interval, and the
+// next diagnosis of a relay that fails again must not wait for it.
 func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, monitor *store.RelayMonitorCheck) (checked, retry bool) {
 	id := link.ID
 	now := s.now()
+	unreserved := *monitor
 	elapsed := now.Sub(time.Unix(monitor.AutoCheckAt, 0))
 	if monitor.AutoCheckAt != 0 && elapsed < relayAutoCheckInterval {
 		if !monitor.OK || monitor.AutoRetryUsed || elapsed < 0 {
@@ -170,11 +172,13 @@ func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, monit
 			return false, true
 		}
 		monitor.AutoRetryUsed = true
+	} else {
+		monitor.AutoCheckAt, monitor.AutoCheckTargetKey = now.Unix(), monitor.TargetKey
 	}
-	monitor.AutoCheckAt, monitor.AutoCheckTargetKey = now.Unix(), monitor.TargetKey
 	if err := s.st.SetRelayMonitorCheck(ctx, id, *monitor); err != nil {
 		s.log.Warn("health: reserve relay diagnosis", "code", "relay_diagnosis_reserve_failed", "relay", id, "err", err)
-		return false, false
+		*monitor = unreserved // the round stores it at its end: a check that did not run must stay owed
+		return false, monitor.OK
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, roundBudget)
 	defer cancel()
