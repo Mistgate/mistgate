@@ -42,6 +42,8 @@ export function MirrorsCard({ addressed, demo }: { addressed: boolean; demo?: Mi
 
   if (asked && asked.kind !== "new" && q.data && !target) setAsked(null); // or the window would open by itself when the mirror is back
 
+  // only the window that asks for it: a slow answer may come when another one is open
+  const close = () => setAsked((now) => (now === asked ? null : now));
   const ask = (next: Asked, from: HTMLElement | null) => {
     trigger.current = from;
     setAsked(next);
@@ -104,8 +106,8 @@ export function MirrorsCard({ addressed, demo }: { addressed: boolean; demo?: Mi
           </div>
         </>
       )}
-      {shown?.kind === "off" && target && <MirrorOffDialog mirror={target} onClose={() => setAsked(null)} />}
-      {shown && shown.kind !== "off" && <MirrorDialog mirror={shown.kind === "rename" ? target : undefined} mirrors={mirrors} demo={demo?.form} onClose={() => setAsked(null)} />}
+      {shown?.kind === "off" && target && <MirrorOffDialog mirror={target} onClose={close} />}
+      {shown && shown.kind !== "off" && <MirrorDialog mirror={shown.kind === "rename" ? target : undefined} mirrors={mirrors} demo={demo?.form} onClose={close} />}
     </Sec>
   );
 }

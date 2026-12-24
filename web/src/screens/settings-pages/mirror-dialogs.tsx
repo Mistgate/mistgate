@@ -81,7 +81,8 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
   }, []);
 
   // a save that seemed lost has landed after all: the mirror is there, and a window left open would be about the next node
-  const landed = !busy && !!asked && mirrors.some((m) => m.nodeId === asked && m.name === name);
+  const [sent, setSent] = useState<{ nodeId: string; name: string } | null>(null);
+  const landed = !busy && sent?.name === name && mirrors.some((m) => m.nodeId === sent.nodeId && m.name === name);
   useEffect(() => {
     if (landed) onClose();
   }, [landed, onClose]);
@@ -135,6 +136,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
   async function save() {
     setFailure("");
     setBusy("save");
+    setSent({ nodeId, name });
     try {
       await guard(() => subMirror.setSubscriptionMirror({ nodeId, name, skipDns: force }), t(mirror ? "set.domains.mirror.ask.rename" : "set.domains.mirror.ask.on", { name }));
     } catch (e) {
