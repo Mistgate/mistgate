@@ -45,7 +45,7 @@ export const secretGc = 1000;
  * The link and the password of a person as every screen shows them. While a change is under way the old ones are not given ("" for both,
  * or for the password when only it changes): the panel may have replaced them before its answer comes. `ready` is false then, and while
  * they are being read. The row of the person is read all the time and the link is not, so when `pageOpen` (their password was removed) turns,
- * another admin may have removed or brought back the password, and the link is read again. `hasPassword` keeps its value, so the words around it do not jump.
+ * another admin may have removed or brought back the password: what is shown is taken off and read again. `hasPassword` keeps its value, so the words around it do not jump.
  */
 export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { known?: SubLink; pageOpen?: boolean; enabled?: boolean; retry?: false } = {}) {
   const q = useQuery({ ...linkQuery(userId, known), ...opts });
@@ -56,7 +56,8 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
   useEffect(() => {
     if (seen.current === pageOpen) return;
     seen.current = pageOpen;
-    void qc.invalidateQueries({ queryKey: linkKey(userId) });
+    const known = qc.getQueryData<SubLink>(linkKey(userId));
+    if (!known || pageOpen === !!known.password) void putLink(qc, userId); // after a change made here the two agree
   }, [qc, userId, pageOpen]);
   const now = q.data ?? { url: "", password: "" };
   return {

@@ -1283,6 +1283,18 @@ describe("the tabs and the head of the page", () => {
     expect(card().getAttribute("data-pw")).toBe("removed");
   });
 
+  it("a password someone else removed is off the card also when the link cannot be read again", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    expect(card().getAttribute("data-pw")).toBe("set");
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen: true } });
+    await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+    await settle();
+    expect(card().getAttribute("data-pw")).toBe("loading");
+    expect(document.querySelector(".up-code code")?.textContent).not.toContain(link.url);
+  });
+
   it("a password brought back by someone else is on the card, also after it was removed here", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     await mount();
