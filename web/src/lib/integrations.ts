@@ -8,7 +8,7 @@ import { ApprovalState, TokenProfile, type ListApiTokensResponse, type ListAppro
 import { useT, type T } from "@/i18n";
 import { en, type MessageKey } from "@/i18n/en";
 import { apiTokens, approvals } from "./api";
-import { errorText } from "./errors";
+import { errorText, subHostVars } from "./errors";
 import type { Fmt } from "./format";
 import { plain, type Plain } from "./plain";
 import { useIsOwner } from "./updates";
@@ -600,7 +600,8 @@ export function outcomeText(t: T, fmt: Fmt, a: Pick<Approval, "state" | "outcome
   const code = a.outcomeCode;
   if (!code) return null;
   if (a.state === ApprovalState.FAILED) {
-    const why = lookup(t, `approval.fail.${code}`);
+    // a change that would have stopped the node's mirror says so in the same words as on the profile's own screen
+    const why = code === "sub_mirror_inbound_unfit" ? t(`err.${code}`, subHostVars(t, a.outcomeParams ?? {})) : lookup(t, `approval.fail.${code}`);
     return why ? t("approval.failed", { text: why }) : null;
   }
   const key = `approval.outcome.${code}`;

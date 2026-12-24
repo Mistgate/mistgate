@@ -27,6 +27,21 @@ describe("the panel's refusal codes", () => {
     expect(say("reality_target_own: target=nl1.example.com%3A443&node=de1", Code.InvalidArgument, "ru")).toContain("«nl1.example.com:443»");
   });
 
+  it("say what would stop a subscription mirror, in words and never as the server's reason code", () => {
+    for (const lang of langs) {
+      for (const reason of ["names_invalid", "reality_foreign_target", "hysteria2_site_443", "port_443_unshareable", "name_taken"] as const) {
+        const text = say(`sub_mirror_inbound_unfit: node=de1&reason=${reason}`, Code.FailedPrecondition, lang);
+        expect(text, `${lang} ${reason}`).toContain("de1");
+        expect(text, `${lang} ${reason}`).toContain(dict[lang][`subhost.unfit.${reason}`]);
+      }
+      expect(say("sub_mirror_relay_conflict: node=de1", Code.FailedPrecondition, lang), lang).toContain("de1");
+    }
+    expect(say("sub_mirror_inbound_unfit: node=de1&reason=reality_foreign_target", Code.FailedPrecondition, "ru")).toBe(
+      "На de1 работает зеркало подписок, и это изменение его остановит: профиль REALITY на её порту 443 заимствует чужой сайт. Выбери другой порт или сначала выключи зеркало.",
+    );
+    expect(say("sub_mirror_name_taken", Code.AlreadyExists)).toBe("This name is already taken");
+  });
+
   it("read as our sentence, with the values the server put after the code", () => {
     expect(say("name_taken", Code.AlreadyExists, "ru")).toBe("Это имя уже занято — выбери другое.");
     expect(say("group_not_empty: users=3", Code.FailedPrecondition, "ru")).toBe("В группе ещё 3 чел. — перенеси их в другую группу, потом удаляй.");
@@ -139,7 +154,7 @@ describe("the panel's refusal codes", () => {
   });
 
   it("cover every code the server writes (read from the Go source, so a new one cannot ship as a bare code)", () => {
-    const files = ["access/user_rpc.go", "access/group_rpc.go", "access/profile_rpc.go", "fleet/admin_node.go", "dns/dns.go"].map((f) => `${process.cwd()}/../internal/panel/${f}`); // vitest runs in web/
+    const files = ["access/user_rpc.go", "access/group_rpc.go", "access/profile_rpc.go", "access/host_guard.go", "fleet/admin_node.go", "dns/dns.go"].map((f) => `${process.cwd()}/../internal/panel/${f}`); // vitest runs in web/
     if (!files.every(existsSync)) return; // the web tree built on its own: nothing to compare with
     const go = files.map((f) => readFileSync(f, "utf8")).join("\n");
     const codes = new Set([...go.matchAll(/coded\(connect\.Code\w+, "([a-z_]+)"|errors\.New\("([a-z]+(?:_[a-z]+)+)"\)/g)].map((m) => m[1] ?? m[2]!));

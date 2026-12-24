@@ -511,7 +511,7 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[adminv
 			if err != nil {
 				return nil, err
 			}
-			if err := s.hostRefusalOf(ctx, changed.node.ID, changed.node.Name, changed.spec, true); err != nil {
+			if err := s.hostRefusalOf(ctx, changed.node.ID, changed.spec, true); err != nil {
 				return nil, err
 			}
 			portWarnings = append(portWarnings, warnings...)
@@ -1415,7 +1415,7 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 			return nil, s.internal("read UDP port checks", err)
 		}
 	}
-	if err := s.hostRefusalOf(ctx, f.Node.ID, f.Node.Name, spec, true); err != nil {
+	if err := s.hostRefusalOf(ctx, f.Node.ID, spec, true); err != nil {
 		return nil, err
 	}
 	warnings, lossyOverride, err := s.admitInbound(ctx, inboundAdmission{node: f.Node, profile: f.Profile.Name, spec: spec, publicPort: f.Inbound.PublicPort, others: others,
@@ -1537,7 +1537,7 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 			return nil, s.internal("read UDP port checks", err)
 		}
 	}
-	if err := s.hostRefusalOf(ctx, f.Node.ID, f.Node.Name, spec, in.Enabled); err != nil {
+	if err := s.hostRefusalOf(ctx, f.Node.ID, spec, in.Enabled); err != nil {
 		return nil, err
 	}
 	wasSite443 := oldEnabled && oldErr == nil && vlessSite443(oldSpec, was.PublicPort)

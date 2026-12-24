@@ -2,7 +2,9 @@ package fleet
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -42,5 +44,28 @@ func TestUpdateNodeResolversAreOwnerOnly(t *testing.T) {
 	}
 	if n, _ := x.st.Node(x.ctx, a.nodeID); !slices.Equal(n.DNSResolvers, []string{"203.0.113.9"}) {
 		t.Fatalf("stored resolvers = %v", n.DNSResolvers)
+	}
+}
+
+// The address of a node cannot become the name of its own subscription mirror: its servers would answer to that name on TCP 443.
+func TestUpdateNodeAddressIsNotItsMirrorsName(t *testing.T) {
+	x, a := newL3Env(t)
+	owner := auth.WithAdmin(x.ctx, store.Admin{ID: "adm_alice", Role: store.RoleOwner})
+	if err := x.st.SetSubMirror(x.ctx, a.nodeID, "m1.example.com", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	was, _ := x.st.Node(x.ctx, a.nodeID)
+	update := func(address string) error {
+		_, err := nodeService{x.f}.UpdateNode(owner, connect.NewRequest(&adminv1.UpdateNodeRequest{NodeId: a.nodeID, Address: &address}))
+		return err
+	}
+	if err := update("M1.example.com"); code(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), "sub_mirror_name_taken") {
+		t.Fatalf("the mirror's name as the address: %v", err)
+	}
+	if n, _ := x.st.Node(x.ctx, a.nodeID); n.Address != was.Address {
+		t.Fatalf("stored address = %q", n.Address)
+	}
+	if err := update("de2.example.com"); err != nil {
+		t.Fatalf("another address: %v", err)
 	}
 }

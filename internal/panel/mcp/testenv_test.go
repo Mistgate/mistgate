@@ -328,6 +328,7 @@ type callRec struct {
 type world struct {
 	tasks            *fakeTasks // the scheduled tasks (tools_tasks_test.go)
 	recordUserChange func(context.Context, int)
+	realityInbound   string                               // the id of the REALITY inbound of GetNode; "" = inb_vl
 	realProfiles     adminv1connect.ProfileServiceHandler // nil = the world's own fake; the panel's own service in wg_test.go
 	adminv1connect.UnimplementedFleetServiceHandler
 	adminv1connect.UnimplementedNodeServiceHandler
@@ -751,7 +752,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		w.mu.Lock()
 		over := w.realityOverride
 		w.mu.Unlock()
-		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
+		inbounds = append(inbounds, &adminv1.Inbound{Id: cmp.Or(w.realityInbound, "inb_vl"), ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
 			Enabled: true, RealityTarget: realityShown(over, w.realityBroken), RealityTargetOverride: over})
 	}
 	if w.sharedTCP {
