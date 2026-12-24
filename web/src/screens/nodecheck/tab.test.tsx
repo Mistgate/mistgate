@@ -529,6 +529,15 @@ describe("UDP", () => {
     expect(text()).toContain("0.4%");
     expect(text()).toContain("From msk1 to the port: loss");
   });
+
+  it("names plain WireGuard, which is not AmneziaWG", async () => {
+    api.getTspuMatrix.mockResolvedValue({ ...matrix(), summary: [summary(), { ...summary(), port: 51820, proto: "udp", role: "wg" }] });
+    await mount({ search: { ck: "port" } });
+    expect(radio("UDP · WireGuard")).toBeDefined();
+    api.getTspuMatrix.mockResolvedValue({ ...matrix(), summary: [summary(), { ...summary(), port: 51820, proto: "udp", role: "awg" }] });
+    await mount({ search: { ck: "port" } });
+    expect(radio("UDP · AmneziaWG")).toBeDefined();
+  });
 });
 
 describe("the other languages", () => {

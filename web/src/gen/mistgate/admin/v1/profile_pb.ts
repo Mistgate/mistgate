@@ -525,7 +525,7 @@ export type ProfileImpact = Message<"mistgate.admin.v1.ProfileImpact"> & {
   devicesNeedReissue: number;
 
   /**
-   * Names of the affected users, at most 50, for the confirmation modal.
+   * Names of the affected users for the confirmation modal: at most 50 of the subscription and of those online, and every name of key_owner_names.
    *
    * @generated from field: repeated string affected_user_names = 4;
    */
@@ -539,7 +539,7 @@ export type ProfileImpact = Message<"mistgate.admin.v1.ProfileImpact"> & {
   criticalFields: string[];
 
   /**
-   * The owners of the devices in devices_need_reissue, by name, at most 50. affected_user_names mixes them with the people who are
+   * The owners of the devices in devices_need_reissue, by name, all of them. affected_user_names mixes them with the people who are
    * only connected right now, and those have nothing to replace.
    *
    * @generated from field: repeated string key_owner_names = 6;

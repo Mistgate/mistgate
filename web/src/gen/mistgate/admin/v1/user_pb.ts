@@ -1014,6 +1014,8 @@ export type NodeTraffic = Message<"mistgate.admin.v1.NodeTraffic"> & {
   nodeName: string;
 
   /**
+   * Plugin id; "wg" for plain WireGuard.
+   *
    * @generated from field: string protocol = 3;
    */
   protocol: string;
@@ -1066,7 +1068,7 @@ export type NodeAccess = Message<"mistgate.admin.v1.NodeAccess"> & {
 
   /**
    * Protocols deployed on that node that the user's group and app toggles allow (empty = nothing usable
-   * there; the UI greys it out).
+   * there; the UI greys it out). "wg" for plain WireGuard, here and in node_protocols.
    *
    * @generated from field: repeated string protocols = 6;
    */

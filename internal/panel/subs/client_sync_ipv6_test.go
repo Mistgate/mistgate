@@ -108,7 +108,7 @@ func TestSyncIPv6EgressRule(t *testing.T) {
 	e.setClientIPv6("nod_1", true)
 	back := e.mustSync(a.Key)
 	want("back on", back, true)
-	assertNoInternals(t, "ipv6_egress", back.raw)
+	e.assertNoInternals("ipv6_egress", back.raw)
 }
 
 // A relay does not decide: the client leaves by the exit.

@@ -118,7 +118,15 @@ describe("the WireGuard keys on the Devices tab", () => {
     act(() => root?.unmount());
     await mount({ profiles: [wgP] });
     expect(group("wg")!.textContent).toContain(en["awg.wg.none"]);
-    expect(group("awg")!.textContent).toContain("no AmneziaWG profile"); // plain WireGuard does not stand for it
+    expect(group("awg")).toBeNull(); // nobody can make an AmneziaVPN key here
+    act(() => root?.unmount());
+    await mount({ profiles: [wgP], devices: [key({ id: "dev_a", model: "Pixel", awgProfileId: "p_awg", awgVersion: "3.1" })] });
+    expect(group("awg")!.textContent).toContain("Pixel"); // a key that is left keeps its card
+    expect(group("awg")!.textContent).toContain("no AmneziaWG profile");
+    act(() => root?.unmount());
+    await mount({ profiles: [] });
+    expect(group("awg")!.textContent).toContain("no AmneziaWG profile");
+    expect(group("wg")).toBeNull();
     act(() => root?.unmount());
     await mount({ profiles: [awgP], devices: [key({})] });
     expect(group("wg")!.textContent).toContain(en["awg.wgErr.profile_not_in_group"]);

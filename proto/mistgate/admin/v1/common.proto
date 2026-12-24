@@ -58,7 +58,7 @@ enum App {
 
 // Online people on one protocol ("Online by protocol", "Hysteria2 n / AmneziaWG m").
 message ProtocolCount {
-  // Plugin id, e.g. "hysteria2".
+  // Plugin id, e.g. "hysteria2"; "wg" for plain WireGuard.
   string protocol = 1;
   uint32 users = 2;
 }

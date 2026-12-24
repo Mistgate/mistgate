@@ -110,7 +110,7 @@ message Node {
   string address = 6;
   NodeStatus status = 7;
   StatusReason reason = 8;
-  // Plugin ids of the protocols deployed here (from inbounds).
+  // Plugin ids of the protocols deployed here (from inbounds); "wg" for plain WireGuard, which is not a plugin of its own.
   repeated string protocols = 9;
   // People online now, per protocol.
   repeated ProtocolCount online = 10;
@@ -494,6 +494,7 @@ message NodeTimeouts {
 message OnlineUser {
   string user_id = 1;
   string user_name = 2;
+  // Plugin id; "wg" for plain WireGuard.
   string protocol = 3;
   string device_model = 4;
   int64 connected_at_unix = 5 [jstype = JS_NUMBER];

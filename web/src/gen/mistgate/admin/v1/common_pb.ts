@@ -50,7 +50,7 @@ export const StatusReasonSchema: GenMessage<StatusReason> = /*@__PURE__*/
  */
 export type ProtocolCount = Message<"mistgate.admin.v1.ProtocolCount"> & {
   /**
-   * Plugin id, e.g. "hysteria2".
+   * Plugin id, e.g. "hysteria2"; "wg" for plain WireGuard.
    *
    * @generated from field: string protocol = 1;
    */

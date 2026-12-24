@@ -64,9 +64,17 @@ type FleetStatsIn struct {
 	Span time.Duration
 }
 
+// shownProtocol is protocols.ShownAs in SQL: the protocol, or "wg" where the settings of its profile are plain WireGuard.
+func shownProtocol(protocol, settings string) string {
+	return `CASE WHEN ` + protocol + ` = 'awg' AND json_extract(` + settings + `, '$.version') = 'wg' THEN 'wg' ELSE ` + protocol + ` END`
+}
+
 // FleetCredRef is what a credential id resolves to (credentials are soft-deleted, so revoked ones resolve).
 type FleetCredRef struct {
-	UserID, DeviceID, Protocol string
+	UserID, DeviceID string
+	// Protocol is the plugin id, as the inbounds and the credentials have it. Shown is the name the traffic and the people online
+	// are counted and shown under: the same, but "wg" for a key of a plain WireGuard profile (whose plugin is "awg").
+	Protocol, Shown string
 	// OnNode: the credential's user belongs on this node by group, profile and node selection, or had traffic accepted
 	// from it in the last nodeUserWindow. A disabled user, a revoked device or a switched-off inbound still count, so the
 	// last batch a node sends after such a change is still booked. Zero when a ref is built without a lookup (tests).
@@ -264,19 +272,20 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 				var id string
 				var ref FleetCredRef
 				var personBps, deviceBps int64
-				if err := batchRow(row).Scan(&id, &ref.UserID, &ref.DeviceID, &ref.Protocol, &personBps, &deviceBps, &ref.OnNode, &ref.MayUse); err != nil {
+				if err := batchRow(row).Scan(&id, &ref.UserID, &ref.DeviceID, &ref.Protocol, &ref.Shown, &personBps, &deviceBps, &ref.OnNode, &ref.MayUse); err != nil {
 					return err
 				}
 				ref.RateBps = strictestLimit(uint64(max(personBps, 0)), uint64(max(deviceBps, 0)))
 				creds[id] = ref
 			}
 			return nil
-		}, `SELECT c.id, c.user_id, c.device_id, c.protocol, u.speed_limit_bps, u.device_speed_limit_bps,
+		}, `SELECT c.id, c.user_id, c.device_id, c.protocol, `+shownProtocol("c.protocol", "(SELECT p.settings_json FROM profile p WHERE p.id = c.profile_id)")+`,
+				u.speed_limit_bps, u.device_speed_limit_bps,
 				(EXISTS (SELECT 1 FROM inbound i
 					JOIN profile p ON p.id = i.profile_id AND p.protocol = c.protocol AND (c.profile_id IS NULL OR c.profile_id = i.profile_id)
 					JOIN user_group_profile gp ON gp.profile_id = p.id AND `+accUserInGroup+`
 					WHERE i.node_id = ?1 AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1)))
-				OR EXISTS (SELECT 1 FROM traffic_bucket t WHERE t.user_id = c.user_id AND t.node_id = ?1 AND t.protocol = c.protocol AND t.hour_start >= ?2)) AS on_node,
+				OR EXISTS (SELECT 1 FROM traffic_bucket t WHERE t.user_id = c.user_id AND t.node_id = ?1 AND t.protocol IN (c.protocol, iif(c.protocol = 'awg', 'wg', c.protocol)) AND t.hour_start >= ?2)) AS on_node,
 				((u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1))
 				AND EXISTS (SELECT 1 FROM profile p
 					JOIN user_group_profile gp ON gp.profile_id = p.id AND `+accUserInGroup+`
@@ -359,17 +368,17 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 				perInbound[d.InboundID].up = satAdd(perInbound[d.InboundID].up, up)
 				perInbound[d.InboundID].down = satAdd(perInbound[d.InboundID].down, down)
 			}
-			k := bucketKey{ref.UserID, ref.Protocol}
+			k := bucketKey{ref.UserID, ref.Shown}
 			if perBucket[k] == nil {
 				perBucket[k] = &fleetStatsSums{}
 			}
 			perBucket[k].up = satAdd(perBucket[k].up, up)
 			perBucket[k].down = satAdd(perBucket[k].down, down)
-			if perProto[ref.Protocol] == nil {
-				perProto[ref.Protocol] = &fleetStatsSums{}
+			if perProto[ref.Shown] == nil {
+				perProto[ref.Shown] = &fleetStatsSums{}
 			}
-			perProto[ref.Protocol].up = satAdd(perProto[ref.Protocol].up, up)
-			perProto[ref.Protocol].down = satAdd(perProto[ref.Protocol].down, down)
+			perProto[ref.Shown].up = satAdd(perProto[ref.Shown].up, up)
+			perProto[ref.Shown].down = satAdd(perProto[ref.Shown].down, down)
 			perUser[ref.UserID] = satAdd(perUser[ref.UserID], satAdd(up, down))
 			if ref.DeviceID != "" {
 				perDevice[ref.DeviceID] = satAdd(perDevice[ref.DeviceID], satAdd(up, down))
@@ -455,11 +464,11 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 			if !ok || onNode[se.InboundID] != ref.Protocol {
 				continue
 			}
-			if users[ref.Protocol] == nil {
-				users[ref.Protocol], devs[ref.Protocol] = map[string]bool{}, map[string]bool{}
+			if users[ref.Shown] == nil {
+				users[ref.Shown], devs[ref.Shown] = map[string]bool{}, map[string]bool{}
 			}
-			users[ref.Protocol][ref.UserID] = true
-			devs[ref.Protocol][ref.DeviceID] = true
+			users[ref.Shown][ref.UserID] = true
+			devs[ref.Shown][ref.DeviceID] = true
 		}
 
 		bucketWrites := make([]fleetStatsBucketWrite, 0, len(perBucket))

@@ -21,7 +21,7 @@ This is WireGuard as it is, with no obfuscation. It is not an [AmneziaWG](amnezi
 | | WireGuard | AmneziaWG |
 |:--|:--|:--|
 | Apps | The WireGuard app, `wg-quick`, routers, NAS | AmneziaVPN and the AmneziaWG apps |
-| Looks like a VPN on the wire | Yes, and it is often blocked where VPNs are filtered | No |
+| Looks like a VPN on the wire | Yes, and it is often blocked where VPNs are filtered | Its packets do not look like WireGuard on the wire |
 | How a person gets it | A `.conf` file or a QR code from you | A key from you, or one they make on their page |
 | In the subscription | No | In apps on the mihomo core |
 | In the Mistgate app | No | Yes |

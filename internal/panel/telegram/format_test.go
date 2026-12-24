@@ -399,6 +399,15 @@ func TestPathLossyAlertTextsAreLocalized(t *testing.T) {
 	}
 }
 
+func TestUsersImpactedNamesWireGuard(t *testing.T) {
+	for subject, want := range map[string]string{"wg": "People on WireGuard:", "awg": "People on AmneziaWG:"} {
+		got := alertReason("en", store.HealthAlert{Kind: "users_impacted", Subject: subject, WhyKey: "health.alert.users_impacted.why.gone", Params: map[string]string{"now": "0", "usual": "5"}})
+		if !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %q, want %q first", subject, got, want)
+		}
+	}
+}
+
 func TestUserHealthAlertsAreLocalized(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	accessEnded := store.HealthAlert{

@@ -126,17 +126,18 @@ type protocolV struct {
 }
 
 type profileSummaryV struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	Protocol  string            `json:"protocol"`
-	Summary   string            `json:"summary"`
-	NodeCount uint32            `json:"node_count"`
-	UserCount uint32            `json:"user_count"`
-	Warnings  []profileWarningV `json:"warnings"`
-	Formats   []profileFormatV  `json:"formats"`
-	Version   uint32            `json:"version"`
-	Engines   []profileEngineV  `json:"engine_versions,omitempty"`
-	GroupIDs  []string          `json:"group_ids"`
+	ID         string            `json:"id"`
+	Name       string            `json:"name"`
+	Protocol   string            `json:"protocol"`
+	AwgVersion string            `json:"awg_version,omitempty"` // of an "awg" profile: "3.1", "2.0", or "wg" for plain WireGuard
+	Summary    string            `json:"summary"`
+	NodeCount  uint32            `json:"node_count"`
+	UserCount  uint32            `json:"user_count"`
+	Warnings   []profileWarningV `json:"warnings"`
+	Formats    []profileFormatV  `json:"formats"`
+	Version    uint32            `json:"version"`
+	Engines    []profileEngineV  `json:"engine_versions,omitempty"`
+	GroupIDs   []string          `json:"group_ids"`
 }
 
 // profileEngineV is one version of the protocol's software and the nodes of the profile that run it.
@@ -196,7 +197,7 @@ func engineText(e *adminv1.EngineVersion) string {
 
 func profileSummaryView(p *adminv1.ProfileSummary, groups []string) profileSummaryV {
 	v := profileSummaryV{
-		ID: p.GetId(), Name: nm(p.GetName()), Protocol: clean(p.GetProtocol(), 40), Summary: clean(p.GetSummary(), 300),
+		ID: p.GetId(), Name: nm(p.GetName()), Protocol: clean(p.GetProtocol(), 40), AwgVersion: clean(p.GetAwgVersion(), 20), Summary: clean(p.GetSummary(), 300),
 		NodeCount: p.GetNodeCount(), UserCount: p.GetUserCount(), Warnings: profileWarnings(p.GetWarnings()), Formats: []profileFormatV{},
 		Version: p.GetVersion(), GroupIDs: slices.Clone(groups),
 	}

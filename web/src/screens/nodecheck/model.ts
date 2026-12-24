@@ -165,6 +165,7 @@ const roles: Record<string, string> = {
   hysteria2: "Hysteria2",
   hy2: "Hysteria2",
   awg: "AmneziaWG",
+  wg: "WireGuard",
   amneziawg: "AmneziaWG",
   tuic: "TUIC",
   trusttunnel: "TrustTunnel",

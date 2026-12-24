@@ -985,11 +985,11 @@ type ProfileImpact struct {
 	// every live device of the profile, each becomes "stale" and needs a new key; always 0 for Hysteria2 because
 	// its URI is re-fetched from the subscription).
 	DevicesNeedReissue uint32 `protobuf:"varint,3,opt,name=devices_need_reissue,json=devicesNeedReissue,proto3" json:"devices_need_reissue,omitempty"`
-	// Names of the affected users, at most 50, for the confirmation modal.
+	// Names of the affected users for the confirmation modal: at most 50 of the subscription and of those online, and every name of key_owner_names.
 	AffectedUserNames []string `protobuf:"bytes,4,rep,name=affected_user_names,json=affectedUserNames,proto3" json:"affected_user_names,omitempty"`
 	// JSON pointers of changed x-critical fields.
 	CriticalFields []string `protobuf:"bytes,5,rep,name=critical_fields,json=criticalFields,proto3" json:"critical_fields,omitempty"`
-	// The owners of the devices in devices_need_reissue, by name, at most 50. affected_user_names mixes them with the people who are
+	// The owners of the devices in devices_need_reissue, by name, all of them. affected_user_names mixes them with the people who are
 	// only connected right now, and those have nothing to replace.
 	KeyOwnerNames []string `protobuf:"bytes,6,rep,name=key_owner_names,json=keyOwnerNames,proto3" json:"key_owner_names,omitempty"`
 	unknownFields protoimpl.UnknownFields

@@ -357,17 +357,14 @@ func (s *Service) addAffectedUsers(ctx context.Context, impact *adminv1.ProfileI
 }
 
 // addReissue counts the devices whose issued config an x-critical change breaks and adds their owners to the
-// names the confirmation window shows (at most 50 in all).
+// names the confirmation window shows: every one of them, the admin has to give each a new file.
 func (s *Service) addReissue(ctx context.Context, impact *adminv1.ProfileImpact, profileID string) error {
-	n, users, err := s.st.Access().ProfileLiveAWG(ctx, profileID, 50)
+	n, users, err := s.st.Access().ProfileLiveAWG(ctx, profileID)
 	if err != nil {
 		return s.internal("profile devices", err)
 	}
 	impact.DevicesNeedReissue, impact.KeyOwnerNames = uint32(n), users
 	for _, name := range users {
-		if len(impact.AffectedUserNames) >= 50 {
-			break
-		}
 		if !slices.Contains(impact.AffectedUserNames, name) {
 			impact.AffectedUserNames = append(impact.AffectedUserNames, name)
 		}

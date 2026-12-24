@@ -142,6 +142,9 @@ type target struct {
 	relay    *relayTargetInfo
 }
 
+// shown is the name the people online of this server are counted under (node_traffic_hour), and so the subject of users_impacted.
+func (t *target) shown() string { return protocols.ShownAs(t.in.Protocol, []byte(t.in.Settings)) }
+
 // nodePort is the port reached at the node address (before any CDN routing).
 func (t *target) nodePort() uint16 {
 	if t.relay != nil {

@@ -422,6 +422,7 @@ message DayTraffic {
 message NodeTraffic {
   string node_id = 1;
   string node_name = 2;
+  // Plugin id; "wg" for plain WireGuard.
   string protocol = 3;
   // In the current quota period.
   uint64 bytes = 4 [jstype = JS_NUMBER];
@@ -435,7 +436,7 @@ message NodeAccess {
   string location = 4;
   string provider = 5;
   // Protocols deployed on that node that the user's group and app toggles allow (empty = nothing usable
-  // there; the UI greys it out).
+  // there; the UI greys it out). "wg" for plain WireGuard, here and in node_protocols.
   repeated string protocols = 6;
   // Protocols deployed on the node at all, for the "Hysteria2 only" note.
   repeated string node_protocols = 7;

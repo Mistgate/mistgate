@@ -429,6 +429,8 @@ func alertReason(l L, a store.HealthAlert) string {
 		switch protocol {
 		case "awg":
 			protocol = "AmneziaWG"
+		case "wg":
+			protocol = "WireGuard"
 		case "hysteria2":
 			protocol = "Hysteria2"
 		case "vless":

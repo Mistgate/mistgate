@@ -18,7 +18,7 @@ import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-err
 import { agentLinked } from "@/lib/node-status";
 import { portNotes } from "@/lib/port-check";
 import { nodesQuery } from "@/lib/queries";
-import { shownAs } from "@/lib/series";
+import { runsAwg, shownAs } from "@/lib/series";
 import { useT } from "@/i18n";
 import { asMode, AwgBackendFields, canPrepare } from "@/screens/node/awg-backend";
 import { useTx } from "@/screens/users/t";
@@ -92,7 +92,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
   const askedOf = (i: number): Asked => asks[i]?.data ?? { state: "pending" };
   const checking = phase === "pick" && (list.isPending || asks.some((q) => q.isPending));
 
-  const nodeIn = (n: (typeof cands)[number]) => ({ id: n.id, name: n.name, address: n.address, linked: agentLinked(n.status), entry: srv.entries.has(n.id), firstAwg: awg && !n.protocols.includes("awg"), awgMode: n.awgBackend });
+  const nodeIn = (n: (typeof cands)[number]) => ({ id: n.id, name: n.name, address: n.address, linked: agentLinked(n.status), entry: srv.entries.has(n.id), firstAwg: awg && !runsAwg(n.protocols), awgMode: n.awgBackend });
   const view = cands.map((n, i) => {
     const ni = nodeIn(n);
     const r: NodeRow = rowOf(askedOf(i), ni, { t, protocol: profile.protocol, fix: fix[n.id] ?? {}, wg: ctx.wg });
@@ -119,7 +119,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
     patch(id, { phase: "put", text: "", since: Date.now(), mend: "" });
     try {
       const mode = f.backend ?? asMode(n.awgBackend);
-      if (awg && !n.protocols.includes("awg") && mode !== asMode(n.awgBackend)) {
+      if (awg && !runsAwg(n.protocols) && mode !== asMode(n.awgBackend)) {
         if (mode === "kernel" && canPrepare(n)) {
           const plan = await nodesApi.prepareAwgKernel({ nodeId: id, confirm: false });
           if (plan.outcome !== PrepareAwgOutcome.READY) throw new ConnectError("kernel_not_ready", Code.FailedPrecondition);

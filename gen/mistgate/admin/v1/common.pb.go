@@ -455,7 +455,7 @@ func (x *StatusReason) GetParams() map[string]string {
 // Online people on one protocol ("Online by protocol", "Hysteria2 n / AmneziaWG m").
 type ProtocolCount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Plugin id, e.g. "hysteria2".
+	// Plugin id, e.g. "hysteria2"; "wg" for plain WireGuard.
 	Protocol      string `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	Users         uint32 `protobuf:"varint,2,opt,name=users,proto3" json:"users,omitempty"`
 	unknownFields protoimpl.UnknownFields

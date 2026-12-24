@@ -377,8 +377,9 @@ func (x *SeriesPoint) GetValues() []*ProtocolValue {
 }
 
 type ProtocolValue struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Protocol string                 `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Plugin id; "wg" for plain WireGuard.
+	Protocol string `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	// Traffic series: bytes (up + down). Online series: peak people online in that hour.
 	Value         uint64 `protobuf:"varint,2,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields

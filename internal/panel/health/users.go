@@ -304,7 +304,7 @@ func addUsersImpacted(now time.Time, sn *snapshot, hours []store.HealthNodeHourS
 
 func enabledProtocol(sn *snapshot, nodeID, protocol string) bool {
 	for _, target := range sn.byNode[nodeID] {
-		if target.in.Enabled && target.in.Protocol == protocol {
+		if target.in.Enabled && target.shown() == protocol {
 			return true
 		}
 	}
@@ -317,7 +317,7 @@ func explainedByCheck(nodeID, protocol string, sn *snapshot, d *derived, activeK
 		return true
 	}
 	for _, target := range sn.byNode[nodeID] {
-		if target.in.Protocol != protocol {
+		if target.shown() != protocol {
 			continue
 		}
 		checkKey := key{kCheckFailed, nodeID, target.in.ID}

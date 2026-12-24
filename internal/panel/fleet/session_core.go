@@ -850,7 +850,7 @@ func buildFleetLive(state SessionState, st *agentv1.StatsBatch, traffic []store.
 		}
 		if len(view.Online) < 2000 {
 			view.Online = append(view.Online, liveJSONOnline{UserID: ref.UserID, DeviceID: ref.DeviceID,
-				Protocol: ref.Protocol, InboundID: clip(se.InboundId, 64), SinceUnix: sinceUnix})
+				Protocol: ref.Shown, InboundID: clip(se.InboundId, 64), SinceUnix: sinceUnix})
 		}
 	}
 	secs := uint64(min(max(1, end-st.IntervalStartUnix), int64(maxBatchSpan/time.Second)))

@@ -676,6 +676,12 @@
 .pf .pp-sec>.pp-rmk {
   margin: 0 20px 8px;
 }
+/* not on the board: a list of hundreds of names scrolls in place and leaves the buttons where they are */
+.pf .pp-imp em,.pf .pp-sent>.pp-rmk>span {
+  max-height: 160px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
 /* L4662-4663 after a save: whom to give new keys */
 .pf .pp-sent {
   padding: 0 0 4px;

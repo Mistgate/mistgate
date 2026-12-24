@@ -10,7 +10,7 @@ import { ProtocolTag } from "@/components/ui/protocol-tag";
 import { useToast } from "@/components/ui/toast";
 import { devices as devicesApi } from "@/lib/api";
 import { cx } from "@/lib/cx";
-import { shownAs } from "@/lib/series";
+import { onlyWireGuard, shownAs } from "@/lib/series";
 import { useReadonly, type Actions } from "./user-actions";
 import { useLinkAppNames, settingsQuery } from "@/screens/subscriptions/queries";
 import { AddDeviceModal, DeviceConfigsModal, platformLabel, wgErrorText, type DeviceRef } from "./awg-devices";
@@ -89,7 +89,7 @@ export function DevicesPanel({
   const showSub = !!user.apps?.happ || link.length > 0 || shared.length > 0;
   const wgKeys = keys.filter((d) => d.awgVersion === "wg");
   const awgKeys = keys.filter((d) => d.awgVersion !== "wg");
-  const showKeys = !!user.apps?.amnezia || awgKeys.length > 0;
+  const showKeys = awgKeys.length > 0 || (!!user.apps?.amnezia && !onlyWireGuard(profiles)); // nobody can make an AmneziaVPN key from WireGuard profiles alone
   const showWg = wgProfiles.length > 0 || wgKeys.length > 0;
   const showTg = telegramShown(user, profiles, devices);
   const showTt = trustTunnelShown(user, profiles, devices);

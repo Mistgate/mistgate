@@ -393,7 +393,7 @@ type Node struct {
 	Address string        `protobuf:"bytes,6,opt,name=address,proto3" json:"address,omitempty"`
 	Status  NodeStatus    `protobuf:"varint,7,opt,name=status,proto3,enum=mistgate.admin.v1.NodeStatus" json:"status,omitempty"`
 	Reason  *StatusReason `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
-	// Plugin ids of the protocols deployed here (from inbounds).
+	// Plugin ids of the protocols deployed here (from inbounds); "wg" for plain WireGuard, which is not a plugin of its own.
 	Protocols []string `protobuf:"bytes,9,rep,name=protocols,proto3" json:"protocols,omitempty"`
 	// People online now, per protocol.
 	Online []*ProtocolCount `protobuf:"bytes,10,rep,name=online,proto3" json:"online,omitempty"`
@@ -2411,12 +2411,13 @@ func (x *NodeTimeouts) GetDialTimeoutS() uint32 {
 }
 
 type OnlineUser struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	UserId          string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	UserName        string                 `protobuf:"bytes,2,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
-	Protocol        string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	DeviceModel     string                 `protobuf:"bytes,4,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
-	ConnectedAtUnix int64                  `protobuf:"varint,5,opt,name=connected_at_unix,json=connectedAtUnix,proto3" json:"connected_at_unix,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	UserId   string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserName string                 `protobuf:"bytes,2,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
+	// Plugin id; "wg" for plain WireGuard.
+	Protocol        string `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	DeviceModel     string `protobuf:"bytes,4,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
+	ConnectedAtUnix int64  `protobuf:"varint,5,opt,name=connected_at_unix,json=connectedAtUnix,proto3" json:"connected_at_unix,omitempty"`
 	// Current download speed through this node, bits per second.
 	DownBps       uint64 `protobuf:"varint,6,opt,name=down_bps,json=downBps,proto3" json:"down_bps,omitempty"`
 	unknownFields protoimpl.UnknownFields

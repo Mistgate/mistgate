@@ -303,11 +303,11 @@ func (s *Store) FleetTopUsers(ctx context.Context, nodeID string, sinceHour int6
 	return out, rows.Err()
 }
 
-// FleetNodeProtocols returns the distinct protocols of the enabled inbounds per node.
+// FleetNodeProtocols returns the distinct protocols of the enabled inbounds per node, plain WireGuard as "wg".
 func (s *Store) FleetNodeProtocols(ctx context.Context) (map[string][]string, error) {
 	rows, err := s.R.QueryContext(ctx, `
-		SELECT DISTINCT i.node_id, p.protocol FROM inbound i JOIN profile p ON p.id = i.profile_id
-		WHERE i.enabled = 1 ORDER BY i.node_id, p.protocol`)
+		SELECT DISTINCT i.node_id, `+shownProtocol("p.protocol", "p.settings_json")+` AS shown FROM inbound i JOIN profile p ON p.id = i.profile_id
+		WHERE i.enabled = 1 ORDER BY i.node_id, shown`)
 	if err != nil {
 		return nil, err
 	}

@@ -573,9 +573,9 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 		if in.Enabled {
 			enabled[in.ID] = in.ProfileName
 		}
-		if in.Enabled && !seen[in.Protocol] {
-			seen[in.Protocol] = true
-			protos = append(protos, in.Protocol)
+		if shown := protocols.ShownAs(in.Protocol, []byte(in.Settings)); in.Enabled && !seen[shown] {
+			seen[shown] = true
+			protos = append(protos, shown)
 		}
 	}
 	sort.Strings(protos)

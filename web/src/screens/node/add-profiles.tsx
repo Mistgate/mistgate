@@ -11,7 +11,7 @@ import { cx } from "@/lib/cx";
 import { agentLinked } from "@/lib/node-status";
 import type { Plain } from "@/lib/plain";
 import { portNotes, withNotes } from "@/lib/port-check";
-import { shownAs } from "@/lib/series";
+import { runsAwg, shownAs } from "@/lib/series";
 import { useTx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { refusalOf } from "@/screens/profiles/deploy";
@@ -58,7 +58,7 @@ export function AddProfilesList({ data, available, onClose, onForm }: { data: Pl
       staleTime: 5000,
     })),
   });
-  const nodeIn = (p: ProfileSummary): NodeIn => ({ id: node.id, name: node.name, address: node.address, linked: agentLinked(node.status), entry: false, firstAwg: p.protocol === "awg" && !(node.protocols ?? []).includes("awg"), awgMode: node.awgBackend });
+  const nodeIn = (p: ProfileSummary): NodeIn => ({ id: node.id, name: node.name, address: node.address, linked: agentLinked(node.status), entry: false, firstAwg: p.protocol === "awg" && !runsAwg(node.protocols ?? []), awgMode: node.awgBackend });
   const view = available.map((p, i) => {
     const asked: Asked = asks[i]?.data ?? { state: "pending" };
     const ni = nodeIn(p);

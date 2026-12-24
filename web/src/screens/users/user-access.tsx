@@ -19,7 +19,7 @@ import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/health";
 import { plain } from "@/lib/plain";
-import { onlyWireGuard, shownAs } from "@/lib/series";
+import { protocolName, shownAs } from "@/lib/series";
 import { FormatDrops } from "@/screens/profiles/formats";
 import { telegramOnly, trustTunnelOnly } from "@/screens/profiles/protocol-meta";
 import { catalogOf, presetName, presetSubtitle, transportKey } from "@/screens/subscriptions/model";
@@ -736,8 +736,7 @@ export function NodesCard({ data, actions }: { data: DetailN; actions: Actions }
   const readonly = useReadonly();
   const user = data.user!;
   const protocols = useProtocols();
-  const protoName = (id: string) => protocols?.find((p) => p.id === id)?.displayName ?? id;
-  const wg = onlyWireGuard(data.profiles); // a node says "awg" for WireGuard too
+  const protoName = (id: string) => protocols?.find((p) => p.id === id)?.displayName ?? protocolName(id);
   const [pending, setPending] = useState<{ server: string; v: { all: boolean; ids: string[] } } | null>(null);
   const server = { all: !!user.nodes?.all, ids: [...(user.nodes?.nodeIds ?? [])].sort() };
   const sk = JSON.stringify(server);
@@ -786,7 +785,7 @@ export function NodesCard({ data, actions }: { data: DetailN; actions: Actions }
             <span>{meta(n)}</span>
             <span className="up-tags">
               {n.protocols.map((p) => (
-                <ProtocolTag key={p} {...(p === "awg" && wg ? { protocol: "wg" } : { protocol: p, label: protoName(p) })} />
+                <ProtocolTag key={p} protocol={p} label={protoName(p)} />
               ))}
               {!usable && <em>{t("up.nodeNone")}</em>}
             </span>

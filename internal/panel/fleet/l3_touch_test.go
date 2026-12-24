@@ -2,9 +2,13 @@ package fleet
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 )
 
@@ -51,6 +55,50 @@ func TestAwgSessionMovesTheDevicesLastSeenForward(t *testing.T) {
 	send(3, now+3600) // a clock from the future is clamped to this clock
 	if got := seen(awgDevice); got < now-60 || got > time.Now().Unix()+1 {
 		t.Errorf("a handshake from the future was stored as %d", got)
+	}
+}
+
+// A plain WireGuard server goes under its own name in the node list, on the node's page and among the people online, while its
+// key is still an "awg" one: the handshake reaches the device.
+func TestWireGuardIsNamedInTheNodeViews(t *testing.T) {
+	e := newEnv(t)
+	a := e.enroll("nodea")
+	ids := e.fixture(a.nodeID)
+	e.exec(`UPDATE device_credential SET protocol = 'awg', profile_id = 'prf_2' WHERE id = 'crd_alice_wg'`)
+	e.exec(`UPDATE device SET last_seen_at = 0`)
+	nodes, _ := e.adminClients()
+	c, _, _ := connectFull(a, "inst1")
+	e.exec(`UPDATE profile SET protocol = 'awg', settings_json = '{"port":51820,"version":"wg"}' WHERE id = 'prf_2'`)
+	now := time.Now().Unix()
+	c.send(1, statsBatch(now-10, now, nil, []*agentv1.Session{{CredId: "crd_alice_wg", InboundId: ids.i2, ConnectedAtUnix: now - 60}}))
+	c.ack()
+	check := func(where string, n *adminv1.Node) {
+		t.Helper()
+		if !slices.Equal(n.Protocols, []string{"fakehy", "wg"}) || len(n.Online) != 1 || n.Online[0].Protocol != "wg" || n.Online[0].Users != 1 {
+			t.Errorf("%s: protocols %v, online %v, want wg in both", where, n.Protocols, n.Online)
+		}
+	}
+	list, err := nodes.ListNodes(e.ctx, connect.NewRequest(&adminv1.ListNodesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range list.Msg.Nodes {
+		if n.Id == a.nodeID {
+			check("the list", n)
+		}
+	}
+	page, err := nodes.GetNode(e.ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: a.nodeID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("the page", page.Msg.Node)
+	if on := page.Msg.OnlineUsers; len(on) != 1 || on[0].Protocol != "wg" {
+		t.Errorf("people online on the page: %v, want one on wg", on)
+	}
+	var seen int64
+	e.st.R.QueryRow(`SELECT last_seen_at FROM device WHERE id = (SELECT device_id FROM device_credential WHERE id = 'crd_alice_wg')`).Scan(&seen)
+	if seen != now-60 {
+		t.Errorf("last_seen_at = %d, want the handshake %d", seen, now-60)
 	}
 }
 

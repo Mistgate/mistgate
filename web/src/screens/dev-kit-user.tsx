@@ -23,7 +23,7 @@ import { setTheme, useTheme } from "@/lib/theme";
 import { dnsPresetsQuery, settingsQuery } from "@/screens/subscriptions/queries";
 import { seeded } from "./dev-kit-nodes";
 import { notifyDemoOf, seedNotify, withAppStates } from "./dev-kit-user-notify";
-import { fakeWgCalls, wgAct, wgKeysOf, withWgProfiles } from "./dev-kit-user-wg";
+import { fakeWgCalls, wgAct, wgKeysOf, withWgNodes, withWgProfiles } from "./dev-kit-user-wg";
 import { Shot } from "./dev-kit-redesign";
 import { ShellLayout } from "./shell";
 import type { DetailN } from "./users/model";
@@ -229,7 +229,7 @@ export function detailOf(state: string): DetailN {
           { nodeId: id("fi1"), nodeName: "fi1", protocol: "vless", bytes: Math.round(((3.5 * used) / 38) * GB) },
         ],
     profiles: withWgProfiles(state, profiles) as never,
-    nodeAccess: nodeAccess as never,
+    nodeAccess: withWgNodes(state, nodeAccess) as never,
     blocked: isNew || home ? [] : [{ id: "dev_blk", platform: "android", model: "Galaxy S21", osVersion: "Android 14", client: "Happ/3.2.0", blockedUnix: NOW - 2 * D, fingerprint: "778899" } as never],
   };
 }

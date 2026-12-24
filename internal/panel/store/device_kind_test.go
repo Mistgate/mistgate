@@ -93,7 +93,7 @@ func TestLinkDeviceWithAWGCredentialsIsNotAKey(t *testing.T) {
 	}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("RotateAWGDevice(link) = %v, want ErrNotFound", err)
 	}
-	if n, users, err := s.Access().ProfileLiveAWG(ctx, profile, 10); err != nil || n != 1 || len(users) != 1 {
+	if n, users, err := s.Access().ProfileLiveAWG(ctx, profile); err != nil || n != 1 || len(users) != 1 {
 		t.Fatalf("ProfileLiveAWG = %d %v, %v; want the key only", n, users, err)
 	}
 	if per, err := s.Access().AWGDevicesPerProfile(ctx, "", u.ID); err != nil || per[profile] != 1 {

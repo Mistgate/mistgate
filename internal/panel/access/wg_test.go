@@ -1,7 +1,10 @@
 package access
 
 import (
+	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -341,9 +344,28 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 		t.Errorf("WireGuard: %q, %q", r.Profile.AwgVersion, r.Inbounds[0].AwgVersion)
 	}
 	got := map[string]string{}
-	for _, p := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.Profiles {
+	page := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg
+	for _, p := range page.Profiles {
 		got[p.Id] = p.AwgVersion
 	}
+	// the node with both kinds names both, and each alone when the other is off
+	access := func(when string, usable, all []string) {
+		t.Helper()
+		nodes := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.NodeAccess
+		if len(nodes) != 1 || nodes[0].NodeId != f.nodeID {
+			t.Fatalf("%s: nodes %v, want %s alone", when, nodes, f.nodeID)
+		}
+		if na := nodes[0]; !slices.Equal(slices.Sorted(slices.Values(na.Protocols)), usable) || !slices.Equal(slices.Sorted(slices.Values(na.NodeProtocols)), all) {
+			t.Errorf("%s: the node has %v and gives %v, want %v and %v", when, na.NodeProtocols, na.Protocols, all, usable)
+		}
+	}
+	access("both", []string{"awg", "wg"}, []string{"awg", "wg"})
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, f.profile)
+	access("WireGuard alone", []string{"wg"}, []string{"wg"})
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE profile_id = ?`, f.profile)
+	e.sql(`UPDATE user SET app_amnezia = 0, app_happ = 1, app_mistgate_off = 0 WHERE id = ?`, bob)
+	access("the AmneziaVPN switch off", nil, []string{"awg", "wg"})
+	e.sql(`UPDATE user SET app_amnezia = 1 WHERE id = ?`, bob)
 	if got[wg.Id] != "wg" || got[f.profile] != "3.1" {
 		t.Errorf("the person's profiles: %v", got)
 	}
@@ -352,6 +374,25 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	if r := profile(f.profile); r.AwgAddressesUsed == 0 || r.AwgKeys != 0 || r.AwgKeyOwners != 0 {
 		t.Errorf("a key of the link: %d addresses, %d keys of %d", r.AwgAddressesUsed, r.AwgKeys, r.AwgKeyOwners)
 	}
+	// Its device lists AmneziaWG only while a node has it: WireGuard does not come with the link.
+	linked := func(when string, want bool) {
+		t.Helper()
+		n := 0
+		for _, d := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: bob}))).Msg.Devices {
+			if d.AwgProfileId == "" {
+				if n++; slices.Contains(d.Protocols, "awg") != want {
+					t.Errorf("%s: the device of the link has %v, want awg: %v", when, d.Protocols, want)
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d devices of the link, want 1", when, n)
+		}
+	}
+	linked("both", true)
+	e.sql(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, f.profile)
+	linked("WireGuard alone", false)
+	e.sql(`UPDATE inbound SET enabled = 1 WHERE profile_id = ?`, f.profile)
 	hy := e.profile("hy", "")
 	if r := profile(hy.Id); r.Profile.AwgVersion != "" || r.AwgAddressesTotal != 0 {
 		t.Errorf("Hysteria2: %+v", r)
@@ -366,6 +407,14 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	e.online[dave] = f.nodeID // the restart cuts off dave too, who holds no key
 	if imp := impactOf(); !contains(imp.AffectedUserNames, "dave") || imp.DevicesNeedReissue != 2 || strings.Join(imp.KeyOwnerNames, " ") != "bob carol" {
 		t.Errorf("impact = %+v", imp)
+	}
+	// Everyone who needs a new file is named, however many they are.
+	for i := range 55 {
+		id := e.user(fmt.Sprintf("user%02d", i), g, amnOnly()).User.Id
+		must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: id, ProfileId: wg.Id, Platform: "other"})))
+	}
+	if imp := impactOf(); imp.DevicesNeedReissue != 57 || len(imp.KeyOwnerNames) != 57 || !contains(imp.AffectedUserNames, "user54") {
+		t.Errorf("%d keys, owners %v, affected %v", imp.DevicesNeedReissue, imp.KeyOwnerNames, imp.AffectedUserNames)
 	}
 }
 
@@ -384,10 +433,12 @@ func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 	plain, amn := key(wg.Id), key(f.profile)
 	want := func(when string, stale bool) {
 		t.Helper()
+		got := map[string]bool{}
 		for _, d := range must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices {
-			if d.Id == plain && d.DnsStale != stale || d.Id == amn && d.DnsStale {
-				t.Errorf("%s: %s dns_stale = %v", when, d.AwgVersion, d.DnsStale)
-			}
+			got[d.Id] = d.DnsStale
+		}
+		if want := map[string]bool{plain: stale, amn: false}; !maps.Equal(got, want) {
+			t.Errorf("%s: dns_stale = %v, want %v", when, got, want)
 		}
 	}
 	want("just given", false)
@@ -464,8 +515,8 @@ func TestWireGuardKeyTellsTheOwnerItsRouteListIsOld(t *testing.T) {
 	id := must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: wg.Id, Platform: "router", Route: awg.RouteRUDirect}))).Msg.Device.Id
 	want := func(when string, stale bool) {
 		t.Helper()
-		if d := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices[0]; d.RouteStale != stale || d.DnsStale {
-			t.Errorf("%s: route_stale = %v, dns_stale = %v", when, d.RouteStale, d.DnsStale)
+		if ds := must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: uid}))).Msg.Devices; len(ds) != 1 || ds[0].Id != id || ds[0].RouteStale != stale || ds[0].DnsStale {
+			t.Errorf("%s: devices = %v, want one with route_stale = %v", when, ds, stale)
 		}
 	}
 	want("just given", false)

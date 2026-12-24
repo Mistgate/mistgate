@@ -405,6 +405,7 @@ type inboundV struct {
 	ID                    string `json:"id"`
 	Profile               string `json:"profile"`
 	Protocol              string `json:"protocol"`
+	AwgVersion            string `json:"awg_version,omitempty"` // of an "awg" profile: "3.1", "2.0", or "wg" for plain WireGuard
 	Port                  uint32 `json:"port"`
 	PublicPort            uint32 `json:"public_port,omitempty"`
 	State                 string `json:"state"`
@@ -561,7 +562,7 @@ func nodeGetView(r *adminv1.GetNodeResponse) *NodeGetV {
 	}
 	for _, in := range r.GetInbounds() {
 		v.Inbounds = append(v.Inbounds, inboundV{
-			ID: in.GetId(), Profile: nm(in.GetProfileName()), Protocol: clean(in.GetProtocol(), 40), Port: in.GetPort(), PublicPort: in.GetPublicPort(),
+			ID: in.GetId(), Profile: nm(in.GetProfileName()), Protocol: clean(in.GetProtocol(), 40), AwgVersion: clean(in.GetAwgVersion(), 20), Port: in.GetPort(), PublicPort: in.GetPublicPort(),
 			State: enumName("INBOUND_STATE_", in.GetState().String()), LastError: clean(in.GetLastError(), 200),
 			DirectInSubscriptions: in.GetDirectInSubscriptions(), CDN: in.GetCdn(),
 			RealityTarget: clean(in.GetRealityTarget(), 300), RealityTargetOverride: clean(in.GetRealityTargetOverride(), 300),
@@ -1152,10 +1153,11 @@ type nodeAccessV struct {
 }
 
 type profileRefV struct {
-	ID       string           `json:"id"`
-	Name     string           `json:"name"`
-	Protocol string           `json:"protocol"`
-	Formats  []profileFormatV `json:"formats,omitempty"`
+	ID         string           `json:"id"`
+	Name       string           `json:"name"`
+	Protocol   string           `json:"protocol"`
+	AwgVersion string           `json:"awg_version,omitempty"` // of an "awg" profile: "3.1", "2.0", or "wg" for plain WireGuard
+	Formats    []profileFormatV `json:"formats,omitempty"`
 }
 
 // profileFormatV says whether one subscription format (link_list, mihomo, xray_json, singbox_json) carries a profile.
@@ -1184,7 +1186,7 @@ func (v *UserGetV) shrink() bool {
 func profileRefs(ps []*adminv1.ProfileRef) []profileRefV {
 	var out []profileRefV
 	for _, p := range ps {
-		r := profileRefV{ID: p.GetId(), Name: nm(p.GetName()), Protocol: clean(p.GetProtocol(), 40)}
+		r := profileRefV{ID: p.GetId(), Name: nm(p.GetName()), Protocol: clean(p.GetProtocol(), 40), AwgVersion: clean(p.GetAwgVersion(), 20)}
 		for _, f := range p.GetFormats() {
 			r.Formats = append(r.Formats, profileFormatV{Format: subFormat(f.GetFormat()), OK: f.GetOk(), Note: clean(f.GetNote(), 40)})
 		}
@@ -1722,9 +1724,10 @@ func countryCheckBody(c *adminv1.CountryCheck) *countryCheckV {
 }
 
 type checkColV struct {
-	ProfileID string `json:"profile_id"`
-	Profile   string `json:"profile"`
-	Protocol  string `json:"protocol"`
+	ProfileID  string `json:"profile_id"`
+	Profile    string `json:"profile"`
+	Protocol   string `json:"protocol"`
+	AwgVersion string `json:"awg_version,omitempty"` // of an "awg" profile: "3.1", "2.0", or "wg" for plain WireGuard
 }
 
 // udpLossV is set when the panel's host loses inbound UDP: its UDP probes of these nodes keep needing a handshake retry
@@ -2414,7 +2417,7 @@ func (v *ChecksV) shrink() bool {
 func checksView(r *adminv1.GetChecksResponse) *ChecksV {
 	v := &ChecksV{NowUnix: r.GetNowUnix(), IntervalS: r.GetIntervalS(), Columns: []checkColV{}, Rows: []checkRowV{}}
 	for _, c := range r.GetColumns() {
-		v.Columns = append(v.Columns, checkColV{ProfileID: c.GetProfileId(), Profile: nm(c.GetProfileName()), Protocol: clean(c.GetProtocol(), 40)})
+		v.Columns = append(v.Columns, checkColV{ProfileID: c.GetProfileId(), Profile: nm(c.GetProfileName()), Protocol: clean(c.GetProtocol(), 40), AwgVersion: clean(c.GetAwgVersion(), 20)})
 	}
 	country := map[string]*adminv1.CountryCheck{}
 	for _, c := range r.GetCountryChecks() {
