@@ -1295,9 +1295,20 @@ describe("the tabs and the head of the page", () => {
     expect(document.querySelector(".up-code code")?.textContent).not.toContain(link.url);
   });
 
+  it("a link that could not be read is read again when the person's password turns", async () => {
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    await mount(1, undefined, undefined, { ...detail, user: { ...user, pageOpen: false } });
+    expect(card().getAttribute("data-pw")).toBe("loading");
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
+    getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen: true } });
+    await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
+    await settle();
+    expect(card().getAttribute("data-pw")).toBe("removed");
+  });
+
   it("a password brought back by someone else is on the card, also after it was removed here", async () => {
     getSubscriptionLink.mockResolvedValue(link);
-    await mount();
+    await mount(1, undefined, undefined, { ...detail, user: { ...user, pageOpen: false } });
     const openIs = async (pageOpen: boolean) => {
       getUser.mockResolvedValue({ ...detail, user: { ...user, pageOpen } });
       await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
@@ -1307,7 +1318,10 @@ describe("the tabs and the head of the page", () => {
     getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "" });
     await click(button("Remove"));
     await click(yes("", "Remove"));
-    await openIs(true);
+    await settle();
+    const own = getSubscriptionLink.mock.calls.length;
+    await openIs(true); // the row says what was done here: nothing to take off or read
+    expect(getSubscriptionLink.mock.calls.length).toBe(own);
     expect(card().getAttribute("data-pw")).toBe("removed");
     getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "back-7788-oak" });
     await openIs(false);

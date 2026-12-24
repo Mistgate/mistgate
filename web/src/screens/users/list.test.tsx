@@ -809,6 +809,18 @@ describe("the send window over the list", () => {
     expect(pw()).toBe("removed");
   });
 
+  it("the open row alone drops a password another admin removed", async () => {
+    listUsers.mockResolvedValue(answer([bob(false)]));
+    await mount();
+    await click(document.querySelector("[aria-expanded=false][aria-controls], [aria-expanded=false]"));
+    await settle();
+    const row = () => document.querySelector("[data-pw]")?.getAttribute("data-pw");
+    expect(row()).toBe("set");
+    getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
+    await again([bob(true)]);
+    expect(row()).toBe("removed");
+  });
+
   it("says the setting is off when it gives no password to bring back", async () => {
     getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
     listUsers.mockResolvedValue(answer([bob(true)]));

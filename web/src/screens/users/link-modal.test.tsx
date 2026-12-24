@@ -50,8 +50,12 @@ async function mount(props: { initialUrl?: string; initialPassword?: string; amn
   root = createRoot(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const target: LinkTarget = { id: "usr_1", name: "carol", happ: true, amnezia, ...over };
-  await act(async () => root!.render(<QueryClientProvider client={qc}><LinkModal target={target} onClose={() => {}} {...rest} /></QueryClientProvider>));
-  for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  const render = async (more?: Partial<LinkTarget>) => {
+    await act(async () => root!.render(<QueryClientProvider client={qc}><LinkModal target={{ ...target, ...more }} onClose={() => {}} {...rest} /></QueryClientProvider>));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  };
+  await render();
+  return render;
 }
 const text = () => document.body.textContent ?? "";
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
@@ -359,6 +363,17 @@ describe("the page password in the window", () => {
     expect(getSubscriptionLink).toHaveBeenCalledWith(expect.objectContaining({ rotate: true }));
     expect(text()).toContain("last-0009");
     expect(text()).not.toContain("mid-0008");
+  });
+
+  it("follows the person: a password another admin removed is off the window, and one they brought back is in it", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "lake-2718-moss" });
+    const rerender = await mount({ target: { pageOpen: false } });
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "" });
+    await rerender({ pageOpen: true });
+    expect(text()).not.toContain("lake-2718-moss");
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "back-7788-oak" });
+    await rerender({ pageOpen: false });
+    expect(text()).toContain("back-7788-oak");
   });
 
   it("closed, it is off the page: the link is not kept and not read again", async () => {
