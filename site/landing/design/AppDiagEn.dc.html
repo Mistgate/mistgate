@@ -16,7 +16,7 @@
 <div class="mg app t-{{theme}} a-{{accent}}">
 
   <nav class="rail" aria-label="Sections">
-    <img class="rlogo {{brLogoC}}" src="{{logo}}" alt="{{brAlt}}" width="32" height="32">
+    <img class="rlogo {{brLogoC}}" src="{{logoS}}" alt="{{brAlt}}" width="32" height="32">
     <a class="rb" href="#app"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2.2"/></svg><span class="rbl">Home</span></a>
     <a class="rb" href="#app"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="5" r="2.6"/><path d="M8.6 19H16.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7h7.9"/></svg><span class="rbl">Routes</span></a>
     <a class="rb on" href="#app" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6.5 5 13 2.5-6.5H21"/></svg><span class="rbl">Diagnostics</span><i class="rdot {{rdDiag}}" aria-hidden="true"></i></a>
@@ -254,7 +254,8 @@ class Component extends DCLogic {
     this.tk = setTimeout(() => go(0), 30);
   }
   renderVals() {
-    const logos = { lavender: '/_blob/0b62512895ad639ab01894d9cfc68db6', mint: '/_blob/7e2cbe098a3f586b63d3e07c56f17a01', sand: '/_blob/12736226f7d078aa98183de30675f863', rose: '/_blob/766bb9e952957b786b037a8ba7882911' };
+    const logos = { lavender: '/_blob/6ef4c77f36aa9977e02df940710cd927', mint: '/_blob/09c2a9bb0dad197bb7fb694ef7f33290', sand: '/_blob/b9e010d7d63c780ea38384a1c2e964c7', rose: '/_blob/eb7240c9392ca2ed249e9f90e72dd8c5' };
+    const small = { lavender: '/_blob/54a817c60f33e9ba794d9eb0d9450640', mint: '/_blob/aea9305f35a20443aee4a0a095bc9378', sand: '/_blob/db16a5ee37a493f59020e0c978c65af3', rose: '/_blob/5a5d97952d4a0f37364e4ddb954977f2' }; // up to 32 px
     const s0 = this.st();
     const theme = (s0.theme || this.props.theme) === 'light' ? 'light' : 'dark';
     const accent = logos[this.props.accent] ? this.props.accent : 'lavender';
@@ -315,7 +316,7 @@ class Component extends DCLogic {
     LF.forEach((k) => { lfCls[k] = k === lf ? 'on' : ''; lfPick[k] = () => this.setState({ lf: k }); });
     const done = ck === 'issues' || ck === 'good';
     return {
-      dv: dv, dvSet: dvSet, theme: theme, accent: accent, logo: logos[accent],
+      dv: dv, dvSet: dvSet, theme: theme, accent: accent, logo: logos[accent], logoS: small[accent],
       isIdle: ck === 'idle', isRun: ck === 'run', isDone: done,
       R: R, facts: R.facts.map((f, i) => ({ g: f[0], k: f[1], v: i === 0 && !full ? f[2].split(' · ')[0] + (opU ? ' · operator unknown' : '') : f[2], c: f[3] })), srvRows: mk(R.srv, 'srv'), netRows: mk(R.net, 'net'), netCls: key === 'issues' ? 'warn' : 'okc',
       hasRes: done, noRes: !done, emBtn: 'hide',
