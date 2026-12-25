@@ -410,6 +410,9 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 		for _, x := range steps {
 			key := id + "/" + x.NodeID
 			now[key] = x
+			if w.cancelled[id] && x.State == store.StepPending {
+				w.bad("the owner cancelled, and %s is queued", x.NodeName)
+			}
 			if o := w.was[key]; w.late && (x.State != o.State || !x.AckedAt.Equal(o.AckedAt)) {
 				w.bad("an answer to the rollout before moved the step of %s from %s to %s", x.NodeName, o.State, x.State)
 			}
