@@ -196,18 +196,18 @@ func TestRolloutStore(t *testing.T) {
 	if err := s.SaveStep(ctx, &StepRow{RolloutID: "rol_1", NodeID: "nod_zz"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown step: %v", err)
 	}
-	if err := s.SkipPendingSteps(ctx, "rol_1", "cancelled", t0); err != nil {
-		t.Fatal(err)
+	if ok, err := s.CancelRollout(ctx, "rol_1", "cancelled", "cancel_wait", t0.Add(time.Hour)); err != nil || !ok {
+		t.Fatalf("cancel: %v %v", ok, err)
 	}
 	got, _ = s.RolloutSteps(ctx, "rol_1")
 	if got[1].State != StepSkipped || got[1].ErrorKey != "cancelled" || got[0].State != StepFailed {
 		t.Fatalf("after skipping the pending steps: %+v", got)
 	}
-	if ok, _ := s.SetRolloutStatus(ctx, "rol_1", []string{RolloutRunning, RolloutPaused}, RolloutFailed, "ignored", nil, t0.Add(time.Hour)); !ok {
-		t.Fatal("finish")
+	if ok, err := s.CancelRollout(ctx, "rol_1", "cancelled", "cancel_wait", t0.Add(2*time.Hour)); err != nil || ok {
+		t.Fatalf("an ended rollout is cancelled again: %v %v", ok, err)
 	}
 	ro, err = s.Rollout(ctx, "rol_1")
-	if err != nil || ro.Status != RolloutFailed || ro.PauseKey != "" || ro.Active() || !ro.FinishedAt.Equal(t0.Add(time.Hour)) {
+	if err != nil || ro.Status != RolloutCancelled || ro.PauseKey != "" || ro.Active() || !ro.FinishedAt.Equal(t0.Add(time.Hour)) {
 		t.Fatalf("finished rollout: %+v %v", ro, err)
 	}
 	// a finished one makes room for the next
@@ -402,11 +402,11 @@ func TestMarkStepSentRejectsConcurrentCancel(t *testing.T) {
 	}
 	step := rows[0]
 	step.RequestID, step.RequestAt, step.SentAt = "req_cancel", now, now
-	if err := s.SkipPendingSteps(ctx, ro.ID, "cancelled", now); err != nil {
-		t.Fatal(err)
+	if ok, err := s.CancelRollout(ctx, ro.ID, "cancelled", "cancel_wait", now); err != nil || !ok {
+		t.Fatalf("cancel: %v %v", ok, err)
 	}
 	if ok, err := s.MarkStepSent(ctx, &step); err != nil || ok {
-		t.Fatalf("MarkStepSent after SkipPendingSteps = %v, %v; want false, nil", ok, err)
+		t.Fatalf("MarkStepSent after the cancel = %v, %v; want false, nil", ok, err)
 	}
 }
 

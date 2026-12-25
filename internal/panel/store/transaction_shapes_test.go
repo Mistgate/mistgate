@@ -155,6 +155,7 @@ var transactionShape2 = map[string]string{
 	"telegram.go:SetTelegramBot":                     "SQL drops links and pending link codes only when the stored bot differs, with the bot upsert in one batch.",
 	"token.go:CreateAPIToken":                        "The insert guard enforces the live-token cap and unique active name in SQL.",
 	"update.go:AddNodeToRunningRollout":              "A current-rollout guard precedes stage shifting, insertion, and schedule consumption.",
+	"update.go:CancelRollout":                        "An active-rollout guard precedes skipping the queue and writing the status, which SQL picks from the steps.",
 	"update.go:createRollout":                        "One SQL guard checks the rollout id, active slot, and optional exact schedule before fixed writes.",
 	"os_rollout.go:CreateOsRollout":                  "One SQL guard checks the rollout id and the active slot before fixed writes.",
 	"warp.go:ReplaceWarpAccount":                     "An account-exists guard precedes the delete and replacement insert.",
