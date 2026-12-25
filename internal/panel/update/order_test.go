@@ -573,6 +573,7 @@ func TestAgentRolloutInEveryOrder(t *testing.T) {
 		{"just started", sent[:1]},
 		{"the canary has the command", sent},
 		{"the canary is being checked", gate},
+		{"the canary is healthy", second[:len(second)-1]},
 		{"the last node has the command", second},
 		{"the canary owes an answer to the rollout before", late},
 	})
