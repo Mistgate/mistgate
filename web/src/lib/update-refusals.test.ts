@@ -44,12 +44,6 @@ const offScreen = new Set([
   "download timeout must be between 5 minutes and 2 hours",
 ]);
 
-/** Refusals a window can bring up that are still in English: each waits for its words. Nothing new belongs here. */
-const noWordsYet = new Set([
-  // the window of an OS update of all nodes sends every node that fits, and there can be more than 20
-  "node_ids must contain 1 to 20 nodes",
-]);
-
 describe("the refusals of internal/panel/update", () => {
   // precondition("text") and precondition("text" + code): the second is asked with a code nobody knows
   const calls = go.match(/(?<!func )\bprecondition\(/g)!.length;
@@ -70,7 +64,7 @@ describe("the refusals of internal/panel/update", () => {
   });
 
   it("have words, or are named as never reaching a screen", () => {
-    const bare = (msgs: string[], code: Code) => msgs.filter((m) => !offScreen.has(m) && !noWordsYet.has(m) && say(m, code) === m);
+    const bare = (msgs: string[], code: Code) => msgs.filter((m) => !offScreen.has(m) && say(m, code) === m);
     expect(bare([...plain, ...direct, ...withCode.map((m) => `${m}some_code`)], Code.FailedPrecondition)).toEqual([]);
     expect(bare([...invalid, ...dates], Code.InvalidArgument)).toEqual([]);
   });
@@ -85,9 +79,14 @@ describe("the refusals of internal/panel/update", () => {
     }
   });
 
-  it("say that another panel release is the latest now, in the server's own text", () => {
-    const [changed] = strings(new RegExp(`\\bErrPanelChanged\\s*= errors\\.New\\(${quoted}\\)`, "g"));
-    expect(say(changed!, Code.FailedPrecondition)).toBe(en["up.e.panelChanged"]);
+  it("have words for every error of installing a panel release", () => {
+    const errs = readFileSync(`${panel}/update/panel_update.go`, "utf8");
+    const texts = new Map([...errs.matchAll(new RegExp(`^\\t(Err\\w+)\\s*= errors\\.New\\(${quoted}\\)`, "gm"))].map((m) => [m[1]!, JSON.parse(m[2]!) as string]));
+    const install = /func \(r rpc\) InstallPanelUpdate\([\s\S]*?\n}/.exec(go)![0];
+    const passed = [...install.matchAll(/errors\.Is\(err, (Err\w+)\)/g)].map((m) => m[1]!);
+    expect(passed.length).toBeGreaterThan(8);
+    expect([...texts.keys()].sort(), "an error the call does not pass on as a refusal").toEqual([...passed].sort());
+    expect(passed.filter((name) => say(texts.get(name)!, Code.FailedPrecondition) === texts.get(name))).toEqual([]);
   });
 
   it("leave no words behind for a text the server no longer sends", () => {
@@ -95,7 +94,6 @@ describe("the refusals of internal/panel/update", () => {
     const gone = (msgs: Iterable<string>) => [...msgs].filter((m) => !all.includes(JSON.stringify(m)));
     expect(gone(Object.keys(refusals))).toEqual([]);
     expect(gone(offScreen)).toEqual([]);
-    expect(gone(noWordsYet)).toEqual([]);
   });
 
   it("that stop a panel update are the ones a restore calls busy", () => {
@@ -113,6 +111,52 @@ describe("the words of a refusal", () => {
   ] as const)("a schedule: %s", (msg, code, key, russian) => {
     expect(say(msg, code)).toBe(en[key]);
     expect(ru[key]).toBe(russian);
+  });
+
+  it.each([
+    ["node_ids must contain 1 to 20 nodes", Code.InvalidArgument, "up.e.tooManyNodes", "За один раз можно обновить не больше 20 нод."],
+    ["no panel release is published on the selected channel", Code.FailedPrecondition, "up.e.noPanelRelease", "На выбранном канале релизов пока нет."],
+    ["the panel is already up to date", Code.FailedPrecondition, "up.e.panelCurrent", "Обновлять нечего: стоит актуальная версия."],
+    [
+      "the selected release has no panel manifest signed with this panel's release key",
+      Code.FailedPrecondition,
+      "up.e.panelUnsigned",
+      "Релиз не подписан ключом этой панели: установить его нельзя.",
+    ],
+    [
+      `the selected release has no panel manifest signed with this panel's release key: it names version "v0.3.0"`,
+      Code.FailedPrecondition,
+      "up.e.panelUnsigned",
+      "Релиз не подписан ключом этой панели: установить его нельзя.",
+    ],
+    [
+      "the signed panel manifest of the selected release has expired",
+      Code.FailedPrecondition,
+      "up.e.panelExpired",
+      "Подпись релиза истекла: установить его можно будет после новой подписи.",
+    ],
+    ["the selected signed panel release is not the one that was confirmed", Code.FailedPrecondition, "up.e.panelChanged", "Последним стал другой релиз панели. Проверь GitHub ещё раз и посмотри его."],
+    ["panel self-update requires a supported systemd update path", Code.FailedPrecondition, "up.panel.unsupported", "Для автообновления панели нужна поддерживаемая установка systemd."],
+    ["the selected release has no binary for this architecture", Code.FailedPrecondition, "up.panel.noAsset", "В релизе нет бинарника для архитектуры этого сервера."],
+    ["this panel build has no release key to verify panel releases", Code.FailedPrecondition, "up.panel.noKeyUpdate", "В этой сборке нет ключа релиза, поэтому она не может проверять релизы панели"],
+  ] as const)("a panel release or a set of nodes: %s", (msg, code, key, russian) => {
+    expect(say(msg, code)).toBe(en[key]);
+    expect(ru[key]).toBe(russian);
+  });
+
+  it.each([
+    ["up.e.tooManyNodes", "You can update up to 20 nodes at a time."],
+    ["up.e.noPanelRelease", "There are no releases on the selected channel yet."],
+    ["up.e.panelCurrent", "There is nothing to update: the panel is up to date."],
+    ["up.e.panelUnsigned", "The release is not signed with this panel’s release key: it cannot be installed."],
+    ["up.e.panelExpired", "The release’s signature has expired: it cannot be installed until it is signed again."],
+  ] as const)("the owner approved in English: %s", (key, english) => {
+    expect(en[key]).toBe(english);
+  });
+
+  it("keeps the paths the server names when its helper cannot update this panel", () => {
+    const msg = "panel self-update requires a supported systemd update path: mistgate-panel-update.service updates only /usr/local/bin/mistgate";
+    expect(say(msg, Code.FailedPrecondition)).toBe(msg);
   });
 
   it.each([
