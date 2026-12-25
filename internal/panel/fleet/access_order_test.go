@@ -285,6 +285,7 @@ type accessTruth struct {
 	limit    int
 	last     map[string]time.Time // the last use of a phone: it was served, enrolled, or a node carried its traffic
 	parked   map[string]bool      // by device: the nodes must not let it in, for it is silent and every place is taken
+	holds    map[string][2]bool   // by phone: the profiles it was served, so it has a key of each until its device is removed
 	over     bool                 // more devices in use than places
 }
 
@@ -299,7 +300,15 @@ type orderKey struct {
 }
 
 func (a *accessTruth) status() string {
-	return access.ComputeStatus(a.disabled, a.ends, orderQuota, a.used, time.Now())
+	switch {
+	case a.disabled:
+		return access.StatusDisabled
+	case !time.Now().Before(a.ends):
+		return access.StatusExpired
+	case a.used >= orderQuota:
+		return access.StatusLimited
+	}
+	return access.StatusActive
 }
 
 // gives: the person's group holds the profile.
@@ -348,6 +357,7 @@ type accessWorld struct {
 	truth    accessTruth
 	inside   bool // an event lands in another one now
 	broken   []string
+	landed   bool   // an event landed in the last call
 	starting bool   // the events of the start are being played
 	replays  bool   // a shorter order checked this place already
 	excused  bool   // this event may leave more devices in use than places
@@ -397,7 +407,7 @@ func newAccessWorld(b *accessBase) *accessWorld {
 		return err
 	}())
 	w.truth = accessTruth{ends: now.AddDate(0, 0, orderTerm), resets: now.AddDate(0, 0, 30), blocked: map[string]bool{},
-		mode: store.LinkModeEnforce, limit: 1, last: map[string]time.Time{}, parked: map[string]bool{}}
+		mode: store.LinkModeEnforce, limit: 1, last: map[string]time.Time{}, parked: map[string]bool{}, holds: map[string][2]bool{}}
 	for _, id := range b.nodes {
 		n := &orderNode{id: id, held: newModel()}
 		w.nodes = append(w.nodes, n)
@@ -544,6 +554,7 @@ func (w *accessWorld) tell(n *orderNode, m *agentv1.ConnectRequest) {
 // comes to its first write and waits there; the other event happens; then the call goes on. false: the call wrote nothing.
 func (w *accessWorld) change(do func(s *access.Service) error) (err error) {
 	land := w.afterCut
+	w.landed = false
 	if land == nil || w.inside {
 		return do(w.bg)
 	}
@@ -561,9 +572,15 @@ func (w *accessWorld) change(do func(s *access.Service) error) (err error) {
 	land()
 	w.flush()
 	w.places()
-	w.inside = false
+	w.inside, w.landed = false, true
 	w.must(conn.Close())
 	return <-done
+}
+
+// stale: "the person changed meanwhile", the owner is told and nothing is written. Only an event that landed in the call is a
+// reason for it.
+func (w *accessWorld) stale(err error) bool {
+	return w.landed && err != nil && connect.CodeOf(err) == connect.CodeAborted
 }
 
 func users(w *accessWorld) []string { return []string{w.b.user} }
@@ -603,8 +620,8 @@ func (w *accessWorld) move(group int) {
 		_, err := s.UpdateUser(w.t.Context(), connect.NewRequest(&adminv1.UpdateUserRequest{UserId: w.b.user, GroupId: &w.b.groups[group]}))
 		return err
 	})
-	if connect.CodeOf(err) == connect.CodeAborted && err != nil {
-		return // "the person changed meanwhile": the owner is told, nothing is written
+	if w.stale(err) {
+		return
 	}
 	w.must(err)
 	w.truth.group = group
@@ -617,8 +634,8 @@ func (w *accessWorld) limit(places int) {
 		_, err := s.UpdateUser(w.t.Context(), connect.NewRequest(&adminv1.UpdateUserRequest{UserId: w.b.user, DeviceLimit: &n}))
 		return err
 	})
-	if err != nil && connect.CodeOf(err) == connect.CodeAborted {
-		return // as in move
+	if w.stale(err) {
+		return
 	}
 	w.must(err)
 	w.truth.limit, w.excused = places, true
@@ -676,6 +693,7 @@ func (w *accessWorld) remove(phone string, block bool) {
 		return // another event took the device away first
 	}
 	w.must(err)
+	delete(w.truth.holds, phone)
 	state := store.ErrDeviceRevoked
 	if block {
 		w.truth.blocked[phone], state = true, store.ErrAccessBlocked
@@ -761,14 +779,20 @@ func (w *accessWorld) comes(phone string) {
 		if refused != access.RefusalDeviceBlocked {
 			w.bad("the app of a blocked phone is told %q", refused)
 		}
-	case refused == access.RefusalDeviceLimit && !taken:
-		w.bad("an app is refused for the device limit while there is a place")
+	case refused == access.RefusalDeviceLimit && !(taken && (d == nil || back)):
+		w.bad("an app is refused for the device limit while there is a place, or it has one")
 	case refused == "" && taken && (d == nil || back):
 		w.bad("an app is served while every place is taken")
 	case refused != "" && refused != access.RefusalDeviceLimit:
 		w.bad("an app is refused: %s", refused)
 	case refused == "" && w.device(phone, "revoked_at IS NULL") == "":
 		w.bad("an app is served and has no device")
+	case refused == "":
+		holds := w.truth.holds[phone]
+		for p := range holds {
+			holds[p] = holds[p] || w.truth.gives(p)
+		}
+		w.truth.holds[phone] = holds
 	}
 }
 
@@ -987,6 +1011,13 @@ func (w *accessWorld) wrong() (out []string) {
 			say("the keys of %s are kept off the nodes: %v, it should be %v", phone, d.parked, w.truth.parked[d.id])
 		}
 	}
+	for phone, holds := range w.truth.holds {
+		for p, proto := range orderProtos {
+			if d := devices[phone]; holds[p] && w.truth.gives(p) && (d == nil || strings.Count(d.protocols, proto) != 1) {
+				say("%s was served profile %d and has no key of it, or two", phone, p+1)
+			}
+		}
+	}
 	for phone, blocked := range w.truth.blocked {
 		if blocked && w.device(phone, "revoked_at IS NULL") != "" {
 			say("a blocked phone is back")
@@ -1197,7 +1228,7 @@ func TestAccessInEveryOrder(t *testing.T) {
 	for _, start := range starts {
 		t.Run(start.name, func(t *testing.T) {
 			if os.Getenv(orderChild) != "" {
-				for name := range searchAccessOrders(t, start.evs, accessOrderDepth(t)-start.less) {
+				for name := range searchAccessOrders(t, start.evs, max(1, accessOrderDepth(t)-start.less)) {
 					t.Log(orderLanded + name)
 				}
 				return
@@ -1206,8 +1237,11 @@ func TestAccessInEveryOrder(t *testing.T) {
 			// one process were hardly faster than one after another.
 			t.Parallel()
 			name := strings.Split(t.Name(), "/")
-			child := exec.CommandContext(t.Context(), orderMust[string](t)(os.Executable()), "-test.count=1", "-test.v",
-				"-test.run=^"+name[0]+"$/^"+regexp.QuoteMeta(name[1])+"$")
+			args := []string{"-test.count=1", "-test.v", "-test.run=^" + name[0] + "$/^" + regexp.QuoteMeta(name[1]) + "$"}
+			if end, ok := t.Deadline(); ok { // it ends before this process does, and says where it was
+				args = append(args, "-test.timeout="+max(time.Second, time.Until(end)-10*time.Second).String())
+			}
+			child := exec.CommandContext(t.Context(), orderMust[string](t)(os.Executable()), args...)
 			child.Env = append(os.Environ(), orderChild+"=1")
 			out, err := child.CombinedOutput()
 			if err != nil {
