@@ -2,12 +2,9 @@ package update
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
-
-	"connectrpc.com/connect"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -48,14 +45,6 @@ func (e *env) beforeWrite(act func()) {
 
 func (e *env) setRollout(status, key string) {
 	e.exec(`UPDATE update_rollout SET status = ?, pause_key = ?`, status, key)
-}
-
-func wantPrecondition(t *testing.T, err error, message string) {
-	t.Helper()
-	var ce *connect.Error
-	if !errors.As(err, &ce) || ce.Code() != connect.CodeFailedPrecondition || ce.Message() != message {
-		t.Fatalf("got %v, want %q", err, message)
-	}
 }
 
 func TestEdgeCancelMeetsAnotherWriter(t *testing.T) {
@@ -119,7 +108,7 @@ func TestEdgeCancelMeetsAnotherWriter(t *testing.T) {
 			e.exec(`UPDATE update_step SET state = 'pending'`)
 		})
 		_, err := e.s.cancel(e.ctx, "")
-		wantPrecondition(t, err, "rollout is not active")
+		wantRefusal(t, "the call", err, "rollout is not active")
 		e.wantRollout(store.RolloutDone, "")
 		e.wantStep(node, store.StepPending, "") // nothing of an ended rollout is touched
 	})
@@ -138,7 +127,7 @@ func TestEdgePauseMeetsAnotherWriter(t *testing.T) {
 		e, _, _ := edgeInFlight(t)
 		e.beforeWrite(func() { e.setRollout(store.RolloutDone, "") })
 		_, err := e.s.pauseByOwner(e.ctx, "")
-		wantPrecondition(t, err, "rollout is not active")
+		wantRefusal(t, "the call", err, "rollout is not active")
 	})
 }
 
@@ -155,7 +144,7 @@ func TestEdgeResumeMeetsAnotherWriter(t *testing.T) {
 			e.beforeWrite(func() { e.setRollout(tc.status, tc.key) })
 			_, err := e.s.resume(e.ctx, "")
 			if tc.want != "" {
-				wantPrecondition(t, err, tc.want)
+				wantRefusal(t, "the call", err, tc.want)
 			} else if err != nil {
 				t.Fatal(err)
 			}
@@ -246,6 +235,6 @@ func TestEdgeManualRollbackMeetsTheEndOfTheRollout(t *testing.T) {
 		return now()
 	}
 	_, err := e.s.rollbackNode(e.ctx, node)
-	wantPrecondition(t, err, "the update step changed; retry the rollback")
+	wantRefusal(t, "the call", err, "the update step changed; retry the rollback")
 	e.wantStep(node, store.StepPassed, "")
 }
