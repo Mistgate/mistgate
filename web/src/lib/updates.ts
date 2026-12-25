@@ -345,6 +345,7 @@ export function lastUpdateView(t: T, lu: LastUpdate | undefined): { head: string
  * What the panel answers when it refuses, word for word (internal/panel/update, and fleet for a node that cannot be reached).
  * update-refusals.test.ts reads the server's source: a refusal without words here, and words for a text the server no longer sends, fail it.
  */
+const unsigned = "the selected release has no panel manifest signed with this panel's release key"; // may go on with ": why"
 export const refusals: Record<string, MessageKey> = {
   "no trusted bundle": "up.e.noBundle",
   "no release key in this build": "up.e.noKey",
@@ -374,6 +375,15 @@ export const refusals: Record<string, MessageKey> = {
   "a command is already running on this node": "up.e.commandBusy",
   "the update bundle changed; review the new version": "up.e.bundleChanged",
   "the selected signed panel release is not the one that was confirmed": "up.e.panelChanged",
+  "no panel release is published on the selected channel": "up.e.noPanelRelease",
+  "the panel is already up to date": "up.e.panelCurrent",
+  // the same text can go on with the paths of a layout the helper does not know: those are read as they are
+  "panel self-update requires a supported systemd update path": "up.panel.unsupported",
+  "the selected release has no binary for this architecture": "up.panel.noAsset",
+  [unsigned]: "up.e.panelUnsigned",
+  "the signed panel manifest of the selected release has expired": "up.e.panelExpired",
+  "this panel build has no release key to verify panel releases": "up.panel.noKeyUpdate",
+  "node_ids must contain 1 to 20 nodes": "up.e.tooManyNodes",
   "the schedule timezone changed; review the date and time": "up.e.zoneChanged",
   "scheduled time must be at least one minute in the future": "up.e.tooSoon",
   "scheduled time cannot be more than one year in the future": "up.e.tooFar",
@@ -394,6 +404,7 @@ export function callErrorText(e: unknown, t: T): string {
   if (c.code === Code.FailedPrecondition || c.code === Code.InvalidArgument) {
     const key = refusals[c.rawMessage];
     if (key) return t(key);
+    if (c.rawMessage.startsWith(`${unsigned}: `)) return t("up.e.panelUnsigned");
     if (c.rawMessage.startsWith("the signed bundle expires at ")) return t("up.e.signatureEnds");
     const refused = /^agent refused: (.+)$/.exec(c.rawMessage);
     if (refused) return known(t, `up.e.refused.${refused[1]}`) ?? t("up.e.refused.other", { code: refused[1]! });
