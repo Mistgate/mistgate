@@ -492,7 +492,7 @@ describe("the page password in the window", () => {
   it("a new link brings the reason with it: another admin had removed the password, or it is off for everyone by then", async () => {
     for (const [state, says, not] of [[PagePasswordState.REMOVED, removed, off], [PagePasswordState.OFF, off, removed]] as const) {
       getSubscriptionLink.mockReset().mockResolvedValue(answer(1, "lake-2718-moss", PagePasswordState.SET));
-      await mount({ target: { pageOpen: false } });
+      await mount({ target: { pageOpen: state === PagePasswordState.OFF } }); // the row says the opposite
       onlyOnce(answer(2, "", state));
       await click(button("New link"));
       await click(inQuestion("Replace"));
