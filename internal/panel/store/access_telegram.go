@@ -26,13 +26,15 @@ const accNotTelegramKey = `NOT EXISTS (SELECT 1 FROM device_credential tk WHERE 
 // the Telegram key. Apply accLimitDeviceAt when evaluating a limit so all counters also exclude idle devices.
 const accLimitDevice = accDeviceLive + ` AND ` + accNotTelegramKey
 
-func accLimitDeviceAt(alias string, now time.Time) string {
+// now is the placeholder of the current time, as in deviceIdleSQL.
+func accLimitDeviceAt(alias, now string) string {
 	idle, _ := deviceIdleSQL(alias, now)
 	return accLimitDevice + ` AND NOT ` + idle
 }
 
-// accLimitDevices is the SQL that counts active devices of the user (the placeholder user) that fill the device limit.
-func accLimitDevices(user string, now time.Time) string {
+// accLimitDevices is the SQL that counts active devices of the user (the placeholder user) that fill the device limit
+// at the time of the placeholder now.
+func accLimitDevices(user, now string) string {
 	return `SELECT count(*) FROM device d WHERE d.user_id = ` + user + ` AND d.revoked_at IS NULL AND ` + accLimitDeviceAt("d", now)
 }
 
