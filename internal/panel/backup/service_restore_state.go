@@ -47,7 +47,7 @@ func (s *Service) initializeRestore() {
 }
 
 func (s *Service) reconcileRestore(ctx context.Context) {
-	s.consumeRestoreResult(ctx)
+	_ = s.consumeRestoreResult(ctx) // the next pass tries again
 	s.reconcilePendingRestore(ctx)
 }
 
@@ -57,8 +57,16 @@ func (s *Service) maintainRestore(ctx context.Context) {
 }
 
 // reconstructPendingRestore finds a restore that a panel before this one asked for. A dead helper's lock stays until the next
-// helper runs, so a restore whose end was told already is not taken from it again.
+// helper runs, so a restore whose end was told already is not taken from it again. ConfirmRestore holds the same lock from before
+// it writes a request until the attempt has its name: a request read here is still the same one when it is removed.
 func (s *Service) reconstructPendingRestore(ctx context.Context) {
+	if !s.mu.TryLock() {
+		return // the next pass looks again
+	}
+	defer s.mu.Unlock()
+	if s.pendingAttempt().StageDir != "" {
+		return // accepted since the caller looked
+	}
 	request, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	state, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
 	found := func() {
