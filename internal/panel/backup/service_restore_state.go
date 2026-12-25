@@ -69,8 +69,14 @@ func (s *Service) reconstructPendingRestore(ctx context.Context) {
 		s.restore.pending.Store(true)
 	}
 	if requestErr == nil {
-		found()
-		return
+		if told, err := s.toldRestoreResult(ctx); err != nil {
+			return
+		} else if told.Attempts != nil && told.covers(request) { // its removal failed, or did not reach the disk
+			_ = update.RemovePanelRestoreRequest(s.dataDir)
+		} else {
+			found()
+			return
+		}
 	}
 	if stateErr == nil && exists && state.Kind == "restore" && state.RestoreRequest != nil {
 		request = *state.RestoreRequest
