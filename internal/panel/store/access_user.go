@@ -1426,10 +1426,10 @@ func (a Access) devices(ctx context.Context, userID string, withCredsOnly bool, 
 	return out, rows.Err()
 }
 
-// DeviceLastOnline is, per device of a user, when the nodes last counted a connection of it: the newer of the last session a
-// node saw (device.last_connected_at) and the newest hour of the connection counters with connects or online time (the hour's
-// start, so at most an hour older than the truth). A device with neither is not in the map. last_seen_at is not this: for a link
-// device it is the last subscription fetch.
+// DeviceLastOnline is, per device of a user, when the nodes last counted a connection of it: the newer of the last use a
+// node saw (device.last_connected_at, up to an hour old while a session is open without traffic) and the newest hour of the
+// connection counters with connects or online time (the hour's start, so at most an hour older than the truth). A device with
+// neither is not in the map. last_seen_at is not this: for a link device it is the last subscription fetch.
 func (a Access) DeviceLastOnline(ctx context.Context, userID string) (map[string]time.Time, error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.id, max(d.last_connected_at, coalesce((SELECT max(l.hour_start) FROM link_hour l

@@ -601,6 +601,7 @@ func (c *SessionCore) subMirrorSync(ctx context.Context, tr *coreTransition, hav
 
 func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64, st *agentv1.StatsBatch, now time.Time) {
 	hour, stale := bucketHour(time.Unix(st.IntervalEndUnix, 0), now)
+	usedAt, _ := batchTime(time.Unix(st.IntervalEndUnix, 0), now)
 	var budget statsBudgetLease
 	if tr.state.RetireAt.IsZero() {
 		budget = c.f.lockStatsBudget(tr.state, now)
@@ -615,7 +616,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	projectionState := *tr.state
 	projectionTooLarge := false
 	in := store.FleetStatsIn{NodeID: tr.state.NodeID, Instance: tr.state.InstanceID, Session: tr.state.OwnerGeneration,
-		Seq: seq, Now: now, HourStart: hour, Traffic: g.traffic, Links: g.links, Networks: g.networks, PersonNetworks: g.personNetworks,
+		Seq: seq, Now: now, UsedAt: usedAt, HourStart: hour, Traffic: g.traffic, Links: g.links, Networks: g.networks, PersonNetworks: g.personNetworks,
 		NetworksDBSHA256: g.networksDBSHA256, Journal: g.journal, JournalSecrets: c.f.cfg.JournalSecrets, Span: g.creditedSpan}
 	in.Live = func(refs map[string]store.FleetCredRef) store.FleetLive {
 		live, _, tooLarge := buildFleetLive(projectionState, st, g.traffic, now, refs)
