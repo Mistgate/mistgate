@@ -16,6 +16,7 @@ import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { plain, type Plain } from "@/lib/plain";
+import { panelHeld } from "@/lib/updates";
 import { backupTime, formatBytes } from "./backup-format";
 import { BusyButton, CmdRow, ICONS, Pb, Sec, Spin } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
@@ -177,7 +178,7 @@ function KeptList() {
 
 /** Which words a refusal of each call gets; the step decides what a code means (FAILED_PRECONDITION of the check is the key). */
 function refusal(e: unknown, step: "upload" | "prepare" | "confirm"): MessageKey | null {
-  const code = ConnectError.from(e).code;
+  const { code, rawMessage } = ConnectError.from(e);
   if (code === Code.Aborted) return "set.backups.rs.err.busy";
   if (code === Code.ResourceExhausted) return "set.backups.rs.err.size";
   if (step === "prepare") {
@@ -188,7 +189,7 @@ function refusal(e: unknown, step: "upload" | "prepare" | "confirm"): MessageKey
   }
   if (step === "confirm") {
     if (code === Code.NotFound) return "set.backups.rs.err.expired";
-    if (code === Code.FailedPrecondition) return "set.backups.rs.err.helper";
+    if (code === Code.FailedPrecondition) return panelHeld.includes(rawMessage) ? "set.backups.rs.err.busy" : "set.backups.rs.err.helper";
   }
   return null;
 }
