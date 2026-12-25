@@ -11,17 +11,24 @@ import { QrDialog } from "@/screens/users/user-bits";
 //   &qr=slow    the answer never comes: the skeleton
 //   &qr=long    "no code": the text is too long for a QR code
 //   &qr=err     the request fails: the line and "Try again"
-//   (none)      the made-up 41-module code
+//   (none)      a made-up 41-module code, another one for another text
 // Scenes (state=): cards (the sizes of the three places side by side, and every state), dialog (the key's QR window, 216 px).
 // Open the page at 1440 and at 390 px, in both themes, next to the board's .u-qr.
 
 const mode = new URLSearchParams(location.search).get("qr") ?? "";
 
+/** The made-up code with its modules stirred by the text, so a replaced link is seen to have another picture. */
+function codeOf(text: string) {
+  let h = 0;
+  for (const c of text) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+  return { ...demoQr, bits: demoQr.bits.map((b) => b ^ (h = (Math.imul(h, 1103515245) + 12345) | 0) >>> 16) };
+}
+
 Object.assign(instance, {
-  encodeQr: async () => {
+  encodeQr: async ({ text }: { text: string }) => {
     if (mode === "slow") return new Promise<never>(() => {});
     if (mode === "err") throw new Error("down");
-    return mode === "long" ? {} : { qr: demoQr };
+    return mode === "long" ? {} : { qr: codeOf(text) };
   },
 });
 

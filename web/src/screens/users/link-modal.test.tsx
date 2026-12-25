@@ -1,18 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import { PagePasswordAction } from "@/gen/mistgate/admin/v1/user_pb";
+import { ToastProvider } from "@/components/ui/toast";
+import { demoQr } from "@/lib/qr-demo";
 import { LinkModal, type LinkTarget } from "./link-modal";
+import { PagePasswordBlock, usePagePassword } from "./page-password";
 
 const getSubscriptionLink = vi.fn();
 const getSubscriptionSettings = vi.fn();
 const updateUser = vi.fn();
+const encodeQr = vi.fn();
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   users: { getSubscriptionLink: (...a: unknown[]) => getSubscriptionLink(...a), updateUser: (...a: unknown[]) => updateUser(...a) },
   subscriptions: { getSubscriptionSettings: (...a: unknown[]) => getSubscriptionSettings(...a) },
+  instance: { encodeQr: async (req: { text: string }) => encodeQr(req.text) },
 }));
 // no router in the test: a link is an anchor that carries its target
 vi.mock("@tanstack/react-router", () => ({
@@ -29,6 +35,7 @@ beforeAll(() => {
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
+const onClose = vi.fn();
 const written: string[] = [];
 const shared: unknown[] = [];
 afterEach(() => {
@@ -37,21 +44,32 @@ afterEach(() => {
   root = host = null;
   getSubscriptionLink.mockReset();
   updateUser.mockReset();
+  encodeQr.mockReset();
+  onClose.mockReset();
   written.length = 0;
   shared.length = 0;
   delete (navigator as { share?: unknown }).share;
 });
 
-async function mount(props: { initialUrl?: string; initialPassword?: string; amnezia?: boolean; target?: Partial<LinkTarget> } = {}) {
-  const { amnezia = false, target: over, ...rest } = props;
+// the block of the person's card or of their row in the list, under the window: it changes the same password
+function Card() {
+  return <div data-card=""><PagePasswordBlock pw={usePagePassword("usr_1")} open={false} password="old1-old2" /></div>;
+}
+
+async function mount(props: { initialUrl?: string; initialPassword?: string; amnezia?: boolean; target?: Partial<LinkTarget>; card?: boolean } = {}) {
+  const { amnezia = false, target: over, card, ...rest } = props;
   Object.assign(navigator, { clipboard: { writeText: (s: string) => (written.push(s), Promise.resolve()) } });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const target: LinkTarget = { id: "usr_1", name: "carol", happ: true, amnezia, ...over };
-  await act(async () => root!.render(<QueryClientProvider client={qc}><LinkModal target={target} onClose={() => {}} {...rest} /></QueryClientProvider>));
-  for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  const render = async (more?: Partial<LinkTarget> | null) => {
+    await act(async () => root!.render(<QueryClientProvider client={qc}><ToastProvider>{card && <Card />}<LinkModal target={more === null ? null : { ...target, ...more }} onClose={onClose} {...rest} /></ToastProvider></QueryClientProvider>));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  };
+  await render();
+  return render;
 }
 const text = () => document.body.textContent ?? "";
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
@@ -62,6 +80,17 @@ const settle = async () => {
 };
 
 const url = "https://sub.example.com/p/TOKEN";
+const question = () => document.querySelector("[role=alertdialog]");
+const inQuestion = (label: string) => [...(question()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
+const items = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+/** The menu of the password, opened, and its item clicked: only the question comes of it. */
+const pwMenu = async (label: string, host: ParentNode = document.querySelector("[role=dialog]")!) => {
+  await click(host.querySelector("[aria-label='Password actions']"));
+  await click(items().find((i) => i.textContent === label));
+  await settle();
+};
+const key = (k: string) => act(async () => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+const stage = () => document.querySelector("[data-stage]")?.getAttribute("data-stage");
 
 describe("the link modal and the page password", () => {
   it("shows the page password next to the link; the primary button copies a ready-to-send message with both", async () => {
@@ -91,11 +120,13 @@ describe("the link modal and the page password", () => {
     const pw = [...document.querySelectorAll("code")].find((s) => s.textContent === "rrgu-k3m9")!;
     expect(pw).toBeDefined();
     for (let el: Element | null = pw; el && el.getAttribute("role") !== "dialog"; el = el.parentElement) {
-      expect(el.className).not.toMatch(/truncate|text-ellipsis|overflow-hidden/);
+      expect(el.className).not.toMatch(/truncate|text-ellipsis|overflow-hidden|snd-lk/); // .snd-lk is the class that cuts
     }
     const tail = [...document.querySelectorAll("span")].find((s) => s.textContent === long.slice(-10))!;
     expect(tail).toBeDefined();
     expect(tail.className).not.toContain("truncate");
+    expect(tail.parentElement!.className).toContain("snd-lk");
+    expect(tail).toBe(tail.parentElement!.lastElementChild); // the start is what shrinks
     expect(text()).toContain(long);
   });
 
@@ -109,10 +140,10 @@ describe("the link modal and the page password", () => {
     getSubscriptionLink.mockResolvedValue({ url, pagePassword: "" });
     await mount();
     expect(text()).toContain("Page password");
-    expect(text()).toContain("Page passwords are switched off for everyone.");
+    expect(text()).toContain("Page passwords are switched off for everyone");
     expect(document.querySelector<HTMLAnchorElement>("a[href='/subscriptions']")?.dataset.search).toBe(JSON.stringify({ tab: "page" }));
     expect(button("Bring the password back")).toBeUndefined();
-    expect(button("Change")).toBeUndefined();
+    expect(byLabel("Password actions")).toBeNull();
     expect(byLabel("Copy the page password")).toBeNull();
     expect(text()).toContain("Send the link in a private message");
     expect(text()).not.toContain("carry the link and the password");
@@ -122,14 +153,14 @@ describe("the link modal and the page password", () => {
 
   it("with a password says what the message carries", async () => {
     await mount({ initialUrl: url, initialPassword: "aaaa-2345" });
-    expect(text()).toContain("The message will carry the link and the password. Send it in a private message.");
+    expect(text()).toContain("The message will carry the link and the password. Send it in a private message");
   });
 
   it("explains how it works in a disclosure of three steps, the Amnezia one only for a user who has Amnezia", async () => {
     await mount({ initialUrl: url, initialPassword: "aaaa-2345" });
     expect(document.querySelector("details summary")?.textContent).toContain("How it works");
     expect(document.querySelectorAll("details ol li")).toHaveLength(2);
-    expect(text()).toContain("The person opens the link in a browser");
+    expect(text()).toContain("The person opens the link on the device");
     expect(text()).not.toContain("For AmneziaVPN, makes a key");
     act(() => root?.unmount());
     host?.remove();
@@ -161,14 +192,48 @@ Page password: aaaa-2345` }]);
     expect(written).toEqual([]);
   });
 
+  it("a share that fails after the link has changed copies the link of now, or nothing while there is none", async () => {
+    let fail: (e: Error) => void = () => {};
+    Object.assign(navigator, { share: () => new Promise((_, no) => (fail = no)) });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount({ initialUrl: url, initialPassword: "aaaa-2345" });
+      await click(byLabel("Share"));
+      getSubscriptionLink.mockResolvedValue({ url: `${url}2`, pagePassword: "bbbb-2345" });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      await act(async () => fail(new Error("no target")));
+      expect(written).toEqual([`Your link: ${url}2\nPage password: bbbb-2345`]);
+      await click(byLabel("Share"));
+      getSubscriptionLink.mockReturnValue(new Promise(() => {}));
+      await click(button("New link"));
+      await click(button("Replace"));
+      await act(async () => fail(new Error("no target")));
+      expect(written.length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a share that fails after the window was closed copies nothing", async () => {
+    let fail: (e: Error) => void = () => {};
+    Object.assign(navigator, { share: () => new Promise((_, no) => (fail = no)) });
+    const render = await mount({ initialUrl: url, initialPassword: "aaaa-2345" });
+    await click(byLabel("Share"));
+    await render(null);
+    await act(async () => fail(new Error("no target")));
+    expect(written).toEqual([]);
+    expect(document.querySelector("[data-toast-viewport]")?.textContent).toContain("Could not copy");
+  });
+
   it("a new link asks first, in the window, and only the confirmation issues it, shows the new password and says the old link is gone", async () => {
     getSubscriptionLink.mockImplementation(async (req: { rotate?: boolean }) => (req.rotate ? { url: `${url}2`, pagePassword: "new1-new2" } : { url, pagePassword: "old1-old2" }));
     await mount();
     expect(text()).toContain("old1-old2");
 
     await click(button("New link"));
-    const ask = document.querySelector("[role=alert]")!;
+    const ask = question()!;
     expect(ask.textContent).toContain("Replace the link?");
+    expect(ask.closest("[data-stage]")?.querySelector("[role=img]")).toBeNull(); // in the place of the QR
     // a password page: the new link brings a new password
     expect(ask.textContent).toContain("the page password changes with it");
     expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
@@ -177,7 +242,7 @@ Page password: aaaa-2345` }]);
 
     await click(button("Cancel"));
     await settle();
-    expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(question()).toBeNull();
     expect(getSubscriptionLink).not.toHaveBeenCalledWith({ userId: "usr_1", rotate: true });
     expect(text()).toContain("old1-old2");
 
@@ -187,39 +252,59 @@ Page password: aaaa-2345` }]);
     expect(getSubscriptionLink).toHaveBeenLastCalledWith({ userId: "usr_1", rotate: true });
     expect(text()).toContain("new1-new2");
     expect(text()).not.toContain("old1-old2");
-    expect(document.querySelector("[role=alert]")).toBeNull();
-    expect(text()).toContain("Link replaced. The old one no longer works.");
+    expect(question()).toBeNull();
+    expect(text()).toContain("Link replaced. The old one no longer works");
+  });
+
+  it("says of the last change only: a new password after a new link, and a new link after a new password", async () => {
+    const both = (n: number) => ({ url: `${url}${n}`, pagePassword: `new${n}-word` });
+    getSubscriptionLink.mockResolvedValue(both(1));
+    updateUser.mockResolvedValue({});
+    await mount();
+    const replace = async () => {
+      await click(button("New link"));
+      await click(button("Replace"));
+      await settle();
+    };
+    const fresh = "A new password. The old one no longer works";
+    await replace();
+    expect(text()).toContain("Link replaced");
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
+    await settle();
+    expect(text()).toContain(fresh);
+    expect(text()).not.toContain("Link replaced");
+    await replace();
+    expect(text()).toContain("Link replaced");
+    expect(text()).not.toContain(fresh);
   });
 
   it("a page without a password asks about the link alone", async () => {
     getSubscriptionLink.mockResolvedValue({ url, pagePassword: "" });
     await mount();
     await click(button("New link"));
-    expect(document.querySelector("[role=alert]")?.textContent).toContain("A new link replaces the old one at once. Everyone who had the old one needs the new one.");
+    expect(question()?.textContent).toContain("A new link replaces the old one at once. Everyone who had the old one needs the new one");
   });
 });
 
 describe("the page password in the window", () => {
   const link = (pagePassword: string) => ({ url, pagePassword });
-  const alert = () => document.querySelector("[role=alert]");
-  const inAlert = (label: string) => [...(alert()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
 
   it("changes it only after the question, shows the new one with the hint, and puts it into the message", async () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
     updateUser.mockResolvedValue({ user: { id: "usr_1", pageOpen: false } });
     await mount();
-    expect(button("Change")).toBeDefined();
-    await click(button("Change"));
-    expect(alert()?.textContent).toContain("Change the page password?");
-    expect(alert()?.textContent).toContain("The link and the apps stay as they are.");
+    await pwMenu("Change password");
+    expect(question()?.textContent).toContain("Change the page password?");
+    expect(question()?.textContent).toContain("The link and the apps stay as they are");
     expect(updateUser).not.toHaveBeenCalled();
     await click(button("Cancel"));
-    expect(alert()).toBeNull();
+    expect(question()).toBeNull();
     expect(updateUser).not.toHaveBeenCalled();
 
     getSubscriptionLink.mockResolvedValue(link("new1-new2"));
-    await click(button("Change"));
-    await click(inAlert("Change"));
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.CHANGE });
     expect(text()).toContain("new1-new2");
@@ -233,18 +318,18 @@ describe("the page password in the window", () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
     updateUser.mockResolvedValue({ user: { id: "usr_1", pageOpen: true } });
     await mount();
-    await click(button("Remove"));
-    expect(alert()?.textContent).toContain("Remove the page password?");
-    expect(alert()?.textContent).toContain("Anyone with the link will open this person’s page without a question.");
+    await pwMenu("Remove password");
+    expect(question()?.textContent).toContain("Remove the page password?");
+    expect(question()?.textContent).toContain("Anyone with the link will open this person’s page without a question.");
     expect(updateUser).not.toHaveBeenCalled();
     getSubscriptionLink.mockResolvedValue(link(""));
-    await click(inAlert("Remove"));
+    await click(inQuestion("Remove"));
     await settle();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.REMOVE });
     expect(text()).toContain("not set, anyone with the link can open the page");
     expect(text()).not.toContain("old1-old2");
     expect(button("Bring the password back")).toBeDefined();
-    expect(button("Change")).toBeUndefined();
+    expect(byLabel("Password actions")).toBeNull();
     expect(text()).toContain("Send the link in a private message");
     await click(button("Copy to send"));
     expect(written).toEqual([url]);
@@ -260,7 +345,7 @@ describe("the page password in the window", () => {
     getSubscriptionLink.mockResolvedValue(link("back-0001"));
     await click(button("Bring the password back"));
     await settle();
-    expect(alert()).toBeNull();
+    expect(question()).toBeNull();
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.RESTORE });
     expect(text()).toContain("back-0001");
     expect(text()).toContain("The password is back, and it is a new one. The old one no longer works");
@@ -271,12 +356,12 @@ describe("the page password in the window", () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
     updateUser.mockRejectedValue(new Error("boom"));
     await mount();
-    await click(button("Change"));
-    await click(inAlert("Change"));
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
     await settle();
     expect(text()).toContain("old1-old2");
     expect(text()).not.toContain("The old one no longer works");
-    expect(button("Change")).toBeDefined();
+    expect(byLabel("Password actions")).not.toBeNull();
   });
 
   const pw = () => document.querySelector("[data-pw]")?.getAttribute("data-pw");
@@ -290,8 +375,8 @@ describe("the page password in the window", () => {
     updateUser.mockResolvedValue({ user: { id: "usr_1", pageOpen: true } });
     await mount();
     getSubscriptionLink.mockRejectedValue(new Error("boom"));
-    await click(button("Remove"));
-    await click(inAlert("Remove"));
+    await pwMenu("Remove password");
+    await click(inQuestion("Remove"));
     await settle();
     expect(document.querySelector("[data-pw]")).toBeNull(); // the error is there instead
     getSubscriptionLink.mockResolvedValue(link(""));
@@ -313,8 +398,8 @@ describe("the page password in the window", () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
     updateUser.mockResolvedValue({ user: { id: "usr_1", pageOpen: false } });
     await mount();
-    await click(button("Change"));
-    await click(inAlert("Change"));
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
     await settle();
     expect(pw()).toBe("set");
     getSubscriptionLink.mockResolvedValue(link(""));
@@ -327,8 +412,8 @@ describe("the page password in the window", () => {
     await mount();
     let answer: (v: unknown) => void = () => {};
     updateUser.mockReturnValueOnce(new Promise((r) => (answer = r)));
-    await click(button("Remove"));
-    await click(inAlert("Remove"));
+    await pwMenu("Remove password");
+    await click(inQuestion("Remove"));
     getSubscriptionLink.mockResolvedValue(link(""));
     await focus();
     await act(async () => answer({ user: { id: "usr_1", pageOpen: true } }));
@@ -340,12 +425,13 @@ describe("the page password in the window", () => {
 
   it("a replacement confirmed while the password changes waits for it", async () => {
     getSubscriptionLink.mockResolvedValue(link("old1-old2"));
-    await mount();
+    await mount({ card: true });
     let answer: (v: unknown) => void = () => {};
     updateUser.mockReturnValueOnce(new Promise((r) => (answer = r)));
     await click(button("New link")); // asked, not answered
-    await click(button("Change"));
-    await click(inAlert("Change") ?? [...document.querySelectorAll("[data-pw] [role=alert] button")].find((b) => b.textContent === "Change"));
+    const card = document.querySelector("[data-card]")!;
+    await pwMenu("Change password", card);
+    await click([...card.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Change"));
     await settle();
     expect(updateUser).toHaveBeenCalledTimes(1);
     const before = getSubscriptionLink.mock.calls.length;
@@ -359,6 +445,65 @@ describe("the page password in the window", () => {
     expect(getSubscriptionLink).toHaveBeenCalledWith(expect.objectContaining({ rotate: true }));
     expect(text()).toContain("last-0009");
     expect(text()).not.toContain("mid-0008");
+  });
+
+  it("follows the person: a password another admin removed is off the window, and one they brought back is in it", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "lake-2718-moss" });
+    const rerender = await mount({ target: { pageOpen: false } });
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "" });
+    await rerender({ pageOpen: true });
+    expect(text()).not.toContain("lake-2718-moss");
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "back-7788-oak" });
+    await rerender({ pageOpen: false });
+    expect(text()).toContain("back-7788-oak");
+  });
+
+  it("a password another admin changed, and a link they replaced, take the place of the old ones", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const props of [{}, { initialUrl: url, initialPassword: "lake-2718-moss" }]) {
+        getSubscriptionLink.mockResolvedValue({ url, pagePassword: "lake-2718-moss" });
+        await mount(props);
+        expect(text()).toContain("lake-2718-moss");
+        getSubscriptionLink.mockResolvedValue({ url: `${url}2`, pagePassword: "tide-8132-pine" });
+        await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+        expect(text()).not.toContain("lake-2718-moss");
+        written.length = 0;
+        await click(button("Copy to send"));
+        expect(written[0]).toContain(`${url}2`);
+        expect(written[0]).toContain("tide-8132-pine");
+        act(() => root?.unmount());
+        host?.remove();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["here", "by another admin"])("a link replaced %s has a QR of its own, and the old picture is gone until it comes", async (where) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const qr = () => document.querySelector("[data-stage=qr] .qr svg path");
+      let draw: (v: unknown) => void = () => {};
+      encodeQr.mockImplementation((text: string) => (text === url ? { qr: demoQr } : new Promise((r) => (draw = r))));
+      getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+      await mount();
+      expect(encodeQr.mock.calls).toEqual([[url]]);
+      expect(qr()).not.toBeNull();
+      getSubscriptionLink.mockResolvedValue({ url: `${url}2`, pagePassword: "new1-new2" });
+      if (where === "here") {
+        await click(button("New link"));
+        await click(button("Replace"));
+        await settle();
+      } else await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(text()).toContain(`${url}2`);
+      expect(encodeQr.mock.calls).toEqual([[url], [`${url}2`]]);
+      expect(qr()).toBeNull();
+      await act(async () => draw({ qr: demoQr }));
+      expect(qr()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closed, it is off the page: the link is not kept and not read again", async () => {
@@ -383,7 +528,7 @@ describe("the page password in the window", () => {
     getSubscriptionLink.mockImplementation(async (req: { rotate?: boolean }) => (req.rotate ? { url: `${url}2`, pagePassword: "" } : { url, pagePassword: "" }));
     await mount({ target: { pageOpen: true } });
     await click(button("New link"));
-    expect(alert()?.textContent).toContain("A new link replaces the old one at once. Everyone who had the old one needs the new one.");
+    expect(question()?.textContent).toContain("A new link replaces the old one at once. Everyone who had the old one needs the new one");
     await click(button("Replace"));
     await settle();
     expect(text()).toContain("not set, anyone with the link can open the page");
@@ -394,10 +539,11 @@ describe("the page password in the window", () => {
 describe("a link that gives nothing yet", () => {
   const nothing = { access: { happ: false, amnezia: false }, active: true, group: { id: "grp_f", name: "Friends", givesNothing: true } };
 
-  it("says so in red above the button, with the way to the group", async () => {
+  it("says so above the button, with the way to the group", async () => {
     await mount({ initialUrl: url, initialPassword: "", target: nothing });
+    expect(button("Copy to send")?.className).not.toContain("bg-accent"); // sending is not the thing to do yet
     const alert = document.querySelector("[role=alert]")!;
-    expect(alert.textContent).toContain("carol gets nothing yet: no profile of the group “Friends” runs on a node.");
+    expect(alert.textContent).toContain("carol gets nothing yet: no profile of the group “Friends” runs on a node");
     const open = alert.querySelector<HTMLAnchorElement>("a")!;
     expect(open.textContent).toBe("Open group “Friends”");
     expect(open.dataset.params).toBe(JSON.stringify({ id: "grp_f" }));
@@ -411,6 +557,7 @@ describe("a link that gives nothing yet", () => {
   it("stays quiet for a person who gets something, or who is not active (their page says why)", async () => {
     await mount({ initialUrl: url, target: { ...nothing, access: { happ: true, amnezia: false } } });
     expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(button("Copy to send")?.className).toContain("bg-accent");
     act(() => root?.unmount());
     host?.remove();
     await mount({ initialUrl: url, target: { ...nothing, active: false } });
@@ -425,15 +572,15 @@ describe("a person of AmneziaVPN keys only", () => {
     getSubscriptionSettings.mockResolvedValue({ settings: { userPage: { allowDeviceSelfService: true } }, effectiveTitle: "" });
     await mount({ initialUrl: url, target: keys });
     expect(text()).toContain("A page where your friend gets an AmneziaVPN key");
-    expect(text()).toContain("Scan it with the phone camera: the page with the key opens.");
-    expect(text()).toContain("Your friend makes the AmneziaVPN key on the page.");
+    expect(text()).toContain("Scan it with the phone camera: the page with the key opens");
+    expect(text()).toContain("The person creates the key on their own");
     expect(document.querySelector("a[href='/users/$id']")).toBeNull();
   });
 
   it("with self-service off says to make the key and leads to “Add device” in the card", async () => {
     getSubscriptionSettings.mockResolvedValue({ settings: { userPage: { allowDeviceSelfService: false } }, effectiveTitle: "" });
     await mount({ initialUrl: url, target: keys });
-    expect(text()).toContain("Self-service is off: make the key yourself.");
+    expect(text()).toContain("Self-service is off: make the key yourself");
     const add = document.querySelector<HTMLAnchorElement>("a[href='/users/$id']")!;
     expect(add.textContent).toBe("Add device");
     expect(add.dataset.params).toBe(JSON.stringify({ id: "usr_1" }));
@@ -445,5 +592,285 @@ describe("a person of AmneziaVPN keys only", () => {
     getSubscriptionSettings.mockResolvedValue({ settings: { apps }, effectiveTitle: "" });
     await mount({ initialUrl: url, target: { happ: true, amnezia: true } });
     expect(text()).toContain("One page: the subscription (Happ, FlClash) and AmneziaVPN keys");
+  });
+});
+
+describe("the questions and the focus", () => {
+  it("Esc closes the menu, then the question, then the window; the focus goes into the question and back to what opened it", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    await mount();
+    const dots = byLabel("Password actions") as HTMLElement;
+    await act(async () => dots.focus());
+    await click(dots);
+    await settle();
+    expect(items().map((i) => i.textContent)).toEqual(["Change password", "Remove password"]);
+    await key("Escape");
+    await settle();
+    expect(items()).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    for (const open of [() => pwMenu("Remove password"), () => click(button("New link"))]) {
+      await open();
+      expect(stage()).toBe("ask");
+      expect(document.activeElement).toBe(inQuestion("Cancel"));
+      expect(document.querySelector(".snd-p")?.hasAttribute("inert")).toBe(true); // nothing to copy or to press under a question
+      await key("Escape");
+      await settle();
+      expect(question()).toBeNull();
+      expect(stage()).toBe("qr");
+      expect(onClose).not.toHaveBeenCalled();
+    }
+    expect(document.activeElement).toBe(button("New link"));
+    await pwMenu("Change password");
+    await click(inQuestion("Cancel"));
+    expect(document.activeElement).toBe(byLabel("Password actions"));
+    expect(updateUser).not.toHaveBeenCalled();
+    await key("Escape");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("copies nothing and shares nothing while it asks or replaces", async () => {
+    Object.assign(navigator, { share: (d: unknown) => (shared.push(d), Promise.resolve()) });
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? new Promise(() => {}) : Promise.resolve({ url, pagePassword: "old1-old2" })));
+    await mount();
+    await click(button("New link"));
+    await click(button("Copy to send"));
+    await click(byLabel("Share"));
+    await click(inQuestion("Replace"));
+    await settle();
+    expect(stage()).toBe("busy");
+    expect(text()).toContain("Replacing the link");
+    expect(text()).not.toContain(url);
+    expect(text()).not.toContain("old1-old2");
+    await click(button("Copy to send"));
+    await click(byLabel("Share"));
+    expect(byLabel("Copy the link")).toBeNull();
+    expect(byLabel("Copy the page password")).toBeNull();
+    expect(written).toEqual([]);
+    expect(shared).toEqual([]);
+    // the button that led there keeps the focus and does nothing meanwhile
+    expect(document.activeElement).toBe(button("New link"));
+    await click(button("New link"));
+    expect(question()).toBeNull();
+  });
+});
+
+describe("a replacement that failed", () => {
+  const lost = () => new ConnectError("gone", Code.Unavailable);
+  const refused = () => new ConnectError("no such right", Code.PermissionDenied);
+  const missing = () => new ConnectError("sub_address_missing", Code.FailedPrecondition);
+  const maybe = "The link may have changed. Do not send the old one for now";
+  const asBefore = "The link itself works as before";
+  /** The replacement fails with `rotate`, and the reading after it with `read`. */
+  const fail = async (rotate: Error, read?: Error) => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    await mount();
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? Promise.reject(rotate) : read ? Promise.reject(read) : Promise.resolve({ url: `${url}2`, pagePassword: "new1-new2" })));
+    await click(button("New link"));
+    await click(button("Replace"));
+    await settle();
+  };
+
+  it("with no answer says it checks whether the link has changed, and shows what the panel has", async () => {
+    await fail(lost());
+    expect(text()).toContain("The panel did not answer. Checking whether the link has changed");
+    expect(text()).toContain(`${url}2`);
+    expect(text()).not.toContain(maybe);
+    expect(text()).not.toContain("Link replaced");
+  });
+
+  it("takes a connection that broke for no answer too", async () => {
+    const broken = () => ConnectError.from(new TypeError("Failed to fetch")); // what Connect makes of a fetch that failed
+    await fail(broken(), broken());
+    expect(text()).toContain("The panel did not answer. Checking whether the link has changed");
+    expect(text()).toContain(maybe);
+  });
+
+  it("with an answer of the panel says that answer", async () => {
+    await fail(refused());
+    expect(text()).toContain("You do not have permission to do this");
+    expect(text()).not.toContain("The panel did not answer");
+  });
+
+  it.each([["no answer", lost, lost], ["a refusal", refused, lost], ["a refusal, and the reading refused too", refused, refused], ["no answer, and the address gone", lost, missing]] as const)("%s: a link that cannot be read either may have changed, until it is read", async (_, rotate, read) => {
+    await fail(rotate(), read());
+    expect(stage()).toBe("bad");
+    expect(text()).toContain(maybe);
+    expect(text()).not.toContain(asBefore);
+    expect(text()).not.toContain(url);
+    expect(text()).not.toContain("old1-old2");
+    if (read === missing) return;
+    // read again and lost again: still so; read at last: the link, and no more of that
+    await click(button("Try again"));
+    await settle();
+    expect(text()).toContain(maybe);
+    getSubscriptionLink.mockResolvedValue({ url: `${url}2`, pagePassword: "new1-new2" });
+    await click(button("Try again"));
+    await settle();
+    expect(stage()).toBe("qr");
+    expect(text()).toContain("new1-new2");
+    expect(text()).not.toContain(maybe);
+    expect(document.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("still says so in a window closed and opened again, also when it was closed before the answer", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    const render = await mount();
+    let lose: (e: Error) => void = () => {};
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? new Promise((_, no) => (lose = no)) : Promise.reject(lost())));
+    await click(button("New link"));
+    await click(button("Replace"));
+    await render(null);
+    await act(async () => lose(lost()));
+    await settle();
+    expect(document.querySelector("[data-toast-viewport]")?.textContent).toContain(maybe); // nothing is being checked: no screen shows the link
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    for (let i = 0; i < 2; i++) {
+      await render();
+      const dialog = document.querySelector("[role=dialog]")!;
+      expect(dialog.textContent).toContain(maybe);
+      expect(dialog.textContent).not.toContain(asBefore);
+      await render(null);
+      await settle();
+    }
+    getSubscriptionLink.mockResolvedValue({ url: `${url}2`, pagePassword: "new1-new2" });
+    await render();
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain(`${url}2`);
+    // read once, it is known: the next loss of the connection is only that
+    await render(null);
+    await settle();
+    getSubscriptionLink.mockRejectedValue(lost());
+    await render();
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain(asBefore);
+  });
+
+  it("says that the link works as before only with no replacement and no answer; an answer of the panel is said as it is", async () => {
+    getSubscriptionLink.mockRejectedValue(lost());
+    await mount();
+    expect(text()).toContain("The link didn’t load");
+    expect(text()).toContain(`The panel didn’t respond. ${asBefore}`);
+    getSubscriptionLink.mockRejectedValue(refused());
+    await click(button("Try again"));
+    await settle();
+    expect(text()).toContain("The link didn’t load");
+    expect(text()).toContain("You do not have permission to do this");
+    expect(text()).not.toContain(asBefore);
+  });
+
+  it("keeps the reason on the screen while the link is read again by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getSubscriptionLink.mockRejectedValueOnce(lost()).mockReturnValue(new Promise(() => {}));
+      await mount();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(getSubscriptionLink).toHaveBeenCalledTimes(2);
+      expect(stage()).toBe("bad");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("with no address for the subscriptions leads to its settings", async () => {
+    getSubscriptionLink.mockRejectedValue(missing());
+    await mount();
+    expect(text()).toContain("The subscription address isn’t ready");
+    const go = document.querySelector<HTMLAnchorElement>("a[href='/settings/$section']")!;
+    expect(go.textContent).toBe("Open settings");
+    expect(go.dataset.params).toBe(JSON.stringify({ section: "domains" }));
+  });
+});
+
+describe("where a failure is said", () => {
+  const refused = () => new ConnectError("no such right", Code.PermissionDenied);
+  const words = "You do not have permission to do this";
+  const inWindow = () => document.querySelector("[role=dialog] .snd-t[role=alert]");
+  const toasts = () => document.querySelector("[data-toast-viewport]")?.textContent ?? "";
+  /** The panel refuses to replace the link; the old one is still read. */
+  const refuse = () => getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? Promise.reject(refused()) : Promise.resolve({ url, pagePassword: "old1-old2" })));
+  const replace = async () => {
+    await click(button("New link"));
+    await click(inQuestion("Replace"));
+    await settle();
+  };
+
+  it("in the window, not behind it: a replacement and a change of the password begun there", async () => {
+    refuse();
+    updateUser.mockRejectedValue(refused());
+    await mount();
+    await replace();
+    expect(inWindow()?.textContent).toContain(words);
+    expect(toasts()).not.toContain(words);
+    // apart from the card with the main button, which works meanwhile
+    expect(document.querySelector(".snd-p")!.contains(inWindow())).toBe(false);
+    expect(stage()).toBe("qr");
+    await click(inWindow()!.querySelector("[aria-label=Close]"));
+    expect(inWindow()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=dialog]")!.contains(document.activeElement)).toBe(true);
+
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
+    await settle();
+    expect(inWindow()?.textContent).toContain(words);
+    expect(toasts()).not.toContain(words);
+    // the next attempt takes it off at once
+    updateUser.mockReturnValue(new Promise(() => {}));
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
+    expect(inWindow()).toBeNull();
+  });
+
+  it("goes when a link is replaced after all", async () => {
+    refuse();
+    await mount();
+    await replace();
+    expect(inWindow()).not.toBeNull();
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => Promise.resolve({ url: req.rotate ? `${url}2` : url, pagePassword: "new1-new2" }));
+    await replace();
+    expect(inWindow()).toBeNull();
+    expect(text()).toContain("Link replaced");
+  });
+
+  it("stays when the window turns to the error, and goes by itself in 8 s", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    await mount();
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => Promise.reject(req.rotate ? refused() : new ConnectError("gone", Code.Unavailable)));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await replace();
+      expect(stage()).toBe("bad");
+      expect(button("Try again")).toBeDefined();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
+      expect(inWindow()?.textContent).toContain(words);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)));
+      expect(inWindow()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("by a toast when the window was closed before the answer", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    const render = await mount();
+    let refuseNow: (e: Error) => void = () => {};
+    getSubscriptionLink.mockImplementation((req: { rotate?: boolean }) => (req.rotate ? new Promise((_, no) => (refuseNow = no)) : Promise.resolve({ url, pagePassword: "old1-old2" })));
+    await replace();
+    await render(null);
+    await act(async () => refuseNow(refused()));
+    await settle();
+    expect(toasts()).toContain(words);
+    expect(inWindow()).toBeNull();
+  });
+
+  it("by a toast for a change begun on the person's card", async () => {
+    getSubscriptionLink.mockResolvedValue({ url, pagePassword: "old1-old2" });
+    updateUser.mockRejectedValue(refused());
+    await mount({ card: true });
+    const card = document.querySelector("[data-card]")!;
+    await pwMenu("Change password", card);
+    await click([...card.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Change"));
+    await settle();
+    expect(toasts()).toContain(words);
+    expect(inWindow()).toBeNull();
   });
 });

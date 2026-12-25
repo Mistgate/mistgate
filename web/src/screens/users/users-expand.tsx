@@ -11,7 +11,7 @@ import { useFmt } from "@/lib/format";
 import { agoText, devicesView, lastOnlineOf, nowSec, warnOf, type Reach } from "./format";
 import { detailN, type DeviceN, type UserN as User } from "./model";
 import { AppLink } from "./nav";
-import { PagePasswordBlock } from "./page-password";
+import { PagePasswordBlock, usePagePassword } from "./page-password";
 import { usePersonLink } from "./sub-link";
 import { platformLabel } from "./awg-devices";
 import { useTx, type Tx } from "./t";
@@ -91,12 +91,14 @@ function DeviceLine({ d, t }: { d: DeviceN; t: Tx }) {
  */
 function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
   const t = useTx();
-  const { url, password, removed, ready, error } = usePersonLink(u.id, { pageOpen: u.pageOpen, retry: false });
+  const { url, password, removed, ready, unsure, error } = usePersonLink(u.id, { pageOpen: u.pageOpen, retry: false });
+  const pw = usePagePassword(u.id);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-xs leading-5 text-muted">{t("ul.link")}</span>
-      <div className="flex min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-sec select-all" title={url}>
+      <div className="flex min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1 max-md:flex-wrap max-md:p-1 max-md:[&>button]:flex-1">
+        {/* on a phone the link has a line of its own: beside the two buttons one letter of it was left */}
+        <code className="min-w-0 flex-1 truncate max-md:basis-full max-md:px-2 max-md:pt-1 font-mono text-xs leading-5 text-sec select-all" title={url}>
           {url || (error ? "—" : "…")}
         </code>
         <CopyButton value={url} size="md" label={t("common.copy")} />
@@ -105,8 +107,8 @@ function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
           {t("ul.qrSend")}
         </Button>
       </div>
-      <small className="text-xs leading-5 text-muted">{t("ul.link.hint")}</small>
-      <PagePasswordBlock userId={u.id} open={u.pageOpen || removed} password={password} ready={ready} className="mt-2.5" />
+      <small className={cx("text-xs leading-5", error && unsure ? "text-danger-text" : "text-muted")}>{t(error && unsure ? "users.linkMaybe" : "ul.link.hint")}</small>
+      <PagePasswordBlock pw={pw} open={u.pageOpen || removed} password={password} ready={ready} className="mt-2.5" />
     </div>
   );
 }

@@ -74,8 +74,8 @@ describe("the scenes of the person's page", () => {
   it("draws the page password in each of its states: with a password, removed, and off for the whole instance", async () => {
     const overview = (state: string) => ({ state, tab: "overview" as UserTab, role: Role.OWNER, ui: "" });
     await draw(overview("ok"));
-    expect(host!.querySelector("[data-pw=set]")?.textContent).toContain("••••••••••••");
-    expect([...host!.querySelectorAll("[data-pw] button")].map((b) => b.textContent)).toEqual(expect.arrayContaining(["Show", "Change", "Remove"]));
+    expect(host!.querySelector("[data-pw=set] [aria-label='Password hidden']")).not.toBeNull();
+    expect([...host!.querySelectorAll("[data-pw] button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Password actions", "Show"]);
     act(() => root?.unmount());
     host?.remove();
     await draw(overview("pw-removed"));
@@ -84,7 +84,7 @@ describe("the scenes of the person's page", () => {
     act(() => root?.unmount());
     host?.remove();
     await draw(overview("pw-off"));
-    expect(host!.querySelector("[data-pw=off]")?.textContent).toContain("Page passwords are switched off for everyone.");
+    expect(host!.querySelector("[data-pw=off]")?.textContent).toContain("Page passwords are switched off for everyone");
     expect(host!.querySelectorAll("[data-pw] button")).toHaveLength(0);
   });
 

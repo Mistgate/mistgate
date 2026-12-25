@@ -67,15 +67,17 @@ type Encoded = { state: "loading" } | { state: "ready"; code: QrMessage } | { st
  * The QR code of a text (a subscription link, a device's config, a proxy link): the server encodes it (InstanceService.EncodeQr)
  * and the card draws what comes back. While it is on its way a skeleton of the card's size stands in, so the layout does not
  * jump. A text too long for any QR code calls `onFail` and shows the error line, so the caller can offer the file instead; a
- * failed request shows the line and "Try again".
+ * failed request shows the line and "Try again". What came back for another text is never drawn: a replaced link must not show the old code.
  */
 export function QrCode({ value, label, size = 136, onFail }: { value: string; label: string; size?: number; onFail?: () => void }) {
   const t = useT();
-  const [res, setRes] = useState<Encoded>({ state: "loading" });
+  const [got, setGot] = useState<{ of: string; res: Encoded }>({ of: value, res: { state: "loading" } });
+  const res: Encoded = got.of === value ? got.res : { state: "loading" };
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const ctl = new AbortController();
+    const setRes = (r: Encoded) => setGot({ of: value, res: r });
     setRes({ state: "loading" });
     instance
       .encodeQr({ text: value }, { signal: ctl.signal })

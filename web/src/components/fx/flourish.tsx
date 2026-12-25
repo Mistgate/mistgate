@@ -14,6 +14,17 @@ export function Flourish({ x, y }: { x: number | string; y: number | string }) {
       <div className="fl-wv" aria-hidden style={{ "--fl-x": typeof x === "number" ? `${x}px` : x, "--fl-y": typeof y === "number" ? `${y}px` : y } as CSSProperties}>
         <i />
       </div>
+      <Glints />
+    </>
+  );
+}
+
+/** The two glints alone, along the edge of what they are put in. */
+export function Glints() {
+  const fx = useEffectsEnabled();
+  if (!fx) return null;
+  return (
+    <>
       <span className="fl-eg a" aria-hidden />
       <span className="fl-eg b" aria-hidden />
     </>

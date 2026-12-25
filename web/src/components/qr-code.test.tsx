@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, type ReactElement } from "react";
+import { act, useLayoutEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setBrand } from "@/lib/brand";
@@ -174,6 +174,21 @@ describe("QrCode: the server encodes the text", () => {
     await settle();
     expect(host!.querySelector("svg path")).not.toBeNull();
     expect(encodeQr).toHaveBeenCalledTimes(2);
+  });
+
+  it("never draws the code of the text before, not for one frame", async () => {
+    // what each commit leaves on the page for the text it was given: the browser may paint any of them
+    const drawn: string[] = [];
+    const Watched = ({ value }: { value: string }) => {
+      useLayoutEffect(() => void drawn.push(`${value}: ${host!.querySelector("svg path") ? "a code" : "none"}`));
+      return <QrCode value={value} label="QR" />;
+    };
+    encodeQr.mockResolvedValueOnce({ qr: demoQr }).mockReturnValue(new Promise(() => {}));
+    await mount(<Watched value="a" />);
+    expect(host!.querySelector("svg path")).not.toBeNull();
+    await act(async () => root!.render(<Watched value="b" />));
+    expect(drawn).toEqual(["a: none", "b: none"]);
+    expect(card().getAttribute("aria-busy")).toBe("true");
   });
 
   it("does not draw an answer that comes after the text changed", async () => {

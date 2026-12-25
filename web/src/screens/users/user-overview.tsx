@@ -20,7 +20,7 @@ import { DAY, daysLeft, nowSec } from "./format";
 import { ConnectionAlerts } from "./user-connection";
 import { CopyBtn, CardHead, G, GroupTags, P } from "./user-bits";
 import type { DetailN, UserN as User } from "./model";
-import { PagePasswordBlock } from "./page-password";
+import { PagePasswordBlock, usePagePassword } from "./page-password";
 import { usePersonLink } from "./sub-link";
 import { protocolsQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
@@ -172,16 +172,11 @@ function NowCard({ data, nodeName, onDevices, blocked }: { data: DetailN; nodeNa
  * The subscription link of a person and the password of their page (computed from the link and a number the panel keeps). Read when the page
  * opens (owner and helpers; an observer is not let), never cached. A new link is made in the send window ("QR and send").
  */
-export function useSubLink(user: User) {
+function useSubLink(user: User) {
   const t = useTx();
   const readonly = useReadonly();
-  const { url, password, removed, ready, error } = usePersonLink(user.id, { pageOpen: user.pageOpen, enabled: !readonly });
-  return { readonly, url, password, removed, ready, error: error ? errorText(error, t) : "" };
-}
-
-/** The page password (the board's .us-pw): see PagePasswordBlock. */
-export function PagePassword({ user, link }: { user: User; link: ReturnType<typeof useSubLink> }) {
-  return <PagePasswordBlock userId={user.id} open={user.pageOpen || link.removed} password={link.password} ready={link.ready} readonly={link.readonly} stacked className="mt-1" />;
+  const { url, password, removed, ready, unsure, error } = usePersonLink(user.id, { pageOpen: user.pageOpen, enabled: !readonly });
+  return { readonly, url, password, removed, ready, unsure, error: error ? errorText(error, t) : "" };
 }
 
 /**
@@ -222,6 +217,7 @@ function MirrorLink({ url }: { url: string }) {
 export function LinkCard({ user, onQr }: { user: User; onQr: () => void }) {
   const t = useTx();
   const link = useSubLink(user);
+  const pw = usePagePassword(user.id);
   return (
     <section className="up-card up-lkc">
       <CardHead title={t("up.linkTitle")}>
@@ -243,9 +239,9 @@ export function LinkCard({ user, onQr }: { user: User; onQr: () => void }) {
                 <G d={P.qr} size={16} />
               </Button>
             </div>
-            <small>{t("up.linkHint")}</small>
+            {link.error && link.unsure ? <small className="up-crit">{t("users.linkMaybe")}</small> : <small>{t("up.linkHint")}</small>}
             <MirrorLink url={link.url} />
-            <PagePassword user={user} link={link} />
+            <PagePasswordBlock pw={pw} open={user.pageOpen || link.removed} password={link.password} ready={link.ready} readonly={link.readonly} className="mt-1" />
           </>
         )}
       </div>

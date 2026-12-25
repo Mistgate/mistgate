@@ -408,6 +408,13 @@ function permissionDenied(c: ConnectError, t: T): string {
   }
 }
 
+/** The panel did not answer (the network, a timeout), so what it did is not known. A listed code is an answer, whatever its status. */
+export function noAnswer(e: unknown): boolean {
+  if (e instanceof ConnectError && e.code === Code.Unknown && e.cause instanceof TypeError) return true; // fetch itself failed: Connect gives it no code
+  const c = ConnectError.from(e);
+  return (c.code === Code.Unavailable || c.code === Code.DeadlineExceeded) && !(errorCodes as readonly string[]).includes(errorCode(c.rawMessage));
+}
+
 /**
  * A sentence for a failed admin RPC. A listed code reads as our sentence. Otherwise the server's own short message is kept
  * for the codes that mean "you sent something the rules refuse" (it names the rule); everything else gets a localized
@@ -418,10 +425,11 @@ export function errorText(e: unknown, t: T): string {
     return e.name === "NotAllowedError" || e.name === "AbortError" ? t("err.cancelled") : t("err.generic");
   }
   const c = ConnectError.from(e);
+  if (noAnswer(e)) return t("err.network");
   switch (c.code) {
     case Code.Unavailable:
     case Code.DeadlineExceeded:
-      return known(c, t) ?? t("err.network");
+      return known(c, t) ?? generic(c, t);
     case Code.Unauthenticated:
       return c.rawMessage === "not signed in" ? t("sess.ended") : generic(c, t);
     case Code.PermissionDenied:

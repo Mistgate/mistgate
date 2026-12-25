@@ -7,7 +7,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
-import { demoOf, editOf, frames, SceneEdit, seeded } from "./dev-kit-users-page";
+import { demoOf, editOf, frames, SceneEdit, seeded, PwStates } from "./dev-kit-users-page";
 import { UsersScreen } from "./users/list";
 
 // The scenes of /dev-kit?only=pn-users draw the real screen on made-up data: every state a scene names must draw, in every language.
@@ -39,7 +39,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const states = [...new Set(frames.map((f) => f.state))].filter((s) => !s.startsWith("job-"));
+const states = [...new Set(frames.map((f) => f.state))].filter((s) => !s.startsWith("job-") && s !== "pw-states");
 const groupsTab = (s: string) => s.startsWith("groups") || s === "group-new" || s in editOf;
 
 async function draw(state: string, role = Role.OWNER) {
@@ -54,7 +54,7 @@ async function draw(state: string, role = Role.OWNER) {
       <QueryClientProvider client={qc}>
         <ToastProvider>
           <AddNodeProvider>
-            <UsersScreen demo={{ ...demoOf[state], ...(groupsTab(state) && { tab: "groups" as const }) }} />
+            {state === "pw-states" ? <PwStates /> : <UsersScreen demo={{ ...demoOf[state], ...(groupsTab(state) && { tab: "groups" as const }) }} />}
             <SceneEdit state={state} />
           </AddNodeProvider>
         </ToastProvider>
@@ -67,6 +67,12 @@ async function draw(state: string, role = Role.OWNER) {
 const rows = () => document.querySelectorAll("section .us-e");
 
 describe("the scenes of the People screen", () => {
+  it("draws the page password in all its states", async () => {
+    await draw("pw-states");
+    expect([...document.querySelectorAll("[data-pw]")].map((b) => b.getAttribute("data-pw"))).toEqual(["set", "set", "set", "set", "loading", "removed", "off", "set", "set", "set", "set", "set"]);
+    expect([...document.querySelectorAll("[role=alertdialog]")].map((q) => q.querySelector("b")?.textContent)).toEqual(["Change the page password?", "Remove the page password?"]);
+  });
+
   it.each(states)("%s draws", async (state) => {
     await draw(state);
     expect(document.querySelector("h1")?.textContent).toBeTruthy();
@@ -100,9 +106,9 @@ describe("the scenes of the People screen", () => {
     if (state === "open") expect(document.querySelector("button[aria-label='alice'][aria-expanded=true]")).not.toBeNull();
     if (state === "send") expect(document.querySelector("[data-shot=link-modal]")?.textContent).toContain("lake-2718-moss");
     if (state === "send-plain") expect(document.querySelector("[data-shot=link-modal]")?.textContent).toContain("not set, anyone with the link can open the page");
-    if (state === "send-off") expect(document.querySelector("[data-shot=link-modal]")?.textContent).toContain("Page passwords are switched off for everyone.");
+    if (state === "send-off") expect(document.querySelector("[data-shot=link-modal]")?.textContent).toContain("Page passwords are switched off for everyone");
     if (state === "open-removed") expect(rows()[1]!.textContent).toContain("Bring the password back");
-    if (state === "open-off") expect(rows()[0]!.textContent).toContain("Page passwords are switched off for everyone.");
+    if (state === "open-off") expect(rows()[0]!.textContent).toContain("Page passwords are switched off for everyone");
     if (state === "open") expect(rows()[0]!.querySelector("[data-pw=set]")).not.toBeNull();
     if (state === "select") expect(document.querySelector("[role=toolbar]")?.textContent).toContain("2 people");
     if (state === "select-ask") expect(document.querySelector("[role=toolbar]")?.textContent).toContain("Links stop working. Sure?");
@@ -115,7 +121,10 @@ describe("the scenes of the People screen", () => {
     if (state === "group-edit-held") expect(document.querySelector("[data-shot=edit-group]")?.textContent).toContain("“msk1” is not handed out to this group");
     if (state === "person-new") expect(document.querySelector("[data-shot=create-user]")?.textContent).toContain("Result");
     if (state === "person-name") expect(document.querySelector<HTMLInputElement>("[data-shot=create-user] input")?.value).toBe("carol");
-    if (state.startsWith("person-done")) expect(document.querySelector("[data-shot=create-user]")?.textContent).toContain("carol added");
+    if (state.startsWith("person-done")) expect(document.querySelector("[data-shot=create-user]")?.textContent).toContain("Person added");
+    if (state === "person-done-warn") expect(document.querySelector("[data-shot=create-user] [role=alert]")?.textContent).toContain("carol gets nothing yet");
+    if (state === "send-na") expect(document.querySelector("[data-stage=bad]")?.textContent).toContain("The subscription address isn’t ready");
+    if (state === "send-err") expect(document.querySelector("[data-stage=bad]")?.textContent).toContain("The link itself works as before");
   });
 
   it("opens alice's row on the devices and the link of the made-up panel", async () => {

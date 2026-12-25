@@ -22,7 +22,9 @@ export function CopyButton({
   full,
   iconOnly,
   exact,
+  disabled,
   onFail,
+  onCopied,
 }: {
   value: string;
   label?: string;
@@ -33,6 +35,9 @@ export function CopyButton({
   iconOnly?: boolean;
   /** Preserve the input verbatim instead of stripping display-only bidi controls. */
   exact?: boolean;
+  /** Dimmed; the value stays out of the clipboard. */
+  disabled?: boolean;
+  onCopied?: () => void;
   /** The browser refused: the caller can select the text for the person to copy by hand. */
   onFail?: () => void;
 }) {
@@ -45,6 +50,7 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(exact ? value : plainText(value));
       setDone(true);
+      onCopied?.();
       setTimeout(() => setDone(false), 2000);
     } catch {
       onFail?.();
@@ -61,6 +67,7 @@ export function CopyButton({
       variant={variant}
       size={size}
       full={full}
+      disabled={disabled}
       onClick={copy}
       data-copied={done ? "" : undefined}
       {...(iconOnly ? { "aria-label": name, title: name } : {})}

@@ -8,7 +8,6 @@ import { useTx } from "./t";
 import { ConfirmModal, TypeConfirmModal } from "./ui";
 import { useReadonly, type Actions } from "./user-actions";
 import { SetHead } from "./user-bits";
-import { PagePassword, useSubLink } from "./user-overview";
 
 /** "Reset traffic": asks first (the quota period starts again; the history stays). The page opens it from the banner, the TrustTunnel card and here. */
 export function ResetTrafficModal({ user, actions, open, onOpenChange }: { user: User; actions: Actions; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -46,14 +45,12 @@ export function DeleteModal({ user, actions, open, onOpenChange, onDeleted }: { 
 }
 
 /**
- * "Subscription page" (the board's first card of Settings): the name the page greets with, the page's password, and the save bar of the
- * name. An empty name shows the panel's. Saved with a toast; a refusal keeps the draft for a correction.
+ * "Subscription page" (the board's first card of Settings): the name the page greets with and its save bar. An empty name shows the panel's. Saved with a toast; a refusal keeps the draft for a correction.
  */
 function PageCard({ user, actions }: { user: User; actions: Actions }) {
   const t = useTx();
   const toast = useToast();
   const readonly = useReadonly();
-  const link = useSubLink(user);
   const [draft, setDraft] = useState<{ server: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
@@ -83,7 +80,6 @@ function PageCard({ user, actions }: { user: User; actions: Actions }) {
           <input className="up-i" aria-label={t("users.subscriptionName")} value={name} maxLength={64} autoComplete="off" spellCheck={false} placeholder={user.name} disabled={busy || readonly} onChange={(e) => setDraft({ server: user.subscriptionName, value: e.target.value })} />
           <small>{t("users.subscriptionNamePreview", { name: trimmed || user.name })}</small>
         </label>
-        {!readonly && <PagePassword user={user} link={link} />}
       </div>
       <div className={cx("up-save", (dirty || ok) && "on", ok && !dirty && "ok")}>
         <span>{dirty ? t("up.nameUnsaved") : t("up.saved")}</span>

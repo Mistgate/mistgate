@@ -145,7 +145,7 @@ The API takes many users in one call too. See [API](../reference/api.md).
 | **All nodes** | on | New nodes are added by themselves. Off: tick nodes; new nodes will not be added. Switching it on keeps the nodes you ticked, so switching it off again brings them back. |
 | **More** | folded | **DNS**: a preset of the user's own, inherited when empty (see [DNS](dns.md)). **Speed limits**: **Speed per person** and **Speed per device**, both without a limit by default (see [Limits](#limits)). **Resets**, see above. |
 
-When there is no group yet, the form shows the group form inline. **Create** makes the user and opens the link window; the link (and the page password, when pages ask for one) is copied for you to send. If the person would get nothing yet, the window says why before the link goes out.
+When there is no group yet, the form shows the group form inline. **Create** makes the user and shows their link in the same window, with **QR code** for the code and the rest; the link (and the page password, when pages ask for one) is copied for you to send. If the person would get nothing yet, the window says why before the link goes out.
 
 Gigabytes are decimal: 100 GB is 100,000,000,000 bytes.
 

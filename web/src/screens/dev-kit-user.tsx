@@ -337,6 +337,11 @@ function useUi(ui: string) {
       for (const type of ["pointerdown", "mousedown"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
       for (const type of ["pointerup", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
     };
+    // an item of the page password's menu
+    const item = (name: string) => {
+      press(q("[data-pw] [data-act=menu]"));
+      window.setTimeout(() => press(q(`[role=menuitem][data-act=${name}]`)), 250);
+    };
     const act: Record<string, () => void> = {
       dirty: () => press([...document.querySelectorAll<HTMLElement>(".up-lim [role=radio]")][2]),
       group: () => press(q(".up-gsel")),
@@ -352,11 +357,12 @@ function useUi(ui: string) {
       tgqr: () => press([...document.querySelectorAll<HTMLElement>(".up-tg > div:first-child button")].at(-1)),
       "link-qr": () => press([...document.querySelectorAll<HTMLElement>(".up-lkc .up-code button")].at(-1)),
       pw: () => press(q("[data-pw] [data-act=show]")),
-      "pw-change": () => press(q("[data-pw] [data-act=change]")),
-      "pw-remove": () => press(q("[data-pw] [data-act=remove]")),
+      "pw-menu": () => press(q("[data-pw] [data-act=menu]")),
+      "pw-change": () => item("change"),
+      "pw-remove": () => item("remove"),
       "pw-changed": () => {
-        press(q("[data-pw] [data-act=change]"));
-        window.setTimeout(() => press(q("[data-pw] [data-act=yes]")), 250);
+        item("change");
+        window.setTimeout(() => press(q("[data-pw] [data-act=yes]")), 500);
       },
       "pw-restored": () => press(q("[data-pw] [data-act=restore]")),
       reset: () => press(q(".up-sv-row button")),
