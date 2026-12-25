@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,9 +26,12 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/access"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/store/storetest"
+	"github.com/mistgate/mistgate/internal/panel/subs"
+	"github.com/mistgate/mistgate/internal/panel/subsettings"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -55,6 +59,7 @@ const (
 	orderTraffic = 600
 	orderTerm    = 20                  // days
 	orderKeep    = 90 * 24 * time.Hour // health.deviceKeep: how long a removed device answers "removed"
+	orderIdle    = 30 * 24 * time.Hour // the idle term: a device silent for it fills no place
 	phoneX       = "phonexphonex"      // the Mistgate app: a device with a key of its own
 	phoneY       = "phoneyphoney"      // an app that takes the link
 )
@@ -113,7 +118,7 @@ func newAccessBase(t *testing.T) *accessBase {
 	now := time.Now().Unix()
 	b.profiles, b.groups = [2]string{"prf_1", "prf_2"}, [2]string{"grp_1", "grp_2"}
 	e.exec(`INSERT INTO user_group (id, name, created_at) VALUES ('grp_1', 'both', ?), ('grp_2', 'one', ?)`, now, now)
-	for i, proto := range []string{"fakehy", "fakews"} {
+	for i, proto := range orderProtos {
 		e.exec(`INSERT INTO profile (id, protocol, name, settings_json, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)`,
 			b.profiles[i], proto, proto, fmt.Sprintf(`{"port":%d}`, 443+i), now, now)
 		for n, node := range b.nodes {
@@ -138,6 +143,8 @@ func newAccessBase(t *testing.T) *accessBase {
 	b.filled = strings.Join(filled, " UNION ALL ")
 	return b
 }
+
+var orderProtos = []string{"fakehy", "fakews"} // of the two profiles
 
 func orderInbound(profile, node int) string { return fmt.Sprintf("inb_%d%d", profile, node) }
 
@@ -180,7 +187,14 @@ type accessTruth struct {
 	lost     bool // the groups lost the first profile
 	blocked  map[string]bool
 	keys     []*orderKey
+	mode     string // of the device limit
+	limit    int
+	last     map[string]time.Time // the last use of a phone: it was served, enrolled, or a node carried its traffic
+	parked   map[string]bool      // by device: the nodes must not let it in, for it is silent and every place is taken
+	over     bool                 // more devices in use than places
 }
+
+func (a *accessTruth) idle(phone string) bool { return time.Since(a.last[phone]) >= orderIdle }
 
 // orderKey is a key the Mistgate app of phone X was given. The app holds the last one.
 type orderKey struct {
@@ -209,6 +223,25 @@ type orderNode struct {
 	late  bool     // the node takes its commands and answers later
 	queue []*agentv1.DesiredState
 	seq   uint64
+	// What the panel may take from the silence of the node: when it last reported, when it last missed something, and when it
+	// last missed more than a day.
+	heard, gap, blind time.Time
+}
+
+// reports is a report of the node now.
+func (n *orderNode) reports() {
+	now := time.Now()
+	if away := now.Sub(n.heard); away > 10*time.Minute {
+		if n.gap = now; !n.heard.IsZero() && away > 24*time.Hour {
+			n.blind = now
+		}
+	}
+	n.heard = now
+}
+
+// believed: the silence of the node proves that a device was silent for the whole idle term.
+func (n *orderNode) believed() bool {
+	return time.Since(n.heard) <= 10*time.Minute && time.Since(n.gap) >= 24*time.Hour && time.Since(n.blind) >= orderIdle
 }
 
 type accessWorld struct {
@@ -216,11 +249,13 @@ type accessWorld struct {
 	b        *accessBase
 	f        *Fleet
 	bg, cut  *access.Service // the panel's own; the one whose call another event lands in
+	settings *subs.Service
 	nodes    []*orderNode
 	truth    accessTruth
 	inside   bool // an event lands in another one now
 	broken   []string
 	replays  bool   // a shorter order checked this place already
+	excused  bool   // this event may leave more devices in use than places
 	afterCut func() // set while a call is to be cut: runs the event that lands in it
 }
 
@@ -246,6 +281,8 @@ func (w *accessWorld) boot() {
 	w.f = orderMust[*Fleet](w.t)(New(w.b.st, w.b.v, w.b.reg, Config{AgentSNI: testSNI, PanelAddr: "panel.example.com:443", Desired: desiredFrom(w.bg),
 		Actor: func(context.Context) string { return "adm_test" }, AfterResponse: now, Log: quiet,
 		OnUsage: func(ctx context.Context, ids []string) { w.must(w.bg.Recompute(ctx, ids)) }}))
+	w.settings = subs.NewService(w.b.st, subsettings.NewCache(w.b.st, quiet), w.b.reg, nil, nil, quiet)
+	w.settings.NotifyWith(notify)
 	w.f.certCheck = 1 << 62 // the certificates of the nodes are not looked at here
 	notify.f = w.f
 }
@@ -264,7 +301,8 @@ func newAccessWorld(b *accessBase) *accessWorld {
 			now.AddDate(0, 0, orderTerm).Unix(), now.Unix(), now.Unix())
 		return err
 	}())
-	w.truth = accessTruth{ends: now.AddDate(0, 0, orderTerm), resets: now.AddDate(0, 0, 30), blocked: map[string]bool{}}
+	w.truth = accessTruth{ends: now.AddDate(0, 0, orderTerm), resets: now.AddDate(0, 0, 30), blocked: map[string]bool{},
+		mode: store.LinkModeEnforce, limit: 1, last: map[string]time.Time{}, parked: map[string]bool{}}
 	for _, id := range b.nodes {
 		n := &orderNode{id: id, held: newModel()}
 		w.nodes = append(w.nodes, n)
@@ -312,6 +350,16 @@ func (w *accessWorld) link(n *orderNode) {
 		w.t.Fatal("the session was not registered")
 	}
 	w.f.reconcile(sctx, n.s)
+	w.report(n, nil, nil)
+}
+
+func (w *accessWorld) report(n *orderNode, traffic []*agentv1.TrafficDelta, sessions []*agentv1.Session) {
+	now := time.Now().Unix()
+	m := statsBatch(now-10, now, traffic, sessions)
+	n.seq++
+	m.Seq = n.seq
+	w.tell(n, m)
+	n.reports()
 }
 
 func (w *accessWorld) unlink(n *orderNode) {
@@ -417,6 +465,7 @@ func (w *accessWorld) change(do func(s *access.Service) error) (err error) {
 	w.afterCut, w.inside = nil, true
 	land()
 	w.flush()
+	w.places()
 	w.inside = false
 	w.must(conn.Close())
 	return <-done
@@ -464,6 +513,34 @@ func (w *accessWorld) move(group int) {
 	}
 	w.must(err)
 	w.truth.group = group
+}
+
+// limit is the owner giving alice two places, or one again.
+func (w *accessWorld) limit(places int) {
+	n := uint32(places)
+	err := w.change(func(s *access.Service) error {
+		_, err := s.UpdateUser(w.t.Context(), connect.NewRequest(&adminv1.UpdateUserRequest{UserId: w.b.user, DeviceLimit: &n}))
+		return err
+	})
+	if err != nil && connect.CodeOf(err) == connect.CodeAborted {
+		return // as in move
+	}
+	w.must(err)
+	w.truth.limit, w.excused = places, true
+}
+
+var orderModes = []string{store.LinkModeEnforce, store.LinkModeTrack, store.LinkModeStrict}
+
+// nextMode is the owner saving the settings with the next mode of the device limit.
+func (w *accessWorld) nextMode() {
+	next := (slices.Index(orderModes, w.truth.mode) + 1) % len(orderModes)
+	ctx := auth.WithAdmin(w.t.Context(), store.Admin{ID: "adm_test", Role: store.RoleOwner})
+	set := orderMust[*adminv1.SubscriptionSettings](w.t)(subsettings.Load(ctx, w.b.st))
+	set.LinkDeviceLimit = []adminv1.LinkDeviceLimit{adminv1.LinkDeviceLimit_LINK_DEVICE_LIMIT_ENFORCE,
+		adminv1.LinkDeviceLimit_LINK_DEVICE_LIMIT_TRACK, adminv1.LinkDeviceLimit_LINK_DEVICE_LIMIT_STRICT}[next].Enum()
+	_, err := w.settings.UpdateSubscriptionSettings(ctx, connect.NewRequest(&adminv1.UpdateSubscriptionSettingsRequest{Settings: set}))
+	w.must(err)
+	w.truth.mode, w.excused = orderModes[next], true
 }
 
 func (w *accessWorld) profile(give bool) {
@@ -533,6 +610,10 @@ func (w *accessWorld) unblock(phone string) {
 func (w *accessWorld) comes(phone string) {
 	hint := access.NewDeviceHint(phone, "android", "15", "Phone", "app/1")
 	refused, cut := "", w.inside || w.afterCut != nil
+	devices, status := w.devices(), w.truth.status()
+	d := devices[phone]
+	back := d != nil && d.counts() && w.truth.idle(phone) // a silent device takes a place back, if there is one
+	taken := w.truth.mode != store.LinkModeTrack && w.inUse(devices) >= w.truth.limit
 	fetch := func(dev *store.AccessDevice) error {
 		return w.change(func(s *access.Service) error {
 			v, err := s.SubscriptionWith(w.t.Context(), w.b.token, access.SubOptions{Device: hint, EnrolledDevice: dev, NoPageData: true})
@@ -571,20 +652,24 @@ func (w *accessWorld) comes(phone string) {
 		}
 	}
 	w.must(err)
+	// The fetch of a person without access is a use as well, but it takes no place back from another device.
+	if refused == "" && (status == access.StatusActive || d != nil && !(back && taken)) {
+		w.truth.last[phone] = time.Now()
+		// Another device may have taken the place between the look at it and the write: both stay (an accepted limit).
+		w.excused = w.excused || cut && back
+	}
 	if cut || w.truth.status() != access.StatusActive {
 		return
 	}
-	other := phoneX
-	if phone == phoneX {
-		other = phoneY
-	}
-	switch busy := w.active()[other]; {
+	switch {
 	case w.truth.blocked[phone]:
 		if refused != access.RefusalDeviceBlocked {
 			w.bad("the app of a blocked phone is told %q", refused)
 		}
-	case refused == access.RefusalDeviceLimit && !busy:
-		w.bad("an app is refused for the device limit while no other device is in use")
+	case refused == access.RefusalDeviceLimit && !taken:
+		w.bad("an app is refused for the device limit while there is a place")
+	case refused == "" && taken && (d == nil || back):
+		w.bad("an app is served while every place is taken")
 	case refused != "" && refused != access.RefusalDeviceLimit:
 		w.bad("an app is refused: %s", refused)
 	case refused == "" && w.device(phone, "revoked_at IS NULL") == "":
@@ -599,28 +684,80 @@ func (w *accessWorld) lastKey() *orderKey {
 	return w.truth.keys[len(w.truth.keys)-1]
 }
 
-// active are the phones whose devices fill the limit.
-func (w *accessWorld) active() map[string]bool {
-	out := map[string]bool{}
-	devices := orderMust[[]store.AccessDevice](w.t)(w.b.st.Access().Devices(w.t.Context(), w.b.user, time.Now()))
-	for _, d := range devices {
-		if d.Idle || len(d.Protocols) == 0 {
-			continue
-		}
-		for _, phone := range []string{phoneX, phoneY} {
-			if d.ID == w.device(phone, "revoked_at IS NULL") {
-				out[phone] = true
-			}
-		}
+// orderDevice is a device the owner sees in the panel.
+type orderDevice struct {
+	id        string
+	protocols string // of its live keys
+	parked    bool   // the panel keeps its keys off the nodes
+}
+
+// counts: a device without keys fills no place.
+func (d *orderDevice) counts() bool { return d.protocols != "" }
+
+func (w *accessWorld) devices() map[string]*orderDevice {
+	out := map[string]*orderDevice{}
+	for _, row := range orderMust[[]string](w.t)(orderStrings(w.t.Context(), w.b.st, `SELECT CASE d.hwid_hash WHEN ? THEN ? WHEN ? THEN ? END || ' ' || d.id || ' ' || (d.parked_at <> 0) || ' ' ||
+		coalesce((SELECT group_concat(c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '') FROM device d WHERE d.revoked_at IS NULL`,
+		store.HWIDHash(w.b.user, phoneX), phoneX, store.HWIDHash(w.b.user, phoneY), phoneY)) {
+		f := strings.Split(row, " ")
+		out[f[0]] = &orderDevice{id: f[1], parked: f[2] == "1", protocols: f[3]}
 	}
 	return out
 }
 
-// pass lets the time go by. The minute sweep and the hourly cleanup run at its end: nothing else of the panel depends on
-// the clock here.
+// inUse is how many places are filled.
+func (w *accessWorld) inUse(devices map[string]*orderDevice) (n int) {
+	for phone, d := range devices {
+		if d.counts() && !w.truth.idle(phone) {
+			n++
+		}
+	}
+	return n
+}
+
+// places works out whose keys the nodes must not have now. A silent device is parked when every place is taken and every node
+// that should let it in was heard for the whole idle term; from then on it stays parked, whatever is heard of the nodes, until
+// it is used, has a free place or the limit is off.
+func (w *accessWorld) places() {
+	devices := w.devices()
+	n, on := w.inUse(devices), w.truth.mode != store.LinkModeTrack
+	if over := on && n > w.truth.limit; over != w.truth.over {
+		if w.truth.over = over; over && !w.excused {
+			w.bad("%d devices are in use, the limit is %d", n, w.truth.limit)
+		}
+	}
+	parked := map[string]bool{}
+	for phone, d := range devices {
+		if !on || n < w.truth.limit || !d.counts() || !w.truth.idle(phone) {
+			continue
+		}
+		served := false
+		for p, proto := range orderProtos {
+			served = served || w.truth.gives(p) && strings.Contains(d.protocols, proto)
+		}
+		if w.truth.parked[d.id] || !served || !slices.ContainsFunc(w.nodes, func(n *orderNode) bool { return !n.believed() }) {
+			parked[d.id] = true
+		}
+	}
+	w.truth.parked = parked
+}
+
+// pass lets the time go by, with the linked nodes reporting all along. The minute's work and the hourly cleanup run at its
+// end: nothing else of the panel depends on the clock here.
 func (w *accessWorld) pass(d time.Duration) {
 	time.Sleep(d)
-	w.must(w.change(func(s *access.Service) error { _, err := s.Sweep(w.t.Context()); return err }))
+	for _, n := range w.nodes {
+		if n.s != nil {
+			n.heard = time.Now()
+			orderMust[any](w.t)(w.b.st.W.ExecContext(w.t.Context(), `UPDATE node SET stats_at = ? WHERE id = ?`, n.heard.Unix(), n.id))
+		}
+	}
+	w.must(w.change(func(s *access.Service) error {
+		ctx, stop := context.WithTimeout(w.t.Context(), time.Second) // one round of its loop
+		defer stop()
+		s.Run(ctx)
+		return nil
+	}))
 	for !time.Now().Before(w.truth.resets) {
 		w.truth.used = 0
 		w.truth.resets = w.truth.resets.AddDate(0, 0, 30)
@@ -651,13 +788,12 @@ func (w *accessWorld) carrying(phone string) (*orderNode, string, string) {
 
 func (w *accessWorld) traffic(phone string) {
 	n, inbound, cred := w.carrying(phone)
-	now := time.Now().Unix()
-	m := statsBatch(now-10, now, []*agentv1.TrafficDelta{{CredId: cred, InboundId: inbound, BytesUp: orderTraffic}},
-		[]*agentv1.Session{{CredId: cred, InboundId: inbound, ConnectedAtUnix: now}})
-	n.seq++
-	m.Seq = n.seq
-	w.tell(n, m)
+	w.report(n, []*agentv1.TrafficDelta{{CredId: cred, InboundId: inbound, BytesUp: orderTraffic}},
+		[]*agentv1.Session{{CredId: cred, InboundId: inbound, ConnectedAtUnix: time.Now().Unix()}})
 	w.truth.used += orderTraffic
+	// A node that has not heard yet still lets a silent device in: it is over the limit then, and is not cut off.
+	w.excused = w.excused || w.truth.idle(phone)
+	w.truth.last[phone] = time.Now()
 }
 
 func (w *accessWorld) restart() {
@@ -692,6 +828,8 @@ func accessEvents() []accessEvent {
 		{"the owner extends the term", always, (*accessWorld).extend, true, true},
 		{"the owner resets the traffic", always, (*accessWorld).resetTraffic, true, true},
 		{"the owner moves alice to the other group", always, func(w *accessWorld) { w.move(1 - w.truth.group) }, true, false},
+		{"the owner gives alice a second place, or takes it back", always, func(w *accessWorld) { w.limit(3 - w.truth.limit) }, true, true},
+		{"the owner changes the mode of the limit", always, (*accessWorld).nextMode, false, true},
 		{"the groups lose a profile", func(w *accessWorld) bool { return !w.truth.lost }, func(w *accessWorld) { w.profile(false) }, true, true},
 		{"the groups get the profile back", func(w *accessWorld) bool { return w.truth.lost }, func(w *accessWorld) { w.profile(true) }, true, true},
 		{"the owner removes phone X", live(phoneX), func(w *accessWorld) { w.remove(phoneX, false) }, true, true},
@@ -740,8 +878,18 @@ func (w *accessWorld) wrong() (out []string) {
 		say("the panel has off %v, used %d, until %s; it is off %v, used %d, until %s", st.Disabled, st.UsedBytes, st.ExpiresAt.UTC().Format(time.DateTime),
 			w.truth.disabled, w.truth.used, w.truth.ends.UTC().Format(time.DateTime))
 	}
-	if n := len(w.active()); n > 1 {
-		say("%d devices are in use, the limit is 1", n)
+	devices := w.devices()
+	for _, d := range orderMust[[]store.AccessDevice](w.t)(a.Devices(ctx, w.b.user, time.Now())) {
+		for phone, x := range devices {
+			if x.id == d.ID && d.Idle != w.truth.idle(phone) {
+				say("the panel has %s as silent: %v, last used %s ago", phone, d.Idle, time.Since(w.truth.last[phone]))
+			}
+		}
+	}
+	for phone, d := range devices { // without access no node has a key, and the mark may come a minute later
+		if want == access.StatusActive && d.parked != w.truth.parked[d.id] {
+			say("the keys of %s are kept off the nodes: %v, it should be %v", phone, d.parked, w.truth.parked[d.id])
+		}
 	}
 	for phone, blocked := range w.truth.blocked {
 		if blocked && w.device(phone, "revoked_at IS NULL") != "" {
@@ -761,11 +909,15 @@ func (w *accessWorld) wrong() (out []string) {
 		if n.s == nil || n.late {
 			continue
 		}
-		for p, proto := range []string{"fakehy", "fakews"} {
+		for p, proto := range orderProtos {
 			var creds []string
 			if want == access.StatusActive && w.truth.gives(p) {
-				creds = orderMust[[]string](w.t)(orderStrings(ctx, w.b.st, `SELECT c.id FROM device_credential c JOIN device d ON d.id = c.device_id
-					WHERE c.protocol = ? AND c.revoked_at IS NULL AND d.revoked_at IS NULL ORDER BY c.id`, proto))
+				for _, row := range orderMust[[]string](w.t)(orderStrings(ctx, w.b.st, `SELECT c.id || ' ' || d.id FROM device_credential c JOIN device d ON d.id = c.device_id
+					WHERE c.protocol = ? AND c.revoked_at IS NULL AND d.revoked_at IS NULL ORDER BY c.id`, proto)) {
+					if cred, device, _ := strings.Cut(row, " "); !w.truth.parked[device] {
+						creds = append(creds, cred)
+					}
+				}
 			}
 			if got := w.admitted(n, orderInbound(p, i)); !slices.Equal(got, creds) {
 				say("node %d lets %d devices in by profile %d, it should be %d", i+1, len(got), p+1, len(creds))
@@ -790,6 +942,7 @@ func (w *accessWorld) check() {
 	}
 	w.pass(time.Minute)
 	w.flush()
+	w.places()
 	if left := w.wrong(); len(left) > 0 {
 		w.bad("STAYS: %s", strings.Join(left, "; "))
 	} else {
@@ -798,8 +951,10 @@ func (w *accessWorld) check() {
 }
 
 func (w *accessWorld) play(ev accessEvent) {
+	w.excused = false
 	ev.do(w)
 	w.flush()
+	w.places()
 	if len(w.broken) == 0 && !w.replays {
 		w.check()
 	}
@@ -810,8 +965,10 @@ func (w *accessWorld) play(ev accessEvent) {
 func (w *accessWorld) settle() {
 	step := func(do func()) {
 		if len(w.broken) == 0 {
+			w.excused = false
 			do()
 			w.flush()
+			w.places()
 			w.check()
 		}
 	}
@@ -855,23 +1012,26 @@ func (w *accessWorld) settle() {
 func (w *accessWorld) state() string {
 	var b strings.Builder
 	now, a := time.Now(), w.truth
+	atMost := func(t time.Time, d time.Duration) time.Duration { return min(now.Sub(t), d) } // longer ago makes no difference
+	fmt.Fprintf(&b, "mode %s limit %d ", a.mode, a.limit)
 	fmt.Fprintf(&b, "off %v ends %s used %d resets %s group %d lost %v blocked %v keys", a.disabled, a.ends.Sub(now), a.used, a.resets.Sub(now), a.group, a.lost, a.blocked[phoneX])
 	for _, k := range a.keys {
 		fmt.Fprintf(&b, " %v %s", k.state, now.Sub(k.since))
 	}
 	names := map[string]string{}
-	rows := orderMust[[]string](w.t)(orderStrings(w.t.Context(), w.b.st, `SELECT d.id || ' ' || lower(hex(d.hwid_hash)) || ' ' || coalesce(? - d.revoked_at, 'live') || ' ' || (d.blocked_at IS NOT NULL)
+	rows := orderMust[[]string](w.t)(orderStrings(w.t.Context(), w.b.st, `SELECT d.id || ' ' || lower(hex(d.hwid_hash)) || ' ' || coalesce(? - d.revoked_at, 'live') || ' ' || (d.blocked_at IS NOT NULL) || ' ' || (d.parked_at <> 0)
 		|| ' ' || (? - max(d.last_seen_at, d.last_connected_at)) || ' ' || coalesce((SELECT group_concat(c.id) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '')
 		FROM device d ORDER BY d.hwid_hash, d.created_at, d.id`, now.Unix(), now.Unix()))
 	for i, row := range rows {
 		f := strings.Split(row, " ")
-		for _, id := range strings.Split(f[5], ",") {
+		for _, id := range strings.Split(f[6], ",") {
 			names[id] = fmt.Sprint(i)
 		}
-		fmt.Fprintf(&b, "\n%s keys %d", strings.Join(f[1:5], " "), len(strings.Split(f[5], ",")))
+		fmt.Fprintf(&b, "\n%s keys %d", strings.Join(f[1:6], " "), len(strings.Split(f[6], ",")))
 	}
 	for i, n := range w.nodes {
-		fmt.Fprintf(&b, "\nnode linked %v late %v waits %d", n.s != nil, n.late, len(n.queue))
+		fmt.Fprintf(&b, "\nnode linked %v late %v waits %d heard %s gap %s blind %s", n.s != nil, n.late, len(n.queue),
+			atMost(n.heard, 25*time.Hour), atMost(n.gap, 24*time.Hour), atMost(n.blind, orderIdle))
 		for p := range w.b.profiles {
 			x := n.held.in[orderInbound(p, i)]
 			if x == nil {
@@ -901,7 +1061,7 @@ var (
 
 func TestAccessInEveryOrder(t *testing.T) {
 	const x, y, traffic, block = "phone X comes", "phone Y comes", "phone X uses traffic", "the owner blocks phone X"
-	const late = "node de1 begins to answer late"
+	const late, extend = "node de1 begins to answer late", "the owner extends the term"
 	starts := []struct {
 		name string
 		evs  []string
@@ -910,25 +1070,34 @@ func TestAccessInEveryOrder(t *testing.T) {
 		{"over the traffic", []string{x, traffic, traffic}},
 		{"the term is over", []string{x, "40 days pass"}},
 		{"switched off", []string{x, "the owner switches alice off"}},
-		{"phone X blocked long ago, a profile lost", []string{x, block, "40 days pass", "40 days pass", "40 days pass", "the owner extends the term", "the groups lose a profile"}},
-		{"phone Y took the place of the silent phone X", []string{x, "40 days pass", "the owner extends the term", y}},
+		{"phone X blocked long ago, a profile lost", []string{x, block, "40 days pass", "40 days pass", "40 days pass", extend, "the groups lose a profile"}},
+		{"phone Y took the place of the silent phone X", []string{x, "40 days pass", extend, y}},
+		{"phone Y took the place of phone X, a node was out of reach", []string{x, "node de1 loses the link", "40 days pass", extend, y}},
+		{"both phones are silent", []string{x, "40 days pass", extend, y, "40 days pass", extend}},
 		{"a node answers late", []string{x, traffic, late, "the owner moves alice to the other group"}},
 	}
 	storetest.Path(t) // the template database is built once, outside the clock of the orders
+	var mu sync.Mutex
 	landed, searched := map[string]bool{}, 0
+	t.Cleanup(func() { // when all the starts are through
+		if searched < len(starts) || accessOrderDepth(t) < 2 { // -run chose some of them, or nothing lands inside another event
+			return
+		}
+		for _, ev := range accessEvents() {
+			if ev.outer && !landed[ev.name] {
+				t.Errorf("nothing ever landed inside %q", ev.name)
+			}
+		}
+	})
 	for _, start := range starts {
 		t.Run(start.name, func(t *testing.T) {
+			t.Parallel() // each has a database and a clock of its own
+			found := searchAccessOrders(t, start.evs, accessOrderDepth(t))
+			mu.Lock()
+			defer mu.Unlock()
 			searched++
-			maps.Copy(landed, searchAccessOrders(t, start.evs, accessOrderDepth(t)))
+			maps.Copy(landed, found)
 		})
-	}
-	if searched < len(starts) || accessOrderDepth(t) < 2 { // -run chose some of them, or nothing lands inside another event
-		return
-	}
-	for _, ev := range accessEvents() {
-		if ev.outer && !landed[ev.name] {
-			t.Errorf("nothing ever landed inside %q", ev.name)
-		}
 	}
 }
 
