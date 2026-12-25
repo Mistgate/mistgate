@@ -1421,7 +1421,8 @@ func osStepOnNode(x store.OsStepRow) bool {
 // osRolloutRunning reports an OS rollout with a job on a node, or about to have one: a running rollout, or a paused or cancelled
 // one whose last job has not ended. Callers that start or resume another kind of rollout wait for it. With no job on any node a
 // paused one holds only the next OS update: the agent updates, the panel update and the bundle sync have no reason to wait for a
-// click. A node that is gone does not hold them for ever: its step fails after OsBackWait or OsJobWait. The caller holds s.mu.
+// click. A node that is gone does not hold them for ever: its step fails after OsBackWait or OsJobWait. A start or a
+// resume calls it under s.mu; without the lock (the schedule) it only saves a try, and the start asks again.
 func (s *Service) osRolloutRunning(ctx context.Context) (bool, error) {
 	if s.cfg.Edge {
 		return false, nil
