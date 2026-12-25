@@ -42,7 +42,7 @@ import (
 //
 // A tree of the panel's data is a directory with two files: "tree" names where it came from, "used" lists what the panel
 // wrote while it ran on it. The database is one for all of them; "result"
-// carries the one setting that must follow the tree, and "ends" the number of ends of restores in its log.
+// carries the one setting that must follow the tree, and "ends" the ends of restores in its log.
 
 func restoreOrderDepth(t *testing.T) int {
 	v := os.Getenv("MISTGATE_ORDER_DEPTH")
@@ -97,8 +97,8 @@ type restoreWorld struct {
 	broken   []string
 	flaws    map[string]bool
 
-	endsBefore int // ends of restores in the database's log when the panel started
-	endsOfTree int // and in the log of the tree it started on
+	endsBefore int      // ends of restores in the database's log when the panel started
+	endsOfTree []string // and in the log of the tree it started on
 }
 
 func (w *restoreWorld) bad(format string, args ...any) {
@@ -211,9 +211,9 @@ func (w *restoreWorld) start() error {
 	}
 	w.clocks()
 	ends, _ := os.ReadFile(w.data("ends"))
-	w.endsBefore, w.endsOfTree = 0, 0
-	w.endsBefore = w.ends()
-	w.endsOfTree, _ = strconv.Atoi(string(ends))
+	w.endsBefore, w.endsOfTree = 0, nil
+	w.endsBefore = len(w.ends())
+	w.endsOfTree = strings.Fields(string(ends))
 	if w.upd, err = update.NewOrderPanel(w.b.st, w.host); err != nil {
 		w.t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func (w *restoreWorld) kill() {
 	if result, err := w.b.st.Setting(context.Background(), restoreResultSetting); err == nil {
 		w.must(os.WriteFile(w.data("result"), []byte(result), 0o600))
 	}
-	w.must(os.WriteFile(w.data("ends"), []byte(strconv.Itoa(w.ends())), 0o600))
+	w.must(os.WriteFile(w.data("ends"), []byte(strings.Join(w.ends(), " ")), 0o600))
 	w.upd, w.bkp = nil, nil
 }
 
@@ -384,6 +384,10 @@ func (w *restoreWorld) helper(health int, cut string) {
 		case "stop":
 			if health == panelIsSlow {
 				time.Sleep(quarter + time.Minute) // longer than a silent lock holds: only its heartbeat says that the helper is at work
+				if w.upd != nil {
+					_ = w.confirm() // both say themselves when they are accepted
+					w.install()
+				}
 			}
 			boots = false
 			w.kill()
@@ -529,8 +533,8 @@ func (w *restoreWorld) check() {
 	if w.upd == nil {
 		return
 	}
-	if n := w.ends(); n > w.asked {
-		w.bad("the log tells the end of a restore %d times, and there were %d", n, w.asked)
+	if ends := w.ends(); len(slices.Compact(slices.Sorted(slices.Values(ends)))) < len(ends) || len(ends) > w.asked {
+		w.bad("of %d restores the log tells these ends: %s", w.asked, strings.Join(ends, ", "))
 	}
 	if w.live() == "" {
 		w.bad("the panel runs on a directory that is not its data")
@@ -546,10 +550,20 @@ func (w *restoreWorld) check() {
 	}
 }
 
-// ends counts the restores that ended by the log of the data the panel runs on.
-func (w *restoreWorld) ends() (n int) {
-	w.must(w.b.st.R.QueryRowContext(context.Background(), `SELECT count(*) FROM audit WHERE action IN ('backup.restored', 'backup.restore_failed')`).Scan(&n))
-	return n - w.endsBefore + w.endsOfTree
+// ends are the backups whose restore ended by the log of the data the panel runs on.
+func (w *restoreWorld) ends() (files []string) {
+	rows, err := w.b.st.R.QueryContext(context.Background(), `SELECT json_extract(params, '$.file_name') FROM audit
+		WHERE action IN ('backup.restored', 'backup.restore_failed') ORDER BY id LIMIT -1 OFFSET ?`, w.endsBefore)
+	w.must(err)
+	defer rows.Close()
+	files = slices.Clone(w.endsOfTree)
+	for rows.Next() {
+		var file string
+		w.must(rows.Scan(&file))
+		files = append(files, file)
+	}
+	w.must(rows.Err())
+	return files
 }
 
 // settle lets the host come up and an hour pass, and wants a panel that works and takes the next restore.
@@ -579,10 +593,10 @@ func (w *restoreWorld) settle() {
 		}
 		return
 	}
-	if r := w.result(); w.asked > 0 && r.FileName != restoreFile(w.asked) {
+	if r := w.result(); w.asked > 0 && (r.FileName != restoreFile(w.asked) || r.Outcome != "restored" && r.Outcome != "failed") {
 		w.bad("an hour later the panel has not said how the restore of backup %d ended, only %q about %q", w.asked, r.Outcome, r.FileName)
 	}
-	if w.asked > 0 && w.ends() == 0 {
+	if w.asked > 0 && !slices.Contains(w.ends(), restoreFile(w.asked)) {
 		w.bad("the log does not tell how the restore of backup %d ended", w.asked)
 	}
 	if w.attempts == attempts {
@@ -599,8 +613,8 @@ func (w *restoreWorld) settle() {
 	if r := w.result(); w.live() != restoreTree(w.asked) || r.Outcome != "restored" || r.FileName != restoreFile(w.asked) {
 		w.bad("the next restore, of backup %d, ended with the panel on %q, saying %q about %s", w.asked, w.live(), r.Outcome, r.FileName)
 	}
-	if n := w.ends(); n != 1 { // the log of the tree that has just been restored
-		w.bad("the log tells the end of the next restore %d times", n)
+	if ends := w.ends(); len(ends) != 1 || ends[0] != restoreFile(w.asked) { // the log of the tree that has just been restored
+		w.bad("after the next restore the log tells these ends: %s", strings.Join(ends, ", "))
 	}
 	if phase := update.OrderJournalPhase(w.host.DataDir); phase != "" {
 		w.bad("the journal stayed at %s", phase)
@@ -649,6 +663,7 @@ func (w *restoreWorld) state() string {
 		r := w.result()
 		fmt.Fprintf(&b, " says %s %s, running %v pending %v active %d", r.Outcome, r.FileName, w.upd.PanelUpdateRunning(),
 			poke(w.bkp, "restore", "pendingRestore").Interface().(update.PanelRestoreRequest).StageDir, poke(w.bkp, "restore", "activeStages").Len())
+		fmt.Fprintf(&b, " log %s", strings.Join(w.ends(), " "))
 	}
 	return b.String()
 }
