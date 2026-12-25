@@ -190,7 +190,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		_ = os.RemoveAll(stagePath)
 		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: prepare restored data ownership: %w", err)))
 	}
-	markerName := ".mistgate-restore-marker-" + strings.TrimPrefix(request.StageDir, PanelRestoreStagePrefix)
+	markerName := restoreMarkerName(request.StageDir)
 	if err := createRestoreStageMarker(stagePath, markerName, request.StageDir); err != nil {
 		_ = os.RemoveAll(stagePath)
 		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: mark staged restore: %w", err)))

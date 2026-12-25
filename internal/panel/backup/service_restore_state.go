@@ -41,7 +41,7 @@ func (s *Service) protectRestoreStage(name string) bool {
 }
 
 func (s *Service) initializeRestore() {
-	s.reconstructPendingRestore()
+	s.reconstructPendingRestore(context.Background())
 	s.cleanupExpiredStages(s.now())
 }
 
@@ -55,7 +55,9 @@ func (s *Service) maintainRestore(ctx context.Context) {
 	s.reconcileRestore(ctx)
 }
 
-func (s *Service) reconstructPendingRestore() {
+// reconstructPendingRestore finds a restore that a panel before this one asked for. A dead helper's lock stays until the next
+// helper runs, so a restore whose end was told already is not taken from it again.
+func (s *Service) reconstructPendingRestore(ctx context.Context) {
 	request, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	state, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
 	if requestErr == nil {
@@ -68,6 +70,9 @@ func (s *Service) reconstructPendingRestore() {
 		request = *state.RestoreRequest
 		if request.RequestedUnix == 0 {
 			request.RequestedUnix = state.StartedUnix
+		}
+		if told, err := s.toldRestoreResult(ctx); err != nil || told.CompletedUnix >= request.RequestedUnix {
+			return
 		}
 		s.restore.pendingRestore = request
 		s.restore.pending.Store(true)

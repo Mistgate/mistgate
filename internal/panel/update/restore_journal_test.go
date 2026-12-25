@@ -4,6 +4,7 @@ package update
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -312,5 +313,50 @@ func TestRestoreThatFailsLeavesNoCopy(t *testing.T) {
 	}
 	if got := allData(t, dataDir); !slices.Equal(got, []string{"before"}) {
 		t.Errorf("on disk: %q, want the previous data alone", got)
+	}
+}
+
+// The owner asks for another restore, or an update, after one was cut: the helper closes the old one, and the new request is
+// there for it to go on with. With the restored data live the request itself shows that the panel worked on it.
+func TestRestoreRecoveryKeepsTheNextRequest(t *testing.T) {
+	next := PanelRestoreRequest{StageDir: PanelRestoreStagePrefix + strings.Repeat("b", 32), Source: "upload", FileName: "next.tar.gz.age", RequestedUnix: 1_800_000_000}
+	for _, phase := range []string{"prepared", "stage-moved", "exchange-intent", "swapped", "kept", "health", "rolling-back", "rolled-back"} {
+		for _, panelRuns := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, panel runs %v", phase, panelRuns), func(t *testing.T) {
+				dataDir := cutRestore(t, phase, false, strings.HasPrefix(phase, "roll"))
+				was := liveData(dataDir)
+				if err := writePanelRestoreRequest(dataDir, next); err != nil {
+					t.Fatal(err)
+				}
+				writeData(t, filepath.Join(dataDir, next.StageDir), "next")
+				recoverRestore(t, dataDir, panelRuns)
+				if got, err := takePanelRestoreRequest(dataDir); err != nil || got != next {
+					t.Errorf("the next request = %+v, %v", got, err)
+				}
+				if got := liveData(filepath.Join(dataDir, next.StageDir)); got != "next" {
+					t.Errorf("the next stage holds %q", got)
+				}
+				if got := liveData(dataDir); got != was {
+					t.Errorf("live = %q, want %q", got, was)
+				}
+				wantKept(t, dataDir, "before")
+			})
+		}
+	}
+}
+
+// The removal of the interrupted restore's own request may not have reached the disk: it is not run a second time.
+func TestRestoreRecoveryDropsItsOwnRequest(t *testing.T) {
+	dataDir := cutRestore(t, "prepared", false, false)
+	j, err := readRestoreJournal(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writePanelRestoreRequest(dataDir, j.Request); err != nil {
+		t.Fatal(err)
+	}
+	recoverRestore(t, dataDir, false)
+	if regularRequestExists(filepath.Join(dataDir, panelRestoreRequestName)) {
+		t.Error("the request of the interrupted restore stayed")
 	}
 }

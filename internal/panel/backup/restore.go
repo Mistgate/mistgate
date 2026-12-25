@@ -810,20 +810,28 @@ func (s *Service) consumeRestoreResult(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	action := "backup.restore_failed"
-	if result.Outcome == "restored" {
-		action = "backup.restored"
-	}
-	params := map[string]any{"source": result.Source, "file_name": result.FileName, "made_by_version": result.MadeByVersion}
-	if err := s.auditEvent(ctx, action, params); err != nil {
-		return
-	}
-	encoded, err := json.Marshal(result)
+	told, err := s.toldRestoreResult(ctx)
 	if err != nil {
 		return
 	}
-	if err := s.st.SetSettings(ctx, map[string]string{restoreResultKey: string(encoded)}); err != nil {
-		return
+	// The next helper run closes an interrupted restore and writes its end once more. Unless it corrects what was said about
+	// that same restore, the owner knows it already.
+	if told.CompletedUnix < result.CompletedUnix || (told.FileName == result.FileName && told.Outcome != result.Outcome) {
+		action := "backup.restore_failed"
+		if result.Outcome == "restored" {
+			action = "backup.restored"
+		}
+		params := map[string]any{"source": result.Source, "file_name": result.FileName, "made_by_version": result.MadeByVersion}
+		if err := s.auditEvent(ctx, action, params); err != nil {
+			return
+		}
+		encoded, err := json.Marshal(result)
+		if err != nil {
+			return
+		}
+		if err := s.st.SetSettings(ctx, map[string]string{restoreResultKey: string(encoded)}); err != nil {
+			return
+		}
 	}
 	_ = os.Remove(filepath.Join(s.dataDir, update.PanelRestoreResultFileName))
 	s.restore.mu.Lock()
@@ -835,14 +843,30 @@ func (s *Service) consumeRestoreResult(ctx context.Context) {
 	s.restore.pending.Store(false)
 }
 
-// reconcilePendingRestore records a durable failure if the updater has stopped reporting a scheduled helper but no
-// helper result arrived. This prevents an accepted request whose systemd unit never started from locking backups.
+// toldRestoreResult is the last end of a restore this data's panel told the owner, zero when there was none.
+func (s *Service) toldRestoreResult(ctx context.Context) (told update.PanelRestoreResult, err error) {
+	encoded, err := s.st.Setting(ctx, restoreResultKey)
+	if errors.Is(err, store.ErrNotFound) {
+		return told, nil
+	}
+	if err != nil {
+		return told, err
+	}
+	if json.Unmarshal([]byte(encoded), &told) != nil {
+		return update.PanelRestoreResult{}, nil // unreadable: as if nothing was told
+	}
+	return told, nil
+}
+
+// reconcilePendingRestore records the end of a restore whose helper is gone without a result: it never started, or it died.
+// The restore failed, unless the panel runs on the restored data. This also prevents an accepted request whose systemd unit
+// never started from locking backups.
 func (s *Service) reconcilePendingRestore(ctx context.Context) {
 	s.restore.mu.Lock()
 	request := s.restore.pendingRestore
 	s.restore.mu.Unlock()
 	if request.StageDir == "" {
-		s.reconstructPendingRestore()
+		s.reconstructPendingRestore(ctx)
 		s.restore.mu.Lock()
 		request = s.restore.pendingRestore
 		s.restore.mu.Unlock()
@@ -887,6 +911,9 @@ func (s *Service) reconcilePendingRestore(ctx context.Context) {
 	result := update.PanelRestoreResult{
 		Outcome: "failed", Source: request.Source, FileName: request.FileName,
 		MadeByVersion: request.MadeByVersion, CompletedUnix: s.now().UTC().Unix(),
+	}
+	if update.PanelRunsOnRestore(s.dataDir, request.StageDir) {
+		result.Outcome = "restored"
 	}
 	if err := update.RemovePanelRestoreRequest(s.dataDir); err != nil {
 		s.log.Warn("remove stale panel restore request", "code", "restore_request_cleanup_failed")
