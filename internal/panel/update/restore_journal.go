@@ -100,7 +100,7 @@ func validRestoreJournal(dataDir string, j panelRestoreJournal) bool {
 	if j.Version != restoreJournalVersion || j.DataDir != dataDir || !validPanelRestoreStageDir(j.StageName) || !validPanelRestoreRequest(j.Request) ||
 		j.Request.StageDir != j.StageName || j.StagePath != filepath.Join(dataDir, j.StageName) ||
 		j.StageOutside != dataDir+".restore-stage-"+j.StageName ||
-		j.MarkerName != ".mistgate-restore-marker-"+strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix) ||
+		j.MarkerName != restoreMarkerName(j.StageName) ||
 		!strings.HasPrefix(j.KeptPath, dataDir+".before-restore-") || len(j.KeptPath) != len(dataDir)+len(".before-restore-")+15 {
 		return false
 	}
@@ -258,8 +258,9 @@ func commitRestoreJournal(j *panelRestoreJournal) error {
 }
 
 // recoverPanelRestoreJournal runs before each privileged helper operation. A committed swap is finalized. An uncommitted
-// one is finished when the restored data is live and the panel runs on it: the host may have restarted and the panel been in
-// use since, so nothing is moved from under it. Otherwise the swap is undone.
+// one is finished when the restored data is live and the panel runs on it, or has run on it: the host may have restarted and
+// the panel been in use since, so nothing is moved from under it. Otherwise the swap is undone. A request that waits for this
+// same helper run is another attempt and stays.
 func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc) error {
 	j, err := readRestoreJournal(dataDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -278,7 +279,8 @@ func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc
 		return removeRestoreJournal(j.DataDir)
 	}
 	if restoredDataIsLive(j) {
-		if _, err := systemctl("is-active", "--quiet", service); err == nil {
+		_, inactive := systemctl("is-active", "--quiet", service)
+		if inactive == nil || newerRequestWaits(j) {
 			if err := finishRestoreJournal(&j); err != nil {
 				return fmt.Errorf("panel-update-helper: finish interrupted restore: %w", err)
 			}
@@ -298,8 +300,10 @@ func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc
 	if err := writeRecoveredRestoreResult(j, "failed", dataInfo); err != nil {
 		return fmt.Errorf("panel-update-helper: record interrupted restore: %w", err)
 	}
-	if err := RemovePanelRestoreRequest(j.DataDir); err != nil {
-		return err
+	if own, err := ReadPanelRestoreRequest(j.DataDir); err == nil && own.StageDir == j.StageName { // its removal did not reach the disk
+		if err := RemovePanelRestoreRequest(j.DataDir); err != nil {
+			return err
+		}
 	}
 	if err := removeRestoreJournal(j.DataDir); err != nil {
 		return err
@@ -307,9 +311,38 @@ func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc
 	return systemctlStartAfterRestore(service, systemctl)
 }
 
+// newerRequestWaits: the live data holds a request that is not the interrupted restore's own. Only a running panel writes one,
+// so the panel has worked on this data, even if it is down at this moment.
+func newerRequestWaits(j panelRestoreJournal) bool {
+	if request, err := ReadPanelRestoreRequest(j.DataDir); err == nil {
+		return request.StageDir != j.StageName
+	}
+	return regularRequestExists(requestPath(j.DataDir, panelUpdateRequestName)) || regularRequestExists(requestPath(j.DataDir, panelKeptDeleteRequestName))
+}
+
+// writeRecoveredRestoreResult dates the end of an interrupted restore by its request: nobody saw when it was cut, and the
+// panel, which may have told the owner about it by now, knows by that date that this is not a later attempt.
 func writeRecoveredRestoreResult(j panelRestoreJournal, outcome string, dataInfo os.FileInfo) error {
+	at := j.Request.RequestedUnix
+	if at <= 0 {
+		at = time.Now().UTC().Unix()
+	}
 	return writePanelRestoreResultOwned(j.DataDir, PanelRestoreResult{Outcome: outcome, Source: j.Request.Source, FileName: j.Request.FileName,
-		MadeByVersion: j.Request.MadeByVersion, CompletedUnix: time.Now().UTC().Unix()}, dataInfo)
+		MadeByVersion: j.Request.MadeByVersion, CompletedUnix: at}, dataInfo)
+}
+
+// PanelRunsOnRestore reports whether the data directory is the restored tree of that stage, and its restore was never
+// committed. The panel cannot read the root helper's journal; the marker's name in its own directory is enough.
+func PanelRunsOnRestore(dataDir, stageDir string) bool {
+	if !validPanelRestoreStageDir(stageDir) {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(dataDir, restoreMarkerName(stageDir)))
+	return err == nil && info.Mode().IsRegular()
+}
+
+func restoreMarkerName(stageDir string) string {
+	return PanelRestoreMarkerPrefix + strings.TrimPrefix(stageDir, PanelRestoreStagePrefix)
 }
 
 // restoredDataIsLive says whether the data directory holds the restored tree. The marker stays in that tree until the

@@ -4,8 +4,10 @@ package update
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -61,13 +63,20 @@ func liveData(dataDir string) string {
 	return string(b)
 }
 
+const cutRequested = 1_700_000_000
+
 // cutRestore runs a restore of "restored" over "before" and stops it at phase. healthFails makes the restored panel unhealthy,
 // which is the way to the rollback phases. noExchange is a filesystem without renameat2 exchange.
-func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string {
+func cutRestore(t *testing.T, phase string, noExchange, healthFails bool, inBackup ...string) string {
 	t.Helper()
 	dataDir, _ := helperEnv(t)
 	writeData(t, dataDir, "before")
 	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
+	for _, name := range inBackup {
+		if err := os.WriteFile(filepath.Join(dataDir, restoreStagePrefixForTest, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	exchange, hook := restoreRenameExchange, restoreJournalHook
 	t.Cleanup(func() { restoreRenameExchange, restoreJournalHook = exchange, hook })
 	if noExchange {
@@ -93,7 +102,7 @@ func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string
 	failed := false
 	var calls [][]string
 	err := applyPanelRestore(dataDir, "mistgate.service", PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload",
-		FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}, systemctlRecorder(&calls, func(args []string) (string, error) {
+		FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3", RequestedUnix: cutRequested}, systemctlRecorder(&calls, func(args []string) (string, error) {
 		if healthFails && len(args) == 3 && args[0] == "is-active" && !failed {
 			failed = true
 			return "", errors.New("the restored panel is unhealthy")
@@ -220,6 +229,8 @@ func TestRestoreRecoveryOfEveryPhase(t *testing.T) {
 					}
 					if result, err := ReadPanelRestoreResult(dataDir); c.phase != "health" && (err != nil || result.Outcome != want) {
 						t.Errorf("result = %+v (%v), want %s", result, err, want)
+					} else if c.phase != "health" && result.CompletedUnix != cutRequested {
+						t.Errorf("result dated %d, want the time of the request: the panel knows the attempt by it", result.CompletedUnix)
 					}
 				}
 			})
@@ -312,5 +323,130 @@ func TestRestoreThatFailsLeavesNoCopy(t *testing.T) {
 	}
 	if got := allData(t, dataDir); !slices.Equal(got, []string{"before"}) {
 		t.Errorf("on disk: %q, want the previous data alone", got)
+	}
+}
+
+// The owner asks for another restore, or an update, after one was cut: the helper closes the old one, and the new request is
+// there for it to go on with. With the restored data live the request itself shows that the panel worked on it.
+func TestRestoreRecoveryKeepsTheNextRequest(t *testing.T) {
+	next := PanelRestoreRequest{StageDir: PanelRestoreStagePrefix + strings.Repeat("b", 32), Source: "upload", FileName: "next.tar.gz.age", RequestedUnix: 1_800_000_000}
+	for _, phase := range []string{"prepared", "stage-moved", "exchange-intent", "swapped", "kept", "health", "rolling-back", "rolled-back"} {
+		for _, panelRuns := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, panel runs %v", phase, panelRuns), func(t *testing.T) {
+				dataDir := cutRestore(t, phase, false, strings.HasPrefix(phase, "roll"))
+				was := liveData(dataDir)
+				if err := writePanelRestoreRequest(dataDir, next); err != nil {
+					t.Fatal(err)
+				}
+				writeData(t, filepath.Join(dataDir, next.StageDir), "next")
+				recoverRestore(t, dataDir, panelRuns)
+				if got, err := takePanelRestoreRequest(dataDir); err != nil || got != next {
+					t.Errorf("the next request = %+v, %v", got, err)
+				}
+				if got := liveData(filepath.Join(dataDir, next.StageDir)); got != "next" {
+					t.Errorf("the next stage holds %q", got)
+				}
+				if got := liveData(dataDir); got != was {
+					t.Errorf("live = %q, want %q", got, was)
+				}
+				wantKept(t, dataDir, "before")
+			})
+		}
+	}
+}
+
+// The removal of the interrupted restore's own request may not have reached the disk: it is not run a second time.
+func TestRestoreRecoveryDropsItsOwnRequest(t *testing.T) {
+	dataDir := cutRestore(t, "prepared", false, false)
+	j, err := readRestoreJournal(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writePanelRestoreRequest(dataDir, j.Request); err != nil {
+		t.Fatal(err)
+	}
+	recoverRestore(t, dataDir, false)
+	if regularRequestExists(filepath.Join(dataDir, panelRestoreRequestName)) {
+		t.Error("the request of the interrupted restore stayed")
+	}
+}
+
+// An update or a deletion waits in the restored data: the panel worked there, so the restore stands even with the panel down.
+func TestRestoreRecoveryStandsWhenThePanelAskedForMore(t *testing.T) {
+	for _, name := range []string{panelUpdateRequestName, panelKeptDeleteRequestName} {
+		t.Run(name, func(t *testing.T) {
+			dataDir := cutRestore(t, "swapped", false, false)
+			if err := os.WriteFile(filepath.Join(dataDir, name), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			recoverRestore(t, dataDir, false)
+			if got := liveData(dataDir); got != "restored" {
+				t.Errorf("live = %q, want the restored data", got)
+			}
+			if !regularRequestExists(filepath.Join(dataDir, name)) {
+				t.Error("the request is gone")
+			}
+			wantKept(t, dataDir, "before")
+		})
+	}
+}
+
+// Once the request is taken, a result in the data directory is this restore's.
+func TestTakingARestoreRequestDropsAnEarlierResult(t *testing.T) {
+	dataDir := t.TempDir()
+	if err := WritePanelRestoreResult(dataDir, PanelRestoreResult{Outcome: "restored", Source: "upload", FileName: "backup.tar.gz.age", CompletedUnix: cutRequested}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePanelRestoreRequest(dataDir, PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload", FileName: "backup.tar.gz.age", RequestedUnix: cutRequested + 60}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := takePanelRestoreRequest(dataDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadPanelRestoreResult(dataDir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the earlier result stayed: %v", err)
+	}
+}
+
+// A backup made by an earlier version can hold a request. The panel never ran on the restored data, so the cut restore is undone.
+func TestARequestFromTheBackupDoesNotFinishTheRestore(t *testing.T) {
+	names := append([]string{PanelRestoreMarkerPrefix + strings.Repeat("c", 32), ".panel-restore-result-123"}, panelHelperFiles...)
+	for _, name := range names {
+		for _, phase := range []string{"swapped", "kept"} { // at "health" the helper has written a result of its own
+			t.Run(name+", "+phase, func(t *testing.T) {
+				dataDir := cutRestore(t, phase, false, false, name)
+				if _, err := os.Lstat(filepath.Join(dataDir, name)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("%s of the backup is in the live data: %v", name, err)
+				}
+				recoverRestore(t, dataDir, false)
+				if got := liveData(dataDir); got != "before" {
+					t.Errorf("live = %q, want the previous data", got)
+				}
+			})
+		}
+	}
+}
+
+// Every file this package writes in the data directory under a temporary name is known as the helper's.
+func TestTemporaryNamesAreKnownAsTheHelpers(t *testing.T) {
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, source := range sources {
+		text, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`"(\.panel-[a-z-]+)\*"`).FindAllSubmatch(text, -1) {
+			found++
+			if name := string(m[1]) + "123"; !IsPanelHelperFile(name) {
+				t.Errorf("%s: %s would be backed up", source, name)
+			}
+		}
+	}
+	if found < 6 {
+		t.Errorf("only %d temporary names found", found)
 	}
 }
