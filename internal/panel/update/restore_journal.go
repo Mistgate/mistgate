@@ -185,6 +185,9 @@ func restoreProbePath(dataDir string) string { return dataDir + ".restore-probe"
 // what is there is ours.
 func removeRestoreProbe(dataDir string) {
 	dir := restoreProbePath(dataDir)
+	if !isRealDirectory(dir) { // a link leads to directories of somebody else
+		return
+	}
 	for _, path := range []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), dir} {
 		if isRealDirectory(path) {
 			_ = os.Remove(path)
