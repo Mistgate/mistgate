@@ -10,8 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"runtime"
-	"syscall"
 	"testing"
 	"time"
 
@@ -86,22 +84,12 @@ func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cu
 	defer func() { restoreRenameExchange, restoreJournalHook, panelHealthWindow = exchange, hook, window }()
 	panelHealthWindow = 45 * time.Second // the test's clock does not make anyone wait for it
 	if noExchange {
-		restoreRenameExchange = func(string, string) error {
-			if runtime.GOOS == "linux" {
-				return syscall.EINVAL
-			}
-			return errors.ErrUnsupported
-		}
-	} else if runtime.GOOS != "linux" {
-		restoreRenameExchange = func(a, b string) error {
-			tmp := a + ".swap"
-			return errors.Join(os.Rename(a, tmp), os.Rename(b, a), os.Rename(tmp, b))
-		}
+		restoreRenameExchange = unsupportedExchange
 	}
 	swap := restoreRenameExchange
 	restoreRenameExchange = func(a, b string) error {
 		err := swap(a, b)
-		if err == nil && cutAt == OrderCutInExchange {
+		if err == nil && cutAt == OrderCutInExchange && b == h.DataDir { // not the probe's
 			panic(OrderCut{})
 		}
 		return err
@@ -143,6 +131,7 @@ func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cu
 			panic(r)
 		}
 	}()
+	_ = os.RemoveAll(restoreProbePath(h.DataDir))
 	if err := recoverPanelRestoreJournal(h.DataDir, "mistgate.service", systemctl); err != nil {
 		return false, err
 	}

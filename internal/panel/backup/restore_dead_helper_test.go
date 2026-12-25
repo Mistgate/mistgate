@@ -516,3 +516,35 @@ func TestAToldRequestIsNotRemovedWhileAnotherIsAccepted(t *testing.T) {
 		t.Error("the told restore is waited for")
 	}
 }
+
+// The helper may refuse, and the page may ask for the end, before the call that started the helper returns.
+func TestAnEndThatComesWithTheStartIsThatRestores(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newTestService(t)
+	s.stepUp = func(context.Context) error { return nil }
+	identity, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared := prepareUploadedRestore(t, s, restoreArchiveFixture(t, s, identity.Recipient(), "v1.2.3", time.Now()), "backup.tar.gz.age", []byte(identity.String()), "")
+	s.restore.panelData = func(_ context.Context, req RestoreRequest, beforeStart func() error) error {
+		if err := beforeStart(); err != nil {
+			return err
+		}
+		writeResult(t, s, "failed", update.PanelRestoreRequest{Source: req.Source, FileName: req.FileName, MadeByVersion: req.MadeByVersion}, time.Now().Unix())
+		return s.consumeRestoreResult(ctx)
+	}
+	if _, err := (rpc{s}).ConfirmRestore(ownerContext("owner", store.RoleOwner), connect.NewRequest(&adminv1.ConfirmRestoreRequest{
+		RestoreId: prepared.RestoreId, TypedPanelName: prepared.Summary.PanelName})); err != nil {
+		t.Fatal(err)
+	}
+	if s.restore.pending.Load() || s.pendingAttempt().StageDir != "" {
+		t.Error("the restore that ended is waited for")
+	}
+	told, err := s.toldRestoreResult(ctx)
+	if err != nil || len(told.Attempts) != 1 {
+		t.Errorf("told = %+v, %v; want this attempt by its name", told, err)
+	}
+	s.maintainRestore(ctx)
+	wantEnds(t, s, "failed", "backup.restore_failed")
+}
