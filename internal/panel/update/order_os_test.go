@@ -40,6 +40,7 @@ type osOrderWorld struct {
 	order     []string
 	resumed   map[string]bool
 	cancelled map[string]bool
+	late      bool // the answer just given was to a job the step no longer names
 	broken    []string
 }
 
@@ -91,6 +92,9 @@ func (w *osOrderWorld) answer(node string, state, code string, err error) {
 	i := w.call(node)
 	c := w.calls[i]
 	w.calls = slices.Delete(w.calls, i, i+1)
+	if ro, ok := w.active(); ok {
+		w.late = c.job != w.was[ro.ID+"/"+node].JobID
+	}
 	if err != nil {
 		c.reply <- orderReply{err: err}
 		return
@@ -172,7 +176,7 @@ func osOrderEvents(nodes ...string) []orderEvent[*osOrderWorld] {
 	}
 	evs := []orderEvent[*osOrderWorld]{
 		{name: "pass", can: active(""), do: func(w *osOrderWorld) { w.s.tickOs(w.ctx) }},
-		{name: "two minutes pass", can: active(""), do: func(w *osOrderWorld) { w.clk.Advance(2 * time.Minute) }},
+		{name: "a minute and a half passes", can: active(""), do: func(w *osOrderWorld) { w.clk.Advance(90 * time.Second) }},
 		{name: "two hours pass", can: active(""), do: func(w *osOrderWorld) { w.clk.Advance(2 * time.Hour) }},
 		{name: "owner pauses", can: active(store.RolloutRunning), do: func(w *osOrderWorld) { _, _ = w.s.pauseOs(w.ctx, "") }},
 		{name: "owner resumes", can: active(store.RolloutPaused), do: resume(false)},
@@ -273,6 +277,9 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 			}
 			o, ok := w.was[key]
 			retried := strings.Contains(ev.name, "resumes") && o.State == store.OsStepFailed
+			if w.late && (x.State != o.State || !x.AckedAt.Equal(o.AckedAt)) {
+				w.bad("an answer about an older job moved the step of %s from %s to %s", x.NodeName, o.State, x.State)
+			}
 			if ok && o.Decided() && !retried && (x.State != o.State || x.ErrorKey != o.ErrorKey) {
 				w.bad("the decided step of %s changed from %s to %s", x.NodeName, o.State, x.State)
 			}
@@ -322,7 +329,7 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 		}
 	}
 	w.newCalls = 0
-	w.was = now
+	w.was, w.late = now, false
 }
 
 func (w *osOrderWorld) settle() {
@@ -405,12 +412,17 @@ func (w *osOrderWorld) state() string {
 
 func TestOsRolloutInEveryOrder(t *testing.T) {
 	sent := []string{"owner starts another", "pass"}
+	again := []string{"the answer of de1 is lost", "a minute and a half passes", "pass"}
+	thrice := append(append(append(slices.Clone(sent), again...), again...), again[:1]...)
 	back := append(slices.Clone(sent), "de1 accepts", "de1 reboots", "pass", "de1 is back", "pass")
 	second := append(slices.Clone(back), "de1 ends its job", "de1 passes its checks", "pass", "pass")
+	late := append(slices.Clone(sent), "de1 fails its job", "pass", "owner cancels", "owner starts another", "pass")
 	inEveryOrder(t, newOsOrderWorld, osOrderEvents("nod_de1", "nod_nl1"), []orderStart{
 		{"just started", sent[:1]},
 		{"the first node has the job", sent},
+		{"the first node lost three answers", thrice},
 		{"the first node is back from the reboot", back},
 		{"the last node has the job", second},
+		{"the first node owes an answer to the rollout before", late},
 	})
 }

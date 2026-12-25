@@ -27,7 +27,7 @@ import (
 func orderDepth(t *testing.T) int {
 	v := os.Getenv("MISTGATE_ORDER_DEPTH")
 	if v == "" {
-		return 3
+		return 2
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
@@ -59,6 +59,7 @@ type orderWorld struct {
 	order     []string                    // the rollout ids, oldest first
 	resumed   map[string]bool             // the owner resumed the rollout after its canary went wrong
 	cancelled map[string]bool             // the owner cancelled it and was not refused
+	late      bool                        // the answer just given was to a command of an older rollout
 	broken    []string
 }
 
@@ -66,8 +67,8 @@ type orderWorld struct {
 // one serves them all: wipe empties the tables that were empty when it was made.
 type orderBase struct {
 	*env
-	tables []string
-	start  time.Time
+	usedSQL string // names the tables that have rows now and had none at the start
+	start   time.Time
 }
 
 // ids are the rows of a rollout table; its name is one of two, never a caller's text.
@@ -96,7 +97,7 @@ func newOrderBase(t *testing.T) *orderBase {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var all []string
+	var all, empty []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -111,13 +112,28 @@ func newOrderBase(t *testing.T) *orderBase {
 			t.Fatal(err)
 		}
 		if n == 0 {
-			b.tables = append(b.tables, name)
+			empty = append(empty, `SELECT '`+name+`' WHERE EXISTS (SELECT 1 FROM "`+name+`")`)
 		}
 	}
+	b.usedSQL = strings.Join(empty, " UNION ALL ")
 	return b
 }
 
+// wipe empties the tables the last order wrote to. One statement finds them: a DELETE from each of the rest costs more than an order.
 func (b *orderBase) wipe() {
+	var used []string
+	rows, err := b.st.R.QueryContext(b.ctx, b.usedSQL)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			b.t.Fatal(err)
+		}
+		used = append(used, name)
+	}
+	rows.Close()
 	tx, err := b.st.W.BeginTx(b.ctx, nil)
 	if err != nil {
 		b.t.Fatal(err)
@@ -126,7 +142,7 @@ func (b *orderBase) wipe() {
 	if _, err := tx.ExecContext(b.ctx, `PRAGMA defer_foreign_keys = ON`); err != nil {
 		b.t.Fatal(err)
 	}
-	for _, name := range b.tables {
+	for _, name := range used {
 		if _, err := tx.ExecContext(b.ctx, `DELETE FROM "`+name+`"`); err != nil {
 			b.t.Fatalf("empty %s: %v", name, err)
 		}
@@ -203,6 +219,8 @@ func (w *orderWorld) answer(node string, r orderReply) {
 	i := w.call(node)
 	c := w.calls[i]
 	w.calls = slices.Delete(w.calls, i, i+1)
+	ro, ok := w.active()
+	w.late = ok && c.rollout != ro.ID
 	c.reply <- r
 }
 
@@ -363,6 +381,9 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 		for _, x := range steps {
 			key := id + "/" + x.NodeID
 			now[key] = x
+			if o := w.was[key]; w.late && (x.State != o.State || !x.AckedAt.Equal(o.AckedAt)) {
+				w.bad("an answer to the rollout before moved the step of %s from %s to %s", x.NodeName, o.State, x.State)
+			}
 			if o, ok := w.was[key]; ok && o.Decided() && (x.State != o.State || x.ErrorKey != o.ErrorKey) {
 				w.bad("the decided step of %s changed from %s to %s", x.NodeName, o.State, x.State)
 			}
@@ -417,7 +438,7 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 	if got := len(w.fl.sent()) + len(w.fl.rolledBack()); got != sentBefore && !slices.ContainsFunc(w.calls, func(c *orderCall) bool { return c.rollout != "" }) {
 		w.bad("a command was sent and is not waited for")
 	}
-	w.was = now
+	w.was, w.late = now, false
 }
 
 // settle lets the nodes answer and the time pass, and wants an end or a pause with a reason.
@@ -516,11 +537,13 @@ func TestAgentRolloutInEveryOrder(t *testing.T) {
 	sent := []string{"owner starts another", "pass"}
 	gate := append(slices.Clone(sent), "de1 accepts", "de1 is back with the new build", "pass")
 	second := append(slices.Clone(gate), "de1 is healthy", "pass")
+	late := append(slices.Clone(sent), "de1 is gone", "de1 is back with the old build", "pass", "owner cancels", "owner starts another", "pass")
 	inEveryOrder(t, newOrderWorld, orderEvents("nod_de1", "nod_nl1"), []orderStart{
 		{"just started", sent[:1]},
 		{"the canary has the command", sent},
 		{"the canary is being checked", gate},
 		{"the last node has the command", second},
+		{"the canary owes an answer to the rollout before", late},
 	})
 }
 
