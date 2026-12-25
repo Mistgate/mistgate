@@ -790,6 +790,11 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 		takeBackKeys()
 		return nil, s.internal("update user", err)
 	}
+	// The status comes from the row as it is now: traffic or a reset may have landed since the read above. The edit is saved, so
+	// a failure here does not fail the call; the sweep does it within a minute anyway.
+	if err := s.Recompute(context.WithoutCancel(ctx), []string{u.ID}); err != nil {
+		s.log.Error("access: recompute after an edit", "code", "edit_recompute_failed", "err", err)
+	}
 	if pageAction != "" {
 		if _, err := a.SetPagePassword(ctx, u.ID, pageAction); errors.Is(err, store.ErrNotFound) {
 			return nil, notFound("user")
@@ -809,7 +814,7 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 		}
 	}
 	// No other credentials are issued here: a device gets the ones its apps allow when it fetches the subscription.
-	if u.Status != old.Status || groupsChanged || u.AppHapp != old.AppHapp || u.AppAmnezia != old.AppAmnezia || u.AppTelegram != old.AppTelegram || u.AppTrustTunnel != old.AppTrustTunnel || u.AppMistgateOff != old.AppMistgateOff ||
+	if groupsChanged || u.AppHapp != old.AppHapp || u.AppAmnezia != old.AppAmnezia || u.AppTelegram != old.AppTelegram || u.AppTrustTunnel != old.AppTrustTunnel || u.AppMistgateOff != old.AppMistgateOff ||
 		u.AllNodes != old.AllNodes || !slices.Equal(u.NodeIDs, old.NodeIDs) || u.SpeedLimitBps != old.SpeedLimitBps ||
 		u.DeviceSpeedLimitBps != old.DeviceSpeedLimitBps || !u.ExpiresAt.Equal(old.ExpiresAt) {
 		s.notify.StateChanged()
@@ -999,6 +1004,8 @@ func (s *Service) SetUsersEnabled(ctx context.Context, req *connect.Request[admi
 		return nil, s.internal("set disabled", err)
 	}
 	reservation.markTouched(asked)
+	// The switch is written: a caller that hangs up now must not leave a person who was switched off connected until the sweep.
+	ctx = context.WithoutCancel(ctx)
 	if err := s.Recompute(ctx, req.Msg.UserIds); err != nil {
 		return nil, s.internal("recompute", err)
 	}
@@ -1189,6 +1196,9 @@ func (s *Service) ResetUserTraffic(ctx context.Context, req *connect.Request[adm
 		status := ComputeStatus(u.Disabled, u.ExpiresAt, u.QuotaBytes, 0, now)
 		if u.UsedBytes > 0 || status != u.Status {
 			if err := a.ResetUserTraffic(ctx, u.ID, status); err != nil {
+				if reset { // the people before this one are changed already, and the sweep would see nothing to tell
+					s.notify.StateChanged()
+				}
 				return nil, s.internal("reset traffic", err)
 			}
 			reservation.markTouched(1)
