@@ -34,7 +34,7 @@ func (a Access) AddTrustTunnelKey(ctx context.Context, add TrustTunnelKeyAdd, no
 		if held > 0 {
 			return nil, ErrAccessExists
 		}
-		if err := a.s.R.QueryRowContext(ctx, accLimitDevices("?", now), add.Device.UserID).Scan(&used); err != nil {
+		if err := a.s.R.QueryRowContext(ctx, accLimitDevices("?1", "?2"), add.Device.UserID, unix(now)).Scan(&used); err != nil {
 			return nil, accMapErr(err)
 		}
 		if used >= add.Limit {
@@ -45,13 +45,13 @@ func (a Access) AddTrustTunnelKey(ctx context.Context, add TrustTunnelKeyAdd, no
 		cred.DeviceID, cred.UserID, cred.ProfileID, cred.Path, cred.CreatedAt = device.ID, device.UserID, "", "", now
 		// One guarded batch, like AddAWGDevice: the place is counted where the key is written, so two issues (or an issue and a
 		// device registering) that both saw a free place cannot both take it.
-		guardSQL := `NOT ` + accLiveTrustTunnelSQL("?1") + ` AND (` + accLimitDevices("?2", now) + `) < ?3`
-		stmts := []Stmt{guard(guardSQL, device.UserID, device.UserID, int64(add.Limit)), accInsertDeviceStmt(device)}
+		guardSQL := `NOT ` + accLiveTrustTunnelSQL("?1") + ` AND (` + accLimitDevices("?2", "?4") + `) < ?3`
+		stmts := []Stmt{guard(guardSQL, device.UserID, device.UserID, int64(add.Limit), unix(now)), accInsertDeviceStmt(device)}
 		return append(stmts, accInsertCredStmts([]AccessCred{cred})...), nil
 	})
 	if errors.Is(err, errGuard) {
 		var used int
-		if readErr := a.s.R.QueryRowContext(ctx, accLimitDevices("?", now), add.Device.UserID).Scan(&used); readErr != nil {
+		if readErr := a.s.R.QueryRowContext(ctx, accLimitDevices("?1", "?2"), add.Device.UserID, unix(now)).Scan(&used); readErr != nil {
 			return accMapErr(readErr)
 		}
 		if used >= add.Limit {

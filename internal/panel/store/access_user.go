@@ -548,9 +548,10 @@ func accLike(s string) string {
 // The grouped CTE counts each live device once: the join with the credentials is grouped by device. Online, AmneziaWG
 // key devices follow their latest handshake; subscription devices follow their sessions (the nodes say which credential a
 // session uses, so a person with four HWID apps and one in use has one device online). The user scope keeps the aggregate
-// bounded by the same query and group_id as the people counts.
-func accUserDeviceCountsCTE(base string, now time.Time) string {
-	idle, _ := deviceIdleSQL("d", now)
+// bounded by the same query and group_id as the people counts. Its arguments, in order: the current time, those of base, the
+// time after which an AmneziaWG device is online, the ids of the online devices.
+func accUserDeviceCountsCTE(base string) string {
+	idle, _ := deviceIdleSQL("d", "?")
 	return `live_devices AS (
 		SELECT d.id, d.user_id, d.last_seen_at,
 		   ` + idle + ` AS is_idle,
@@ -618,8 +619,8 @@ func accUserListQuery(q AccessUserQuery, base string, baseArgs []any, lconds str
 		queryArgs = append(queryArgs, online)
 	}
 	if needsDeviceCounts {
-		query = `WITH ` + accUserDeviceCountsCTE(base, q.Now) + ` ` + query
-		cteArgs := append([]any{}, baseArgs...)
+		query = `WITH ` + accUserDeviceCountsCTE(base) + ` ` + query
+		cteArgs := append([]any{unix(q.Now)}, baseArgs...)
 		cteArgs = append(cteArgs, unix(q.DeviceOnlineAfter), accJSON(q.OnlineDeviceIDs))
 		queryArgs = append(cteArgs, queryArgs...)
 	}
@@ -652,9 +653,9 @@ func (a Access) ListUsers(ctx context.Context, q AccessUserQuery) ([]AccessUser,
 	now, soon := unix(q.Now), unix(q.Now.Add(accExpiringWindow))
 	online := accJSON(q.OnlineIDs)
 
-	deviceCTE := accUserDeviceCountsCTE(base, q.Now)
+	deviceCTE := accUserDeviceCountsCTE(base)
 	var counts AccessUserCounts
-	countArgs := append([]any{}, args...)
+	countArgs := append([]any{now}, args...)
 	countArgs = append(countArgs, unix(q.DeviceOnlineAfter), accJSON(q.OnlineDeviceIDs), online, now, soon)
 	countArgs = append(countArgs, args...)
 	err := a.s.R.QueryRowContext(ctx,
@@ -1094,11 +1095,11 @@ func scanAccessDevice(r rowScanner) (AccessDevice, error) {
 	return d, nil
 }
 
-// linkDeviceCredsSQLAt reads one live link device of a user and all its live credentials: ?1 is the user, ?2 the device's
-// hwid_hash, NULL for the shared device (IS compares NULL too, so one statement serves both). Its aliases are unique so
+// linkDeviceCredsSQL reads one live link device of a user and all its live credentials: ?1 is the user, ?2 the device's
+// hwid_hash, NULL for the shared device (IS compares NULL too, so one statement serves both), ?3 the current time. Its aliases are unique so
 // the query can also be the trailing SELECT of a Returning batch. Callers distinguish keys by their path.
-func linkDeviceCredsSQLAt(now time.Time) string {
-	idle, since := deviceIdleSQL("d", now)
+var linkDeviceCredsSQL = func() string {
+	idle, since := deviceIdleSQL("d", "?3")
 	return `
 	SELECT d.id AS device_id, d.user_id AS user_id, coalesce(d.platform, '') AS platform, coalesce(d.model, '') AS model,
 		coalesce(d.os_version, '') AS os_version, coalesce(d.client, '') AS client, d.hwid_hash IS NULL AS shared,
@@ -1112,7 +1113,7 @@ func linkDeviceCredsSQLAt(now time.Time) string {
 	FROM device d LEFT JOIN device_credential c ON c.device_id = d.id AND c.revoked_at IS NULL
 	WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND d.hwid_hash IS ?2 AND d.kind = 'link'
 	ORDER BY c.protocol, c.profile_id, c.path, c.id`
-}
+}()
 
 // hwidArg is the ?2 of linkDeviceCredsSQL: NULL, not an empty blob, for the shared device.
 func hwidArg(hash []byte) any {
@@ -1212,8 +1213,8 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	r.add(oneRow(&traffic, scanSubscriptionTraffic), `SELECT coalesce(sum(bytes_up), 0) AS bytes_up, coalesce(sum(bytes_down), 0) AS bytes_down FROM traffic_bucket WHERE user_id = ? AND hour_start >= ?`, userID, unix(since))
 	r.add(appendRows(&devices, scanAccessDevice), `SELECT d.id, d.user_id, CASE WHEN d.hwid_hash IS NULL THEN 1 ELSE 0 END AS implicit, d.kind, d.platform, d.model, d.os_version, d.client,
 			coalesce(d.first_seen_at, 0) AS first_seen_at, coalesce(d.last_seen_at, 0) AS last_seen_at, d.created_at,
-			coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '') AS protocols`+accDeviceTail(now)+`
-			FROM device d WHERE d.user_id = ? AND d.revoked_at IS NULL AND `+accDeviceLive+` ORDER BY d.created_at, d.id`, userID)
+			coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '') AS protocols`+accDeviceTail("?2")+`
+			FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND `+accDeviceLive+` ORDER BY d.created_at, d.id`, userID, unix(now))
 	r.add(appendRows(&awgDevices, scanAWGDevice), `SELECT d.id, d.user_id, d.platform, d.model, d.os_version, coalesce(d.first_seen_at, 0) AS first_seen_at, coalesce(d.last_seen_at, 0) AS last_seen_at, d.created_at,
 			p.id AS profile_id, p.name AS profile_name, p.settings_json AS profile_settings_json, c.id AS credential_id, c.data_json, c.secret_enc, ap.public_key, ap.idx, c.config_epoch, p.critical_epoch, coalesce(c.dns_sig, '') AS dns_sig, d.awg_route AS awg_route
 			FROM device d
@@ -1222,7 +1223,7 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 			JOIN profile p ON p.id = c.profile_id
 			WHERE d.revoked_at IS NULL AND d.kind = 'key' AND d.user_id = ? ORDER BY d.created_at, d.id`, userID)
 	// Read without access too: a denied fetch still touches the device (access.subView).
-	r.add(appendRows(&deviceRows, scanLinkDeviceCredRow), linkDeviceCredsSQLAt(now), userID, hwidArg(hwidHash))
+	r.add(appendRows(&deviceRows, scanLinkDeviceCredRow), linkDeviceCredsSQL, userID, hwidArg(hwidHash), unix(now))
 	r.add(appendRows(&specialKeys, scanSpecialKeyCred), `SELECT c.protocol, c.id AS credential_id, c.device_id AS device_id, c.user_id AS user_id, c.secret_enc AS secret_enc, c.data_json AS data_json, c.created_at AS credential_created_at
 			FROM device_credential c JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
 			WHERE c.user_id = ? AND c.protocol IN ('mtproto', 'trusttunnel') AND c.revoked_at IS NULL`, userID)
@@ -1318,10 +1319,10 @@ func (a Access) UsersProtocolsSince(ctx context.Context, ids []string, since tim
 // user of the Amnezia app only, created by an older version).
 
 func (a Access) DeviceCounts(ctx context.Context, ids []string, now time.Time) (map[string]AccessDeviceCounts, error) {
-	idle, _ := deviceIdleSQL("d", now)
+	idle, _ := deviceIdleSQL("d", "?2")
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.user_id, sum(CASE WHEN `+idle+` THEN 0 ELSE 1 END), sum(CASE WHEN `+idle+` THEN 1 ELSE 0 END) FROM device d
-		 WHERE d.revoked_at IS NULL AND `+accLimitDevice+` AND d.user_id IN (SELECT value FROM json_each(?)) GROUP BY d.user_id`, accJSON(ids))
+		 WHERE d.revoked_at IS NULL AND `+accLimitDevice+` AND d.user_id IN (SELECT value FROM json_each(?1)) GROUP BY d.user_id`, accJSON(ids), unix(now))
 	if err != nil {
 		return nil, err
 	}
@@ -1390,7 +1391,8 @@ func (a Access) NodeTraffic(ctx context.Context, userID string, since time.Time)
 // ---- devices and credentials ----
 
 // accDeviceTail is what scanAccessDevice reads after the protocols: the device's traffic and its fingerprint.
-func accDeviceTail(now time.Time) string {
+// now is the placeholder of the current time.
+func accDeviceTail(now string) string {
 	idle, since := deviceIdleSQL("d", now)
 	return `, d.used_bytes, CASE WHEN d.kind = 'link' THEN lower(hex(substr(d.hwid_hash, 1, 3))) ELSE '' END,
 		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since + `, d.app_notify`
@@ -1408,9 +1410,9 @@ func (a Access) Devices(ctx context.Context, userID string, now time.Time) ([]Ac
 func (a Access) devices(ctx context.Context, userID string, withCredsOnly bool, now time.Time) ([]AccessDevice, error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.id, d.user_id, CASE WHEN d.hwid_hash IS NULL THEN 1 ELSE 0 END AS implicit, d.kind, d.platform, d.model, d.os_version, d.client, d.first_seen_at, d.last_seen_at, d.created_at,
-		   coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '')`+accDeviceTail(now)+`
-		 FROM device d WHERE d.user_id = ? AND d.revoked_at IS NULL AND (? = 0 OR `+accDeviceLive+`) ORDER BY d.created_at, d.id`,
-		userID, accBool(withCredsOnly))
+		   coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '')`+accDeviceTail("?3")+`
+		 FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND (?2 = 0 OR `+accDeviceLive+`) ORDER BY d.created_at, d.id`,
+		userID, accBool(withCredsOnly), unix(now))
 	if err != nil {
 		return nil, err
 	}

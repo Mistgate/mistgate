@@ -124,3 +124,6 @@ func TestD1LimitsParkIdleDevices(t *testing.T) {
 		t.Fatalf("the device with a free place is parked at %d (%v)", parked, err)
 	}
 }
+
+// The time as a parameter (device_idle_edge_test.go) as D1 binds it.
+func TestD1LimitsIdleEdge(t *testing.T) { checkIdleEdge(t, openD1Store(t), nil) }

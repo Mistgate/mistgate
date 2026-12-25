@@ -33,14 +33,14 @@ func seconds(d time.Duration) int64 { return int64(d / time.Second) }
 // whose person has a free place. It returns how many devices changed: the nodes have to be told when it is not 0. Parking
 // needs the nodes to be believed, releasing does not. In the mode that only counts, and with the idle term off, nothing is parked.
 func (a Access) ParkIdleDevices(ctx context.Context, now time.Time) (int, error) {
-	idle, _ := deviceIdleSQL("d", now)
-	full := `u.device_limit > 0 AND (` + accLimitDevices("u.id", now) + `) >= u.device_limit`
+	idle, _ := deviceIdleSQL("d", "?1")
+	full := `u.device_limit > 0 AND (` + accLimitDevices("u.id", "?1") + `) >= u.device_limit`
 	release := `UPDATE device AS d SET parked_at = 0 WHERE d.parked_at <> 0 AND NOT (` + accLimitOnSQL + ` AND ` + idle + ` AND d.revoked_at IS NULL AND ` + accLimitDevice + `
 		AND EXISTS (SELECT 1 FROM user u WHERE u.id = d.user_id AND ` + full + `))`
 	park := `UPDATE device SET parked_at = ?1 WHERE id IN (SELECT d.id FROM device d JOIN user u ON u.id = d.user_id
 		WHERE ` + accLimitOnSQL + ` AND d.parked_at = 0 AND d.revoked_at IS NULL AND ` + idle + ` AND ` + accLimitDevice + ` AND ` + full + `
 		  AND NOT EXISTS (` + unheardServerSQL + `))`
-	res, err := a.s.batch(ctx, Stmt{Query: release},
+	res, err := a.s.batch(ctx, Stmt{Query: release, Args: []any{unix(now)}},
 		Stmt{Query: park, Args: []any{unix(now), seconds(statsBreak), seconds(statsSettle), seconds(awgSilence)}})
 	if err != nil {
 		return 0, err

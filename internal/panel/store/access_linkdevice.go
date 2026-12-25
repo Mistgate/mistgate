@@ -88,17 +88,15 @@ func linkCeiling(mode string, limit int, hasHWID bool) int {
 }
 
 // linkDeviceCreateGuard is the condition under which a link device may be born: ?1 the user, ?2 its hwid_hash (NULL for the
-// shared device), ?3 the ceiling on the user's active devices (0 = none). The one-device-per-hash half is also held by the
+// shared device), ?3 the ceiling on the user's active devices (0 = none), ?4 the current time. The one-device-per-hash half is also held by the
 // unique indexes device_hwid and device_implicit; the count is what two new HWIDs racing at the ceiling are decided by
 // (the second batch sees the first one's device and fails its guard). A hash the owner blocked is never born again; the
 // block is a row of the same user and hash (revoked, with blocked_at), so a block that lands between the read and the write
 // fails the guard and the repeat reads it.
-func linkDeviceCreateGuard(now time.Time) string {
-	return `
+var linkDeviceCreateGuard = `
 	NOT EXISTS (SELECT 1 FROM device WHERE user_id = ?1 AND hwid_hash IS ?2 AND kind = 'link' AND revoked_at IS NULL)
 	AND NOT EXISTS (SELECT 1 FROM device WHERE user_id = ?1 AND hwid_hash = ?2 AND blocked_at IS NOT NULL)
-	AND (?3 = 0 OR (SELECT count(*) FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND ` + accLimitDeviceAt("d", now) + `) < ?3)`
-}
+	AND (?3 = 0 OR (SELECT count(*) FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND ` + accLimitDeviceAt("d", "?4") + `) < ?3)`
 
 // linkModeGuard: the mode the attempt decided under (?2, as stored: "" for none) is still the stored one (?1 the setting).
 // Switching the mode and a fetch that decides on the old one are ordered by it: the fetch fails the guard and repeats on the
@@ -170,11 +168,11 @@ func (st *linkDeviceState) add(r *reads, userID string, hash []byte, now time.Ti
 	if len(hash) > 0 {
 		r.add(oneRow(&st.blocked, scanCount), `SELECT count(*) AS n FROM device WHERE user_id = ? AND hwid_hash = ? AND blocked_at IS NOT NULL`, userID, hash)
 	}
-	r.add(appendRows(&st.own, scanLinkDeviceCredRow), linkDeviceCredsSQLAt(now), userID, hwidArg(hash))
+	r.add(appendRows(&st.own, scanLinkDeviceCredRow), linkDeviceCredsSQL, userID, hwidArg(hash), unix(now))
 	if len(hash) > 0 { // the adoption candidate
-		r.add(appendRows(&st.shared, scanLinkDeviceCredRow), linkDeviceCredsSQLAt(now), userID, nil)
+		r.add(appendRows(&st.shared, scanLinkDeviceCredRow), linkDeviceCredsSQL, userID, nil, unix(now))
 	}
-	r.add(oneRow(&st.used, scanCount), `SELECT count(*) AS n FROM device d WHERE d.user_id = ? AND d.revoked_at IS NULL AND `+accLimitDeviceAt("d", now), userID)
+	r.add(oneRow(&st.used, scanCount), `SELECT count(*) AS n FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND `+accLimitDeviceAt("d", "?2"), userID, unix(now))
 	r.add(oneRow(&st.hwidDevices, scanCount), `SELECT count(*) AS n FROM device WHERE user_id = ? AND kind = 'link' AND NOT (hwid_hash IS NULL) AND revoked_at IS NULL`, userID)
 	r.add(appendRows(&st.userIDs, scanString), `SELECT id FROM user WHERE id = ?`, userID)
 }
@@ -268,7 +266,7 @@ func (st *linkDeviceState) birth(dev AccessDevice, limit int, now time.Time, enr
 	}
 	dev.Kind, dev.Implicit, dev.AWG, dev.CreatedAt = DeviceKindLink, !hasHWID, false, now
 	b := linkBirth{deviceID: dev.ID, born: true}
-	b.stmts = []Stmt{modeGuard, guard(linkDeviceCreateGuard(now), dev.UserID, hwidArg(dev.HWIDHash), int64(ceiling)), accInsertDeviceStmt(dev)}
+	b.stmts = []Stmt{modeGuard, guard(linkDeviceCreateGuard, dev.UserID, hwidArg(dev.HWIDHash), int64(ceiling), unix(now)), accInsertDeviceStmt(dev)}
 	return b, nil
 }
 
@@ -364,7 +362,7 @@ func (a Access) ensureLinkDevice(ctx context.Context, dev AccessDevice, limit in
 				b.deviceID, cred.Protocol, cred.ProfileID))
 			stmts = append(stmts, accInsertCredStmts([]AccessCred{cred})...)
 		}
-		return append(stmts, Stmt{Query: linkDeviceCredsSQLAt(now), Args: []any{dev.UserID, hwidArg(dev.HWIDHash)}, Returning: true}), nil
+		return append(stmts, Stmt{Query: linkDeviceCredsSQL, Args: []any{dev.UserID, hwidArg(dev.HWIDHash), unix(now)}, Returning: true}), nil
 	})
 	if err != nil {
 		return LinkDeviceResult{}, accMapErr(err)

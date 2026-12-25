@@ -252,7 +252,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 			}
 		}
 
-		idleSQL, _ := deviceIdleSQL("d", in.Now)
+		idleSQL, _ := deviceIdleSQL("d", "?4")
 		r := reads{}
 		r.add(func(rows [][]any) error {
 			if len(rows) != 1 {
@@ -302,7 +302,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 					WHERE p.protocol = c.protocol AND (c.profile_id IS NULL OR c.profile_id = p.id))) AS may_use,
 				(`+accLimitOnSQL+` AND `+idleSQL+`) AS idle
 			FROM device_credential c JOIN user u ON u.id = c.user_id JOIN device d ON d.id = c.device_id
-			WHERE c.id IN (SELECT value FROM json_each(?3))`, in.NodeID, unix(in.Now)-int64(nodeUserWindow/time.Second), jsonStrings(credIDs))
+			WHERE c.id IN (SELECT value FROM json_each(?3))`, in.NodeID, unix(in.Now)-int64(nodeUserWindow/time.Second), jsonStrings(credIDs), unix(in.Now))
 		r.add(func(rows [][]any) error {
 			for _, row := range rows {
 				var id string
