@@ -277,10 +277,10 @@ func TestBlockedHashIsNeverBornAgain(t *testing.T) {
 		t.Fatalf("fingerprint %q, want the first 6 hex of the hash %q", list[0].Fingerprint, want)
 	}
 
-	if _, err := s.Access().UnblockDevice(ctx, "dev_h01"); err != nil {
+	if _, err := s.Access().UnblockDevice(ctx, "dev_h01", linkNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Access().UnblockDevice(ctx, "dev_h01"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Access().UnblockDevice(ctx, "dev_h01", linkNow); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unblocking twice = %v, want ErrNotFound", err)
 	}
 	r, err := s.Access().EnsureLinkDevice(ctx, linkDevice("usr_l", "back", hash), 5, linkNow, linkCreds("back", "usr_l"))
