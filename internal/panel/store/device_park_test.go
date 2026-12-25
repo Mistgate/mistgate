@@ -136,6 +136,7 @@ func TestParkIdleDevicesConditions(t *testing.T) {
 		{name: "a panel without the setting only counts", sql: []string{`DELETE FROM setting WHERE k = 'link_device_limit'`}},
 		{name: "no idle term", sql: []string{`UPDATE setting SET v = '0' WHERE k = 'device_idle_after_days'`}},
 		{name: "a longer idle term", sql: []string{`UPDATE setting SET v = '60' WHERE k = 'device_idle_after_days'`}},
+		{name: "the devices in the places are idle too", sql: []string{`UPDATE device SET last_connected_at = {now} - 31 * 86400`}},
 		{name: "a free place", sql: []string{`UPDATE user SET device_limit = 2`}},
 		{name: "used within the term", sql: []string{`UPDATE device SET last_connected_at = {now} - 29 * 86400 WHERE id = 'dev_idle'`}},
 		{name: "fetched within the term", sql: []string{`UPDATE device SET last_seen_at = {now} - 29 * 86400 WHERE id = 'dev_idle'`}},

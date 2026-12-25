@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -81,6 +82,86 @@ func TestIdleEdge(t *testing.T) {
 	})
 }
 
+// An idle device comes back between the count and the write that rests on it: the count is repeated in the write.
+func TestIdleDeviceUsedAgainBeforeAKeyIsWritten(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		add  func(s *Store, profile string) error
+	}{
+		{"AmneziaWG", func(s *Store, profile string) error {
+			_, err := s.Access().AddAWGDevice(ctx, AWGDeviceAdd{Device: AccessDevice{ID: "dev_new", UserID: "usr_l"}, ProfileID: profile, MaxIdx: 8, Limit: 1}, linkNow, awgIssueFor("new"))
+			return err
+		}},
+		{"TrustTunnel", func(s *Store, _ string) error {
+			return s.Access().AddTrustTunnelKey(ctx, ttKeyAdd("usr_l", "new", 1), linkNow)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := linkFixture(t, "usr_l")
+			profile, _ := awgNet(t, s, "back")
+			if _, err := ensureHWID(ctx, s, "usr_l", 1, 1); err != nil {
+				t.Fatal(err)
+			}
+			silence(t, s, "dev_h01", idleSeenAt)
+			tx, err := s.W.BeginTx(ctx, nil) // holds the only write connection
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			if _, err := tx.ExecContext(ctx, `UPDATE device SET last_seen_at = ? WHERE id = 'dev_h01'`, linkNow.Unix()); err != nil {
+				t.Fatal(err)
+			}
+			waits, done := s.W.Stats().WaitCount, make(chan error, 1)
+			go func() { done <- tc.add(s, profile) }()
+			for s.W.Stats().WaitCount == waits { // until it has counted and wants to write
+				select {
+				case err := <-done:
+					t.Fatalf("the key did not wait to be written: %v", err)
+				case <-time.After(time.Millisecond):
+				}
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			var limit *AccessLimitError
+			if err := <-done; !errors.As(err, &limit) || limit.Used != 1 {
+				t.Fatalf("a key for the place that was taken again: %v, want a limit error with 1 used", err)
+			}
+		})
+	}
+}
+
+// A device that is idle gets no place back while others hold them all; one second earlier it still has its own.
+func TestIdleLinkDeviceReturnsToATakenPlace(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		hash []byte // of the device that was silent; nil is the shared one, which the first app with a HWID takes over
+	}{{"its own device", hwidOf("usr_l", 1)}, {"the shared device", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := linkFixture(t, "usr_l")
+			if _, err := s.Access().EnsureLinkDevice(ctx, linkDevice("usr_l", "old", tc.hash), 1, linkNow, linkCreds("old", "usr_l")); err != nil {
+				t.Fatal(err)
+			}
+			edge := linkNow.Add(DefaultDeviceIdleAfterDays * 24 * time.Hour)
+			if err := s.Access().AddTrustTunnelKey(ctx, ttKeyAdd("usr_l", "key", 2), edge.Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			back := func(now time.Time) (LinkDeviceResult, error) {
+				return s.Access().EnsureLinkDevice(ctx, linkDevice("usr_l", "new", hwidOf("usr_l", 1)), 1, now, linkCreds("new", "usr_l"))
+			}
+			var limit *AccessLimitError
+			if _, err := back(edge); !errors.As(err, &limit) || !limit.WasIdle || limit.Used != 1 {
+				t.Fatalf("the idle device came back: %v, want a limit error that says it was idle", err)
+			}
+			if got, err := back(edge.Add(-time.Second)); err != nil || got.Born || len(got.Added) != 0 {
+				t.Fatalf("a second before it is idle: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
 // The time is a parameter, never a part of a text: a text per second would fill the caches of prepared statements, which
 // evict nothing, and the statements that come after it would be parsed on every call.
 func TestStatementTextsDoNotChangeWithTheClock(t *testing.T) {
@@ -153,7 +234,7 @@ func TestStatementTextsDoNotChangeWithTheClock(t *testing.T) {
 			}
 			for _, text := range f.s.cachedTexts() {
 				if n == 1 && !cached[text] {
-					t.Errorf("%s a minute later is a new text: %s", c.name, text)
+					t.Errorf("%s a minute later is a new text: %.200s", c.name, text)
 				}
 				cached[text] = true
 			}

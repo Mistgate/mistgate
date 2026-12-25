@@ -49,15 +49,6 @@ func (a Access) AddTrustTunnelKey(ctx context.Context, add TrustTunnelKeyAdd, no
 		stmts := []Stmt{guard(guardSQL, device.UserID, device.UserID, int64(add.Limit), unix(now)), accInsertDeviceStmt(device)}
 		return append(stmts, accInsertCredStmts([]AccessCred{cred})...), nil
 	})
-	if errors.Is(err, errGuard) {
-		var used int
-		if readErr := a.s.R.QueryRowContext(ctx, accLimitDevices("?1", "?2"), add.Device.UserID, unix(now)).Scan(&used); readErr != nil {
-			return accMapErr(readErr)
-		}
-		if used >= add.Limit {
-			return &AccessLimitError{Used: used, Limit: add.Limit}
-		}
-	}
 	return accMapErr(err)
 }
 
