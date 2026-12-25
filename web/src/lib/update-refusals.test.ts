@@ -79,7 +79,10 @@ describe("the refusals of internal/panel/update", () => {
     const reasons = strings(new RegExp(`\\bblock[A-Z]\\w*\\s*= ${quoted}`, "g"));
     expect(reasons.length).toBeGreaterThan(10);
     // as it is shown: the dictionary and the list of codes in errors.ts both have to know it
-    for (const r of reasons) expect(say(`os_blocked: reason=${r}`, Code.FailedPrecondition)).toBe(fill(en["err.os_blocked"], { reason: en[`os.block.${r}` as MessageKey] }));
+    for (const r of reasons) {
+      expect(en, r).toHaveProperty([`os.block.${r}`]);
+      expect(say(`os_blocked: reason=${r}`, Code.FailedPrecondition)).toBe(fill(en["err.os_blocked"], { reason: en[`os.block.${r}` as MessageKey] }));
+    }
   });
 
   it("say that another panel release is the latest now, in the server's own text", () => {
