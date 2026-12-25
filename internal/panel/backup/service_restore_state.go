@@ -16,6 +16,7 @@ type restoreState struct {
 	mu             sync.Mutex
 	consume        sync.Mutex // one reader of the helper's result at a time
 	panelData      func(context.Context, RestoreRequest, func() error) error
+	check          func() error
 	deleteKeptData func(context.Context, string) error
 	helperRunning  func() bool
 	pendingRestore update.PanelRestoreRequest
@@ -28,7 +29,7 @@ type restoreState struct {
 
 func newRestoreState(cfg Config) restoreState {
 	return restoreState{
-		panelData: cfg.RestorePanelData, deleteKeptData: cfg.DeleteKeptData, helperRunning: cfg.RestoreHelperRunning,
+		panelData: cfg.RestorePanelData, check: cfg.CheckRestore, deleteKeptData: cfg.DeleteKeptData, helperRunning: cfg.RestoreHelperRunning,
 		uploads: map[string]uploadRecord{}, restores: map[string]restoreRecord{}, activeStages: map[string]bool{},
 	}
 }

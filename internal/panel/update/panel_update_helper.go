@@ -84,6 +84,7 @@ func RunPanelUpdateHelper(args []string) error {
 		return fmt.Errorf("panel-update-helper: %w", err)
 	}
 	defer lock.release()
+	removeRestoreProbe(absDataDir) // left by a helper that died
 	if err := recoverPanelRestoreJournal(absDataDir, *service, systemctl); err != nil {
 		return err
 	}
@@ -159,6 +160,9 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 			return errors.Join(cause, fmt.Errorf("panel-update-helper: record failed restore: %w", err))
 		}
 		return cause
+	}
+	if err := probeBesideData(absoluteData); err != nil { // nothing was touched, and the panel runs on
+		return recordFailure(fmt.Errorf("panel-update-helper: restore refused: %w", err))
 	}
 	if err := runSystemctl("stop", service); err != nil {
 		return recordFailure(fmt.Errorf("panel-update-helper: stop panel before restore: %w", err))

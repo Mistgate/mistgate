@@ -142,6 +142,28 @@ describe("the restore window", () => {
     expect(confirmRestore).not.toHaveBeenCalled();
   });
 
+  it("says at once that this server cannot swap its data, at the upload and at the check", async () => {
+    const refused = new ConnectError("this server cannot replace the panel's data in one step", Code.Unimplemented);
+    const en = "This server can't restore a backup: its file system has no safe way to replace the panel's data. Restore it on another server with the command under “On a new server”.";
+    const ru = "Здесь восстановить нельзя: файловая система этого сервера не умеет безопасно заменить данные панели. Восстанови бэкап на другом сервере командой из «На новом сервере».";
+    await mount();
+    await choose(document.querySelector("input[type=file][accept^='.age']") as HTMLInputElement, new File(["x"], "backup.tar.gz.age"));
+    await click(tab("File passphrase"));
+    await type(field("Passphrase of the file"), "correct horse battery");
+    uploadBackup.mockRejectedValueOnce(refused);
+    await click(button("Check backup"));
+    await settle();
+    expect(text()).toContain(en);
+    expect(prepareRestore).not.toHaveBeenCalled();
+    uploadBackup.mockResolvedValueOnce("upl_1");
+    prepareRestore.mockRejectedValueOnce(refused);
+    await click(button("Check backup"));
+    await settle();
+    expect(text()).toContain(en);
+    await act(async () => setLang("ru"));
+    expect(text()).toContain(ru);
+  });
+
   it("says when the helper cannot restore, and stays on the confirmation", async () => {
     prepareRestore.mockResolvedValue({ restoreId: "rst_3", summary });
     confirmRestore.mockRejectedValue(new ConnectError("panel restore helper is unavailable", Code.FailedPrecondition));

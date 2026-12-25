@@ -59,15 +59,7 @@ func restoreOrderDepth(t *testing.T) int {
 	return n
 }
 
-// What the search found and is not fixed yet. An order that ends in one of these alone is not a failure; a run without one of
-// them is: its line then goes from here.
-var restoreFlaws = map[string]string{
-	flawNoData: "without an exchange of directories the restore was cut between its two renames: the panel cannot start",
-}
-
 const (
-	flawNoData = "no data"
-
 	restoreResultSetting = "backup.restore_result"
 	orderPanelName       = "Northstar"
 )
@@ -102,7 +94,6 @@ type restoreWorld struct {
 	working  atomic.Bool  // the helper runs now, whatever its lock says
 	mu       sync.Mutex   // of broken: a backup of the panel's own goroutine may break a rule
 	broken   []string
-	flaws    map[string]bool
 
 	endsBefore int      // ends of restores in the database's log when the panel started
 	endsOfTree []string // and in the log of the tree it started on
@@ -163,7 +154,7 @@ func newRestoreWorld(t *testing.T, b *restoreBase) *restoreWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &restoreWorld{t: t, b: b, root: root, flaws: map[string]bool{}}
+	w := &restoreWorld{t: t, b: b, root: root}
 	w.host = update.OrderHost{DataDir: filepath.Join(root, "data"), Executable: filepath.Join(root, "mistgate"), Release: b.release, Runner: w.run}
 	w.must(os.Mkdir(w.host.DataDir, 0o700))
 	w.must(os.WriteFile(w.data("tree"), []byte("before"), 0o600))
@@ -460,7 +451,7 @@ const helperRuns = "the helper runs"
 
 var (
 	restoreCuts = []string{update.OrderCutInLock, "after systemctl stop", "prepared", "stage-moved", "exchange-intent", update.OrderCutInExchange,
-		"old-kept", "swapped", "kept", "after systemctl start", "health", "committed"}
+		"swapped", "kept", "after systemctl start", "health", "committed"}
 	rollbackCuts = []string{"rolling-back", "rolled-back"}
 )
 
@@ -550,6 +541,10 @@ func (w *restoreWorld) check() {
 			break
 		}
 	}
+	if w.live() == "" {
+		w.bad("there is no data directory with the panel's data")
+		return
+	}
 	if w.upd == nil {
 		return
 	}
@@ -572,9 +567,6 @@ func (w *restoreWorld) check() {
 		if !strings.HasPrefix(end, want) || w.live() != tree {
 			w.bad("the log tells %s, and the panel runs on %q", end, w.live())
 		}
-	}
-	if w.live() == "" {
-		w.bad("the panel runs on a directory that is not its data")
 	}
 	for n := 1; n <= w.asked; n++ {
 		switch r := w.result(); {
@@ -621,13 +613,8 @@ func (w *restoreWorld) settle() {
 	if len(w.broken) > 0 {
 		return
 	}
-	phase := update.OrderJournalPhase(w.host.DataDir)
 	if w.upd == nil {
-		if w.b.noExchange && phase == "old-kept" {
-			w.flaws[flawNoData] = true
-		} else {
-			w.bad("the panel does not start: there is no data directory")
-		}
+		w.bad("the panel does not start")
 		return
 	}
 	if r := w.result(); w.asked > 0 && (r.FileName != restoreFile(w.asked) || r.Outcome != "restored" && r.Outcome != "failed") {
@@ -639,6 +626,10 @@ func (w *restoreWorld) settle() {
 	if w.attempts.Load() == attempts {
 		w.bad("the scheduled backup did not run in an hour")
 	}
+	tree, ends, outcome, action := w.live(), w.ends(), "failed", "backup.restore_failed" // where directories cannot be exchanged the helper refuses, and the log goes on
+	if !w.b.noExchange {
+		tree, ends, outcome, action = restoreTree(w.asked+1), nil, "restored", "backup.restored" // the log is that of the tree that has just been restored
+	}
 	if err := w.confirm(); err != nil {
 		w.bad("the next restore is refused: %v", err)
 	}
@@ -647,11 +638,11 @@ func (w *restoreWorld) settle() {
 	if len(w.broken) > 0 {
 		return
 	}
-	if r := w.result(); w.live() != restoreTree(w.asked) || r.Outcome != "restored" || r.FileName != restoreFile(w.asked) {
+	if r := w.result(); w.live() != tree || r.Outcome != outcome || r.FileName != restoreFile(w.asked) {
 		w.bad("the next restore, of backup %d, ended with the panel on %q, saying %q about %s", w.asked, w.live(), r.Outcome, r.FileName)
 	}
-	if ends := w.ends(); len(ends) != 1 || ends[0] != "backup.restored:"+restoreFile(w.asked) { // the log of the tree that has just been restored
-		w.bad("after the next restore the log tells these ends: %s", strings.Join(ends, ", "))
+	if got := w.ends(); !slices.Equal(got, append(ends, action+":"+restoreFile(w.asked))) {
+		w.bad("after the next restore the log tells these ends: %s", strings.Join(got, ", "))
 	}
 	if phase := update.OrderJournalPhase(w.host.DataDir); phase != "" {
 		w.bad("the journal stayed at %s", phase)
@@ -717,54 +708,43 @@ func (w *restoreWorld) state() string {
 var restoreOrderStart = time.Date(2037, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type restoreStart struct {
-	name  string
-	evs   []string
-	swaps bool // what follows depends on how the directories are exchanged
+	name       string
+	evs        []string
+	noExchange bool // the file system cannot exchange directories: the helper refuses before it touches anything
 }
 
 func TestRestoreInEveryOrder(t *testing.T) {
 	const confirm, dies, restarts, pass = "the owner confirms a restore", "the helper dies at: ", "the host restarts", "20 minutes pass"
 	starts := []restoreStart{
 		{"nothing yet", nil, false},
-		{"confirmed", []string{confirm}, true},
+		{"confirmed", []string{confirm}, false},
+		{"confirmed, no exchange of directories", []string{confirm}, true},
 		{"just cut", []string{confirm, dies + "swapped", restarts}, false},
 		{"cut before the swap", []string{confirm, dies + "prepared", restarts, pass}, false},
-		{"cut after the swap", []string{confirm, dies + "kept", restarts, pass}, true},
+		{"cut after the swap", []string{confirm, dies + "kept", restarts, pass}, false},
 	}
-	played, all, flaws, cuts := 0, 0, map[string]int{}, map[string]bool{}
-	for _, noExchange := range []bool{false, true} {
-		for _, start := range starts {
-			if noExchange && !start.swaps {
-				continue
+	played, cuts := 0, map[string]bool{}
+	for _, start := range starts {
+		t.Run(start.name, func(t *testing.T) {
+			played++
+			depth := restoreOrderDepth(t)
+			if start.noExchange {
+				depth-- // whatever happens to the helper, it changes nothing: one event says as much as two
 			}
-			name := start.name
-			if noExchange {
-				name += ", no exchange of directories"
-			}
-			all++
-			t.Run(name, func(t *testing.T) {
-				played++
-				synctest.Test(t, func(t *testing.T) {
-					time.Sleep(time.Until(restoreOrderStart))
-					searchRestoreOrders(t, newRestoreBase(t, noExchange, cuts), start.evs, restoreOrderDepth(t), flaws)
-				})
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(time.Until(restoreOrderStart))
+				searchRestoreOrders(t, newRestoreBase(t, start.noExchange, cuts), start.evs, depth)
 			})
-		}
+		})
 	}
 	for _, cut := range append(slices.Clone(restoreCuts), rollbackCuts...) {
-		if !cuts[cut] && played == all {
+		if !cuts[cut] && played == len(starts) {
 			t.Errorf("no helper died at %q: the place is gone, or has another name", cut)
-		}
-	}
-	for flaw, what := range restoreFlaws {
-		t.Logf("known, in %d orders: %s", flaws[flaw], what)
-		if flaws[flaw] == 0 && played == all {
-			t.Errorf("no order ends so any more: take %q off the list", flaw)
 		}
 	}
 }
 
-func searchRestoreOrders(t *testing.T, base *restoreBase, start []string, depth int, flaws map[string]int) {
+func searchRestoreOrders(t *testing.T, base *restoreBase, start []string, depth int) {
 	evs, tried, failures := restoreEvents(), 0, 0
 	seen := map[string]bool{}
 	type found struct{ path, next []restoreEvent }
@@ -806,9 +786,6 @@ func searchRestoreOrders(t *testing.T, base *restoreBase, start []string, depth 
 				}
 			}
 			w.settle()
-		}
-		for flaw := range w.flaws {
-			flaws[flaw]++
 		}
 		if len(w.broken) > 0 {
 			t.Errorf("%s\n  %s", strings.Join(w.broken, "; "), strings.Join(names, "\n  "))

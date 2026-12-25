@@ -181,6 +181,7 @@ function refusal(e: unknown, step: "upload" | "prepare" | "confirm"): MessageKey
   const { code, rawMessage } = ConnectError.from(e);
   if (code === Code.Aborted) return "set.backups.rs.err.busy";
   if (code === Code.ResourceExhausted) return "set.backups.rs.err.size";
+  if (code === Code.Unimplemented) return "set.backups.rs.err.swap"; // the server's own check, before the file or the key
   if (step === "prepare") {
     if (code === Code.InvalidArgument) return "set.backups.rs.err.key";
     if (code === Code.FailedPrecondition) return "set.backups.rs.err.open";
