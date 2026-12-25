@@ -89,10 +89,6 @@ func RunPanelUpdateHelper(args []string) error {
 		return err
 	}
 	if *restore {
-		// an unread result is of an earlier restore; without a request beside it the panel takes a result for this one's
-		if err := os.Remove(filepath.Join(absDataDir, PanelRestoreResultFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("panel-update-helper: remove the previous restore result: %w", err)
-		}
 		request, err := takePanelRestoreRequest(absDataDir)
 		if err != nil {
 			return fmt.Errorf("panel-update-helper: %w", err)
@@ -197,6 +193,11 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 	if err := normalizeRestoreOwnership(stagePath, dataInfo); err != nil {
 		_ = os.RemoveAll(stagePath)
 		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: prepare restored data ownership: %w", err)))
+	}
+	// a request in the restored data must be one the panel made there: newerRequestWaits (restore_journal.go) relies on it
+	if err := RemovePanelHelperFiles(stagePath); err != nil {
+		_ = os.RemoveAll(stagePath)
+		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: clean restored data: %w", err)))
 	}
 	markerName := restoreMarkerName(request.StageDir)
 	if err := createRestoreStageMarker(stagePath, markerName, request.StageDir); err != nil {

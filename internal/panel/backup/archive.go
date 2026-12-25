@@ -230,8 +230,8 @@ func preparePayload(ctx context.Context, dataDir, snapshotDB string, masterKey [
 
 func skipDataFile(name string) bool {
 	name = filepath.ToSlash(name)
-	// the marker is root's: a panel that runs as its own user cannot read it, and every backup failed until the next helper run
-	if name == databaseName || name == masterKeyName || strings.HasPrefix(name, update.PanelRestoreMarkerPrefix) {
+	// the helper's files are not data, and a panel that runs as its own user cannot read root's marker among them
+	if name == databaseName || name == masterKeyName || update.IsPanelHelperFile(name) {
 		return true
 	}
 	return strings.HasPrefix(name, databaseName+"-") || name == databaseName+"-journal"

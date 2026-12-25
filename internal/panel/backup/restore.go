@@ -612,6 +612,9 @@ func (r rpc) ConfirmRestore(ctx context.Context, req *connect.Request[adminv1.Co
 	if req == nil || req.Msg == nil || req.Msg.RestoreId == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("restore id is required"))
 	}
+	if err := r.s.consumeRestoreResult(ctx); err != nil { // the next helper run drops an unread one
+		return nil, connect.NewError(connect.CodeInternal, errors.New("the end of the previous restore could not be recorded"))
+	}
 	r.s.cleanupExpiredStages(r.s.now())
 	r.s.restore.mu.Lock()
 	record, ok := r.s.restore.restores[req.Msg.RestoreId]
@@ -662,17 +665,17 @@ func (r rpc) ConfirmRestore(ctx context.Context, req *connect.Request[adminv1.Co
 	}
 	acceptedRequest := record.request
 	acceptedRequest.RequestedUnix = r.s.now().UTC().Unix()
+	r.s.restore.mu.Lock()
+	r.s.restore.pendingRestore = acceptedRequest // named before the helper starts: its end, or an earlier one, may come at once
+	r.s.restore.mu.Unlock()
 	if err := r.s.restore.panelData(context.WithoutCancel(ctx), RestoreRequest{
 		StageDir: acceptedRequest.StageDir, Source: acceptedRequest.Source, FileName: acceptedRequest.FileName,
 		MadeByVersion: acceptedRequest.MadeByVersion, RequestedUnix: acceptedRequest.RequestedUnix,
 	}, beforeStart); err != nil {
-		r.s.restore.pending.Store(false)
+		r.s.closePendingAttempt(acceptedRequest.StageDir)
 		return nil, restoreStartError(err)
 	}
 	restoreScheduled = true
-	r.s.restore.mu.Lock()
-	r.s.restore.pendingRestore = acceptedRequest
-	r.s.restore.mu.Unlock()
 	return connect.NewResponse(&adminv1.ConfirmRestoreResponse{}), nil
 }
 
@@ -805,7 +808,7 @@ func (r rpc) GetRestoreResult(ctx context.Context, _ *connect.Request[adminv1.Ge
 	if err := edition.Check(r.s.edge, edition.Backups); err != nil {
 		return nil, err
 	}
-	r.s.consumeRestoreResult(ctx)
+	_ = r.s.consumeRestoreResult(ctx) // the next pass tries again
 	encoded, err := r.s.st.Setting(ctx, restoreResultKey)
 	if errors.Is(err, store.ErrNotFound) {
 		return connect.NewResponse(&adminv1.GetRestoreResultResponse{}), nil
@@ -854,26 +857,29 @@ func (t toldRestore) covers(request update.PanelRestoreRequest) bool {
 	return slices.ContainsFunc(t.Attempts, func(a toldAttempt) bool { return a.StageDir == request.StageDir })
 }
 
-// consumeRestoreResult tells the owner what the helper wrote.
-func (s *Service) consumeRestoreResult(ctx context.Context) {
+// consumeRestoreResult tells the owner what the helper wrote. An error means that there is an end and it could not be told.
+func (s *Service) consumeRestoreResult(ctx context.Context) error {
 	s.restore.consume.Lock() // the page and the maintenance pass both come here
 	defer s.restore.consume.Unlock()
+	// The request is read before the result: the helper drops an earlier result before it takes the request.
+	attempt := s.pendingAttempt()
+	request, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	result, err := update.ReadPanelRestoreResult(s.dataDir)
 	if err != nil {
-		return
+		return nil // none, or not one the panel can read
 	}
-	attempt := s.pendingAttempt()
-	if request, err := update.ReadPanelRestoreRequest(s.dataDir); err == nil && request.StageDir == attempt.StageDir {
+	if requestErr == nil && request.StageDir == attempt.StageDir {
 		attempt = update.PanelRestoreRequest{} // it still waits for the helper: the result is of an earlier one
 	} else if attempt.FileName != result.FileName {
 		attempt = update.PanelRestoreRequest{}
 	}
 	ended, err := s.tellRestoreEnd(ctx, result, attempt)
 	if err != nil {
-		return
+		return err
 	}
 	_ = os.Remove(filepath.Join(s.dataDir, update.PanelRestoreResultFileName))
 	s.closePendingAttempt(ended)
+	return nil
 }
 
 // tellRestoreEnd writes the end of a restore to the log and for the page, unless it was told already, and returns the stage it
@@ -885,7 +891,7 @@ func (s *Service) tellRestoreEnd(ctx context.Context, result update.PanelRestore
 		return "", err
 	}
 	ended = attempt.StageDir
-	if i := told.attempt(result); i >= 0 {
+	if i := told.attempt(result); attempt.StageDir == "" && i >= 0 {
 		ended = told.Attempts[i].StageDir
 		if told.Attempts[i].Outcome != "failed" || result.Outcome != "restored" {
 			return ended, nil
@@ -894,8 +900,8 @@ func (s *Service) tellRestoreEnd(ctx context.Context, result update.PanelRestore
 		if i == len(told.Attempts)-1 {
 			told.PanelRestoreResult = result
 		}
-	} else if attempt.StageDir == "" && told.PanelRestoreResult == result || // read twice: the file could not be removed
-		told.Attempts == nil && told.FileName == result.FileName && told.Outcome == result.Outcome && told.CompletedUnix >= result.CompletedUnix {
+	} else if attempt.StageDir == "" && (told.PanelRestoreResult == result || // read twice: the file could not be removed
+		told.Attempts == nil && told.FileName == result.FileName && told.Outcome == result.Outcome && told.CompletedUnix >= result.CompletedUnix) {
 		return ended, nil
 	} else {
 		told.PanelRestoreResult = result
@@ -967,12 +973,12 @@ func (s *Service) reconcilePendingRestore(ctx context.Context) {
 	if request.StageDir == "" || !s.restore.pending.Load() {
 		return
 	}
-	if _, err := update.ReadPanelRestoreResult(s.dataDir); err == nil {
-		return // the next pass tells it
-	}
 	_, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
 	if stateErr != nil || active {
 		return
+	}
+	if _, err := update.ReadPanelRestoreResult(s.dataDir); err == nil { // read after the lock: the helper writes it before it lets go
+		return // the next pass tells it
 	}
 	if s.now().Sub(time.Unix(request.RequestedUnix, 0)).Abs() < restoreHelperStartGrace { // Abs: the clock may have been ahead
 		return
