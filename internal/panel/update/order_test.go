@@ -70,6 +70,23 @@ type orderBase struct {
 	start  time.Time
 }
 
+// ids are the rows of a rollout table; its name is one of two, never a caller's text.
+func (e *env) ids(table string) (ids []string) {
+	rows, err := e.st.R.QueryContext(e.ctx, `SELECT id FROM `+table)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			e.t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func newOrderBase(t *testing.T) *orderBase {
 	b := &orderBase{env: newEnv(t)}
 	b.start = b.clk.Now()
@@ -119,13 +136,18 @@ func (b *orderBase) wipe() {
 	}
 }
 
-func newOrderWorld(b *orderBase) *orderWorld {
+// fresh is an empty panel on the shared database, at the same moment every time.
+func (b *orderBase) fresh() *env {
 	b.wipe()
 	e := *b.env
 	e.fl, e.hl, e.clk, e.built = newFakeFleet(), newFakeHealth(), &clock{t: b.start}, map[string]int64{}
 	e.s = e.newService(e.pub)
-	w := &orderWorld{env: &e, sent: map[string]int{}, was: map[string]store.StepRow{}, ro: map[string]store.RolloutRow{}, resumed: map[string]bool{}, cancelled: map[string]bool{}}
-	w.s.rescan()
+	e.s.rescan()
+	return &e
+}
+
+func newOrderWorld(b *orderBase) *orderWorld {
+	w := &orderWorld{env: b.fresh(), sent: map[string]int{}, was: map[string]store.StepRow{}, ro: map[string]store.RolloutRow{}, resumed: map[string]bool{}, cancelled: map[string]bool{}}
 	w.nodes = []string{w.addNode("de1", nodeOpts{}), w.addNode("nl1", nodeOpts{online: 1})}
 	command := func(rollback bool) func(string) (*agentv1.CommandResult, error) {
 		return func(node string) (*agentv1.CommandResult, error) {
@@ -154,6 +176,8 @@ func (w *orderWorld) close() {
 		}
 	}
 }
+
+func (w *orderWorld) faults() []string { return w.broken }
 
 func (w *orderWorld) bad(format string, args ...any) {
 	w.broken = append(w.broken, fmt.Sprintf(format, args...))
@@ -219,18 +243,32 @@ func (w *orderWorld) midPass(act func(s *Service)) {
 	w.fl.mu.Unlock()
 }
 
-type orderEvent struct {
+type orderEvent[W any] struct {
 	name string
-	can  func(w *orderWorld) bool
-	do   func(w *orderWorld)
+	can  func(w W) bool
+	do   func(w W)
 	mid  bool // it happens inside a pass
 }
 
-func orderEvents(nodes ...string) []orderEvent {
+// orderPlayed is what the search needs of a world: play an event under the rules, name the state, let it end.
+type orderPlayed[W any] interface {
+	play(orderEvent[W])
+	state() string
+	settle()
+	faults() []string
+	close()
+}
+
+type orderStart struct {
+	name string
+	evs  []string
+}
+
+func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 	running := func(status string) func(*orderWorld) bool {
 		return func(w *orderWorld) bool { ro, ok := w.active(); return ok && (status == "" || ro.Status == status) }
 	}
-	evs := []orderEvent{
+	evs := []orderEvent[*orderWorld]{
 		{name: "pass", can: running(""), do: func(w *orderWorld) { w.s.tick(w.ctx) }},
 		{name: "time passes", can: running(""), do: func(w *orderWorld) { w.clk.Advance(20 * time.Minute) }},
 		{name: "owner pauses", can: running(store.RolloutRunning), do: func(w *orderWorld) { _, _ = w.s.pauseByOwner(w.ctx, "") }},
@@ -257,30 +295,30 @@ func orderEvents(nodes ...string) []orderEvent {
 		name := strings.TrimPrefix(node, "nod_")
 		waits := func(w *orderWorld) bool { return w.call(node) >= 0 }
 		evs = append(evs,
-			orderEvent{name: name + " accepts", can: waits, do: func(w *orderWorld) { w.answer(node, orderReply{res: okResult()}) }},
-			orderEvent{name: name + " refuses", can: waits, do: func(w *orderWorld) {
+			orderEvent[*orderWorld]{name: name + " accepts", can: waits, do: func(w *orderWorld) { w.answer(node, orderReply{res: okResult()}) }},
+			orderEvent[*orderWorld]{name: name + " refuses", can: waits, do: func(w *orderWorld) {
 				w.answer(node, orderReply{res: &agentv1.CommandResult{Error: "hash_mismatch"}})
 			}},
-			orderEvent{name: "the answer of " + name + " is lost", can: waits, do: func(w *orderWorld) {
+			orderEvent[*orderWorld]{name: "the answer of " + name + " is lost", can: waits, do: func(w *orderWorld) {
 				w.answer(node, orderReply{err: connect.NewError(connect.CodeUnavailable, errors.New("stream closed"))})
 			}},
-			orderEvent{name: name + " is back with the new build", can: func(w *orderWorld) bool { return w.updated(node) && (w.built(node) < newBuilt || !w.online(node)) },
+			orderEvent[*orderWorld]{name: name + " is back with the new build", can: func(w *orderWorld) bool { return w.updated(node) && (w.built(node) < newBuilt || !w.online(node)) },
 				do: func(w *orderWorld) { w.upgrade(node) }},
-			orderEvent{name: name + " is back with the old build", can: func(w *orderWorld) bool { return w.updated(node) && (w.built(node) == newBuilt || !w.online(node)) },
+			orderEvent[*orderWorld]{name: name + " is back with the old build", can: func(w *orderWorld) bool { return w.updated(node) && (w.built(node) == newBuilt || !w.online(node)) },
 				do: func(w *orderWorld) {
 					lu := store.LastUpdateRow{Outcome: "rolled_back", Reason: "not_confirmed", ToVersion: "0.2.0-new", ToBuilt: newBuilt, AtUnix: w.clk.Now().Unix()}
 					w.hello(node, "0.1.0-old", oldBuilt, []string{"doctor/1", agentcap.Update, agentcap.UpdateGuard}, lu.JSON())
 				}},
-			orderEvent{name: name + " is gone", can: func(w *orderWorld) bool { return w.online(node) }, do: func(w *orderWorld) { w.drop(node) }},
-			orderEvent{name: name + " is healthy", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.hl.set(node, 1, 1, 0); w.commit(node) }},
-			orderEvent{name: name + " fails its checks", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.hl.set(node, 1, 0, 1) }},
+			orderEvent[*orderWorld]{name: name + " is gone", can: func(w *orderWorld) bool { return w.online(node) }, do: func(w *orderWorld) { w.drop(node) }},
+			orderEvent[*orderWorld]{name: name + " is healthy", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.hl.set(node, 1, 1, 0); w.commit(node) }},
+			orderEvent[*orderWorld]{name: name + " fails its checks", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.hl.set(node, 1, 0, 1) }},
 		)
 	}
 	return evs
 }
 
 // play does one event and looks at the rules.
-func (w *orderWorld) play(ev orderEvent) {
+func (w *orderWorld) play(ev orderEvent[*orderWorld]) {
 	before, wasActive := w.active()
 	sent := len(w.fl.sent()) + len(w.fl.rolledBack())
 	ev.do(w)
@@ -289,20 +327,8 @@ func (w *orderWorld) play(ev orderEvent) {
 	synctest.Wait()
 }
 
-func (w *orderWorld) check(ev orderEvent, before store.RolloutRow, wasActive bool, sentBefore int) {
-	var ids []string
-	rows, err := w.st.R.QueryContext(w.ctx, `SELECT id FROM update_rollout`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			w.t.Fatal(err)
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
+func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, wasActive bool, sentBefore int) {
+	ids := w.ids("update_rollout")
 	live := 0
 	now := map[string]store.StepRow{}
 	for _, id := range ids {
@@ -416,7 +442,7 @@ func (w *orderWorld) settle() {
 				w.commit(node)
 			}
 		}
-		w.play(orderEvent{name: "pass", do: func(w *orderWorld) { w.s.tick(w.ctx) }})
+		w.play(orderEvent[*orderWorld]{name: "pass", do: func(w *orderWorld) { w.s.tick(w.ctx) }})
 		w.clk.Advance(4 * time.Minute)
 	}
 	if ro, ok := w.active(); ok {
@@ -487,101 +513,84 @@ func (w *orderWorld) last() string {
 }
 
 func TestAgentRolloutInEveryOrder(t *testing.T) {
-	evs := orderEvents("nod_de1", "nod_nl1")
-	find := func(name string) orderEvent {
-		i := slices.IndexFunc(evs, func(e orderEvent) bool { return e.name == name })
-		if i < 0 {
-			t.Fatalf("no event %q", name)
-		}
-		return evs[i]
-	}
 	sent := []string{"owner starts another", "pass"}
 	gate := append(slices.Clone(sent), "de1 accepts", "de1 is back with the new build", "pass")
 	second := append(slices.Clone(gate), "de1 is healthy", "pass")
-	starts := []struct {
-		name string
-		evs  []string
-	}{
+	inEveryOrder(t, newOrderWorld, orderEvents("nod_de1", "nod_nl1"), []orderStart{
 		{"just started", sent[:1]},
 		{"the canary has the command", sent},
 		{"the canary is being checked", gate},
 		{"the last node has the command", second},
-	}
+	})
+}
+
+// inEveryOrder plays every order of events after each start and reports the ones that break a rule.
+func inEveryOrder[W orderPlayed[W]](t *testing.T, world func(*orderBase) W, evs []orderEvent[W], starts []orderStart) {
 	depth := orderDepth(t)
 	for _, start := range starts {
 		t.Run(start.name, func(t *testing.T) {
 			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				base, runs := newOrderBase(t), 0
-				seen := map[string]bool{}
-				// try plays the start and the path, and returns the state it ends in and the events possible there.
-				try := func(path []orderEvent) (state string, next []orderEvent, broken []string) {
-					runs++
-					{
-						w := newOrderWorld(base)
-						defer w.close()
-						for _, name := range start.evs {
-							ev := find(name)
-							if !ev.can(w) {
-								t.Fatalf("the start cannot do %q", name)
-							}
-							w.play(ev)
-						}
-						for _, ev := range path {
-							w.play(ev)
-						}
-						state = w.state()
-						for _, ev := range evs {
-							if ev.can(w) {
-								next = append(next, ev)
-							}
-						}
-						if len(w.broken) == 0 && !seen[state] { // the same state ends the same way
-							w.settle()
-						}
-						broken = w.broken
-					}
-					return state, next, broken
-				}
-				type found struct{ path, next []orderEvent }
-				states, next, broken := try(nil)
-				seen[states] = true
-				level := []found{{nil, next}}
-				failures := 0
-				report := func(path []orderEvent, broken []string) {
-					names := append([]string(nil), start.evs...)
-					for _, ev := range path {
-						names = append(names, ev.name)
-					}
-					t.Errorf("%s\n  %s", strings.Join(broken, "; "), strings.Join(names, "\n  "))
-					failures++
-				}
-				if len(broken) > 0 {
-					report(nil, broken)
-				}
-				for d := 1; d <= depth && failures == 0; d++ {
-					var deeper []found
-					for _, f := range level {
-						for _, ev := range f.next {
-							path := append(slices.Clone(f.path), ev)
-							state, next, broken := try(path)
-							if len(broken) > 0 {
-								report(path, broken)
-								if failures >= 5 {
-									return
-								}
-								continue
-							}
-							if !seen[state] {
-								seen[state] = true
-								deeper = append(deeper, found{path, next})
-							}
-						}
-					}
-					level = deeper
-					t.Logf("depth %d: %d orders tried, %d states", d, runs, len(seen))
-				}
-			})
+			synctest.Test(t, func(t *testing.T) { searchOrders(t, world, evs, start.evs, depth) })
 		})
+	}
+}
+
+func searchOrders[W orderPlayed[W]](t *testing.T, world func(*orderBase) W, evs []orderEvent[W], start []string, depth int) {
+	base, tried, failures := newOrderBase(t), 0, 0
+	seen := map[string]bool{}
+	type found struct{ path, next []orderEvent[W] }
+	// try plays the start and the path. It returns the events possible after them, nil when the state was seen before.
+	try := func(path []orderEvent[W]) []found {
+		tried++
+		w := world(base)
+		defer w.close()
+		for _, name := range start {
+			i := slices.IndexFunc(evs, func(e orderEvent[W]) bool { return e.name == name })
+			if i < 0 || !evs[i].can(w) {
+				t.Fatalf("the start cannot do %q", name)
+			}
+			w.play(evs[i])
+		}
+		for _, ev := range path {
+			w.play(ev)
+		}
+		state := w.state()
+		if len(w.faults()) == 0 && seen[state] {
+			return nil
+		}
+		seen[state] = true
+		f := found{path: path}
+		for _, ev := range evs {
+			if ev.can(w) {
+				f.next = append(f.next, ev)
+			}
+		}
+		if len(w.faults()) == 0 {
+			w.settle()
+		}
+		if broken := w.faults(); len(broken) > 0 {
+			names := slices.Clone(start)
+			for _, ev := range path {
+				names = append(names, ev.name)
+			}
+			t.Errorf("%s\n  %s", strings.Join(broken, "; "), strings.Join(names, "\n  "))
+			failures++
+			return nil
+		}
+		return []found{f}
+	}
+	level := try(nil)
+	for d := 1; d <= depth; d++ {
+		var deeper []found
+		for _, f := range level {
+			for _, ev := range f.next {
+				deeper = append(deeper, try(append(slices.Clone(f.path), ev))...)
+				if failures >= 5 {
+					return
+				}
+			}
+		}
+		level = deeper
+		t.Logf("%d deep: %d orders tried, %d states", d, tried, len(seen))
 	}
 }
