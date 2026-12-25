@@ -403,6 +403,18 @@ func (w *osOrderWorld) state() string {
 		}
 		return now.Sub(t).String()
 	}
+	// Job ids are random: a job is called by the number of its first mention here, so two histories are one state only when the
+	// step, the node, its snapshot and the waiting calls name the same jobs among themselves.
+	var jobs []string
+	num := func(id string) int {
+		if id == "" {
+			return -1
+		}
+		if !slices.Contains(jobs, id) {
+			jobs = append(jobs, id)
+		}
+		return slices.Index(jobs, id)
+	}
 	current := ""
 	for _, id := range w.order {
 		ro := w.ro[id]
@@ -413,9 +425,9 @@ func (w *osOrderWorld) state() string {
 		current = id
 		for _, n := range w.nodes {
 			x := w.was[id+"/"+n]
-			fmt.Fprintf(&b, "%s %s %s ×%d sent %s acked %s phase %s reboot %s back %s retried %s after %s since %s again %v job ×%d same boot %v|", x.State, x.ErrorKey, x.Phase, x.Sends, ago(x.SentAt),
+			fmt.Fprintf(&b, "%s %s %s ×%d sent %s acked %s phase %s reboot %s back %s retried %s after %s since %s again %v job %d same boot %v|", x.State, x.ErrorKey, x.Phase, x.Sends, ago(x.SentAt),
 				ago(x.AckedAt), ago(x.PhaseAt), ago(x.RebootAt), ago(x.BackAt), x.Params[osRetryCount], x.Params[osRetryAfter], x.Params[osRetrySince], w.mayAgain[id+"/"+n],
-				w.jobs[id+"/"+n][x.JobID], x.Params["boot_hash"] == w.bootHash(n))
+				num(x.JobID), x.Params["boot_hash"] == w.bootHash(n))
 		}
 	}
 	for _, n := range w.nodes {
@@ -426,12 +438,20 @@ func (w *osOrderWorld) state() string {
 		j := w.job[n]
 		fmt.Fprintf(&b, "\n%s %v gone %s booted %s checks %d/%d inflight %v failing %s", n, w.online(n), ago(row.LastDisconnectedAt), ago(row.BootAt), w.hl.ok[n], w.hl.failed[n], w.s.osInflight[n], ago(w.s.failing[n]))
 		if j != nil {
-			fmt.Fprintf(&b, " job %s %s %s current %v rebooted %v", j.State, j.Phase, j.Code, j.JobId == w.was[current+"/"+n].JobID, w.rebooted[n])
+			fmt.Fprintf(&b, " job %d %s %s %s rebooted %v", num(j.JobId), j.State, j.Phase, j.Code, w.rebooted[n])
 		}
-		fmt.Fprintf(&b, " shown %v %s", w.shown[n] != "" && w.shown[n] == w.was[current+"/"+n].JobID, w.view[n])
+		fmt.Fprintf(&b, " shown %d %s", num(w.shown[n]), w.view[n])
 	}
 	for _, c := range w.calls {
-		fmt.Fprintf(&b, "\nwaits %s current %v", c.node, c.job == w.was[current+"/"+c.node].JobID)
+		fmt.Fprintf(&b, "\nwaits %s job %d", c.node, num(c.job))
+	}
+	for _, n := range w.nodes { // every job of the step counts for the rules, the ones nobody names any more (-1) as well
+		var sent []string
+		for id, times := range w.jobs[current+"/"+n] {
+			sent = append(sent, fmt.Sprintf("%d×%d", slices.Index(jobs, id), times))
+		}
+		slices.Sort(sent)
+		fmt.Fprintf(&b, "\nsent %s %v", n, sent)
 	}
 	return b.String()
 }
