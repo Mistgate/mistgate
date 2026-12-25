@@ -425,7 +425,7 @@ describe("the block-list card", () => {
   const listsButton = (label: string, title?: string) => [...(card(title)?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === label);
   const listsSwitch = () => card()?.querySelector(ONOFF);
   const at = Math.floor(Date.now() / 1000) - 240;
-  const listsAt = Math.floor(new Date(2026, 9, 14, 18, 5).getTime() / 1000);
+  const listsAt = Math.floor(new Date(new Date().getFullYear(), 9, 14, 18, 5).getTime() / 1000); // of this year: the date of another one is written with its year
 
   it("comes after the Globalping card, off by default: nothing downloaded, nothing to test, the privacy line", async () => {
     await mount(settings());
