@@ -1320,7 +1320,7 @@ func (s *Service) RevokeDevice(ctx context.Context, req *connect.Request[adminv1
 // UnblockDevice lets the HWID of a blocked device register again (a new device with new keys, on the next fetch of the app).
 // It writes the audit entry device_unblock. Nothing changes on the nodes.
 func (s *Service) UnblockDevice(ctx context.Context, req *connect.Request[adminv1.UnblockDeviceRequest]) (*connect.Response[adminv1.UnblockDeviceResponse], error) {
-	userID, err := s.st.Access().UnblockDevice(ctx, req.Msg.DeviceId)
+	userID, err := s.st.Access().UnblockDevice(ctx, req.Msg.DeviceId, s.now())
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, notFound("blocked device")
 	} else if err != nil {

@@ -1786,7 +1786,7 @@ func TestD1RewrittenAccessMethods(t *testing.T) {
 		if list, err := st.Access().BlockedDevices(ctx, userID); err != nil || len(list) != 1 || list[0].ID != "dev_ll_b" || len(list[0].Fingerprint) != 6 {
 			t.Fatalf("BlockedDevices = %+v, %v", list, err)
 		}
-		if _, err := st.Access().UnblockDevice(ctx, "dev_ll_b"); err != nil {
+		if _, err := st.Access().UnblockDevice(ctx, "dev_ll_b", now); err != nil {
 			t.Fatal(err)
 		}
 		if r, err := st.Access().EnsureLinkDevice(ctx, AccessDevice{ID: "dev_ll_b2", UserID: userID, HWIDHash: hash("b")}, 2, now, issue("b2")); err != nil || r.Device.ID != "dev_ll_b2" {
