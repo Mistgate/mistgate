@@ -222,7 +222,8 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
   const message = !ready || asking ? "" : password ? t("users.shareText", { url, password }) : url;
   const latest = useRef(message);
   useEffect(() => {
-    latest.current = message;
+    latest.current = open ? message : "";
+    return () => void (latest.current = ""); // a closed window does not hear of a change
   });
   const canShare = !done && typeof navigator !== "undefined" && typeof navigator.share === "function";
   async function share() {
@@ -232,7 +233,7 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
       // closing the share sheet is not an error; anything else falls back to the clipboard
       if (e instanceof DOMException && e.name === "AbortError") return;
       try {
-        if (!latest.current) throw e; // the link is being changed
+        if (!latest.current) throw e; // the link is being changed, or the window is closed
         await navigator.clipboard.writeText(plainText(latest.current)); // it may have changed while the sheet was open
         toast(t("users.copied"));
       } catch {

@@ -32,6 +32,7 @@ const linkQuery = (userId: string, known?: SubLink) =>
     queryKey: linkKey(userId),
     queryFn: async ({ signal, client }): Promise<SubLink> => {
       const r = await users.getSubscriptionLink({ userId }, { signal });
+      signal.throwIfAborted(); // begun before a replacement: it knows nothing of it
       unsureOf(client).delete(userId);
       return { url: r.url, password: r.pagePassword, gone: !r.pagePassword && isGone(client, userId) };
     },

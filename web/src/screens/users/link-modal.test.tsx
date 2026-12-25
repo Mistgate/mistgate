@@ -214,6 +214,17 @@ Page password: aaaa-2345` }]);
     }
   });
 
+  it("a share that fails after the window was closed copies nothing", async () => {
+    let fail: (e: Error) => void = () => {};
+    Object.assign(navigator, { share: () => new Promise((_, no) => (fail = no)) });
+    const render = await mount({ initialUrl: url, initialPassword: "aaaa-2345" });
+    await click(byLabel("Share"));
+    await render(null);
+    await act(async () => fail(new Error("no target")));
+    expect(written).toEqual([]);
+    expect(document.querySelector("[data-toast-viewport]")?.textContent).toContain("Could not copy");
+  });
+
   it("a new link asks first, in the window, and only the confirmation issues it, shows the new password and says the old link is gone", async () => {
     getSubscriptionLink.mockImplementation(async (req: { rotate?: boolean }) => (req.rotate ? { url: `${url}2`, pagePassword: "new1-new2" } : { url, pagePassword: "old1-old2" }));
     await mount();
