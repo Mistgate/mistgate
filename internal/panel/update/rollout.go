@@ -430,11 +430,31 @@ func (s *Service) pauseByOwner(ctx context.Context, id string) (store.RolloutRow
 	if ro.Status == store.RolloutPaused {
 		return ro, nil // idempotent
 	}
-	if _, err := s.st.SetRolloutStatus(ctx, ro.ID, []string{store.RolloutRunning}, store.RolloutPaused, pauseOwner, nil, time.Time{}); err != nil {
+	actor := s.cfg.Actor(ctx)
+	ok, err := s.st.SetRolloutStatus(ctx, ro.ID, []string{store.RolloutRunning}, store.RolloutPaused, pauseOwner, nil, time.Time{})
+	if err != nil {
 		return ro, s.internal("pause rollout", err)
 	}
-	s.audit(ctx, "update_rollout_pause", map[string]string{"rollout_id": ro.ID})
+	if !ok {
+		return s.lostWrite(ctx, ro.ID, store.RolloutPaused)
+	}
+	s.auditAs(ctx, actor, "update_rollout_pause", map[string]string{"rollout_id": ro.ID})
 	return s.reload(ctx, ro.ID)
+}
+
+// lostWrite answers an owner whose write was not taken: the rollout changed after it was read, which on the edge a pass or
+// another owner does from another process. It is a success only when the rollout is in the status the owner wanted anyway.
+func (s *Service) lostWrite(ctx context.Context, id, wanted string) (store.RolloutRow, error) {
+	ro, err := s.reload(ctx, id)
+	switch {
+	case err != nil || ro.Status == wanted:
+		return ro, err
+	case !ro.Active():
+		return ro, precondition("rollout is not active")
+	case isCancelWait(ro.PauseKey, nil):
+		return ro, precondition("rollout cancellation is waiting for a node to finish")
+	}
+	return ro, precondition("the active rollout changed; refresh the page and try again")
 }
 
 func (s *Service) resume(ctx context.Context, id string) (store.RolloutRow, error) {
@@ -457,10 +477,15 @@ func (s *Service) resume(ctx context.Context, id string) (store.RolloutRow, erro
 	if slices.ContainsFunc(steps, func(x store.StepRow) bool { return x.State == store.StepPending }) && !s.bundleMatches(ro) {
 		return ro, precondition("the bundle differs from this rollout: cancel it and start again")
 	}
-	if _, err := s.st.SetRolloutStatus(ctx, ro.ID, []string{store.RolloutPaused}, store.RolloutRunning, "", nil, time.Time{}); err != nil {
+	actor := s.cfg.Actor(ctx)
+	ok, err := s.st.MoveRollout(ctx, ro, store.RolloutRunning, time.Time{}) // out of the pause the owner saw, not of a later one
+	if err != nil {
 		return ro, s.internal("resume rollout", err)
 	}
-	s.audit(ctx, "update_rollout_resume", map[string]string{"rollout_id": ro.ID})
+	if !ok {
+		return s.lostWrite(ctx, ro.ID, store.RolloutRunning)
+	}
+	s.auditAs(ctx, actor, "update_rollout_resume", map[string]string{"rollout_id": ro.ID})
 	s.kick()
 	return s.reload(ctx, ro.ID)
 }
@@ -475,25 +500,28 @@ func (s *Service) cancel(ctx context.Context, id string) (store.RolloutRow, erro
 	if err := s.st.SkipPendingSteps(ctx, ro.ID, errCancelled, s.now()); err != nil {
 		return ro, s.internal("cancel rollout", err)
 	}
-	s.audit(ctx, "update_rollout_cancel", map[string]string{"rollout_id": ro.ID})
 	steps, err := s.st.RolloutSteps(ctx, ro.ID)
 	if err != nil {
 		return ro, s.internal("load steps", err)
 	}
+	// Whatever the rollout was paused or resumed for since it was read, the owner's cancel stands; only an ended one is left alone.
+	actor, active := s.cfg.Actor(ctx), []string{store.RolloutRunning, store.RolloutPaused}
+	var ok bool
 	if cancelMustWaitForStep(steps, func(x store.StepRow) bool { return x.State == store.StepSent || x.State == store.StepGating }) {
-		if _, err := s.st.SetRolloutStatus(ctx, ro.ID, []string{ro.Status}, store.RolloutPaused, pauseCancelWait, nil, time.Time{}); err != nil {
-			return ro, s.internal("cancel rollout", err)
-		}
-		ro.Status, ro.PauseKey = store.RolloutPaused, pauseCancelWait
+		ok, err = s.st.SetRolloutStatus(ctx, ro.ID, active, store.RolloutPaused, pauseCancelWait, nil, time.Time{})
 	} else {
-		ok, err := s.st.SetRolloutStatus(ctx, ro.ID, []string{ro.Status}, store.RolloutCancelled, "", nil, s.now())
-		if err != nil {
-			return ro, s.internal("cancel rollout", err)
-		}
-		if ok {
+		ok, err = s.st.SetRolloutStatus(ctx, ro.ID, active, store.RolloutCancelled, "", nil, s.now())
+		if err == nil && ok {
 			s.startNodeBundleSyncLocked()
 		}
 	}
+	if err != nil {
+		return ro, s.internal("cancel rollout", err)
+	}
+	if !ok {
+		return s.lostWrite(ctx, ro.ID, store.RolloutCancelled)
+	}
+	s.auditAs(ctx, actor, "update_rollout_cancel", map[string]string{"rollout_id": ro.ID})
 	s.loadUpdating(ctx)
 	return s.reload(ctx, ro.ID)
 }
@@ -531,7 +559,7 @@ func (s *Service) finishIfDone(ctx context.Context, ro store.RolloutRow, steps [
 	case bad:
 		status = store.RolloutFailed
 	}
-	ok, err := s.st.SetRolloutStatus(ctx, ro.ID, []string{store.RolloutRunning, store.RolloutPaused}, status, "", nil, s.now())
+	ok, err := s.st.MoveRollout(ctx, ro, status, s.now()) // paused or cancelled meanwhile: the next pass decides from that
 	if err != nil {
 		s.log.Warn("update: finish rollout", "rollout", ro.ID, "err", err)
 		return false

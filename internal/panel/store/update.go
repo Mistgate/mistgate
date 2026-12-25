@@ -279,6 +279,12 @@ func (s *Store) PauseRollout(ctx context.Context, id, status, key, code string, 
 	return s.setRolloutStatus(ctx, "update_rollout", id, []string{status}, &key, RolloutPaused, code, params, time.Time{})
 }
 
+// MoveRollout takes a rollout out of the status and pause key the caller read into a status that is not a pause, under the same
+// compare-and-set as PauseRollout.
+func (s *Store) MoveRollout(ctx context.Context, r RolloutRow, status string, finished time.Time) (bool, error) {
+	return s.setRolloutStatus(ctx, "update_rollout", r.ID, []string{r.Status}, &r.PauseKey, status, "", nil, finished)
+}
+
 // setRolloutStatus is the compare-and-set of the agent and the OS rollout tables, the same in both. table is one of the
 // two names, never a caller's text. A non-nil fromKey also requires that pause key.
 func (s *Store) setRolloutStatus(ctx context.Context, table, id string, from []string, fromKey *string, status, pauseKey string, params map[string]string, finished time.Time) (bool, error) {
