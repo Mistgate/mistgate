@@ -1936,6 +1936,9 @@ func rolloutAction(name, verb, proc, desc string, fits func(adminv1.RolloutStatu
 				return done{}, failure("changed_since_plan", "changed since the plan: make a new plan ("+err.Error()+")")
 			}
 			if err := doIt(c, a.RolloutID); err != nil {
+				if retry := retryRolloutStart(err); retry != nil { // a resume waits for an OS update like a start does
+					return done{}, retry
+				}
 				return done{}, apiError(err)
 			}
 			return doneWith("rollout_"+pastTense[verb], "Rollout "+pastTense[verb]+"."), nil

@@ -440,9 +440,7 @@ func (s *Service) cancelOs(ctx context.Context, id string) (store.OsRolloutRow, 
 	if err != nil {
 		return ro, s.internal("reload OS steps", err)
 	}
-	if cancelMustWaitForStep(steps, func(x store.OsStepRow) bool {
-		return x.State == store.OsStepSent || x.State == store.OsStepRebooting || x.State == store.OsStepGating
-	}) {
+	if cancelMustWaitForStep(steps, osStepOnNode) {
 		if _, err := s.st.SetOsRolloutStatus(ctx, ro.ID, []string{ro.Status}, store.RolloutPaused, pauseCancelWait, nil, time.Time{}); err != nil {
 			return ro, s.internal("cancel OS rollout", err)
 		}
@@ -516,6 +514,15 @@ func (s *Service) resumeOs(ctx context.Context, id string, skipFailed bool) (sto
 	}
 	if isCancelWait(ro.PauseKey, ro.PauseParams) {
 		return ro, precondition("rollout cancellation is waiting for a job on a node to finish")
+	}
+	// what was free to start while this rollout stood goes first, as at the start of an OS rollout
+	if s.bundleSyncing || s.panelBusy() {
+		return ro, precondition("os_blocked: reason=" + blockPanelBusy)
+	}
+	if going, err := s.agentRolloutGoing(ctx); err != nil {
+		return ro, s.internal("check agent rollout", err)
+	} else if going {
+		return ro, precondition("os_blocked: reason=" + blockAgentRollout)
 	}
 	steps, err := s.st.OsRolloutSteps(ctx, ro.ID)
 	if err != nil {
@@ -1376,7 +1383,7 @@ func (s *Service) loadOsUpdating(ctx context.Context) {
 	}
 	out := map[string]bool{}
 	for _, x := range steps {
-		if x.State == store.OsStepSent || x.State == store.OsStepRebooting || x.State == store.OsStepGating {
+		if osStepOnNode(x) {
 			out[x.NodeID] = true
 		}
 	}
@@ -1406,9 +1413,16 @@ func (s *Service) recoverOs(ctx context.Context) {
 	s.loadOsUpdating(ctx)
 }
 
-// osRolloutRunning reports an OS rollout that is running: a job is on a node, or about to be. Callers that start another kind
-// of rollout wait for it. A paused one (a step failed, the owner has not closed it) holds only the next OS update: nothing is
-// going on any node, and the agent updates, the panel update and the bundle sync have no reason to wait for a click.
+// osStepOnNode: the job of the step is on its node, or the node is being checked after it.
+func osStepOnNode(x store.OsStepRow) bool {
+	return x.State == store.OsStepSent || x.State == store.OsStepRebooting || x.State == store.OsStepGating
+}
+
+// osRolloutRunning reports an OS rollout with a job on a node, or about to have one: a running rollout, or a paused or cancelled
+// one whose last job has not ended. Callers that start or resume another kind of rollout wait for it. With no job on any node a
+// paused one holds only the next OS update: the agent updates, the panel update and the bundle sync have no reason to wait for a
+// click. A node that is gone does not hold them for ever: its step fails after OsBackWait or OsJobWait. A start or a
+// resume calls it under s.mu; without the lock (the schedule) it only saves a try, and the start asks again.
 func (s *Service) osRolloutRunning(ctx context.Context) (bool, error) {
 	if s.cfg.Edge {
 		return false, nil
@@ -1417,7 +1431,11 @@ func (s *Service) osRolloutRunning(ctx context.Context) (bool, error) {
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
 	}
-	return err == nil && ro.Status == store.RolloutRunning, err
+	if err != nil || ro.Status == store.RolloutRunning {
+		return err == nil, err
+	}
+	steps, err := s.st.OsRolloutSteps(ctx, ro.ID)
+	return slices.ContainsFunc(steps, osStepOnNode), err
 }
 
 func (s *Service) pruneOsOld(ctx context.Context) {

@@ -459,6 +459,8 @@ describe("manualCommands", () => {
     const failed = (msg: string) => callErrorText(new ConnectError(msg, Code.FailedPrecondition), t);
     expect(failed("a rollout is already active")).toBe(en["up.e.active"]);
     expect(failed("no trusted bundle")).toBe(en["up.e.noBundle"]);
+    expect(failed("an OS update of a node is running; wait for it to finish")).toBe(en["up.e.refused.busy"]);
+    expect(failed("an OS update of a node is running; wait for it to finish before updating the panel")).toBe(en["up.e.refused.busy"]);
     expect(failed("agent refused: no_previous")).toBe(en["up.e.refused.no_previous"]);
     expect(failed("agent refused: something_new")).toBe("The node refused: something_new");
     expect(failed("an unmapped message")).toBe("an unmapped message");
