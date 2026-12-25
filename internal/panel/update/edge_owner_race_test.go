@@ -187,3 +187,40 @@ func TestEdgePassThatPassesTheLastStepKeepsTheOwnersWord(t *testing.T) {
 		})
 	}
 }
+
+// The pass has failed the step and has not paused yet: a cancel made right then ends the rollout, and the pass leaves it so.
+func TestEdgeCancelBetweenTheFailureAndItsPause(t *testing.T) {
+	e, node, pass := edgeInFlight(t)
+	e.exec(`CREATE TRIGGER cancel_now AFTER UPDATE ON update_step WHEN NEW.state = 'failed'
+		BEGIN UPDATE update_rollout SET status = 'cancelled', finished_at = 1; END`)
+	pass()
+	e.wantStep(node, store.StepFailed, errNoAnswer)
+	e.wantRollout(store.RolloutCancelled, "")
+}
+
+func TestEdgeNodeAddedInThePassThatEndsTheRollout(t *testing.T) {
+	e, _ := newEdgeFixture(t, edgeReleaseTag, fakeReleaseOptions{})
+	first, second := edgeNode(e, "de1", 0), edgeNode(e, "nl1", 1)
+	startEdgeRollout(e, 1, first, second)
+	e.exec(`UPDATE update_step SET state = 'skipped' WHERE node_id = ?`, second) // not in the rollout yet
+	edgeTick(e)
+	e.upgrade(first)
+	edgeTick(e)
+	e.commit(first)
+	e.afterNextLoad(`UPDATE update_step SET state = 'pending' WHERE node_id = ?`, second)
+	edgeTick(e)
+	e.wantStep(first, store.StepPassed, "")
+	e.wantRollout(store.RolloutRunning, "")
+	edgeTick(e)
+	e.wantStep(second, store.StepSent, "")
+}
+
+// A manual rollback that the node refuses puts the step back in the queue, also when the owner cancelled while it was asked.
+func TestAStepQueuedAgainAfterTheCancelIsCancelled(t *testing.T) {
+	e, node, _ := edgeInFlight(t)
+	e.exec(`UPDATE update_step SET state = 'pending'`)
+	e.setRollout(store.RolloutPaused, pauseCancelWait)
+	edgeTick(e)
+	e.wantStep(node, store.StepSkipped, errCancelled)
+	e.wantRollout(store.RolloutCancelled, "")
+}

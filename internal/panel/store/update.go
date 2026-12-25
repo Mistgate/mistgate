@@ -279,10 +279,23 @@ func (s *Store) PauseRollout(ctx context.Context, id, status, key, code string, 
 	return s.setRolloutStatus(ctx, "update_rollout", id, []string{status}, &key, RolloutPaused, code, params, time.Time{})
 }
 
-// MoveRollout takes a rollout out of the status and pause key the caller read into a status that is not a pause, under the same
-// compare-and-set as PauseRollout.
-func (s *Store) MoveRollout(ctx context.Context, r RolloutRow, status string, finished time.Time) (bool, error) {
-	return s.setRolloutStatus(ctx, "update_rollout", r.ID, []string{r.Status}, &r.PauseKey, status, "", nil, finished)
+// ResumeRollout lets a rollout run again only out of the pause the caller read, not out of a later one.
+func (s *Store) ResumeRollout(ctx context.Context, r RolloutRow) (bool, error) {
+	return s.setRolloutStatus(ctx, "update_rollout", r.ID, []string{RolloutPaused}, &r.PauseKey, RolloutRunning, "", nil, time.Time{})
+}
+
+// FinishRollout ends an active rollout that is still as the caller read it and has no step left to do: a pause, a cancel or a
+// node added meanwhile stands. It reports whether the row changed.
+func (s *Store) FinishRollout(ctx context.Context, r RolloutRow, status string, now time.Time) (bool, error) {
+	res, err := s.W.ExecContext(ctx, `UPDATE update_rollout SET status = ?, pause_key = '', pause_params_json = '{}', finished_at = ?
+		WHERE id = ? AND status = ? AND pause_key = ? AND status IN ('running', 'paused')
+			AND NOT EXISTS (SELECT 1 FROM update_step WHERE rollout_id = update_rollout.id AND state IN ('pending', 'sent', 'gating'))`,
+		status, unix(now), r.ID, r.Status, r.PauseKey)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // setRolloutStatus is the compare-and-set of the agent and the OS rollout tables, the same in both. table is one of the

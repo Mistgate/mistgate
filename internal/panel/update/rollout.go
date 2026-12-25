@@ -478,7 +478,7 @@ func (s *Service) resume(ctx context.Context, id string) (store.RolloutRow, erro
 		return ro, precondition("the bundle differs from this rollout: cancel it and start again")
 	}
 	actor := s.cfg.Actor(ctx)
-	ok, err := s.st.MoveRollout(ctx, ro, store.RolloutRunning, time.Time{}) // out of the pause the owner saw, not of a later one
+	ok, err := s.st.ResumeRollout(ctx, ro)
 	if err != nil {
 		return ro, s.internal("resume rollout", err)
 	}
@@ -546,7 +546,7 @@ func (s *Service) finishIfDone(ctx context.Context, ro store.RolloutRow, steps [
 	case bad:
 		status = store.RolloutFailed
 	}
-	ok, err := s.st.MoveRollout(ctx, ro, status, s.now()) // paused or cancelled meanwhile: the next pass decides from that
+	ok, err := s.st.FinishRollout(ctx, ro, status, s.now()) // changed meanwhile: the next pass decides from that
 	if err != nil {
 		s.log.Warn("update: finish rollout", "rollout", ro.ID, "err", err)
 		return false
@@ -591,6 +591,15 @@ func (s *Service) tick(ctx context.Context) {
 	if err != nil {
 		s.log.Warn("update: load steps", "err", err)
 		return
+	}
+	if ro.Status == store.RolloutPaused && isCancelWait(ro.PauseKey, nil) &&
+		slices.ContainsFunc(steps, func(x store.StepRow) bool { return x.State == store.StepPending }) {
+		// A step went back to the queue after the cancel (its node refused a rollback): nobody launches it, so it is cancelled too.
+		if _, err := s.st.CancelRollout(ctx, ro.ID, errCancelled, pauseCancelWait, now); err != nil {
+			s.log.Warn("update: cancel a queued step", "rollout", ro.ID, "err", err)
+		}
+		s.loadUpdating(ctx)
+		return // the next pass goes on from the new state
 	}
 	liveRows, err := s.fl.Live(ctx)
 	if err != nil {
