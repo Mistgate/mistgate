@@ -346,6 +346,8 @@ const preconditions: Record<string, MessageKey> = {
   "no trusted bundle": "up.e.noBundle",
   "no release key in this build": "up.e.noKey",
   "a rollout is already active": "up.e.active",
+  "an OS update of a node is running; wait for it to finish": "up.e.refused.busy",
+  "an OS update of a node is running; wait for it to finish before updating the panel": "up.e.refused.busy",
   "no node to update": "up.e.noNode",
   "rollout is not active": "up.e.notActive",
   "rollout is not paused": "up.e.notPaused",
