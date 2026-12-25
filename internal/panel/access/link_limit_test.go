@@ -544,3 +544,87 @@ func TestAddAWGDeviceErrorNamesTheDevicesThatFillTheLimit(t *testing.T) {
 		t.Fatalf("the error = %v, want the limit and the devices that fill it", err)
 	}
 }
+
+// A person without access whose app keeps fetching: an idle device does not take its place back while every place is taken, so
+// the person is not over the limit once the access returns, and health still sees the tries.
+func TestFetchWithoutAccessDoesNotTakeAPlaceBack(t *testing.T) {
+	f := newFixture(t)
+	e := f.e
+	e.syncAfterResponse()
+	r := e.userBare("alice", f.group, func(m *adminv1.CreateUserRequest) { m.DeviceLimit = 2 })
+	token := e.tokenOf(r.User.Id)
+	for n := range 2 {
+		fetchAs(e, token, hintN(n), "")
+	}
+	old := e.clock.Add(-31 * 24 * time.Hour).Unix()
+	for _, tc := range []struct {
+		name, mode string
+		limit      int
+		back       bool
+	}{
+		{"every place taken", store.LinkModeEnforce, 1, false},
+		{"strict", store.LinkModeStrict, 1, false},
+		{"a free place", store.LinkModeEnforce, 2, true},
+		{"only counting", store.LinkModeTrack, 1, true},
+	} {
+		e.setLinkMode(tc.mode)
+		e.sql(`UPDATE user SET disabled = 1, device_limit = ? WHERE id = ?`, tc.limit, r.User.Id)
+		e.sql(`UPDATE device SET last_seen_at = ?, last_connected_at = 0, last_try_at = 0, created_at = 1 WHERE hwid_hash = ?`, old, storeHash(r.User.Id, hintN(0)))
+		e.resetNotify()
+		if v := fetchAs(e, token, hintN(0), ""); v.Status != StatusDisabled {
+			t.Fatalf("%s: status %q", tc.name, v.Status)
+		}
+		var seen, try int64
+		if err := e.st.R.QueryRow(`SELECT last_seen_at, last_try_at FROM device WHERE hwid_hash = ?`, storeHash(r.User.Id, hintN(0))).Scan(&seen, &try); err != nil {
+			t.Fatal(err)
+		}
+		if (seen == e.clock.Unix()) != tc.back || (try == e.clock.Unix()) == tc.back {
+			t.Errorf("%s: fetched at %d, tried at %d, want the place back: %v", tc.name, seen, try, tc.back)
+		}
+		e.sql(`UPDATE user SET status = 'expired', expires_at = ? WHERE id = ?`, e.clock.Add(-time.Minute).Unix(), r.User.Id)
+		e.sql(`UPDATE device SET last_seen_at = 1 WHERE hwid_hash = ?`, storeHash(r.User.Id, hintN(1)))
+		signals := must(e.st.HealthSignals(e.ctx, e.clock))
+		if len(signals.Users) != 1 || signals.Users[0].SubscriptionFetchAt.Unix() != e.clock.Unix() {
+			t.Errorf("%s: health does not see the fetch: %+v", tc.name, signals.Users)
+		}
+		e.sql(`UPDATE user SET status = 'disabled', expires_at = NULL WHERE id = ?`, r.User.Id)
+		e.sql(`UPDATE device SET last_seen_at = ? WHERE hwid_hash = ?`, e.clock.Unix(), storeHash(r.User.Id, hintN(1)))
+	}
+}
+
+// Whatever can free or take a place tells the nodes: the keys of an idle device follow it (store.ParkIdleDevices).
+func TestPlacesThatChangeTellTheNodes(t *testing.T) {
+	f := newFixture(t)
+	e := f.e
+	e.syncAfterResponse()
+	e.setLinkMode(store.LinkModeEnforce)
+	r := e.userBare("alice", f.group, func(m *adminv1.CreateUserRequest) { m.DeviceLimit = 2 })
+	token := e.tokenOf(r.User.Id)
+	fetchAs(e, token, hintN(0), "")
+	idle := func() {
+		e.sql(`UPDATE device SET last_seen_at = ?, created_at = 1`, e.clock.Add(-31*24*time.Hour).Unix())
+		e.resetNotify()
+	}
+	idle()
+	fetchAs(e, token, hintN(0), "")
+	if e.notify.n.Load() == 0 {
+		t.Error("an idle device that came back did not tell the nodes")
+	}
+	e.clock = e.clock.Add(2 * time.Hour)
+	e.resetNotify()
+	fetchAs(e, token, hintN(0), "")
+	if e.notify.n.Load() != 0 {
+		t.Error("the fetch of a device in use told the nodes")
+	}
+	e.setLinkMode(store.LinkModeTrack)
+	idle()
+	fetchAs(e, token, hintN(0), "")
+	if e.notify.n.Load() != 0 {
+		t.Error("only counting: a fetch told the nodes")
+	}
+	limit := uint32(3)
+	must(e.s.UpdateUser(e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.User.Id, DeviceLimit: &limit})))
+	if e.notify.n.Load() == 0 {
+		t.Error("another limit did not tell the nodes")
+	}
+}

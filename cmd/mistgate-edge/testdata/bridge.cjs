@@ -1225,8 +1225,8 @@ async function run() {
     console.log(`D1 query count ${JSON.stringify(cronQueries)}`);
     assert.equal(
       cronQueries.sequentialQueries,
-      30,
-      "one minute 10 cron tick costs 30 D1 calls: the 7 of the sweeps, the country settings and the fan-out live read, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one incident work check, one check for a draft waiting for the owner or a card open, one check for notices to people to render for the app, one check for due notices to people, one Telegram bot check for the watcher, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), plus 12 for a warm evaluator pass (no nodes or inbounds read again, no summary write, the UDP path losses, and one batched external-source settings read)",
+      31,
+      "one minute 10 cron tick costs 31 D1 calls: the 7 of the sweeps, the country settings and the fan-out live read, the idle devices of full people that the fan-out parks first (one batch), one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one incident work check, one check for a draft waiting for the owner or a card open, one check for notices to people to render for the app, one check for due notices to people, one Telegram bot check for the watcher, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), plus 12 for a warm evaluator pass (no nodes or inbounds read again, no summary write, the UDP path losses, and one batched external-source settings read)",
     );
     assert.equal(liveProjectionQueries, 3, "the node-down sweep, the evaluator and the ten-minute safety net each read live nodes once");
     assert.equal(nodePokeCalls, 1, "the ten-minute safety net performs one remote fan-out");

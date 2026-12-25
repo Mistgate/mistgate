@@ -81,7 +81,7 @@ describe("an inactive device", () => {
     expect(old.textContent).toContain("Oct 12");
     expect(old.textContent).toContain("Takes no place in the limit");
     const plaque = [...old.querySelectorAll("span[tabindex]")].find((s) => s.textContent?.startsWith("Inactive since"))!;
-    expect(plaque.getAttribute("aria-label")).toContain("its keys keep working, but it does not count toward the limit");
+    expect(plaque.getAttribute("aria-label")).toContain("does not count toward the limit. If the limit is on and every place is taken, it may not connect.");
     // quiet, not an alarm: the grey-blue pill, nothing red or amber on the row
     expect(old.innerHTML).not.toContain("danger");
     expect(old.innerHTML).not.toContain("warn");

@@ -529,7 +529,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if touch && opt.EnrolledDevice != nil {
 			// The client API's device, known by its key: it is touched as itself, never as the shared place.
 			if now.Sub(opt.EnrolledDevice.LastSeenAt) >= clientTouchEvery {
-				s.touchDevice(opt.EnrolledDevice.ID, now, opt.Device.meta(), clientTouchEvery)
+				s.touchWithoutAccess(data, opt.EnrolledDevice.ID, u.DeviceLimit, now, opt.Device.meta(), clientTouchEvery)
 			}
 		} else if touch && !(len(data.Device.KeyHash) > 0 && hash != nil) { // an enrolled device is the client API's: a basic fetch writes nothing on it
 			if opt.Format == plugin.FormatMihomo && opt.NoLinkAWG {
@@ -548,7 +548,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 				dev, m = sharedDevice(data.Devices), deviceMeta{}
 			}
 			if dev.ID != "" && now.Sub(dev.LastSeenAt) >= deviceTouchEvery {
-				s.touchDevice(dev.ID, now, m, deviceTouchEvery)
+				s.touchWithoutAccess(data, dev.ID, u.DeviceLimit, now, m, deviceTouchEvery)
 			}
 		}
 		return v, nil
@@ -585,7 +585,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		// The owner's switch "AmneziaWG in apps on the link" (NoLinkAWG) is for the other apps of the link: the Mistgate app gets
 		// AmneziaWG on its own terms (its switch, its caps, the profiles it may use), and its peers are never taken by that switch.
 		if rd.dev.ID != "" && now.Sub(rd.dev.LastSeenAt) >= clientTouchEvery {
-			s.touchDevice(rd.dev.ID, now, opt.Device.meta(), clientTouchEvery)
+			s.touchDevice(rd.dev.ID, now, opt.Device.meta(), clientTouchEvery, returnsIdle(data, rd.dev.ID))
 		}
 	} else if touch {
 		if len(data.Device.KeyHash) > 0 && hash != nil {
@@ -618,7 +618,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 			return v, nil // a refused app gets no server, and the request wrote nothing for it
 		}
-		if changed {
+		if changed || rd.dev.ID != data.Device.ID && returnsIdle(data, rd.dev.ID) { // the second: the idle shared place got its first HWID
 			s.notify.StateChanged()
 		}
 		v.SharedPlace = rd.hash == nil && opt.Device.HWID != ""
@@ -627,7 +627,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			if v.SharedPlace {
 				m.OSVersion = "" // the app took the shared place: its OS is not the place's
 			}
-			s.touchDevice(rd.dev.ID, now, m, deviceTouchEvery)
+			s.touchDevice(rd.dev.ID, now, m, deviceTouchEvery, returnsIdle(data, rd.dev.ID))
 		}
 	}
 	if opt.Format == plugin.FormatMihomo && opt.NoLinkAWG && opt.EnrolledDevice == nil {
@@ -1353,7 +1353,7 @@ const clientTouchEvery = 10 * time.Minute
 // single writer connection that stats ingestion and the admin share. Only a stale last_seen_at (decided from the
 // row the fetch already read) gets here, so a device is written about once an hour; a busy writer delays only
 // this goroutine, never the response.
-func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, every time.Duration) {
+func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, every time.Duration, returned bool) {
 	if _, busy := s.touching.LoadOrStore(id, struct{}{}); busy {
 		return
 	}
@@ -1371,6 +1371,30 @@ func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, every time
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := s.st.Access().TouchDevice(ctx, id, now, now.Add(-every), m.OSVersion, m.Client); err != nil {
+			s.log.Warn("access: cannot record subscription fetch", "code", "subscription_device_touch_failed", "err", err)
+		} else if returned {
+			s.notify.StateChanged()
+		}
+	})
+}
+
+// returnsIdle: a fetch by this device of data takes a place back while the limit refuses, so the nodes have to be told: it may
+// have been parked, and another idle device may have to be (store.ParkIdleDevices).
+func returnsIdle(data store.SubscriptionData, id string) bool {
+	return data.LinkMode != store.LinkModeTrack && slices.ContainsFunc(data.Devices, func(d store.AccessDevice) bool { return d.ID == id && d.Idle })
+}
+
+// touchWithoutAccess records the fetch of a person whose access ended. An idle device does not get its place back by it when
+// every place is taken, as with access (LinkRefusal): once the access returned the person would be over the limit.
+func (s *Service) touchWithoutAccess(data store.SubscriptionData, id string, limit int, now time.Time, m deviceMeta, every time.Duration) {
+	if !returnsIdle(data, id) || limit <= 0 || data.LimitCount() < limit {
+		s.touchDevice(id, now, m, every, false) // a person without access has no key on any node
+		return
+	}
+	s.afterResponse(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := s.st.Access().TryDevice(ctx, id, now); err != nil {
 			s.log.Warn("access: cannot record subscription fetch", "code", "subscription_device_touch_failed", "err", err)
 		}
 	})

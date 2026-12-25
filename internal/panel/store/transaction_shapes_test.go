@@ -39,6 +39,7 @@ var transactionShape1 = map[string]string{
 	"access_profile.go:CreateGroup":                  "Computes an automatic color in the insert and replaces the profile set in one fixed batch.",
 	"batch_native.go:runSQLBatch":                    "Runs one SQL transaction on the explicitly selected reader or writer pool.",
 	"batch.go:retryGuarded":                          "Runs guarded batches and serializes local retries after a guard fails.",
+	"device_park.go:ParkIdleDevices":                 "Releases the parked devices whose conditions ended and parks the idle ones of full people, each in one idempotent UPDATE, in one fixed batch.",
 	"fleet_node.go:NodeDesired":                      "The desired revision update and node_sent digest upsert run in one fixed batch.",
 	"fleet_node.go:NodeInSync":                       "The applied revision update and the session's live drift reset run in one fixed batch.",
 	"node_resolver.go:SetNodeResolver":               "The report upsert and the read of the node's mark run in one fixed batch.",

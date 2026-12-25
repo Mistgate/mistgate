@@ -258,8 +258,11 @@ func (s *Service) UpdateSubscriptionSettings(ctx context.Context, req *connect.R
 	}
 	subsettings.FillRoutingInfo(set)
 	sameRules := beforeErr == nil && slices.EqualFunc(before.Rules, set.Rules, func(a, b *adminv1.ServeRule) bool { return proto.Equal(a, b) })
-	if (revoked > 0 || !sameRules) && s.notify != nil {
-		s.notify.StateChanged() // revoked: the shared places are gone from the database, the nodes drop their credentials
+	sameLimit := beforeErr == nil && limitRefuses(before) == limitRefuses(set) && before.GetDeviceIdleAfterDays() == set.GetDeviceIdleAfterDays()
+	if (revoked > 0 || !sameRules || !sameLimit) && s.notify != nil {
+		// revoked: the shared places are gone from the database, the nodes drop their credentials. The limit and the idle term
+		// decide which idle devices the nodes serve.
+		s.notify.StateChanged()
 	}
 	// The audit row says that the settings changed and how big they are, never their texts.
 	params, _ := json.Marshal(map[string]any{
@@ -581,6 +584,11 @@ func (s *Service) TestUserAgent(ctx context.Context, req *connect.Request[adminv
 	}
 	rule, format, browser := Choose(s.settings.Get(ctx), req.Msg.UserAgent)
 	return connect.NewResponse(&adminv1.TestUserAgentResponse{RuleIndex: int32(rule), Format: format, Browser: browser}), nil
+}
+
+// limitRefuses: the device limit turns devices away, in either of the two modes that do.
+func limitRefuses(set *adminv1.SubscriptionSettings) bool {
+	return store.LinkModeOf(linkModeWord(set)) != store.LinkModeTrack
 }
 
 // linkModeWord is the stored word of the mode in force in settings (for the audit row).
