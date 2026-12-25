@@ -186,6 +186,20 @@ func TestProbeRestoreExchange(t *testing.T) {
 	}
 }
 
+func TestProbeLeavesWhatIsNotItsOwn(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	file := filepath.Join(restoreProbePath(dataDir), "a", "photo")
+	if err := errors.Join(os.Mkdir(dataDir, 0o700), os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := probeBesideData(dataDir); err == nil {
+		t.Error("the probe used a directory that is not its own")
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Errorf("a file of the owner beside the data directory: %v", err)
+	}
+}
+
 func recoverRestore(t *testing.T, dataDir string, panelRuns bool) {
 	t.Helper()
 	// a fresh one each run: recovery finds the unit as the host left it

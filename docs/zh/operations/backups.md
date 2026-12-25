@@ -89,7 +89,7 @@ mistgate backup restore \
 
 使用的 `mistgate` 二进制版本必须不早于创建备份的面板版本。如果归档中的数据库包含该二进制不认识的迁移，命令会拒绝恢复并显示创建备份时的版本；较旧的归档可以恢复，面板启动时会将数据库升级到当前版本。
 
-请以面板服务账户运行恢复命令，或者在启动服务前设置恢复目录的所有者。将 systemd 单元指向 `/var/lib/mistgate-restored`，并设置 `serve --data-dir`。恢复的数据包含数据库、面板 CA 和主密钥，因此已注册的节点和面板加密密钥可以继续使用。
+请以面板服务账户运行恢复命令，或者在启动服务前设置恢复目录的所有者。将 systemd 单元指向 `/var/lib/mistgate-restored`，并设置 `serve --data-dir`；如果单元中有 `ReadWritePaths`，也要在其中写入新目录。恢复的数据包含数据库、面板 CA 和主密钥，因此已注册的节点和面板加密密钥可以继续使用。
 
 如果 systemd 通过 `CREDENTIALS_DIRECTORY` 提供 `master.key`，请在启动 Mistgate 前将该凭据替换为恢复出的 `master.key`。服务必须使用恢复出的密钥才能读取恢复的数据库。
 

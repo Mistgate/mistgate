@@ -181,16 +181,25 @@ func ProbeRestoreExchange(dataDir string) error {
 
 func restoreProbePath(dataDir string) string { return dataDir + ".restore-probe" }
 
+// removeRestoreProbe removes the empty directories of the helper's probe and nothing else: a name alone does not tell that
+// what is there is ours.
+func removeRestoreProbe(dataDir string) {
+	dir := restoreProbePath(dataDir)
+	for _, path := range []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), dir} {
+		if isRealDirectory(path) {
+			_ = os.Remove(path)
+		}
+	}
+}
+
 // probeBesideData is the helper's: it runs before the panel stops, and any failure refuses the restore.
 func probeBesideData(dataDir string) error {
 	dir := restoreProbePath(dataDir)
-	if err := os.RemoveAll(dir); err != nil {
-		return err
-	}
+	removeRestoreProbe(dataDir)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer removeRestoreProbe(dataDir)
 	return probeExchange(dataDir, dir)
 }
 

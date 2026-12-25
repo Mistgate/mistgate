@@ -84,7 +84,7 @@ func RunPanelUpdateHelper(args []string) error {
 		return fmt.Errorf("panel-update-helper: %w", err)
 	}
 	defer lock.release()
-	_ = os.RemoveAll(restoreProbePath(absDataDir)) // left by a helper that died
+	removeRestoreProbe(absDataDir) // left by a helper that died
 	if err := recoverPanelRestoreJournal(absDataDir, *service, systemctl); err != nil {
 		return err
 	}

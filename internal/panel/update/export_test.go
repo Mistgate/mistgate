@@ -131,7 +131,7 @@ func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cu
 			panic(r)
 		}
 	}()
-	_ = os.RemoveAll(restoreProbePath(h.DataDir))
+	removeRestoreProbe(h.DataDir)
 	if err := recoverPanelRestoreJournal(h.DataDir, "mistgate.service", systemctl); err != nil {
 		return false, err
 	}
