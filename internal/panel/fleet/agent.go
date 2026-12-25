@@ -682,15 +682,21 @@ func (f *Fleet) connectEvents(ctx context.Context, id string, prev store.NodeRow
 }
 
 func bucketHour(end, now time.Time) (hour int64, stale bool) {
-	t := end
-	switch {
-	case t.After(now.Add(maxFuture)):
-		t = now
-	case t.Before(now.Add(-maxStatsAge)):
-		t, stale = now, true
-	}
+	t, stale := batchTime(end, now)
 	h := t.Unix()
 	return h - h%3600, stale
+}
+
+// batchTime is when a batch was made, as far as the node's clock can be believed: an end that is well ahead of the receive time
+// or older than any queue holds comes from a wrong clock and is the receive time instead.
+func batchTime(end, now time.Time) (at time.Time, stale bool) {
+	switch {
+	case end.After(now.Add(maxFuture)):
+		return now, false
+	case end.Before(now.Add(-maxStatsAge)):
+		return now, true
+	}
+	return end, false
 }
 
 func clip(s string, n int) string { return store.Clip(s, n) }

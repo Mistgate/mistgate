@@ -1426,10 +1426,10 @@ func (a Access) devices(ctx context.Context, userID string, withCredsOnly bool, 
 	return out, rows.Err()
 }
 
-// DeviceLastOnline is, per device of a user, when the nodes last counted a connection of it: the newer of the last session a
-// node saw (device.last_connected_at) and the newest hour of the connection counters with connects or online time (the hour's
-// start, so at most an hour older than the truth). A device with neither is not in the map. last_seen_at is not this: for a link
-// device it is the last subscription fetch.
+// DeviceLastOnline is, per device of a user, when the nodes last counted a connection of it: the newer of the last use a
+// node saw (device.last_connected_at, up to an hour old while a session is open without traffic) and the newest hour of the
+// connection counters with connects or online time (the hour's start, so at most an hour older than the truth). A device with
+// neither is not in the map. last_seen_at is not this: for a link device it is the last subscription fetch.
 func (a Access) DeviceLastOnline(ctx context.Context, userID string) (map[string]time.Time, error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.id, max(d.last_connected_at, coalesce((SELECT max(l.hour_start) FROM link_hour l
@@ -1462,6 +1462,12 @@ func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, 
 		return err
 	}
 	_, err = a.s.W.ExecContext(ctx, stmt.Query, stmt.Args...)
+	return err
+}
+
+// TryDevice records a fetch that is not a use of the device, at most once an hour: it is idle and every place of its person is taken.
+func (a Access) TryDevice(ctx context.Context, id string, now time.Time) error {
+	_, err := a.s.W.ExecContext(ctx, `UPDATE device SET last_try_at = ?1 WHERE id = ?2 AND last_try_at <= ?1 - 3600`, unix(now), id)
 	return err
 }
 
@@ -1531,7 +1537,7 @@ const accGroupGetsNode = `NOT EXISTS (SELECT 1 FROM user_group_disabled_node gd 
 
 // accDesiredCredsSQL lists the candidate credentials of every enabled inbound of the node (?1). granted holds the pairs (inbound,
 // person) that a group of the person gives, each pair once whatever the number of groups that give it, so that a credential
-// is never listed twice for one inbound.
+// is never listed twice for one inbound. A parked device (device_park.go) has its keys and no node gets them.
 const accDesiredCredsSQL = `WITH granted(inbound_id, user_id) AS MATERIALIZED (
 			SELECT i.id, u.id FROM inbound i
 			JOIN user_group_profile gp ON gp.profile_id = i.profile_id
@@ -1551,7 +1557,7 @@ const accDesiredCredsSQL = `WITH granted(inbound_id, user_id) AS MATERIALIZED (
 		      AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = i.node_id))
 		 JOIN device_credential c ON c.user_id = u.id AND c.protocol = p.protocol AND c.revoked_at IS NULL
 		      AND (c.profile_id IS NULL OR c.profile_id = i.profile_id)
-		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL
+		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.parked_at = 0
 		 WHERE ` + accMistgateAppOn + `
 		 ORDER BY i.id, c.id`
 

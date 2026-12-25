@@ -274,10 +274,10 @@ func (a Access) CreateInbound(ctx context.Context, i AccessInbound) error {
 		// transaction as the insert, so a retired node never receives an inbound after RetireNode deleted its rows.
 		guard(`EXISTS (SELECT 1 FROM node WHERE id = ? AND state <> 'retired')`, i.NodeID),
 		Stmt{Query: `INSERT INTO inbound (id, profile_id, node_id, port_override, tls_server_name_override, public_port, reality_target_override, enabled, spec_version, state,
-		   plugin_state_enc, plugin_public_json, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?, ?, ?)`,
+		   plugin_state_enc, plugin_public_json, created_at, updated_at, enabled_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?, ?, ?, ?)`,
 			Args: []any{i.ID, i.ProfileID, i.NodeID, accNullPort(i.PortOverride), i.TLSServerNameOverride, i.PublicPort, i.RealityTargetOverride, int64(accBool(i.Enabled)),
-				i.PluginStateEnc, accPublicJSON(i.PluginPublicJSON), unix(i.CreatedAt), unix(i.CreatedAt)}},
+				i.PluginStateEnc, accPublicJSON(i.PluginPublicJSON), unix(i.CreatedAt), unix(i.CreatedAt), unix(i.CreatedAt)}},
 		Stmt{Query: `DELETE FROM awg_retained_key WHERE profile_id = ? AND node_id = ?`, Args: []any{i.ProfileID, i.NodeID}},
 	)
 	switch {
@@ -337,10 +337,16 @@ func (a Access) UpdateInbound(ctx context.Context, i, was AccessInbound, resetSt
 	if resetState {
 		q += `, state = CASE WHEN ? = 1 THEN 'pending' ELSE 'disabled' END, last_error = ''`
 	}
+	if i.Enabled && !was.Enabled {
+		q += `, enabled_at = ?`
+	}
 	q += ` WHERE id = ? AND port_override IS ? AND tls_server_name_override = ? AND public_port = ? AND reality_target_override = ? AND enabled = ? AND direct_in_subscriptions = ? AND spec_version = ?`
 	args := []any{accNullPort(i.PortOverride), i.TLSServerNameOverride, i.PublicPort, i.RealityTargetOverride, accBool(i.Enabled), accBool(i.DirectInSubscriptions), i.SpecVersion, unix(now)}
 	if resetState {
 		args = append(args, accBool(i.Enabled))
+	}
+	if i.Enabled && !was.Enabled {
+		args = append(args, unix(now))
 	}
 	args = append(args, i.ID, accNullPort(was.PortOverride), was.TLSServerNameOverride, was.PublicPort, was.RealityTargetOverride, accBool(was.Enabled), accBool(was.DirectInSubscriptions), was.SpecVersion)
 	res, err := a.s.W.ExecContext(ctx, q, args...)

@@ -419,6 +419,7 @@ func (f *Fleet) runPokeConnected() {
 		f.pokeMu.Unlock()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		f.parkIdleDevices(ctx)
 		// ponytail: D1 allows 10,000 subrequests per invocation (~9,000 nodes per fan-out). Live also reads the `users`
 		// column; switch to a `ConnectedNodeIDs` query if that read becomes limiting.
 		rows, err := f.Live(ctx)
@@ -578,11 +579,20 @@ func (f *Fleet) closeAll() {
 	}
 }
 
+// parkIdleDevices decides whose keys the desired state leaves out, before it is built: every change that can take or free a
+// place ends in StateChanged. When it fails the nodes keep what they had, and the next change or the minute's pass repeats it.
+func (f *Fleet) parkIdleDevices(ctx context.Context) {
+	if _, err := f.st.Access().ParkIdleDevices(ctx, f.now()); err != nil && ctx.Err() == nil {
+		f.log.Warn("park idle devices", "code", "device_park_failed", "err", err)
+	}
+}
+
 // recomputeAll rebuilds desired state for every connected node and pushes deltas (4 nodes at a time: the
 // read pool has 4 connections).
 // A full rebuild per connected node on every change; per-user dirty tracking if 50 nodes x 5000
 // users make this slow.
 func (f *Fleet) recomputeAll(ctx context.Context) {
+	f.parkIdleDevices(ctx)
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
 	for _, s := range f.snapshotSessions() {
