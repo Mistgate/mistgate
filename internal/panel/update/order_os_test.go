@@ -297,6 +297,9 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 			o, ok := w.was[key]
 			if ok && x.State == store.OsStepPending && o.State != store.OsStepPending {
 				w.mayAgain[key] = true
+				if o.State != store.OsStepFailed && w.running(x.NodeID) {
+					w.bad("%s is queued again and works on its job", x.NodeName)
+				}
 			}
 			retried := strings.Contains(ev.name, "resumes") && o.State == store.OsStepFailed
 			if w.late && (x.State != o.State || !x.AckedAt.Equal(o.AckedAt)) {
