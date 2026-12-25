@@ -828,6 +828,21 @@ describe("the send window over the list", () => {
     expect(row()).toBe("removed");
   });
 
+  it("the open row says that the link may have changed when a replacement failed and it cannot be read", async () => {
+    listUsers.mockResolvedValue(answer([bob(false)]));
+    await mount();
+    await click(document.querySelector("[aria-expanded=false][aria-controls], [aria-expanded=false]"));
+    await settle();
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "QR and send"));
+    await settle();
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    await click([...win()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "New link"));
+    await click([...win()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Replace"));
+    await settle();
+    const seen = [...document.querySelectorAll("small")].filter((e) => !win()?.contains(e)).map((e) => e.textContent);
+    expect(seen).toContain("The link may have changed. Do not send the old one for now");
+  });
+
   it("says the setting is off when it gives no password to bring back", async () => {
     getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
     listUsers.mockResolvedValue(answer([bob(true)]));

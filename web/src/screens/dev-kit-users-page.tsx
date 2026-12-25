@@ -43,9 +43,9 @@ import { ShellLayout } from "./shell";
 // select-ask (the bar asks "Sure?") | job-running | job-done | job-failed (the bar's batch states) | groups (the board's two groups) |
 // ten (ten places each, bars) | sorted (&sort=traffic&desc=1) | filter-expiring | filter-over | open-heidi (no devices) | open-ten (ten devices behind Show all) | groups-many (ten) | groups-none (a search that finds no group) | groups-empty (no group at all) | group-new (the window) |
 // group-edit (the edit window of a group; -lose: the panel says who loses a profile, -lose-wg: a plain WireGuard one, -held: it refuses a node the owner holds back) |
-// person-new | person-name (a name typed) | person-done | person-done-pw (with a page password) | person-done-warn (gets nothing yet) | person-done-long (long names) |
+// person-new | person-name (a name typed) | person-done | person-done-pw (with a page password) | person-done-warn (gets nothing yet) | person-done-long (long names) | person-done-run (a replacement begun there never ends) | person-done-err (the link cannot be read) |
 // send (the send window over alice's open row) | send-plain (bob: the password was removed) | send-off (the instance asks for none) | send-warn | send-long | send-keys (AmneziaVPN keys only) |
-// send-na (no address for the subscriptions) | send-err (the panel does not answer) | send-run (a replacement that never ends) | send-lost (a replacement and every reading after it fail) | send-refused (the panel answers a replacement with an error) |
+// send-na (no address for the subscriptions) | send-err (the panel does not answer) | send-bad (it answers with an error) | send-wait (it is still reading) | send-run (a replacement that never ends) | send-lost (a replacement and every reading after it fail) | send-check (a replacement with no answer, the reading after it never ends) | send-refused (the panel answers a replacement with an error) |
 // pw-states (the password block in all its states, on a sheet).
 // ui: pw-menu | pw-show | pw-change | pw-remove | pw-changed | pw-restored | link-ask ("New link" pressed) | link-new (and answered with yes) | link-qr ("QR code" of "Done").
 // Made-up data of the board: alice, bob, carol, dave, erin, frank, grace, heidi, ivan, judy; the groups family and friends; the nodes de1,
@@ -191,12 +191,14 @@ function fakeCalls(state: string, count: number) {
   api.getSubscriptionLink = async ({ userId, rotate }: { userId: string; rotate?: boolean }) => {
     const n = userId.replace("usr_", "");
     if (state === "send-na") throw new ConnectError("sub_address_missing", Code.FailedPrecondition);
-    if (state === "send-err" || (state === "send-lost" && links > 0)) throw down();
+    if (state === "send-err" || state === "person-done-err" || (state === "send-lost" && links > 0)) throw down();
+    if (state === "send-bad") throw new ConnectError("refused", Code.Internal);
+    if (state === "send-wait" || (state === "send-check" && links > 0)) return new Promise(() => {});
     if (rotate) {
-      if (state === "send-run") return new Promise(() => {});
-      links++;
-      if (state === "send-lost") throw down();
+      if (state.endsWith("-run")) return new Promise(() => {});
       if (state === "send-refused") throw new ConnectError("refused", Code.Internal);
+      links++;
+      if (state === "send-lost" || state === "send-check") throw down();
       pwState.gen.set(n, (pwState.gen.get(n) ?? 0) + 1);
     }
     return { url: `https://sub.example.com/s/${n}-${["7f3k9q", "x2m8vd", "p5t1hc"][links % 3]}`, pagePassword: pwOf(n) };
@@ -242,8 +244,8 @@ export function seeded(state: string, role: Role) {
 }
 
 /** The answer of a made-up create call. */
-const madeUp = (over: Record<string, unknown> = {}, password = "tide-8132-pine") =>
-  ({ user: userN(userOf({ n: "carol", g: "friends", du: 0, dm: 3, gb: 0, q: 50, days: 30, last: -1, st: "new", devs: [] }, over) as never), url: "https://sub.example.com/s/carol-7f3k9q", password }) as Created;
+const madeUp = (over: Record<string, unknown> = {}, password = "tide-8132-pine", url = "https://sub.example.com/s/carol-7f3k9q") =>
+  ({ user: userN(userOf({ n: "carol", g: "friends", du: 0, dm: 3, gb: 0, q: 50, days: 30, last: -1, st: "new", devs: [] }, over) as never), url, password }) as Created;
 
 /** What a scene starts the screen with (exported for its smoke test). */
 export const demoOf: Record<string, UsersDemo> = {
@@ -270,11 +272,13 @@ export const demoOf: Record<string, UsersDemo> = {
   "group-new": { newGroup: true },
   "person-new": { creating: true },
   "person-name": { creating: true, name: "carol" },
-  ...Object.fromEntries(["warn", "long", "keys", "na", "err", "run", "lost", "refused"].map((s) => [`send-${s}`, { open: "usr_alice", send: "usr_alice" }])),
+  ...Object.fromEntries(["warn", "long", "keys", "na", "err", "bad", "wait", "run", "lost", "check", "refused"].map((s) => [`send-${s}`, { open: "usr_alice", send: "usr_alice" }])),
   "person-done": { creating: true, done: madeUp({}, "") },
   "person-done-pw": { creating: true, done: madeUp() },
   "person-done-warn": { creating: true, done: madeUp({ accessHapp: false }) },
   "person-done-long": { creating: true, done: madeUp({ name: longName, groupName: longGroup }) },
+  "person-done-run": { creating: true, done: madeUp() },
+  "person-done-err": { creating: true, done: madeUp({}, "", "") },
 };
 
 // the batch the floating bar shows when a state asks for one (the bar's own states: running, done, failed)
@@ -457,6 +461,9 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "users-send-refused-phone", state: "send-refused", title: "The same on a phone", w: 390, h: 844, params: "&ui=link-new" },
   { id: "users-send-na", state: "send-na", title: "No address for the subscriptions yet", w: 1440, h: 860 },
   { id: "users-send-err", state: "send-err", title: "The panel does not answer", w: 1440, h: 860 },
+  { id: "users-send-bad", state: "send-bad", title: "The panel answers with an error", w: 1440, h: 860 },
+  { id: "users-send-wait", state: "send-wait", title: "The link is being read", w: 1440, h: 860 },
+  { id: "users-send-check", state: "send-check", title: "A replacement with no answer: checking whether the link has changed", w: 1440, h: 860, params: "&ui=link-new" },
   { id: "users-send-warn", state: "send-warn", title: "A person who gets nothing yet", w: 1440, h: 900 },
   { id: "users-send-keys", state: "send-keys", title: "AmneziaVPN keys only", w: 1440, h: 900 },
   { id: "users-send-long", state: "send-long", title: "Long names", w: 1440, h: 860 },
@@ -498,6 +505,7 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "person-done-pw", state: "person-done-pw", title: "The done screen with a page password", w: 1440, h: 780 },
   { id: "person-done-warn", state: "person-done-warn", title: "Done: the person gets nothing yet", w: 1440, h: 860 },
   { id: "person-done-long", state: "person-done-long", title: "Done: long names", w: 1440, h: 780 },
+  { id: "person-done-err", state: "person-done-err", title: "Done: the link could not be read", w: 1440, h: 780 },
   { id: "person-done-qr", state: "person-done-pw", title: "Done turned into Link and QR, with the way back", w: 1440, h: 860, params: "&ui=link-qr" },
   { id: "person-done-phone", state: "person-done-pw", title: "Done on a phone", w: 390, h: 844 },
   { id: "person-done-light", state: "person-done-pw", title: "Done, light", w: 1440, h: 780, params: "&theme=light" },

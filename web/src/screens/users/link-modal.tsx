@@ -164,8 +164,9 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
       setReplaced(true);
     },
     onError: (e) => {
-      say(noAnswer(e) ? t("users.swNoAnswer") : errorText(e, t));
-      return putLink(qc, target.id, undefined, { unsure: true });
+      // a closed window reads nothing, so it does not say that it checks
+      say(noAnswer(e) ? t(onScreen.current ? "users.swNoAnswer" : "users.linkMaybe") : errorText(e, t));
+      return putLink(qc, target.id, undefined, { replacing: true });
     },
   });
   function noAsk() {
@@ -219,6 +220,10 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
   const keysOnly = target.amnezia && !target.happ;
   // what the friend gets: both lines when there is a page password, else the bare link (the setting is off, or the person's was removed)
   const message = !ready || asking ? "" : password ? t("users.shareText", { url, password }) : url;
+  const latest = useRef(message);
+  useEffect(() => {
+    latest.current = message;
+  });
   const canShare = !done && typeof navigator !== "undefined" && typeof navigator.share === "function";
   async function share() {
     try {
@@ -227,7 +232,8 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
       // closing the share sheet is not an error; anything else falls back to the clipboard
       if (e instanceof DOMException && e.name === "AbortError") return;
       try {
-        await navigator.clipboard.writeText(plainText(message));
+        if (!latest.current) throw e; // the link is being changed
+        await navigator.clipboard.writeText(plainText(latest.current)); // it may have changed while the sheet was open
         toast(t("users.copied"));
       } catch {
         toast(t("common.copyFailed"));

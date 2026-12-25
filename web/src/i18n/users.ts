@@ -1307,7 +1307,7 @@ export const tr: typeof en = {
   "users.swRun": "Bağlantı değiştiriliyor",
   "users.swNoAnswer": "Panel yanıt vermedi. Bağlantının değişip değişmediğine bakılıyor",
   "users.linkErrT": "Bağlantı yüklenmedi",
-  "users.linkErrNet": "Panel yanıt vermedi. Bağlantı eskisi gibi çalışıyor",
+  "users.linkErrNet": "Panel yanıt vermedi. Bağlantının kendisi eskisi gibi çalışıyor",
   "users.linkMaybe": "Bağlantı değişmiş olabilir. Eskisini şimdilik gönderme",
   "users.linkUnread": "Bağlantı okunamadı",
   "users.linkNaT": "Abonelik adresi hazır değil",

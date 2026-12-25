@@ -1290,6 +1290,18 @@ describe("the tabs and the head of the page", () => {
     expect(card().getAttribute("data-pw")).toBe("removed");
   });
 
+  it("says on the card that the link may have changed when a replacement failed and it cannot be read", async () => {
+    getSubscriptionLink.mockResolvedValue(link);
+    await mount();
+    await click(document.querySelector(".up-code button:last-of-type"));
+    await settle();
+    getSubscriptionLink.mockRejectedValue(new Error("boom"));
+    await click(inWindow("New link"));
+    await click(yes("[data-shot=link-modal]", "Replace"));
+    await settle();
+    expect(document.querySelector("small.up-crit")?.textContent).toBe("The link may have changed. Do not send the old one for now");
+  });
+
   it("a password someone else removed is off the card also when the link cannot be read again", async () => {
     getSubscriptionLink.mockResolvedValue(link);
     await mount();

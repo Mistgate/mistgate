@@ -96,8 +96,9 @@ function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-xs leading-5 text-muted">{t("ul.link")}</span>
-      <div className="flex min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-sec select-all" title={url}>
+      <div className="flex min-w-0 items-center gap-2 rounded-field border border-line bg-canvas py-1 ps-3 pe-1 max-md:flex-wrap max-md:p-1 max-md:[&>button]:flex-1">
+        {/* on a phone the link has a line of its own: beside the two buttons one letter of it was left */}
+        <code className="min-w-0 flex-1 truncate max-md:basis-full max-md:px-2 max-md:pt-1 font-mono text-xs leading-5 text-sec select-all" title={url}>
           {url || (error ? "—" : "…")}
         </code>
         <CopyButton value={url} size="md" label={t("common.copy")} />

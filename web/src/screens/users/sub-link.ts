@@ -5,15 +5,20 @@ import { users } from "@/lib/api";
 /**
  * The subscription link of a person and the password of their page. `gone`: there was a password before its last change here and there is
  * none now, so it was removed (the row of the person says that later, or not at all when the answer was lost). Without it "" may also mean
- * that the panel asks nobody for a password. `unsure`: a replacement of the link failed and nothing was read since, so the panel may have
- * made it: the link sent before may not work.
+ * that the panel asks nobody for a password.
  */
-export type SubLink = { url: string; password: string; gone?: boolean; unsure?: boolean };
+export type SubLink = { url: string; password: string; gone?: boolean };
 
 const linkKey = (userId: string) => ["users", "link", userId];
 
 const isGone = (qc: QueryClient, userId: string) => !!qc.getQueryData<SubLink>(linkKey(userId))?.gone;
-const isUnsure = (qc: QueryClient, userId: string) => !!qc.getQueryData<SubLink>(linkKey(userId))?.unsure;
+
+/**
+ * The people whose link was to be replaced, the replacement failed and nothing was read since: the panel may have made it, and the link sent
+ * before may not work. Kept apart from the link, which is forgotten with its last screen: the window opened again must still say so.
+ */
+const unsure = new WeakMap<QueryClient, Set<string>>();
+const unsureOf = (qc: QueryClient) => unsure.get(qc) ?? unsure.set(qc, new Set()).get(qc)!;
 
 /** Asked before a change of the password: whether the person has one, or had one that was removed here. */
 export const hadPassword = (qc: QueryClient, userId: string) => !!qc.getQueryData<SubLink>(linkKey(userId))?.password || isGone(qc, userId);
@@ -27,6 +32,7 @@ const linkQuery = (userId: string, known?: SubLink) =>
     queryKey: linkKey(userId),
     queryFn: async ({ signal, client }): Promise<SubLink> => {
       const r = await users.getSubscriptionLink({ userId }, { signal });
+      unsureOf(client).delete(userId);
       return { url: r.url, password: r.pagePassword, gone: !r.pagePassword && isGone(client, userId) };
     },
     gcTime: 0,
@@ -47,7 +53,8 @@ export const secretGc = 1000;
 /**
  * The link and the password of a person as every screen shows them. While a change is under way the old ones are not given ("" for both,
  * or for the password when only it changes): the panel may have replaced them before its answer comes. `ready` is false then, and while
- * they are being read. `replacing`: a new link is on its way; `error`: why there is no link to show; `unsure`: see SubLink. When `pageOpen`
+ * they are being read. `replacing`: a new link is on its way; `error`: why there is no link to show; `unsure`: the link sent before
+ * may not work (see above). When `pageOpen`
  * (their password was removed) turns, another admin may have removed or brought back the password: what is shown is taken off and read
  * again. `hasPassword` keeps its value, so the words around it do not jump.
  */
@@ -76,7 +83,7 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
     hasPassword: !!now.password,
     removed: !!now.gone,
     replacing,
-    unsure: !!now.unsure,
+    unsure: unsureOf(qc).has(userId),
     ready: !changing && !!now.url,
     error: !changing && retrying !== userId ? error : null,
     retry: () => {
@@ -88,11 +95,14 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
 
 /**
  * Puts a new link on every screen that shows it; a reading begun before the change must not bring the old one back. Without a link (the
- * change failed, and the panel may have made it all the same) the old one is taken off the screens and read again. `gone` and `unsure`: see SubLink.
+ * change failed, and the panel may have made it all the same) the old one is taken off the screens and read again. `gone`: see SubLink;
+ * `replacing`: what failed was a replacement of the link.
  */
-export async function putLink(qc: QueryClient, userId: string, link?: SubLink, { gone = isGone(qc, userId), unsure = !link && isUnsure(qc, userId) } = {}) {
+export async function putLink(qc: QueryClient, userId: string, link?: SubLink, { gone = isGone(qc, userId), replacing = false } = {}) {
+  if (link) unsureOf(qc).delete(userId);
+  else if (replacing) unsureOf(qc).add(userId);
   const queryKey = linkKey(userId);
   await qc.cancelQueries({ queryKey });
-  if (qc.getQueryState(queryKey)) qc.setQueryData<SubLink>(queryKey, { url: "", password: "", ...link, gone, unsure });
+  if (qc.getQueryState(queryKey)) qc.setQueryData<SubLink>(queryKey, { url: "", password: "", ...link, gone });
   if (!link) void qc.invalidateQueries({ queryKey });
 }

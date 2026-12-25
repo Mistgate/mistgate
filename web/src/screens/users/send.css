@@ -248,7 +248,7 @@
   font-size: 14px;
   line-height: 20px;
   color: var(--sec);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .snd-k > div {
   display: flex;
@@ -359,6 +359,10 @@
 }
 .snd-p[inert] {
   opacity: 0.4;
+}
+/* the card is already dimmed: its disabled buttons are not dimmed twice */
+.snd-p[inert] button {
+  opacity: 1;
 }
 .snd-p > .snd-pw {
   border-top: 1px solid var(--border);
@@ -620,6 +624,10 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* two lines of it would leave half of "How it works" in sight */
+.snd-tw:not(:empty) ~ .snd-how:not([open]) {
+  visibility: hidden;
+}
 [data-stage="bad"] ~ .snd-tw > .snd-t {
   position: relative;
   inset: auto;
@@ -756,9 +764,5 @@
   }
   .snd-how summary {
     height: 44px;
-  }
-  /* two lines of what failed would leave half of this one in sight */
-  .snd-tw:not(:empty) ~ .snd-how:not([open]) {
-    visibility: hidden;
   }
 }

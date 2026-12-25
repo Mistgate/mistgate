@@ -150,6 +150,7 @@ describe("the panel's refusal codes", () => {
   it("take a fetch that failed for no answer, and a listed code for an answer whatever its status", () => {
     expect(errorText(ConnectError.from(new TypeError("Failed to fetch")), tOf("en"))).toBe(en["err.network"]);
     expect(errorText(ConnectError.from(new Error("boom")), tOf("en"))).toBe(en["err.generic"]);
+    expect(errorText(new TypeError("x is not a function"), tOf("en"))).toBe(en["err.generic"]); // a fault of the page itself
     expect([Code.Unavailable, Code.DeadlineExceeded, Code.Internal, Code.PermissionDenied].map((c) => noAnswer(new ConnectError("x", c)))).toEqual([true, true, false, false]);
     expect(noAnswer(new ConnectError("sub_address_missing", Code.Unavailable))).toBe(false);
   });

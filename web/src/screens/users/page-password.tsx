@@ -250,7 +250,7 @@ export function Question({ title, body, yes, danger, stage, opener, onNo, onYes 
         <Button ref={no} size={size} data-act="no" onClick={onNo}>
           {t("users.cancel")}
         </Button>
-        <Button size={size} variant="primary" data-act="yes" className={danger ? "bg-danger! hover:bg-danger!" : undefined} onClick={onYes}>
+        <Button size={size} variant="primary" data-act="yes" className={danger ? "tone-bad bg-(--c)! text-(--c-ink)! hover:bg-(--c)!" : undefined} onClick={onYes}>
           {yes}
         </Button>
       </div>
