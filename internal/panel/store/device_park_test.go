@@ -347,7 +347,6 @@ func TestUnreadAmneziaWGParksNobody(t *testing.T) {
 	at(35*parkDay+time.Minute, []FleetTraffic{{CredID: f.credID, InboundID: f.inboundID, Down: 1}}, false, "bytes to the device prove nothing")
 }
 
-// Two idle devices and one free place: both have their keys, and the first to connect takes the place from the other.
 // With the shortest term: a device used every day, on a server whose interface cannot be read for six and a half days, and after.
 func TestUnreadAmneziaWGWithTheShortestTerm(t *testing.T) {
 	f := newParkFixture(t)
@@ -382,6 +381,7 @@ func TestTryIsWrittenOnceAnHour(t *testing.T) {
 	}
 }
 
+// Two idle devices and one free place: both have their keys, and the first to connect takes the place from the other.
 func TestReturningDeviceTakesThePlace(t *testing.T) {
 	f := newParkFixture(t)
 	f.sql(`UPDATE device SET last_connected_at = 1 WHERE id = ?`, f.deviceID)
