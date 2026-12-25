@@ -362,6 +362,7 @@ func (w *restoreWorld) install() {
 const (
 	panelComesUp = iota
 	panelDoesNot // the first start of this run does not hold
+	panelIsSlow  // to stop
 )
 
 // helper is the root helper run once. cut is a journal phase, or "after systemctl …".
@@ -381,6 +382,9 @@ func (w *restoreWorld) helper(health int, cut string) {
 	systemctl := func(args ...string) (string, error) {
 		switch args[0] {
 		case "stop":
+			if health == panelIsSlow {
+				time.Sleep(quarter + time.Minute) // longer than a silent lock holds: only its heartbeat says that the helper is at work
+			}
 			boots = false
 			w.kill()
 		case "start":
@@ -443,6 +447,7 @@ func restoreEvents() []restoreEvent {
 		{"the owner updates the panel", func(w *restoreWorld) bool { return up(w) && !w.host.Updated }, (*restoreWorld).install},
 		{helperRuns, queued, func(w *restoreWorld) { w.helper(panelComesUp, "") }},
 		{"the helper runs and the new panel does not come up", queued, func(w *restoreWorld) { w.helper(panelDoesNot, "") }},
+		{"the helper runs for a quarter of an hour", queued, func(w *restoreWorld) { w.helper(panelIsSlow, "") }},
 		{"the helper is started again", func(w *restoreWorld) bool {
 			return !w.queued.Load() && (w.has("panel-restore.request") || w.has("panel-update.request"))
 		}, func(w *restoreWorld) { w.helper(panelComesUp, "") }},

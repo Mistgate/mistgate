@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"runtime"
 	"syscall"
 	"testing"
@@ -149,9 +148,6 @@ func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cu
 	}
 	if update {
 		return false, installLatestPanelUpdate(context.Background(), h.config(), systemctl)
-	}
-	if err := os.Remove(filepath.Join(h.DataDir, PanelRestoreResultFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, err
 	}
 	request, err := takePanelRestoreRequest(h.DataDir)
 	if err != nil {
