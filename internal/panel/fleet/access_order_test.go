@@ -220,6 +220,7 @@ type accessWorld struct {
 	truth    accessTruth
 	inside   bool // an event lands in another one now
 	broken   []string
+	replays  bool   // a shorter order checked this place already
 	afterCut func() // set while a call is to be cut: runs the event that lands in it
 }
 
@@ -700,7 +701,7 @@ func accessEvents() []accessEvent {
 		{"phone Y comes", always, func(w *accessWorld) { w.comes(phoneY) }, true, true},
 		{"phone X uses traffic", carried(phoneX), func(w *accessWorld) { w.traffic(phoneX) }, false, true},
 		{"phone Y uses traffic", carried(phoneY), func(w *accessWorld) { w.traffic(phoneY) }, false, true},
-		{"an hour passes", always, func(w *accessWorld) { w.pass(time.Hour) }, true, false},
+		{"an hour passes", always, func(w *accessWorld) { w.pass(time.Hour) }, false, false},
 		{"40 days pass", always, func(w *accessWorld) { w.pass(40 * 24 * time.Hour) }, true, false},
 		{"node de1 loses the link", func(w *accessWorld) bool { return w.nodes[0].s != nil }, func(w *accessWorld) { w.unlink(w.nodes[0]) }, false, false},
 		{"node de1 links again", func(w *accessWorld) bool { return w.nodes[0].s == nil }, func(w *accessWorld) { w.link(w.nodes[0]) }, false, false},
@@ -799,7 +800,7 @@ func (w *accessWorld) check() {
 func (w *accessWorld) play(ev accessEvent) {
 	ev.do(w)
 	w.flush()
-	if len(w.broken) == 0 {
+	if len(w.broken) == 0 && !w.replays {
 		w.check()
 	}
 }
@@ -814,13 +815,15 @@ func (w *accessWorld) settle() {
 			w.check()
 		}
 	}
-	step(func() {
-		for _, n := range w.nodes {
-			w.link(n)
-			n.late = false
-			w.answer(n)
-		}
-	})
+	if slices.ContainsFunc(w.nodes, func(n *orderNode) bool { return n.s == nil || n.late }) {
+		step(func() {
+			for _, n := range w.nodes {
+				w.link(n)
+				n.late = false
+				w.answer(n)
+			}
+		})
+	}
 	step(func() { w.pass(time.Minute) })
 	step(func() {
 		w.enable(true)
@@ -907,15 +910,25 @@ func TestAccessInEveryOrder(t *testing.T) {
 		{"over the traffic", []string{x, traffic, traffic}},
 		{"the term is over", []string{x, "40 days pass"}},
 		{"switched off", []string{x, "the owner switches alice off"}},
-		{"phone X blocked long ago", []string{x, block, "40 days pass", "40 days pass", "40 days pass", "the owner extends the term"}},
+		{"phone X blocked long ago, a profile lost", []string{x, block, "40 days pass", "40 days pass", "40 days pass", "the owner extends the term", "the groups lose a profile"}},
 		{"phone Y took the place of the silent phone X", []string{x, "40 days pass", "the owner extends the term", y}},
 		{"a node answers late", []string{x, traffic, late, "the owner moves alice to the other group"}},
 	}
 	storetest.Path(t) // the template database is built once, outside the clock of the orders
+	landed, searched := map[string]bool{}, 0
 	for _, start := range starts {
 		t.Run(start.name, func(t *testing.T) {
-			searchAccessOrders(t, start.evs, accessOrderDepth(t))
+			searched++
+			maps.Copy(landed, searchAccessOrders(t, start.evs, accessOrderDepth(t)))
 		})
+	}
+	if searched < len(starts) || accessOrderDepth(t) < 2 { // -run chose some of them, or nothing lands inside another event
+		return
+	}
+	for _, ev := range accessEvents() {
+		if ev.outer && !landed[ev.name] {
+			t.Errorf("nothing ever landed inside %q", ev.name)
+		}
 	}
 }
 
@@ -929,7 +942,8 @@ func (s accessStep) name() string {
 	return s.ev.name + ", and between its read and its write " + s.in.name
 }
 
-func searchAccessOrders(t *testing.T, start []string, depth int) {
+// searchAccessOrders returns the events that another one landed inside.
+func searchAccessOrders(t *testing.T, start []string, depth int) map[string]bool {
 	evs, tried, failures := accessEvents(), 0, map[string]bool{}
 	seen, landed := map[string]bool{}, map[string]bool{}
 	type found struct {
@@ -938,6 +952,7 @@ func searchAccessOrders(t *testing.T, start []string, depth int) {
 		next []*accessEvent
 	}
 	var base *accessBase
+	noPlace := false // the last order tried to land inside a call that writes nothing
 	try := func(path []accessStep, cost int) []found {
 		tried++
 		time.Sleep(time.Second)
@@ -956,11 +971,12 @@ func searchAccessOrders(t *testing.T, start []string, depth int) {
 			}
 			w.play(*s.ev)
 			if s.in != nil && w.afterCut != nil { // the call wrote nothing: there is no such place
-				w.afterCut = nil
+				w.afterCut, noPlace = nil, true
 				return false
 			}
 			return true
 		}
+		w.replays = len(path) > 0
 		for _, name := range start {
 			i := slices.IndexFunc(evs, func(e accessEvent) bool { return e.name == name })
 			if i < 0 || !evs[i].can(w) {
@@ -968,7 +984,8 @@ func searchAccessOrders(t *testing.T, start []string, depth int) {
 			}
 			play(accessStep{ev: &evs[i]})
 		}
-		for _, s := range path {
+		for i, s := range path {
+			w.replays = i < len(path)-1
 			if len(w.broken) == 0 && !play(s) {
 				return nil
 			}
@@ -1003,7 +1020,11 @@ func searchAccessOrders(t *testing.T, start []string, depth int) {
 			}
 			for _, in := range f.next {
 				if in.inner && in != ev {
+					noPlace = false
 					out = append(out, try(append(slices.Clone(f.path), accessStep{ev, in}), f.cost+2)...)
+					if noPlace { // nor is there one for the other events: the call is the same up to its first write
+						break
+					}
 				}
 			}
 		}
@@ -1026,4 +1047,5 @@ func searchAccessOrders(t *testing.T, start []string, depth int) {
 		t.Error(f)
 	}
 	t.Logf("%d orders tried, %d states, something landed inside: %s", tried, len(seen), strings.Join(slices.Sorted(maps.Keys(landed)), ", "))
+	return landed
 }
