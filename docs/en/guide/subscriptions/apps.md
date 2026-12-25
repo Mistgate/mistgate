@@ -92,10 +92,17 @@ The mode is set in the card **Device limit for apps on the link**, under the rul
 | Mode | What it does |
 |:--|:--|
 | **Only count** | Nobody is refused. Devices get their places and keys, the limit is counted, and the users list shows who is over it. A person can have up to twice the limit; beyond that, a new app takes the shared place instead of one of its own, so an app that sends a different ID with every request cannot fill the panel. The event "the device limit is reached" is history only. |
-| **Limit** | A new device over the limit is refused. Idle devices stay with their keys and credentials, but do not fill a place. Apps without a device ID share one place, and when the limit is full and there is no shared place yet, such an app is refused too. |
+| **Limit** | A new device over the limit is refused. Idle devices do not fill a place. They are not deleted, but while every place is taken their keys do not work. Apps without a device ID share one place, and when the limit is full and there is no shared place yet, such an app is refused too. |
 | **Strict** | As **Limit**, and an app without a device ID is refused. Switching to it removes every shared place at once. |
 
-By default, a device becomes idle after 30 days without a connection seen by a node or a subscription fetch from that device. Set **Device idle after** to 7–365 days, or 0 to turn idling off. A device that has never connected counts from its creation. Idle devices keep their keys and credentials; when one returns, it counts again and is refused only if the limit is full in **Limit** or **Strict** mode. This applies to link and Mistgate app devices and AmneziaWG key devices.
+By default, a device becomes idle after 30 days without a connection seen by a node or a subscription fetch from that device. Set **Device idle after** to 7–365 days, or 0 to turn idling off. A device that has never connected counts from its creation. An idle device is not deleted and does not fill a place. This applies to link and Mistgate app devices and to AmneziaWG, WireGuard and TrustTunnel keys.
+
+In **Limit** and **Strict** mode, what an idle device can do depends on the places of the person:
+
+- **There is a free place:** its keys work. When it connects, it counts again.
+- **Every place is taken:** the nodes do not accept its keys, and its app is told that the limit is reached. A key that was added by file or QR code just does not connect. When a place frees up, the same keys work again within a minute or so (up to 10 minutes with the panel on Cloudflare), and nothing has to be set up again.
+
+A device in use is never cut off, even when the person is over the limit. The panel must also be sure that the device was silent. If one of the person's nodes was unreachable for less than a day, the panel waits one more day after it is back; after a longer outage it waits the whole idle period again. An AmneziaWG or WireGuard key is cut off only when the panel saw traffic on its servers throughout the period, so after the update to this version such keys wait a whole idle period.
 
 The default depends on the panel. A panel that already has users gets **Only count** when it is updated, so no one is cut off the day of the update. A new panel with no users gets **Limit**. The owner and helpers change the mode; the change applies at the next fetch.
 

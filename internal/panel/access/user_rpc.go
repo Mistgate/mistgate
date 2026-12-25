@@ -816,7 +816,7 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 	// No other credentials are issued here: a device gets the ones its apps allow when it fetches the subscription.
 	if groupsChanged || u.AppHapp != old.AppHapp || u.AppAmnezia != old.AppAmnezia || u.AppTelegram != old.AppTelegram || u.AppTrustTunnel != old.AppTrustTunnel || u.AppMistgateOff != old.AppMistgateOff ||
 		u.AllNodes != old.AllNodes || !slices.Equal(u.NodeIDs, old.NodeIDs) || u.SpeedLimitBps != old.SpeedLimitBps ||
-		u.DeviceSpeedLimitBps != old.DeviceSpeedLimitBps || !u.ExpiresAt.Equal(old.ExpiresAt) {
+		u.DeviceSpeedLimitBps != old.DeviceSpeedLimitBps || u.DeviceLimit != old.DeviceLimit || !u.ExpiresAt.Equal(old.ExpiresAt) {
 		s.notify.StateChanged()
 	}
 	fields := map[string]any{"user": u.ID, "name": u.Name, "fields": changedUserFields(m)}

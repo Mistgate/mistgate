@@ -617,7 +617,8 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	projectionTooLarge := false
 	in := store.FleetStatsIn{NodeID: tr.state.NodeID, Instance: tr.state.InstanceID, Session: tr.state.OwnerGeneration,
 		Seq: seq, Now: now, UsedAt: usedAt, HourStart: hour, Traffic: g.traffic, Links: g.links, Networks: g.networks, PersonNetworks: g.personNetworks,
-		NetworksDBSHA256: g.networksDBSHA256, Journal: g.journal, JournalSecrets: c.f.cfg.JournalSecrets, Span: g.creditedSpan}
+		NetworksDBSHA256: g.networksDBSHA256, Journal: g.journal, JournalSecrets: c.f.cfg.JournalSecrets, Span: g.creditedSpan,
+		SessionsCut: len(st.Sessions) > maxStatsDeltas || len(st.Traffic) > maxStatsDeltas}
 	in.Live = func(refs map[string]store.FleetCredRef) store.FleetLive {
 		live, _, tooLarge := buildFleetLive(projectionState, st, g.traffic, now, refs)
 		projectionTooLarge = projectionTooLarge || tooLarge
@@ -689,6 +690,9 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 		}
 		if stale {
 			c.f.event(ctx, 2, "stats_stale", tr.state.NodeID, map[string]string{"age_hours": fmt.Sprint(int(now.Sub(time.Unix(st.IntervalEndUnix, 0)).Hours()))})
+		}
+		if out.Returned {
+			c.f.StateChanged() // it took a free place: the devices that lost it are parked before the nodes are told
 		}
 		if c.f.cfg.OnUsage != nil && len(out.Users) > 0 {
 			tr.Effects = append(tr.Effects, SessionEffect{Kind: EffectUsage, Users: slices.Clone(out.Users)})

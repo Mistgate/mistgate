@@ -213,6 +213,13 @@ func (s *Service) Run(ctx context.Context) {
 		if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("access: status sweep failed", "err", err)
 		}
+		// A device falls silent, or a node is believed again, with no change that would tell the nodes. On Cloudflare the
+		// StateChanged of every tenth minute does this (app.EdgeTick).
+		if parked, err := s.st.Access().ParkIdleDevices(ctx, s.now()); parked > 0 {
+			s.notify.StateChanged()
+		} else if err != nil && ctx.Err() == nil {
+			s.log.Warn("access: cannot park idle devices", "code", "device_park_failed", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

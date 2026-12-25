@@ -983,6 +983,12 @@ func TestClockSkewEvent(t *testing.T) {
 	if off := h.a.offset.Load(); off < 118 || off > 122 {
 		t.Errorf("offset = %d", off)
 	}
+	// The statistics carry the panel's time too: the use of a device is dated by the end of the batch (panel, fleet.batchTime).
+	eventually(t, func() bool {
+		st := panel.statsSeen()
+		ahead := st.GetIntervalEndUnix() - time.Now().Unix()
+		return ahead > 115 && ahead < 125
+	}, "statistics in the panel's time")
 }
 
 func TestNoHelloAckIsAnError(t *testing.T) {

@@ -71,3 +71,47 @@ func TestStatsFollowTheUseOfADevice(t *testing.T) {
 		}
 	}
 }
+
+// Two kinds of evidence in one batch: a handshake of an AmneziaWG key and its bytes move both times, and a device with
+// sessions of two protocols is used once.
+func TestStatsWithTwoKindsOfUse(t *testing.T) {
+	s := openTemp(t)
+	f := newFleetBatchFixture(t, s, "two_uses")
+	ctx := t.Context()
+	if _, _, err := s.NodeHello(ctx, f.nodeID, 1, HelloInfo{Instance: "instance"}, f.now); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE device SET last_seen_at = 0, last_connected_at = 0, created_at = 1`,
+		`INSERT INTO profile (id, protocol, name, settings_json, created_at, updated_at) VALUES ('prf_vless', 'vless', 'vless', '{}', 1, 1)`,
+		`INSERT INTO inbound (id, profile_id, node_id, created_at, updated_at) VALUES ('inb_vless', 'prf_vless', '` + f.nodeID + `', 1, 1)`,
+		`INSERT INTO device_credential (id, device_id, user_id, protocol, secret_enc, data_json, created_at) VALUES ('crd_vless', '` + f.deviceID + `', '` + f.userID + `', 'vless', x'01', '{}', 1)`,
+	} {
+		if _, err := s.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handshake := f.now.Add(-time.Minute)
+	awg := FleetSessionRef{CredID: f.credID, InboundID: f.inboundID, ConnectedAt: handshake}
+	vless := FleetSessionRef{CredID: "crd_vless", InboundID: "inb_vless", ConnectedAt: f.now.Add(-time.Hour)}
+	for i, step := range []struct {
+		name                string
+		at                  time.Time
+		sessions            []FleetSessionRef
+		traffic             []FleetTraffic
+		wantUsed, wantShake time.Time
+	}{
+		{"AmneziaWG with bytes and a handshake", f.now, []FleetSessionRef{awg}, []FleetTraffic{{CredID: f.credID, InboundID: f.inboundID, Up: 5}}, f.now, handshake},
+		{"two protocols, the other one last", f.now.Add(2 * time.Hour), []FleetSessionRef{awg, vless}, nil, f.now.Add(2 * time.Hour), handshake},
+		{"two protocols, the other one first", f.now.Add(4 * time.Hour), []FleetSessionRef{vless, awg}, nil, f.now.Add(4 * time.Hour), handshake},
+	} {
+		if _, err := s.IngestStats(ctx, FleetStatsIn{NodeID: f.nodeID, Instance: "instance", Session: 1, Seq: uint64(i + 1), Now: step.at, UsedAt: step.at,
+			HourStart: step.at.Unix() / 3600 * 3600, Span: 10 * time.Second, Sessions: step.sessions, Traffic: step.traffic}); err != nil {
+			t.Fatal(err)
+		}
+		used, shake := queryInt(t, s, `SELECT last_connected_at FROM device WHERE id = ?`, f.deviceID), queryInt(t, s, `SELECT last_seen_at FROM device WHERE id = ?`, f.deviceID)
+		if used != step.wantUsed.Unix() || shake != step.wantShake.Unix() {
+			t.Errorf("%s: used %d, handshake %d, want %d and %d", step.name, used, shake, step.wantUsed.Unix(), step.wantShake.Unix())
+		}
+	}
+}

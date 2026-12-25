@@ -1465,6 +1465,12 @@ func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, 
 	return err
 }
 
+// TryDevice records a fetch that is not a use of the device: it is idle and every place of its person is taken.
+func (a Access) TryDevice(ctx context.Context, id string, now time.Time) error {
+	_, err := a.s.W.ExecContext(ctx, `UPDATE device SET last_try_at = max(last_try_at, ?) WHERE id = ?`, unix(now), id)
+	return err
+}
+
 // RevokeDevice soft-deletes a live device and its credentials and returns its user id; ErrNotFound when
 // the device does not exist or is already revoked.
 func (a Access) RevokeDevice(ctx context.Context, id string, now time.Time) (string, error) {
@@ -1531,7 +1537,7 @@ const accGroupGetsNode = `NOT EXISTS (SELECT 1 FROM user_group_disabled_node gd 
 
 // accDesiredCredsSQL lists the candidate credentials of every enabled inbound of the node (?1). granted holds the pairs (inbound,
 // person) that a group of the person gives, each pair once whatever the number of groups that give it, so that a credential
-// is never listed twice for one inbound.
+// is never listed twice for one inbound. A parked device (device_park.go) has its keys and no node gets them.
 const accDesiredCredsSQL = `WITH granted(inbound_id, user_id) AS MATERIALIZED (
 			SELECT i.id, u.id FROM inbound i
 			JOIN user_group_profile gp ON gp.profile_id = i.profile_id
@@ -1551,7 +1557,7 @@ const accDesiredCredsSQL = `WITH granted(inbound_id, user_id) AS MATERIALIZED (
 		      AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = i.node_id))
 		 JOIN device_credential c ON c.user_id = u.id AND c.protocol = p.protocol AND c.revoked_at IS NULL
 		      AND (c.profile_id IS NULL OR c.profile_id = i.profile_id)
-		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL
+		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.parked_at = 0
 		 WHERE ` + accMistgateAppOn + `
 		 ORDER BY i.id, c.id`
 

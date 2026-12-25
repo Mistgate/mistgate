@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
@@ -256,6 +257,19 @@ func TestSwitchToStrictRevokesTheSharedDevices(t *testing.T) {
 	if tell.n != 1 {
 		t.Errorf("notified %d times, want once (for the switch to strict)", tell.n)
 	}
+	// The idle term, and whether the limit refuses at all, decide which idle devices the nodes serve.
+	for i, change := range []func(){
+		func() { set.DeviceIdleAfterDays = proto.Uint32(60) },
+		func() { set.LinkDeviceLimit = adminv1.LinkDeviceLimit_LINK_DEVICE_LIMIT_TRACK.Enum() },
+		func() { set.LinkDeviceLimit = adminv1.LinkDeviceLimit_LINK_DEVICE_LIMIT_ENFORCE.Enum() },
+	} {
+		change()
+		must(svc.UpdateSubscriptionSettings(admin, connect.NewRequest(&adminv1.UpdateSubscriptionSettingsRequest{Settings: set})))
+		if tell.n != 2+i {
+			t.Fatalf("change %d: notified %d times, want %d", i, tell.n, 2+i)
+		}
+	}
+	tell.n = 1
 	// A format rule is part of what a mirror node is told.
 	set.Rules = append(set.Rules, &adminv1.ServeRule{UaContains: "newapp", Format: adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML})
 	for range 2 {
