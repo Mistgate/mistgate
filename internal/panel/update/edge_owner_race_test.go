@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -56,35 +57,51 @@ func wantPrecondition(t *testing.T, err error, message string) {
 	}
 }
 
-func TestEdgeCancelMeetsAFailure(t *testing.T) {
-	t.Run("before the steps are read", func(t *testing.T) {
+func TestEdgeCancelMeetsAnotherWriter(t *testing.T) {
+	t.Run("a step fails", func(t *testing.T) {
 		e, node, pass := edgeInFlight(t)
-		ran := false
-		now := e.s.now
-		e.s.now = func() time.Time { // the cancel asks the time once it has read the rollout
-			if !ran {
-				ran = true
-				pass()
-				e.wantRollout(store.RolloutPaused, pauseGateFailed)
-			}
-			return now()
-		}
+		e.beforeWrite(func() {
+			pass()
+			e.wantRollout(store.RolloutPaused, pauseGateFailed)
+		})
 		ro, err := e.s.cancel(e.ctx, "")
-		if err != nil || !ran || ro.Status != store.RolloutCancelled {
-			t.Fatalf("cancel = %s %s, %v (the pass ran: %v)", ro.Status, ro.PauseKey, err, ran)
+		if err != nil || ro.Status != store.RolloutCancelled {
+			t.Fatalf("cancel = %s %s, %v", ro.Status, ro.PauseKey, err)
 		}
 		e.wantStep(node, store.StepFailed, errNoAnswer)
 	})
-	t.Run("after the steps are read", func(t *testing.T) {
-		e, _, pass := edgeInFlight(t)
-		e.beforeWrite(pass)
-		ro, err := e.s.cancel(e.ctx, "")
-		if err != nil || ro.Status != store.RolloutPaused || ro.PauseKey != pauseCancelWait {
-			t.Fatalf("cancel = %s %s, %v", ro.Status, ro.PauseKey, err)
-		}
-		pass()
-		e.wantRollout(store.RolloutCancelled, "")
-	})
+	for _, sent := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a node is added, its command sent: %v", sent), func(t *testing.T) {
+			e, f := newEdgeFixture(t, edgeReleaseTag, fakeReleaseOptions{})
+			first, second := edgeNode(e, "de1", 0), edgeNode(e, "nl1", 1)
+			startEdgeRollout(e, 0, first)
+			other := e.newEdgeService(f.key, edgeReleaseTag)
+			e.beforeWrite(func() {
+				if _, err := other.start(e.ctx, []string{second}, 0); err != nil {
+					t.Fatal(err)
+				}
+				if sent {
+					e.drop(first) // skipped as offline, so its stage is over
+					other.EdgeTick(e.ctx, e.clk.Now())
+					other.EdgeTick(e.ctx, e.clk.Now())
+					e.wantStep(second, store.StepSent, "")
+				}
+			})
+			ro, err := e.s.cancel(e.ctx, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sent {
+				e.wantRollout(store.RolloutPaused, pauseCancelWait)
+				e.wantStep(second, store.StepSent, "")
+				return
+			}
+			if ro.Status != store.RolloutCancelled {
+				t.Fatalf("cancel = %s %s", ro.Status, ro.PauseKey)
+			}
+			e.wantStep(second, store.StepSkipped, errCancelled)
+		})
+	}
 	t.Run("another owner pauses, the step is on the node", func(t *testing.T) {
 		e, node, _ := edgeInFlight(t)
 		e.beforeWrite(func() { e.setRollout(store.RolloutPaused, pauseOwner) })
@@ -95,11 +112,15 @@ func TestEdgeCancelMeetsAFailure(t *testing.T) {
 		e.wantStep(node, store.StepSent, "")
 	})
 	t.Run("the rollout is over", func(t *testing.T) {
-		e, _, _ := edgeInFlight(t)
-		e.beforeWrite(func() { e.setRollout(store.RolloutDone, "") })
+		e, node, _ := edgeInFlight(t)
+		e.beforeWrite(func() {
+			e.setRollout(store.RolloutDone, "")
+			e.exec(`UPDATE update_step SET state = 'pending'`)
+		})
 		_, err := e.s.cancel(e.ctx, "")
 		wantPrecondition(t, err, "rollout is not active")
 		e.wantRollout(store.RolloutDone, "")
+		e.wantStep(node, store.StepPending, "") // nothing of an ended rollout is touched
 	})
 }
 

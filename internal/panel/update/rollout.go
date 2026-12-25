@@ -497,24 +497,8 @@ func (s *Service) cancel(ctx context.Context, id string) (store.RolloutRow, erro
 	if err != nil {
 		return ro, err
 	}
-	if err := s.st.SkipPendingSteps(ctx, ro.ID, errCancelled, s.now()); err != nil {
-		return ro, s.internal("cancel rollout", err)
-	}
-	steps, err := s.st.RolloutSteps(ctx, ro.ID)
-	if err != nil {
-		return ro, s.internal("load steps", err)
-	}
-	// Whatever the rollout was paused or resumed for since it was read, the owner's cancel stands; only an ended one is left alone.
-	actor, active := s.cfg.Actor(ctx), []string{store.RolloutRunning, store.RolloutPaused}
-	var ok bool
-	if cancelMustWaitForStep(steps, func(x store.StepRow) bool { return x.State == store.StepSent || x.State == store.StepGating }) {
-		ok, err = s.st.SetRolloutStatus(ctx, ro.ID, active, store.RolloutPaused, pauseCancelWait, nil, time.Time{})
-	} else {
-		ok, err = s.st.SetRolloutStatus(ctx, ro.ID, active, store.RolloutCancelled, "", nil, s.now())
-		if err == nil && ok {
-			s.startNodeBundleSyncLocked()
-		}
-	}
+	actor := s.cfg.Actor(ctx)
+	ok, err := s.st.CancelRollout(ctx, ro.ID, errCancelled, pauseCancelWait, s.now())
 	if err != nil {
 		return ro, s.internal("cancel rollout", err)
 	}
@@ -523,7 +507,10 @@ func (s *Service) cancel(ctx context.Context, id string) (store.RolloutRow, erro
 	}
 	s.auditAs(ctx, actor, "update_rollout_cancel", map[string]string{"rollout_id": ro.ID})
 	s.loadUpdating(ctx)
-	return s.reload(ctx, ro.ID)
+	if ro, err = s.reload(ctx, ro.ID); err == nil && ro.Status == store.RolloutCancelled {
+		s.startNodeBundleSyncLocked()
+	}
+	return ro, err
 }
 
 func (s *Service) reload(ctx context.Context, id string) (store.RolloutRow, error) {

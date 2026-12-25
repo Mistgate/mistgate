@@ -443,11 +443,23 @@ func (s *Store) DownloadStep(ctx context.Context, nodeID string) ([]byte, string
 	return manifest, downloadSHA, nil
 }
 
-// SkipPendingSteps turns every PENDING step of a rollout into SKIPPED with errorKey (cancel).
-func (s *Store) SkipPendingSteps(ctx context.Context, rolloutID, errorKey string, now time.Time) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE update_step SET state = 'skipped', error_key = ?, finished_at = ? WHERE rollout_id = ? AND state = 'pending'`,
-		errorKey, unix(now), rolloutID)
-	return err
+// CancelRollout cancels an active rollout, whatever it is paused for: its PENDING steps become SKIPPED with errorKey, and the
+// rollout is CANCELLED, or PAUSED under waitKey while a step is on a node. It is one batch, so a node added or a command sent
+// at the same time is either seen here or refused there. It reports false, and changes nothing, when the rollout has ended.
+func (s *Store) CancelRollout(ctx context.Context, id, errorKey, waitKey string, now time.Time) (bool, error) {
+	const onNode = `EXISTS (SELECT 1 FROM update_step WHERE rollout_id = update_rollout.id AND state IN ('sent', 'gating'))`
+	_, err := s.batch(ctx,
+		guard(`EXISTS (SELECT 1 FROM update_rollout WHERE id = ? AND status IN ('running', 'paused'))`, id),
+		Stmt{Query: `UPDATE update_step SET state = 'skipped', error_key = ?, finished_at = ? WHERE rollout_id = ? AND state = 'pending'`,
+			Args: []any{errorKey, unix(now), id}},
+		Stmt{Query: `UPDATE update_rollout SET status = CASE WHEN ` + onNode + ` THEN 'paused' ELSE 'cancelled' END,
+			pause_key = CASE WHEN ` + onNode + ` THEN ? ELSE '' END, pause_params_json = '{}',
+			finished_at = CASE WHEN ` + onNode + ` THEN 0 ELSE ? END WHERE id = ?`, Args: []any{waitKey, unix(now), id}},
+	)
+	if errors.Is(err, errGuard) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // PruneRollouts deletes finished rollouts (their steps go with them) that are older than cutoff and are not among
