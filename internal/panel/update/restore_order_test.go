@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -40,7 +41,8 @@ import (
 // MISTGATE_ORDER_DEPTH goes deeper than the usual run.
 //
 // A tree of the panel's data is a directory with two files: "tree" names where it came from, "used" lists what the panel
-// wrote while it ran on it. The database is one for all of them; "result" carries the one setting that must follow the tree.
+// wrote while it ran on it. The database is one for all of them; "result"
+// carries the one setting that must follow the tree, and "ends" the number of ends of restores in its log.
 
 func restoreOrderDepth(t *testing.T) int {
 	v := os.Getenv("MISTGATE_ORDER_DEPTH")
@@ -57,17 +59,11 @@ func restoreOrderDepth(t *testing.T) int {
 // What the search found and is not fixed yet. An order that ends in one of these alone is not a failure; a run without one of
 // them is: its line then goes from here.
 var restoreFlaws = map[string]string{
-	flawSaysFailed: "the helper died after the swap and the panel runs on the backup: it says the restore failed",
-	flawRepeats:    "the helper died in a restore: the panel writes to its log every minute that the restore failed",
-	flawLostNext:   "the restore was cut before the swap: the owner's next one only undoes it, and is lost",
-	flawNoData:     "without an exchange of directories the restore was cut between its two renames: the panel cannot start",
+	flawNoData: "without an exchange of directories the restore was cut between its two renames: the panel cannot start",
 }
 
 const (
-	flawSaysFailed = "says failed"
-	flawRepeats    = "repeats"
-	flawLostNext   = "lost next"
-	flawNoData     = "no data"
+	flawNoData = "no data"
 
 	restoreResultSetting = "backup.restore_result"
 	orderPanelName       = "Northstar"
@@ -93,16 +89,16 @@ type restoreWorld struct {
 	stop    context.CancelFunc
 	stopped chan struct{}
 
-	queued   bool // systemd was asked for the helper and has not run it yet
-	gone     bool // the world is over: the watchers of its helpers may end
-	asked    int  // restores the owner confirmed
+	queued   atomic.Bool // systemd was asked for the helper and has not run it yet
+	gone     atomic.Bool // the world is over: the watchers of its helpers may end
+	asked    int         // restores the owner confirmed
 	marks    []string
 	attempts int // scheduled backups that began
 	broken   []string
 	flaws    map[string]bool
 
-	endsBefore int // what the log of the database held already
-	retold     int // ends the log may hold twice
+	endsBefore int // ends of restores in the database's log when the panel started
+	endsOfTree int // and in the log of the tree it started on
 }
 
 func (w *restoreWorld) bad(format string, args ...any) {
@@ -163,14 +159,13 @@ func newRestoreWorld(t *testing.T, b *restoreBase) *restoreWorld {
 	w.must(os.Mkdir(w.host.DataDir, 0o700))
 	w.must(os.WriteFile(w.data("tree"), []byte("before"), 0o600))
 	w.must(os.WriteFile(w.host.Executable, []byte("previous"), 0o755))
-	w.endsBefore = w.ends()
 	w.must(w.start())
 	w.use()
 	return w
 }
 
 func (w *restoreWorld) close() {
-	w.gone = true
+	w.gone.Store(true)
 	w.kill()
 	time.Sleep(10 * time.Second) // the watchers look every 5
 	w.must(os.RemoveAll(w.root))
@@ -180,9 +175,9 @@ func (w *restoreWorld) close() {
 func (w *restoreWorld) run(_ context.Context, name string, args ...string) ([]byte, error) {
 	switch {
 	case name == "systemd-run":
-		w.queued = true
+		w.queued.Store(true)
 		return nil, nil
-	case w.queued && !w.gone:
+	case w.queued.Load() && !w.gone.Load():
 		return []byte("LoadState=loaded\nActiveState=inactive\nInactiveExitTimestampMonotonic=0\n"), nil
 	}
 	return []byte("LoadState=not-found\nActiveState=inactive\nInactiveExitTimestampMonotonic=0\n"), nil // a transient unit is gone when it ends
@@ -214,6 +209,11 @@ func (w *restoreWorld) start() error {
 	} else if _, err := w.b.st.W.ExecContext(ctx, `DELETE FROM setting WHERE k = ?`, restoreResultSetting); err != nil {
 		w.t.Fatal(err)
 	}
+	w.clocks()
+	ends, _ := os.ReadFile(w.data("ends"))
+	w.endsBefore, w.endsOfTree = 0, 0
+	w.endsBefore = w.ends()
+	w.endsOfTree, _ = strconv.Atoi(string(ends))
 	if w.upd, err = update.NewOrderPanel(w.b.st, w.host); err != nil {
 		w.t.Fatal(err)
 	}
@@ -250,6 +250,7 @@ func (w *restoreWorld) kill() {
 	if result, err := w.b.st.Setting(context.Background(), restoreResultSetting); err == nil {
 		w.must(os.WriteFile(w.data("result"), []byte(result), 0o600))
 	}
+	w.must(os.WriteFile(w.data("ends"), []byte(strconv.Itoa(w.ends())), 0o600))
 	w.upd, w.bkp = nil, nil
 }
 
@@ -322,7 +323,7 @@ func (w *restoreWorld) locked() bool {
 
 // busy: the helper is asked for, or its lock holds.
 func (w *restoreWorld) busy() bool {
-	return w.queued && (written(w.data("panel-restore.request")) || written(w.data("panel-update.request"))) || w.locked()
+	return w.queued.Load() && (written(w.data("panel-restore.request")) || written(w.data("panel-update.request"))) || w.locked()
 }
 
 // confirm is the owner restoring the next backup: it is prepared, and the panel's name typed.
@@ -365,7 +366,7 @@ const (
 
 // helper is the root helper run once. cut is a journal phase, or "after systemctl …".
 func (w *restoreWorld) helper(health int, cut string) {
-	w.queued = false
+	w.queued.Store(false)
 	wasBusy := w.locked()
 	before := w.disk()
 	updating := w.has("panel-update.request")
@@ -405,9 +406,6 @@ func (w *restoreWorld) helper(health int, cut string) {
 		}
 		return "", nil
 	}
-	if updating && health == panelDoesNot {
-		w.retold++ // the update puts the data back as it was, with a result the panel had read; the log of this test stays
-	}
 	died, err := update.OrderHelper(w.host, systemctl, cut, w.b.noExchange)
 	boot()
 	if updating && err == nil && !died {
@@ -424,7 +422,7 @@ func (w *restoreWorld) has(name string) bool {
 }
 
 func (w *restoreWorld) restart() {
-	w.queued = false // systemd forgets a job that was waiting
+	w.queued.Store(false) // systemd forgets a job that was waiting
 	w.kill()
 	_ = w.start()
 }
@@ -435,21 +433,24 @@ type restoreEvent struct {
 	do   func(w *restoreWorld)
 }
 
+const helperRuns = "the helper runs"
+
 func restoreEvents() []restoreEvent {
 	up := func(w *restoreWorld) bool { return w.upd != nil }
-	queued := func(w *restoreWorld) bool { return w.queued }
+	queued := func(w *restoreWorld) bool { return w.queued.Load() }
 	evs := []restoreEvent{
 		{"the owner confirms a restore", up, func(w *restoreWorld) { _ = w.confirm() }},
 		{"the owner updates the panel", func(w *restoreWorld) bool { return up(w) && !w.host.Updated }, (*restoreWorld).install},
-		{"the helper runs", queued, func(w *restoreWorld) { w.helper(panelComesUp, "") }},
+		{helperRuns, queued, func(w *restoreWorld) { w.helper(panelComesUp, "") }},
 		{"the helper runs and the new panel does not come up", queued, func(w *restoreWorld) { w.helper(panelDoesNot, "") }},
 		{"the helper is started again", func(w *restoreWorld) bool {
-			return !w.queued && (w.has("panel-restore.request") || w.has("panel-update.request"))
+			return !w.queued.Load() && (w.has("panel-restore.request") || w.has("panel-update.request"))
 		}, func(w *restoreWorld) { w.helper(panelComesUp, "") }},
 		{"the host restarts", func(*restoreWorld) bool { return true }, (*restoreWorld).restart},
+		{"5 minutes pass", func(*restoreWorld) bool { return true }, func(*restoreWorld) { time.Sleep(5 * time.Minute) }},
 		{"20 minutes pass", func(*restoreWorld) bool { return true }, func(*restoreWorld) { time.Sleep(20 * time.Minute) }},
 	}
-	for _, cut := range []string{update.OrderCutInLock, "after systemctl stop", "prepared", "stage-moved", "exchange-intent", "old-kept", "swapped", "kept",
+	for _, cut := range []string{update.OrderCutInLock, "after systemctl stop", "prepared", "stage-moved", "exchange-intent", update.OrderCutInExchange, "old-kept", "swapped", "kept",
 		"after systemctl start", "health", "committed"} {
 		evs = append(evs, restoreEvent{"the helper dies at: " + cut, queued, func(w *restoreWorld) { w.helper(panelComesUp, cut) }})
 	}
@@ -460,15 +461,29 @@ func restoreEvents() []restoreEvent {
 }
 
 func (w *restoreWorld) play(ev restoreEvent) {
-	cut := update.OrderJournalPhase(w.host.DataDir)
+	before := w.beside()
 	ev.do(w)
 	synctest.Wait()
-	if cut != "" && update.OrderJournalPhase(w.host.DataDir) != cut {
-		w.retold++ // the helper finished or undid a restore the panel gave up on: it says so
+	if after := w.beside(); !strings.Contains(ev.name, "the helper ") && after != before {
+		w.bad("the panel changed what lies beside its data directory, where only root can write: %s, then %s", before, after)
 	}
 	w.clocks()
 	w.use()
 	w.check()
+}
+
+func (w *restoreWorld) beside() string {
+	entries, err := os.ReadDir(w.root)
+	w.must(err)
+	var out []string
+	for _, e := range entries {
+		size := int64(0)
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			size = info.Size()
+		}
+		out = append(out, fmt.Sprintf("%s %d", e.Name(), size))
+	}
+	return strings.Join(out, ", ")
 }
 
 func (w *restoreWorld) live() string {
@@ -509,13 +524,8 @@ func (w *restoreWorld) check() {
 	if w.upd == nil {
 		return
 	}
-	if n := w.ends(); n > w.asked+w.retold {
-		if _, active, exists, _ := update.ReadPanelOperationState(w.host.DataDir, time.Now()); exists && !active {
-			w.flaws[flawRepeats] = true
-			w.retold = n - w.asked
-		} else {
-			w.bad("the log tells the end of a restore %d times, and there were %d", n, w.asked)
-		}
+	if n := w.ends(); n > w.asked {
+		w.bad("the log tells the end of a restore %d times, and there were %d", n, w.asked)
 	}
 	if w.live() == "" {
 		w.bad("the panel runs on a directory that is not its data")
@@ -523,8 +533,6 @@ func (w *restoreWorld) check() {
 	for n := 1; n <= w.asked; n++ {
 		switch r := w.result(); {
 		case r.FileName != restoreFile(n):
-		case r.Outcome == "failed" && w.live() == restoreTree(n) && update.OrderJournalPhase(w.host.DataDir) != "":
-			w.flaws[flawSaysFailed] = true
 		case r.Outcome == "failed" && w.live() == restoreTree(n):
 			w.bad("the panel says the restore of backup %d failed, and runs on it", n)
 		case r.Outcome == "restored" && w.live() != restoreTree(n):
@@ -533,10 +541,10 @@ func (w *restoreWorld) check() {
 	}
 }
 
-// ends counts the restores that ended by the panel's own log.
+// ends counts the restores that ended by the log of the data the panel runs on.
 func (w *restoreWorld) ends() (n int) {
 	w.must(w.b.st.R.QueryRowContext(context.Background(), `SELECT count(*) FROM audit WHERE action IN ('backup.restored', 'backup.restore_failed')`).Scan(&n))
-	return n - w.endsBefore
+	return n - w.endsBefore + w.endsOfTree
 }
 
 // settle lets the host come up and an hour pass, and wants a panel that works and takes the next restore.
@@ -546,8 +554,8 @@ func (w *restoreWorld) settle() {
 			w.play(restoreEvent{name: name, do: do})
 		}
 	}
-	if w.queued {
-		pass("the helper runs", func(w *restoreWorld) { w.helper(panelComesUp, "") })
+	if w.queued.Load() {
+		pass(helperRuns, func(w *restoreWorld) { w.helper(panelComesUp, "") })
 	}
 	if w.upd == nil {
 		pass("the host restarts", (*restoreWorld).restart)
@@ -566,32 +574,33 @@ func (w *restoreWorld) settle() {
 		}
 		return
 	}
+	if r := w.result(); w.asked > 0 && r.FileName != restoreFile(w.asked) {
+		w.bad("an hour later the panel has not said how the restore of backup %d ended, only %q about %q", w.asked, r.Outcome, r.FileName)
+	}
+	if w.asked > 0 && w.ends() == 0 {
+		w.bad("the log does not tell how the restore of backup %d ended", w.asked)
+	}
 	if w.attempts == attempts {
 		w.bad("the scheduled backup did not run in an hour")
 	}
-	next := func() {
-		if err := w.confirm(); err != nil {
-			w.bad("the next restore is refused: %v", err)
-		}
-		pass("the helper runs", func(w *restoreWorld) { w.helper(panelComesUp, "") })
-		pass("5 minutes pass", func(*restoreWorld) { time.Sleep(5 * time.Minute) }) // a request whose helper did not take it is held for 3
+	if err := w.confirm(); err != nil {
+		w.bad("the next restore is refused: %v", err)
 	}
-	was := w.live()
-	next()
-	if len(w.broken) == 0 && w.live() == was && slices.Contains([]string{"prepared", "stage-moved", "exchange-intent", "rolling-back", "rolled-back"}, phase) {
-		w.flaws[flawLostNext] = true
-		next()
-	}
+	pass(helperRuns, func(w *restoreWorld) { w.helper(panelComesUp, "") })
+	pass("a minute passes", func(*restoreWorld) { time.Sleep(time.Minute) })
 	if len(w.broken) > 0 {
 		return
 	}
 	if r := w.result(); w.live() != restoreTree(w.asked) || r.Outcome != "restored" || r.FileName != restoreFile(w.asked) {
 		w.bad("the next restore, of backup %d, ended with the panel on %q, saying %q about %s", w.asked, w.live(), r.Outcome, r.FileName)
 	}
+	if n := w.ends(); n != 1 { // the log of the tree that has just been restored
+		w.bad("the log tells the end of the next restore %d times", n)
+	}
 	if phase := update.OrderJournalPhase(w.host.DataDir); phase != "" {
 		w.bad("the journal stayed at %s", phase)
 	}
-	if w.locked() {
+	if _, err := os.Lstat(update.OrderLockPath(w.host.DataDir)); err == nil {
 		w.bad("the helper's lock stayed")
 	}
 	if left, _ := filepath.Glob(w.host.DataDir + ".restore-stage-*"); len(left) > 0 {
@@ -621,7 +630,7 @@ func (w *restoreWorld) state() string {
 	var b strings.Builder
 	now := time.Now()
 	lock, active, exists, err := update.ReadPanelOperationState(w.host.DataDir, now)
-	fmt.Fprintf(&b, "%s\nup %v queued %v updated %v journal %q lock %v %v %v %s", w.disk(), w.upd != nil, w.queued, w.host.Updated,
+	fmt.Fprintf(&b, "%s\nup %v queued %v updated %v journal %q lock %v %v %v %s", w.disk(), w.upd != nil, w.queued.Load(), w.host.Updated,
 		update.OrderJournalPhase(w.host.DataDir), active, exists, err != nil, lock.Kind)
 	if exists {
 		fmt.Fprintf(&b, " %s", now.Sub(time.Unix(lock.HeartbeatUnix, 0)))

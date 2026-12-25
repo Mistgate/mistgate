@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"testing"
@@ -73,13 +74,18 @@ type OrderCut struct{}
 // OrderCutInLock is a power loss between the making of the lock file and its content.
 const OrderCutInLock = "the lock"
 
+// OrderCutInExchange is one between the exchange of the directories and the journal's word of it.
+const OrderCutInExchange = "the exchange"
+
 func OrderLockPath(dataDir string) string { return panelOperationLockPath(dataDir) }
 
-// OrderHelper is RunPanelUpdateHelper --auto with the test's systemctl and release server. The helper dies at the journal
+// OrderHelper repeats the steps of RunPanelUpdateHelper --auto, which calls systemctl itself, with the test's systemctl and release server. The helper dies at the journal
 // phase cutAt, or in a systemctl call that panics with OrderCut: then its lock stays as it was, and died is true.
 func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cutAt string, noExchange bool) (died bool, err error) {
 	exchange, hook := restoreRenameExchange, restoreJournalHook
-	defer func() { restoreRenameExchange, restoreJournalHook = exchange, hook }()
+	window := panelHealthWindow
+	defer func() { restoreRenameExchange, restoreJournalHook, panelHealthWindow = exchange, hook, window }()
+	panelHealthWindow = 45 * time.Second // the test's clock does not make anyone wait for it
 	if noExchange {
 		restoreRenameExchange = func(string, string) error {
 			if runtime.GOOS == "linux" {
@@ -92,6 +98,14 @@ func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cu
 			tmp := a + ".swap"
 			return errors.Join(os.Rename(a, tmp), os.Rename(b, a), os.Rename(tmp, b))
 		}
+	}
+	swap := restoreRenameExchange
+	restoreRenameExchange = func(a, b string) error {
+		err := swap(a, b)
+		if err == nil && cutAt == OrderCutInExchange {
+			panic(OrderCut{})
+		}
+		return err
 	}
 	restoreJournalHook = func(phase string) error {
 		if phase == cutAt {
@@ -135,6 +149,9 @@ func OrderHelper(h OrderHost, systemctl func(args ...string) (string, error), cu
 	}
 	if update {
 		return false, installLatestPanelUpdate(context.Background(), h.config(), systemctl)
+	}
+	if err := os.Remove(filepath.Join(h.DataDir, PanelRestoreResultFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
 	}
 	request, err := takePanelRestoreRequest(h.DataDir)
 	if err != nil {
