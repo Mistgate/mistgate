@@ -28,6 +28,8 @@ const offScreen = new Set([
   // the scheduler's own start: it tries again at the next pass and shows nobody the answer
   "scheduled bundle is no longer available",
   "scheduled update changed or was cancelled",
+  // a node's agent reads this one while it downloads its package
+  "bundle changed, retry",
   // the admin sends these from its own lists and settings, never from what a person typed
   "node_id is required",
   "timezone offset is invalid",
@@ -35,7 +37,6 @@ const offScreen = new Set([
   "date and time are invalid",
   "batch_size must be 0 to 10",
   "batch_size must be 1 to 5",
-  "node_ids must contain 1 to 20 nodes",
   "node_ids must contain unique non-empty ids",
   "this combination of mode and reboot is not available",
   "channel must be stable, testing or dev",
@@ -43,13 +44,20 @@ const offScreen = new Set([
   "download timeout must be between 5 minutes and 2 hours",
 ]);
 
+/** Refusals a window can bring up that are still in English: each waits for its words. Nothing new belongs here. */
+const noWordsYet = new Set([
+  // the window of an OS update of all nodes sends every node that fits, and there can be more than 20
+  "node_ids must contain 1 to 20 nodes",
+]);
+
 describe("the refusals of internal/panel/update", () => {
   // precondition("text") and precondition("text" + code): the second is asked with a code nobody knows
   const calls = go.match(/(?<!func )\bprecondition\(/g)!.length;
   const plain = strings(new RegExp(`\\bprecondition\\(${quoted}\\)`, "g"));
   const withCode = strings(new RegExp(`\\bprecondition\\(${quoted} \\+ `, "g"));
-  const args = go.match(/connect\.NewError\(connect\.CodeInvalidArgument,/g)!.length;
-  const invalid = strings(new RegExp(`connect\\.CodeInvalidArgument, (?:errors\\.New|fmt\\.Errorf)\\(${quoted}`, "g"));
+  const args = go.match(/connect\.NewError\(\s*connect\.CodeInvalidArgument,/g)!.length;
+  const invalid = strings(new RegExp(`connect\\.CodeInvalidArgument,\\s*(?:errors\\.New|fmt\\.Errorf)\\(${quoted}`, "g"));
+  const direct = strings(new RegExp(`connect\\.CodeFailedPrecondition,\\s*(?:errors\\.New|fmt\\.Errorf)\\(${quoted}`, "g")); // without precondition()
   // the one refusal that passes an error on: the date and time of a schedule as they were sent
   const parse = /func parseScheduleLocalTime\([\s\S]*?\n}/.exec(go)![0];
   const dates = strings(new RegExp(`errors\\.New\\(${quoted}\\)`, "g"), parse);
@@ -62,9 +70,15 @@ describe("the refusals of internal/panel/update", () => {
   });
 
   it("have words, or are named as never reaching a screen", () => {
-    const bare = (msgs: string[], code: Code) => msgs.filter((m) => !offScreen.has(m) && say(m, code) === m);
-    expect(bare([...plain, ...withCode.map((m) => `${m}some_code`)], Code.FailedPrecondition)).toEqual([]);
+    const bare = (msgs: string[], code: Code) => msgs.filter((m) => !offScreen.has(m) && !noWordsYet.has(m) && say(m, code) === m);
+    expect(bare([...plain, ...direct, ...withCode.map((m) => `${m}some_code`)], Code.FailedPrecondition)).toEqual([]);
     expect(bare([...invalid, ...dates], Code.InvalidArgument)).toEqual([]);
+  });
+
+  it("have words for every reason an OS update is blocked", () => {
+    const reasons = strings(new RegExp(`\\bblock[A-Z]\\w*\\s*= ${quoted}`, "g"));
+    expect(reasons.length).toBeGreaterThan(10);
+    for (const r of reasons) expect(en, r).toHaveProperty([`os.block.${r}`]);
   });
 
   it("say that another panel release is the latest now, in the server's own text", () => {
@@ -77,6 +91,7 @@ describe("the refusals of internal/panel/update", () => {
     const gone = (msgs: Iterable<string>) => [...msgs].filter((m) => !all.includes(JSON.stringify(m)));
     expect(gone(Object.keys(refusals))).toEqual([]);
     expect(gone(offScreen)).toEqual([]);
+    expect(gone(noWordsYet)).toEqual([]);
   });
 
   it("that stop a panel update are the ones a restore calls busy", () => {

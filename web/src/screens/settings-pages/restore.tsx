@@ -270,7 +270,13 @@ export function RestoreDialog({ open, onOpenChange, r2, initialR2, demo }: { ope
     try {
       await guard(() => backups.confirmRestore({ restoreId: prepared.id, typedPanelName: typed.trim() }));
     } catch (e) {
-      setStep("confirm");
+      // the panel took the checked backup for this try and dropped it: the next one starts from the check, not from an id that is gone
+      const held = panelHeld.includes(ConnectError.from(e).rawMessage);
+      if (held) {
+        setPrepared(null);
+        setTyped("");
+      }
+      setStep(held ? "pick" : "confirm");
       if (!isStepUpCancelled(e)) setError(refusal(e, "confirm") ?? errorText(e, t));
       return;
     }

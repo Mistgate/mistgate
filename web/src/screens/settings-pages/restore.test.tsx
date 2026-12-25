@@ -171,5 +171,6 @@ describe("the restore window", () => {
     await settle();
     expect(text()).toContain("A backup, an update or another restore is running");
     expect(text()).not.toContain("helper is unavailable");
+    expect(button("Check backup")).toBeTruthy(); // the panel dropped the checked backup: it is checked again, not confirmed again
   });
 });
