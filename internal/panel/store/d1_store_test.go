@@ -927,13 +927,13 @@ func TestD1ResetUserPeriodDoesNotOverwriteANewerPeriod(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := st.Access()
-	if err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, "active"); err != nil {
+	if _, err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, currentPeriod); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.AddUsage(ctx, userID, 123); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ResetUserPeriod(ctx, userID, oldPeriod, stalePeriod, "expired"); err != nil {
+	if _, err := a.ResetUserPeriod(ctx, userID, oldPeriod, stalePeriod, stalePeriod); err != nil {
 		t.Fatal(err)
 	}
 	var periodStart, usedBytes int64
@@ -969,7 +969,7 @@ func TestD1AdminTrafficResetDoesNotDependOnStalePeriodStart(t *testing.T) {
 	if err := a.AddUsage(ctx, userID, 123); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, "expired"); err != nil {
+	if _, err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, currentPeriod); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.AddUsage(ctx, userID, 321); err != nil {

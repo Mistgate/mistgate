@@ -85,13 +85,13 @@ func TestResetUserPeriodDoesNotOverwriteANewerPeriod(t *testing.T) {
 	}
 
 	a := st.Access()
-	if err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, "active"); err != nil {
+	if _, err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, currentPeriod); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.AddUsage(ctx, userID, 123); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ResetUserPeriod(ctx, userID, oldPeriod, stalePeriod, "expired"); err != nil {
+	if _, err := a.ResetUserPeriod(ctx, userID, oldPeriod, stalePeriod, stalePeriod); err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,7 +134,7 @@ func TestAdminTrafficResetDoesNotDependOnStalePeriodStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Simulate UpdateUser moving the period after the admin read the user's old period start.
-	if err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, "expired"); err != nil {
+	if _, err := a.ResetUserPeriod(ctx, userID, oldPeriod, currentPeriod, currentPeriod); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.AddUsage(ctx, userID, 321); err != nil {
@@ -183,7 +183,7 @@ func TestAccessStatusWritesCannotReenableDisabledUser(t *testing.T) {
 	if err := a.ResetUserTraffic(ctx, userID, "active"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetUserStatus(ctx, userID, "active"); err != nil {
+	if _, err := a.SetUserStatus(ctx, userID, now); err != nil {
 		t.Fatal(err)
 	}
 	var disabled int
@@ -230,7 +230,8 @@ func TestUpdateUserRefusesAStaleRead(t *testing.T) {
 			return err
 		},
 		"new period": func(a Access, _ func() AccessUser) error {
-			return a.ResetUserPeriod(ctx, "usr_stale", t0, t0.AddDate(0, 1, 0), "active")
+			_, err := a.ResetUserPeriod(ctx, "usr_stale", t0, t0.AddDate(0, 1, 0), t0)
+			return err
 		},
 		"another edit": func(a Access, read func() AccessUser) error {
 			return edit(a, read, func(u *AccessUser) { u.DeviceLimit = 9 })
@@ -270,7 +271,7 @@ func TestUpdateUserRefusesAStaleRead(t *testing.T) {
 		if err := a.AddUsage(ctx, "usr_stale", 500); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.SetUserStatus(ctx, "usr_stale", "limited"); err != nil {
+		if _, err := a.SetUserStatus(ctx, "usr_stale", t0); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.W.ExecContext(ctx, `UPDATE user SET last_seen_at = 99 WHERE id = 'usr_stale'`); err != nil {
