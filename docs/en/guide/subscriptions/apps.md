@@ -100,9 +100,9 @@ By default, a device becomes idle after 30 days without a connection seen by a n
 In **Limit** and **Strict** mode, what an idle device can do depends on the places of the person:
 
 - **There is a free place:** its keys work. When it connects, it counts again.
-- **Every place is taken:** the nodes do not accept its keys, and its app is told that the limit is reached. A key that was added by file or QR code just does not connect. When a place frees up, the same keys work again within a minute or so (up to 10 minutes with the panel on Cloudflare), and nothing has to be set up again.
+- **Every place is taken:** the nodes do not accept its keys, and its app is told that the limit is reached. A key that was added by file or QR code just does not connect. When a place frees up, the same keys work again within a minute or so (up to 10 minutes with the panel on Cloudflare), and nothing has to be set up again. An app that was refused by the link comes back with its next refresh, within an hour, or at once when the subscription is refreshed by hand.
 
-A device in use is never cut off, even when the person is over the limit. The panel must also be sure that the device was silent. If one of the person's nodes was unreachable for less than a day, the panel waits one more day after it is back; after a longer outage it waits the whole idle period again. An AmneziaWG or WireGuard key is cut off only when the panel saw traffic on its servers throughout the period, so after the update to this version such keys wait a whole idle period.
+A device in use is never cut off, even when the person is over the limit. The panel must also be sure that the device was silent. If one of the person's nodes was unreachable for less than a day, the panel waits one more day after it is back; after a longer outage it waits the whole idle period again. An AmneziaWG or WireGuard key is cut off only when the panel saw traffic on its servers throughout the period. After the update to this version, no device is cut off before a whole idle period has passed.
 
 The default depends on the panel. A panel that already has users gets **Only count** when it is updated, so no one is cut off the day of the update. A new panel with no users gets **Limit**. The owner and helpers change the mode; the change applies at the next fetch.
 

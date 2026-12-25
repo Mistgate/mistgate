@@ -1465,9 +1465,9 @@ func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, 
 	return err
 }
 
-// TryDevice records a fetch that is not a use of the device: it is idle and every place of its person is taken.
+// TryDevice records a fetch that is not a use of the device, at most once an hour: it is idle and every place of its person is taken.
 func (a Access) TryDevice(ctx context.Context, id string, now time.Time) error {
-	_, err := a.s.W.ExecContext(ctx, `UPDATE device SET last_try_at = max(last_try_at, ?) WHERE id = ?`, unix(now), id)
+	_, err := a.s.W.ExecContext(ctx, `UPDATE device SET last_try_at = ?1 WHERE id = ?2 AND last_try_at <= ?1 - 3600`, unix(now), id)
 	return err
 }
 

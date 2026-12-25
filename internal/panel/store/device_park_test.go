@@ -154,7 +154,7 @@ func TestParkIdleDevicesConditions(t *testing.T) {
 
 		{name: "AmneziaWG nobody was seen on", sql: awg},
 		{name: "AmneziaWG with traffic", sql: heardAWG, park: true},
-		{name: "AmneziaWG without traffic for a week", sql: append(slices.Clone(heardAWG), `UPDATE inbound_traffic SET used_at = used_at - 7 * 86400 - 1`)},
+		{name: "AmneziaWG without traffic for three days", sql: append(slices.Clone(heardAWG), `UPDATE inbound_traffic SET used_at = used_at - 3 * 86400 - 1`)},
 		{name: "AmneziaWG unseen within the term", sql: append(slices.Clone(heardAWG), `UPDATE inbound_traffic SET blind_at = {now} - 30 * 86400 + 1`)},
 
 		{name: "another node of the person is silent", two: true},
@@ -249,7 +249,7 @@ func TestSilenceAfterAGapIsNotBelieved(t *testing.T) {
 		cut   bool
 		wait  time.Duration
 	}{
-		{name: "the first report ever, or after the update", start: `UPDATE node SET stats_at = 0`, wait: parkDay},
+		{name: "the first report ever", start: `UPDATE node SET stats_at = 0`, wait: parkDay},
 		{name: "away for five minutes", jump: 5 * time.Minute},
 		{name: "away for an hour", jump: time.Hour, wait: parkDay},
 		{name: "away for two days", jump: 2 * parkDay, wait: 30 * parkDay},
@@ -282,6 +282,32 @@ func TestSilenceAfterAGapIsNotBelieved(t *testing.T) {
 	}
 }
 
+// The panel before this version kept the start of a connection as the last use of a device: a router that was connected for 40 days
+// and was switched off ten days before the update looks unused for 40 days, and link_hour has forgotten it. Nobody is parked
+// before a whole idle term of this version's own reports.
+func TestUpdateBelievesNoSilenceFromBefore(t *testing.T) {
+	f := newParkFixture(t)
+	p := providerOf(t, f.s)
+	if _, err := p.DownTo(t.Context(), 186); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Truncate(time.Second)
+	f.sql(`UPDATE device SET last_connected_at = ? WHERE id = ?`, start.Add(-40*parkDay).Unix(), f.idle)
+	if _, err := p.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct {
+		after time.Duration
+		park  bool
+	}{{after: time.Minute}, {after: parkDay + time.Hour}, {after: 30*parkDay - time.Hour}, {after: 30*parkDay + time.Hour, park: true}} {
+		at := start.Add(tc.after)
+		f.report(uint64(i+1), at, i > 0, false, nil, f.credID)
+		if got := f.parked(at); (len(got) == 1) != tc.park {
+			t.Fatalf("%v after the update: parked %v, want %v", tc.after, got, tc.park)
+		}
+	}
+}
+
 // The panel's clock set back by 40 days: the times of use are ahead, so nobody is idle, and the node is not believed.
 func TestClockSetBackParksNobody(t *testing.T) {
 	f := newParkFixture(t)
@@ -311,17 +337,51 @@ func TestUnreadAmneziaWGParksNobody(t *testing.T) {
 		}
 	}
 	at(0, up, false, "the first traffic after the update")
-	for day := 6; day < 30; day += 6 {
+	for day := 3; day < 30; day += 3 {
 		at(time.Duration(day)*parkDay, up, false, "read all the time, within the term")
 	}
 	at(30*parkDay, up, true, "read for the whole term")
 	f.sql(`UPDATE device SET parked_at = 0`)
-	at(38*parkDay, nil, false, "not read for eight days")
-	at(39*parkDay, up, false, "read again")
-	at(39*parkDay+time.Minute, []FleetTraffic{{CredID: f.credID, InboundID: f.inboundID, Down: 1}}, false, "bytes to the device prove nothing")
+	at(34*parkDay, nil, false, "not read for four days")
+	at(35*parkDay, up, false, "read again")
+	at(35*parkDay+time.Minute, []FleetTraffic{{CredID: f.credID, InboundID: f.inboundID, Down: 1}}, false, "bytes to the device prove nothing")
 }
 
 // Two idle devices and one free place: both have their keys, and the first to connect takes the place from the other.
+// With the shortest term: a device used every day, on a server whose interface cannot be read for six and a half days, and after.
+func TestUnreadAmneziaWGWithTheShortestTerm(t *testing.T) {
+	f := newParkFixture(t)
+	f.set(SettingDeviceIdleAfterDays, "7")
+	f.sql(`UPDATE profile SET protocol = 'awg'`)
+	f.sql(`UPDATE device_credential SET protocol = 'awg'`)
+	f.sql(`INSERT INTO inbound_traffic (inbound_id, used_at) VALUES (?, ?)`, f.inboundID, f.ago(0))
+	f.sql(`UPDATE device SET last_connected_at = ? WHERE id = ?`, f.ago(20*time.Hour), f.idle)
+	for i, d := range []time.Duration{6*parkDay + 12*time.Hour, 6*parkDay + 13*time.Hour} {
+		now := f.now.Add(d)
+		f.sql(`UPDATE device SET last_seen_at = ? WHERE id = ?`, now.Unix(), f.deviceID)
+		var traffic []FleetTraffic
+		if i == 1 { // the interface is read again
+			traffic = []FleetTraffic{{CredID: f.credID, InboundID: f.inboundID, Up: 1}}
+		}
+		f.report(uint64(i+1), now, true, false, traffic)
+		if got := f.parked(now); len(got) != 0 {
+			t.Fatalf("after %v: parked %v", d, got)
+		}
+	}
+}
+
+func TestTryIsWrittenOnceAnHour(t *testing.T) {
+	f := newParkFixture(t)
+	for _, tc := range []struct{ at, want time.Duration }{{0, 0}, {59 * time.Minute, 0}, {time.Hour, time.Hour}} {
+		if err := f.s.Access().TryDevice(t.Context(), f.idle, f.now.Add(tc.at)); err != nil {
+			t.Fatal(err)
+		}
+		if got := queryInt(t, f.s, `SELECT last_try_at FROM device WHERE id = ?`, f.idle); int64(got) != f.now.Add(tc.want).Unix() {
+			t.Errorf("a try after %v: written %d, want %d", tc.at, got, f.now.Add(tc.want).Unix())
+		}
+	}
+}
+
 func TestReturningDeviceTakesThePlace(t *testing.T) {
 	f := newParkFixture(t)
 	f.sql(`UPDATE device SET last_connected_at = 1 WHERE id = ?`, f.deviceID)

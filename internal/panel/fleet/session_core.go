@@ -618,7 +618,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	in := store.FleetStatsIn{NodeID: tr.state.NodeID, Instance: tr.state.InstanceID, Session: tr.state.OwnerGeneration,
 		Seq: seq, Now: now, UsedAt: usedAt, HourStart: hour, Traffic: g.traffic, Links: g.links, Networks: g.networks, PersonNetworks: g.personNetworks,
 		NetworksDBSHA256: g.networksDBSHA256, Journal: g.journal, JournalSecrets: c.f.cfg.JournalSecrets, Span: g.creditedSpan,
-		SessionsCut: len(st.Sessions) > maxStatsDeltas || len(st.Traffic) > maxStatsDeltas}
+		SessionsCut: len(st.Sessions) > maxStatsDeltas || g.rejected > 0}
 	in.Live = func(refs map[string]store.FleetCredRef) store.FleetLive {
 		live, _, tooLarge := buildFleetLive(projectionState, st, g.traffic, now, refs)
 		projectionTooLarge = projectionTooLarge || tooLarge

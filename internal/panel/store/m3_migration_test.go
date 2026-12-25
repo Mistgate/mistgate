@@ -24,6 +24,12 @@ func openProvider(t *testing.T) (*Store, *goose.Provider) {
 	}
 	s := &Store{W: w, R: r}
 	t.Cleanup(func() { s.Close() })
+	return s, providerOf(t, s)
+}
+
+// providerOf runs the migrations of the database that s has open.
+func providerOf(t *testing.T, s *Store) *goose.Provider {
+	t.Helper()
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +38,7 @@ func openProvider(t *testing.T) (*Store, *goose.Provider) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, p
+	return p
 }
 
 func countT(t *testing.T, s *Store, q string, args ...any) int {

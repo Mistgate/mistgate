@@ -60,7 +60,7 @@ type FleetStatsIn struct {
 	Resolver *ResolverCounts
 	// Live builds the session projection inside each guarded attempt. It must not mutate captured state.
 	Live func(refs map[string]FleetCredRef) FleetLive
-	// SessionsCut: the batch listed more than the caller takes, so a device that is not in it may still be connected.
+	// SessionsCut: the caller did not take all the connections and traffic of the batch, so a device that is not in it may still be connected.
 	SessionsCut bool
 	// Span is the interval the node was credited for this batch; with it a credential's speed limit caps its delta
 	// (speedCeiling). 0 = no cap, for callers that do not know it.

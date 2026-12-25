@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -59,16 +60,21 @@ func TestCutReportIsNotBelieved(t *testing.T) {
 	tr := stepHello(t, core, ctx, state, now, hello("instance-cut", 0, "").GetHello())
 	for i, step := range []struct {
 		sessions int
+		up       uint64
 		blind    bool
-	}{{maxStatsDeltas, false}, {maxStatsDeltas + 1, true}} {
+	}{{maxStatsDeltas, 0, false}, {1, math.MaxInt64, true}, {1, 0, false}, {maxStatsDeltas + 1, 0, true}} {
 		sessions := make([]*agentv1.Session, step.sessions)
 		for j := range sessions {
 			sessions[j] = &agentv1.Session{CredId: "unknown"}
 		}
+		var traffic []*agentv1.TrafficDelta
+		if step.up > 0 { // more than any link carries: the guard drops it
+			traffic = append(traffic, &agentv1.TrafficDelta{CredId: "unknown", BytesUp: step.up})
+		}
 		at := now.Add(time.Duration(i) * 10 * time.Second)
 		var err error
 		tr, err = coreStep(ctx, core, tr.State, SessionEvent{Kind: EventAgentFrame, At: at, Frame: &agentv1.ConnectRequest{Seq: uint64(i + 1),
-			Message: &agentv1.ConnectRequest_Stats{Stats: &agentv1.StatsBatch{IntervalStartUnix: at.Add(-10 * time.Second).Unix(), IntervalEndUnix: at.Unix(), Sessions: sessions}}}})
+			Message: &agentv1.ConnectRequest_Stats{Stats: &agentv1.StatsBatch{IntervalStartUnix: at.Add(-10 * time.Second).Unix(), IntervalEndUnix: at.Unix(), Sessions: sessions, Traffic: traffic}}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +83,7 @@ func TestCutReportIsNotBelieved(t *testing.T) {
 			t.Fatal(err)
 		}
 		if stats != at.Unix() || (blind == at.Unix()) != step.blind {
-			t.Errorf("%d connections: heard at %d, blind until %d, want blind %v at %d", step.sessions, stats, blind, step.blind, at.Unix())
+			t.Errorf("%d connections, %d bytes: heard at %d, blind until %d, want blind %v at %d", step.sessions, step.up, stats, blind, step.blind, at.Unix())
 		}
 	}
 }

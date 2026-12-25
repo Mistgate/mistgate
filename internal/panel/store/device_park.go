@@ -20,7 +20,8 @@ const (
 	statsSettle = 24 * time.Hour
 	// awgSilence: a failed read of an AmneziaWG interface looks like silence to the panel, so a server on which nobody's
 	// traffic was seen for this long proves nothing about its keys.
-	awgSilence = 7 * 24 * time.Hour
+	// It is well under the shortest idle term (7 days): with a server that is not read, a device must not become idle sooner.
+	awgSilence = 3 * 24 * time.Hour
 )
 
 // accLimitOnSQL is the condition "the device limit refuses": every mode but the one that only counts.
