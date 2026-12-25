@@ -341,15 +341,28 @@ export function lastUpdateView(t: T, lu: LastUpdate | undefined): { head: string
   }
 }
 
-/** A failed call as one sentence: the panel's short English messages are mapped, the rest goes through errorText. */
-const preconditions: Record<string, MessageKey> = {
+/**
+ * What the panel answers when it refuses, word for word (internal/panel/update, and fleet for a node that cannot be reached).
+ * update-refusals.test.ts reads the server's source: a refusal without words here, and words for a text the server no longer sends, fail it.
+ */
+export const refusals: Record<string, MessageKey> = {
   "no trusted bundle": "up.e.noBundle",
   "no release key in this build": "up.e.noKey",
   "a rollout is already active": "up.e.active",
+  "finish or cancel the active node rollout before updating the panel": "up.e.active",
+  "a GitHub node bundle is being installed": "os.block.panel_busy",
+  "the GitHub node bundle is being installed": "os.block.panel_busy",
+  "a panel update is already being installed": "os.block.panel_busy",
+  "a panel update is being installed": "os.block.panel_busy",
+  "the active rollout is paused; resume or cancel it before adding a node": "up.schedule.rolloutPaused",
+  "the active rollout uses a different release; finish it before updating this node": "up.schedule.otherRelease",
+  "this node is already included in the active rollout": "up.schedule.alreadyQueued",
+  "the failed step was already retried; resume with skip_failed or cancel": "osf.stop.retried",
   "an OS update of a node is running; wait for it to finish": "up.e.refused.busy",
   "an OS update of a node is running; wait for it to finish before updating the panel": "up.e.refused.busy",
   "no node to update": "up.e.noNode",
   "rollout is not active": "up.e.notActive",
+  "rollout is not running": "up.e.notActive",
   "rollout is not paused": "up.e.notPaused",
   "the active rollout changed; refresh the page and try again": "up.e.changed",
   "rollout cancellation is waiting for a node to finish": "up.e.cancelling",
@@ -360,14 +373,28 @@ const preconditions: Record<string, MessageKey> = {
   "the bundle differs from this rollout: cancel it and start again": "up.e.bundleDiffers",
   "a command is already running on this node": "up.e.commandBusy",
   "the update bundle changed; review the new version": "up.e.bundleChanged",
-  "the latest signed panel release is not the one that was confirmed": "up.e.panelChanged",
+  "the selected signed panel release is not the one that was confirmed": "up.e.panelChanged",
+  "the schedule timezone changed; review the date and time": "up.e.zoneChanged",
+  "scheduled time must be at least one minute in the future": "up.e.tooSoon",
+  "scheduled time cannot be more than one year in the future": "up.e.tooFar",
+  // the date field takes a year of five digits, and the server reads four
+  "date and time must use YYYY-MM-DDTHH:mm": "up.e.tooFar",
 };
+
+/** The shared helper is taken: what the panel answers to its own update, and to a restore, while something else is under way. */
+export const panelHeld: readonly string[] = [
+  "a GitHub node bundle is being installed",
+  "a panel update is already being installed",
+  "finish or cancel the active node rollout before updating the panel",
+  "an OS update of a node is running; wait for it to finish before updating the panel",
+];
 
 export function callErrorText(e: unknown, t: T): string {
   const c = ConnectError.from(e);
-  if (c.code === Code.FailedPrecondition) {
-    const key = preconditions[c.rawMessage];
+  if (c.code === Code.FailedPrecondition || c.code === Code.InvalidArgument) {
+    const key = refusals[c.rawMessage];
     if (key) return t(key);
+    if (c.rawMessage.startsWith("the signed bundle expires at ")) return t("up.e.signatureEnds");
     const refused = /^agent refused: (.+)$/.exec(c.rawMessage);
     if (refused) return known(t, `up.e.refused.${refused[1]}`) ?? t("up.e.refused.other", { code: refused[1]! });
   }

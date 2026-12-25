@@ -157,4 +157,20 @@ describe("the restore window", () => {
     expect(waitForRestart).not.toHaveBeenCalled();
     expect(button("Restore")).toBeTruthy();
   });
+
+  it("says that something else is under way, not that the server cannot restore, when a rollout holds the helper", async () => {
+    prepareRestore.mockResolvedValue({ restoreId: "rst_4", summary });
+    confirmRestore.mockRejectedValue(new ConnectError("finish or cancel the active node rollout before updating the panel", Code.FailedPrecondition));
+    await mount("mistgate/2026-11-05T00-00-00Z.tar.gz.age");
+    await click(tab("File passphrase"));
+    await type(field("Passphrase of the file"), "correct horse battery");
+    await click(button("Check backup"));
+    await settle();
+    await type(field("to confirm"), "Mistgate");
+    await click(button("Restore"));
+    await settle();
+    expect(text()).toContain("A backup, an update or another restore is running");
+    expect(text()).not.toContain("helper is unavailable");
+    expect(button("Check backup")).toBeTruthy(); // the panel dropped the checked backup: it is checked again, not confirmed again
+  });
 });
