@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -81,4 +82,69 @@ func TestStatusFollowsWhatLandedBetweenReadAndWrite(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The rule is written twice, in ComputeStatus and in the SQL of the store: they agree on every edge.
+func TestStoredStatusIsComputeStatus(t *testing.T) {
+	e := newEnv(t)
+	id := e.user("alice", e.group("g1"), nil).User.Id
+	now := e.clock.Unix()
+	for _, disabled := range []bool{false, true} {
+		for _, expires := range []any{nil, int64(0), now - 1, now, now + 1} {
+			for _, quota := range []uint64{0, 1000} {
+				for _, used := range []uint64{0, 999, 1000, 1001} {
+					e.sql(`UPDATE user SET disabled = ?, expires_at = ?, quota_bytes = ?, used_bytes = ? WHERE id = ?`,
+						disabled, expires, int64(quota), int64(used), id)
+					u := must(e.st.Access().User(e.ctx, id))
+					want := ComputeStatus(u.Disabled, u.ExpiresAt, u.QuotaBytes, u.UsedBytes, e.clock)
+					e.sql(`UPDATE user SET status = ? WHERE id = ?`, map[bool]string{true: StatusLimited, false: StatusActive}[want == StatusActive], id)
+					if !must(e.st.Access().SetUserStatus(e.ctx, id, e.clock)) {
+						t.Error("a changed status is not reported")
+					}
+					if must(e.st.Access().SetUserStatus(e.ctx, id, e.clock)) {
+						t.Error("the same status is reported as changed")
+					}
+					if got := must(e.st.Access().User(e.ctx, id)).Status; got != want {
+						t.Errorf("disabled %v, expires %v (now %d), quota %d, used %d: stored %q, computed %q", disabled, expires, now, quota, used, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A call that fails or is given up half way still tells the nodes what it changed.
+func TestStatusChangeIsToldWhenTheCallBreaksOff(t *testing.T) {
+	t.Run("a reset of two people fails on the second", func(t *testing.T) {
+		e := newEnv(t)
+		g := e.group("g1")
+		a, b := e.user("alice", g, nil).User.Id, e.user("bob", g, nil).User.Id
+		e.sql(`UPDATE user SET quota_bytes = 1000, used_bytes = 1000, status = 'limited'`)
+		first := must(e.st.Access().UsersByIDs(e.ctx, []string{a, b}))[0].ID
+		e.sql(`CREATE TRIGGER fail_second BEFORE UPDATE OF used_bytes ON user WHEN NEW.id <> '` + first + `' BEGIN SELECT raise(ABORT, 'broken'); END`)
+		e.resetNotify()
+		if _, err := e.s.ResetUserTraffic(e.ctx, req(&adminv1.ResetUserTrafficRequest{UserIds: []string{a, b}})); err == nil {
+			t.Fatal("the reset did not fail")
+		}
+		if got := must(e.st.Access().User(e.ctx, first)).Status; got != StatusActive || e.notify.n.Load() == 0 {
+			t.Fatalf("the first person is %s, nodes told %d times", got, e.notify.n.Load())
+		}
+	})
+	t.Run("the caller hangs up after the switch-off is written", func(t *testing.T) {
+		e := newEnv(t)
+		id := e.user("alice", e.group("g1"), nil).User.Id
+		e.resetNotify()
+		ctx, cancel := context.WithCancel(e.ctx)
+		defer cancel()
+		// The clock is first read for the recompute, after the write.
+		now := e.s.now
+		e.s.now = func() time.Time { cancel(); return now() }
+		_, _ = e.s.SetUsersEnabled(ctx, req(&adminv1.SetUsersEnabledRequest{UserIds: []string{id}}))
+		if ctx.Err() == nil {
+			t.Fatal("the caller did not hang up")
+		}
+		if got := must(e.st.Access().User(e.ctx, id)).Status; got != StatusDisabled || e.notify.n.Load() == 0 {
+			t.Fatalf("the person is %s, nodes told %d times", got, e.notify.n.Load())
+		}
+	})
 }

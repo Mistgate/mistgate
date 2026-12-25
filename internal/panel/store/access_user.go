@@ -867,11 +867,13 @@ func accStatusStmt(id string, now time.Time) Stmt {
 // SetUserStatus brings the stored status in line with the row and says whether this write changed it: the one that changed
 // it tells the nodes.
 func (a Access) SetUserStatus(ctx context.Context, id string, now time.Time) (bool, error) {
-	res, err := a.s.batch(ctx, accStatusStmt(id, now))
+	stmt := accStatusStmt(id, now)
+	res, err := a.s.W.ExecContext(ctx, stmt.Query, stmt.Args...)
 	if err != nil {
 		return false, err
 	}
-	return res[0].RowsAffected > 0, nil
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // ResetUserPeriod starts a new quota period only if it is still the period the caller read, and then does what SetUserStatus

@@ -260,10 +260,10 @@ func (s *Service) recompute(ctx context.Context, userIDs []string) (int, bool, e
 // refresh writes the periods and statuses that are due and returns how many statuses it changed. states only say whom to
 // write: the new status comes from the row at the moment of the write.
 func (s *Service) refresh(ctx context.Context, states []store.AccessUserState) (int, error) {
-	now := s.now()
 	a := s.st.Access()
 	changed := 0
 	for _, u := range states {
+		now := s.now() // of this write: a term may end while a long sweep is still on its way to the person
 		ps, reset := AdvancePeriod(u.QuotaReset, u.PeriodStart, now)
 		used := u.UsedBytes
 		if reset {

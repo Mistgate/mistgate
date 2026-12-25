@@ -1004,6 +1004,8 @@ func (s *Service) SetUsersEnabled(ctx context.Context, req *connect.Request[admi
 		return nil, s.internal("set disabled", err)
 	}
 	reservation.markTouched(asked)
+	// The switch is written: a caller that hangs up now must not leave a person who was switched off connected until the sweep.
+	ctx = context.WithoutCancel(ctx)
 	if err := s.Recompute(ctx, req.Msg.UserIds); err != nil {
 		return nil, s.internal("recompute", err)
 	}
@@ -1194,6 +1196,9 @@ func (s *Service) ResetUserTraffic(ctx context.Context, req *connect.Request[adm
 		status := ComputeStatus(u.Disabled, u.ExpiresAt, u.QuotaBytes, 0, now)
 		if u.UsedBytes > 0 || status != u.Status {
 			if err := a.ResetUserTraffic(ctx, u.ID, status); err != nil {
+				if reset { // the people before this one are changed already, and the sweep would see nothing to tell
+					s.notify.StateChanged()
+				}
 				return nil, s.internal("reset traffic", err)
 			}
 			reservation.markTouched(1)
