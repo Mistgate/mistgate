@@ -279,6 +279,25 @@ func (s *Store) PauseRollout(ctx context.Context, id, status, key, code string, 
 	return s.setRolloutStatus(ctx, "update_rollout", id, []string{status}, &key, RolloutPaused, code, params, time.Time{})
 }
 
+// ResumeRollout lets a rollout run again only out of the pause the caller read, not out of a later one.
+func (s *Store) ResumeRollout(ctx context.Context, r RolloutRow) (bool, error) {
+	return s.setRolloutStatus(ctx, "update_rollout", r.ID, []string{RolloutPaused}, &r.PauseKey, RolloutRunning, "", nil, time.Time{})
+}
+
+// FinishRollout ends an active rollout that is still as the caller read it and has no step left to do: a pause, a cancel or a
+// node added meanwhile stands. It reports whether the row changed.
+func (s *Store) FinishRollout(ctx context.Context, r RolloutRow, status string, now time.Time) (bool, error) {
+	res, err := s.W.ExecContext(ctx, `UPDATE update_rollout SET status = ?, pause_key = '', pause_params_json = '{}', finished_at = ?
+		WHERE id = ? AND status = ? AND pause_key = ? AND status IN ('running', 'paused')
+			AND NOT EXISTS (SELECT 1 FROM update_step WHERE rollout_id = update_rollout.id AND state IN ('pending', 'sent', 'gating'))`,
+		status, unix(now), r.ID, r.Status, r.PauseKey)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // setRolloutStatus is the compare-and-set of the agent and the OS rollout tables, the same in both. table is one of the
 // two names, never a caller's text. A non-nil fromKey also requires that pause key.
 func (s *Store) setRolloutStatus(ctx context.Context, table, id string, from []string, fromKey *string, status, pauseKey string, params map[string]string, finished time.Time) (bool, error) {
@@ -307,7 +326,8 @@ func (s *Store) setRolloutStatus(ctx context.Context, table, id string, from []s
 }
 
 // SaveStep overwrites the mutable fields of a step. A row read by RolloutSteps is a compare-and-set on the
-// state and recorded-answer identity; a caller that did not read the row saves without that guard.
+// state and recorded-answer identity, and needs the rollout to be active still; a caller that did not read the row saves
+// without that guard.
 func (s *Store) SaveStep(ctx context.Context, x *StepRow) error {
 	if x == nil {
 		return ErrNotFound
@@ -331,7 +351,8 @@ func (s *Store) SaveStep(ctx context.Context, x *StepRow) error {
 	args = append(args, fleetUnix(x.ReconnectedAt), fleetUnix(x.FinishedAt), x.ErrorKey, jsonMap(x.Params), x.RequestID, fleetUnix(x.RequestAt),
 		x.Answer, x.DownloadSHA, x.RolloutID, x.NodeID)
 	if x.loaded {
-		query += ` AND state = ? AND request_id = ? AND answer_json = ?`
+		query += ` AND state = ? AND request_id = ? AND answer_json = ?
+			AND EXISTS (SELECT 1 FROM update_rollout WHERE id = update_step.rollout_id AND status IN ('running', 'paused'))`
 		args = append(args, x.loadedState, x.loadedRequestID, x.loadedAnswer)
 	}
 	res, err := s.W.ExecContext(ctx, query, args...)
@@ -437,11 +458,23 @@ func (s *Store) DownloadStep(ctx context.Context, nodeID string) ([]byte, string
 	return manifest, downloadSHA, nil
 }
 
-// SkipPendingSteps turns every PENDING step of a rollout into SKIPPED with errorKey (cancel).
-func (s *Store) SkipPendingSteps(ctx context.Context, rolloutID, errorKey string, now time.Time) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE update_step SET state = 'skipped', error_key = ?, finished_at = ? WHERE rollout_id = ? AND state = 'pending'`,
-		errorKey, unix(now), rolloutID)
-	return err
+// CancelRollout cancels an active rollout, whatever it is paused for: its PENDING steps become SKIPPED with errorKey, and the
+// rollout is CANCELLED, or PAUSED under waitKey while a step is on a node. It is one batch, so a node added or a command sent
+// at the same time is either seen here or refused there. It reports false, and changes nothing, when the rollout has ended.
+func (s *Store) CancelRollout(ctx context.Context, id, errorKey, waitKey string, now time.Time) (bool, error) {
+	const onNode = `EXISTS (SELECT 1 FROM update_step WHERE rollout_id = update_rollout.id AND state IN ('sent', 'gating'))`
+	_, err := s.batch(ctx,
+		guard(`EXISTS (SELECT 1 FROM update_rollout WHERE id = ? AND status IN ('running', 'paused'))`, id),
+		Stmt{Query: `UPDATE update_step SET state = 'skipped', error_key = ?, finished_at = ? WHERE rollout_id = ? AND state = 'pending'`,
+			Args: []any{errorKey, unix(now), id}},
+		Stmt{Query: `UPDATE update_rollout SET status = CASE WHEN ` + onNode + ` THEN 'paused' ELSE 'cancelled' END,
+			pause_key = CASE WHEN ` + onNode + ` THEN ? ELSE '' END, pause_params_json = '{}',
+			finished_at = CASE WHEN ` + onNode + ` THEN 0 ELSE ? END WHERE id = ?`, Args: []any{waitKey, unix(now), id}},
+	)
+	if errors.Is(err, errGuard) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // PruneRollouts deletes finished rollouts (their steps go with them) that are older than cutoff and are not among

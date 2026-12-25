@@ -541,6 +541,9 @@ var (
 				return done{}, failure("changed_since_plan", "changed since the plan: make a new plan")
 			}
 			if _, err := c.cl.Update.ResumeOsRollout(c.ctx, connect.NewRequest(&adminv1.ResumeOsRolloutRequest{RolloutId: a.RolloutID, SkipFailed: a.SkipFailed})); err != nil {
+				if retry := retryOsRolloutStart(err); retry != nil {
+					return done{}, retry
+				}
 				return done{}, apiError(err)
 			}
 			return doneWith("os_rollout_resumed", "OS rollout resumed."), nil

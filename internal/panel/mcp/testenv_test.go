@@ -500,6 +500,7 @@ type world struct {
 	scheduledUnix          int64
 	startErr               error // StartRollout refuses with it when set
 	osStartErr             error // StartOsRollout refuses with it when set
+	resumeErr              error // ResumeRollout and ResumeOsRollout refuse with it when set
 	manyEvents             int
 	checksRan              bool  // RunChecksNow was called: GetChecks reports a fresh round
 	checksRunErr           error // RunChecksNow answers with it
@@ -1822,6 +1823,9 @@ func (w *world) PauseOsRollout(_ context.Context, r *connect.Request[adminv1.Pau
 func (w *world) ResumeOsRollout(_ context.Context, r *connect.Request[adminv1.ResumeOsRolloutRequest]) (*connect.Response[adminv1.ResumeOsRolloutResponse], error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.resumeErr != nil {
+		return nil, w.resumeErr
+	}
 	w.osResumeReq = append(w.osResumeReq, r.Msg)
 	return connect.NewResponse(&adminv1.ResumeOsRolloutResponse{Rollout: &adminv1.OsRollout{Id: r.Msg.GetRolloutId()}}), nil
 }
@@ -1872,6 +1876,12 @@ func (w *world) SetUpdateDownloadSources(_ context.Context, r *connect.Request[a
 	defer w.mu.Unlock()
 	w.sourcesReq = append(w.sourcesReq, proto.Clone(r.Msg).(*adminv1.SetUpdateDownloadSourcesRequest))
 	return connect.NewResponse(&adminv1.SetUpdateDownloadSourcesResponse{Sources: append([]string(nil), r.Msg.GetSources()...)}), nil
+}
+
+func (w *world) ResumeRollout(context.Context, *connect.Request[adminv1.ResumeRolloutRequest]) (*connect.Response[adminv1.ResumeRolloutResponse], error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return connect.NewResponse(&adminv1.ResumeRolloutResponse{}), w.resumeErr
 }
 
 func (w *world) PauseRollout(_ context.Context, r *connect.Request[adminv1.PauseRolloutRequest]) (*connect.Response[adminv1.PauseRolloutResponse], error) {

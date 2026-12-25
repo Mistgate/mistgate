@@ -476,6 +476,11 @@ func TestOnlyARunningOsRolloutHoldsUpTheBundleSyncAndTheSchedule(t *testing.T) {
 	e.osTick() // sent: running
 	e.syncBundle()
 	e.s.processScheduledNodeUpdates(e.ctx)
+	if _, err := e.s.pauseOs(e.ctx, ""); err != nil { // the job is still on the node
+		t.Fatal(err)
+	}
+	e.syncBundle()
+	e.s.processScheduledNodeUpdates(e.ctx)
 	if src.syncs != 0 {
 		t.Fatalf("the bundle was synced %d times during an OS update", src.syncs)
 	}

@@ -137,7 +137,8 @@ describe("the conversations in the window", () => {
     await mount(<Window />);
     await click($("button[aria-label=Conversations]"));
     await settle();
-    await click(all(".as-ho")[1]);
+    // by its title: just after midnight the two stand in different groups, "today" and "yesterday"
+    await click(all(".as-ho").find((b) => b.textContent?.includes("Why bob cannot connect")));
     expect(getConversation).toHaveBeenCalledWith({ id: "cnv_b" });
     // and the list gives way to the conversation
     expect($(".as-hs")).toBeNull();

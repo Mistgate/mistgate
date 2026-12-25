@@ -6,12 +6,11 @@ import { OsRolloutMode, OsRolloutStatus, OsStepState, type OsRebootPolicy } from
 import { useT, type T } from "@/i18n";
 import { en, type MessageKey } from "@/i18n/en";
 import { updates } from "./api";
-import { errorText } from "./errors";
 import { minutesText } from "./format";
 import { kernelBlock, kernelWhyKey, parseKernelBlock } from "./os-kernels";
 import { osUpdatesQuery, type OsRow, type OsRun, type OsStepRow } from "./os-updates";
 import { plain } from "./plain";
-import { failedProfilesText, isCancelWait } from "./updates";
+import { callErrorText, failedProfilesText, isCancelWait } from "./updates";
 
 // The run of an OS update on one node: install the security updates and/or reboot (UpdateService.StartOsRollout), watch
 // the step, close a stopped run (CancelOsRollout), refresh the package lists (RefreshOsUpdates). The data is in
@@ -282,7 +281,7 @@ export function useOsActions() {
     void qc.invalidateQueries({ queryKey: ["health"] });
   };
   const failed = (e: unknown) => {
-    if (!isStepUpCancelled(e)) toast.error(errorText(e, t));
+    if (!isStepUpCancelled(e)) toast.error(callErrorText(e, t));
   };
 
   const start = useMutation({

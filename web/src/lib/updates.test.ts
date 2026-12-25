@@ -459,10 +459,22 @@ describe("manualCommands", () => {
     const failed = (msg: string) => callErrorText(new ConnectError(msg, Code.FailedPrecondition), t);
     expect(failed("a rollout is already active")).toBe(en["up.e.active"]);
     expect(failed("no trusted bundle")).toBe(en["up.e.noBundle"]);
+    expect(failed("an OS update of a node is running; wait for it to finish")).toBe(en["up.e.refused.busy"]);
+    expect(failed("an OS update of a node is running; wait for it to finish before updating the panel")).toBe(en["up.e.refused.busy"]);
     expect(failed("agent refused: no_previous")).toBe(en["up.e.refused.no_previous"]);
     expect(failed("agent refused: something_new")).toBe("The node refused: something_new");
     expect(failed("an unmapped message")).toBe("an unmapped message");
     expect(callErrorText(new ConnectError("x", Code.Unavailable), t)).toBe(en["err.network"]);
+  });
+
+  // The left side is what rollout.go and os_rollout.go of internal/panel/update answer, word for word.
+  it.each([
+    ["the active rollout changed; refresh the page and try again", "The rollout has just changed. Check its state and try again."],
+    ["rollout cancellation is waiting for a node to finish", "The rollout is being cancelled: waiting for a node to finish."],
+    ["rollout cancellation is waiting for a job on a node to finish", "The rollout is being cancelled: waiting for a node to finish."],
+    ["the update step changed; retry the rollback", "The update step has just changed. Check the node's state and try the rollback again."],
+  ])("says in its own words: %s", (message, words) => {
+    expect(callErrorText(new ConnectError(message, Code.FailedPrecondition), t)).toBe(words);
   });
 });
 
