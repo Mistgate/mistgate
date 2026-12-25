@@ -14,6 +14,7 @@ import (
 
 type restoreState struct {
 	mu             sync.Mutex
+	consume        sync.Mutex // one reader of the helper's result at a time
 	panelData      func(context.Context, RestoreRequest, func() error) error
 	deleteKeptData func(context.Context, string) error
 	helperRunning  func() bool
@@ -41,7 +42,7 @@ func (s *Service) protectRestoreStage(name string) bool {
 }
 
 func (s *Service) initializeRestore() {
-	s.reconstructPendingRestore()
+	s.reconstructPendingRestore(context.Background())
 	s.cleanupExpiredStages(s.now())
 }
 
@@ -55,13 +56,20 @@ func (s *Service) maintainRestore(ctx context.Context) {
 	s.reconcileRestore(ctx)
 }
 
-func (s *Service) reconstructPendingRestore() {
+// reconstructPendingRestore finds a restore that a panel before this one asked for. A dead helper's lock stays until the next
+// helper runs, so a restore whose end was told already is not taken from it again.
+func (s *Service) reconstructPendingRestore(ctx context.Context) {
 	request, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	state, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
-	if requestErr == nil {
+	found := func() {
+		s.restore.mu.Lock()
 		s.restore.pendingRestore = request
-		s.restore.pending.Store(true)
 		s.restore.activeStages[filepath.Join(s.dataDir, request.StageDir)] = true
+		s.restore.mu.Unlock()
+		s.restore.pending.Store(true)
+	}
+	if requestErr == nil {
+		found()
 		return
 	}
 	if stateErr == nil && exists && state.Kind == "restore" && state.RestoreRequest != nil {
@@ -69,9 +77,10 @@ func (s *Service) reconstructPendingRestore() {
 		if request.RequestedUnix == 0 {
 			request.RequestedUnix = state.StartedUnix
 		}
-		s.restore.pendingRestore = request
-		s.restore.pending.Store(true)
-		s.restore.activeStages[filepath.Join(s.dataDir, request.StageDir)] = true
+		if told, err := s.toldRestoreResult(ctx); err != nil || told.covers(request) {
+			return
+		}
+		found()
 		return
 	}
 	if active && stateErr == nil && state.Kind == "restore" {
