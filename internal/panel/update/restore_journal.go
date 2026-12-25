@@ -160,6 +160,55 @@ func removeRestoreStageMarker(dir, markerName string) error {
 
 func renameExchangeUnsupported(err error) bool { return isRenameExchangeUnsupported(err) }
 
+// ErrRestoreNoExchange: this server cannot swap two directories in one step. Two renames would do, but a power loss between
+// them leaves no data directory, and the panel does not start without one.
+var ErrRestoreNoExchange = errors.New("the file system cannot exchange two directories in one step")
+
+// ProbeRestoreExchange tells the panel, before the owner confirms, whether a restore can be done here. The panel may write only
+// inside its data directory. The name is a backup work directory's: backups skip it, and remove what a crash left. Only a sure
+// "no" is an error; the helper asks again beside the data directory.
+func ProbeRestoreExchange(dataDir string) error {
+	dir, err := os.MkdirTemp(dataDir, ".mistgate-backup-probe-")
+	if err != nil {
+		return nil
+	}
+	defer os.RemoveAll(dir)
+	if err := probeExchange(dataDir, dir); errors.Is(err, ErrRestoreNoExchange) {
+		return err
+	}
+	return nil
+}
+
+func restoreProbePath(dataDir string) string { return dataDir + ".restore-probe" }
+
+// probeBesideData is the helper's: it runs before the panel stops, and any failure refuses the restore.
+func probeBesideData(dataDir string) error {
+	dir := restoreProbePath(dataDir)
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	return probeExchange(dataDir, dir)
+}
+
+func probeExchange(dataDir, dir string) error {
+	if isMountPoint(dataDir) { // a mounted directory cannot be renamed at all
+		return ErrRestoreNoExchange
+	}
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if err := errors.Join(os.Mkdir(a, 0o700), os.Mkdir(b, 0o700)); err != nil {
+		return err
+	}
+	err := restoreRenameExchange(a, b)
+	if err != nil && renameExchangeUnsupported(err) {
+		return ErrRestoreNoExchange
+	}
+	return err
+}
+
 func swapRestoreDirectories(j *panelRestoreJournal) error {
 	parent := filepath.Dir(j.DataDir)
 	if err := writeRestoreJournal(*j); err != nil {
@@ -203,33 +252,6 @@ func swapRestoreDirectories(j *panelRestoreJournal) error {
 			return fmt.Errorf("keep previous data directory: %w", err)
 		}
 		if err := syncDirectoryDurable(parent); err != nil {
-			return err
-		}
-	} else if renameExchangeUnsupported(err) {
-		if err := os.Rename(j.DataDir, j.KeptPath); err != nil {
-			return fmt.Errorf("keep previous data directory: %w", err)
-		}
-		if err := syncDirectoryDurable(parent); err != nil {
-			return err
-		}
-		j.Phase = "old-kept"
-		if err := writeRestoreJournal(*j); err != nil {
-			return err
-		}
-		if err := restoreCheckpoint("old-kept"); err != nil {
-			return err
-		}
-		if err := os.Rename(j.StageOutside, j.DataDir); err != nil {
-			return fmt.Errorf("install restored data directory: %w", err)
-		}
-		if err := syncDirectoryDurable(parent); err != nil {
-			return err
-		}
-		j.Phase = "swapped"
-		if err := writeRestoreJournal(*j); err != nil {
-			return err
-		}
-		if err := restoreCheckpoint("swapped"); err != nil {
 			return err
 		}
 	} else {

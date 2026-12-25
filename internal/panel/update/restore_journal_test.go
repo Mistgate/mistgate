@@ -63,7 +63,8 @@ func liveData(dataDir string) string {
 }
 
 // cutRestore runs a restore of "restored" over "before" and stops it at phase. healthFails makes the restored panel unhealthy,
-// which is the way to the rollback phases. noExchange is a filesystem without renameat2 exchange.
+// which is the way to the rollback phases. noExchange is what a helper of an earlier version left on a file system without
+// renameat2 exchange: it swapped the directories with two renames, and "old-kept" is between them.
 func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string {
 	t.Helper()
 	dataDir, _ := helperEnv(t)
@@ -71,22 +72,12 @@ func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string
 	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
 	exchange, hook := restoreRenameExchange, restoreJournalHook
 	t.Cleanup(func() { restoreRenameExchange, restoreJournalHook = exchange, hook })
-	if noExchange {
-		restoreRenameExchange = func(string, string) error {
-			if runtime.GOOS == "linux" {
-				return syscall.EINVAL
-			}
-			return errors.ErrUnsupported
-		}
-	} else if runtime.GOOS != "linux" {
-		// the exchange as one step of the test's own, for the machines without renameat2
-		restoreRenameExchange = func(a, b string) error {
-			tmp := a + ".swap"
-			return errors.Join(os.Rename(a, tmp), os.Rename(b, a), os.Rename(tmp, b))
-		}
+	at := phase
+	if phase == "old-kept" {
+		at = "exchange-intent"
 	}
 	restoreJournalHook = func(p string) error {
-		if p == phase {
+		if p == at {
 			return errors.New("cut here")
 		}
 		return nil
@@ -105,7 +96,86 @@ func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string
 		t.Fatalf("restore was not cut at %s: %v", phase, err)
 	}
 	restoreJournalHook = nil
+	if noExchange {
+		restoreRenameExchange = unsupportedExchange
+		if j, err := readRestoreJournal(dataDir); err != nil {
+			t.Fatal(err)
+		} else if phase == "old-kept" {
+			j.Phase = phase
+			if err := errors.Join(os.Rename(j.DataDir, j.KeptPath), writeRestoreJournal(j)); err != nil {
+				t.Fatal(err)
+			}
+		} else if phase == "swapped" {
+			if err := os.Rename(j.StageOutside, j.KeptPath); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	return dataDir
+}
+
+func unsupportedExchange(string, string) error {
+	if runtime.GOOS == "linux" {
+		return syscall.EINVAL
+	}
+	return errors.ErrUnsupported
+}
+
+// The exchange as one step of the tests' own, for the machines without renameat2.
+func init() {
+	if runtime.GOOS != "linux" {
+		restoreRenameExchange = func(a, b string) error {
+			tmp := a + ".swap"
+			return errors.Join(os.Rename(a, tmp), os.Rename(b, a), os.Rename(tmp, b))
+		}
+	}
+}
+
+// Without an exchange the helper refuses before it stops the panel, and nothing has moved.
+func TestRestoreIsRefusedWithoutExchange(t *testing.T) {
+	dataDir, _ := helperEnv(t)
+	writeData(t, dataDir, "before")
+	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
+	if err := os.MkdirAll(filepath.Join(restoreProbePath(dataDir), "a"), 0o700); err != nil { // of a helper that died
+		t.Fatal(err)
+	}
+	exchange := restoreRenameExchange
+	t.Cleanup(func() { restoreRenameExchange = exchange })
+	restoreRenameExchange = unsupportedExchange
+	var calls [][]string
+	err := applyPanelRestore(dataDir, "mistgate.service", PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload",
+		FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}, systemctlRecorder(&calls, nil))
+	if !errors.Is(err, ErrRestoreNoExchange) || len(calls) != 0 || liveData(dataDir) != "before" {
+		t.Errorf("restore = %v, systemctl %q, live %q; want a refusal that touches nothing", err, calls, liveData(dataDir))
+	}
+	if result, err := ReadPanelRestoreResult(dataDir); err != nil || result.Outcome != "failed" {
+		t.Errorf("result = %+v, %v", result, err)
+	}
+	for _, path := range []string{restoreJournalPath(dataDir), restoreProbePath(dataDir)} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s is there: %v", path, err)
+		}
+	}
+}
+
+func TestProbeRestoreExchange(t *testing.T) {
+	exchange := restoreRenameExchange
+	t.Cleanup(func() { restoreRenameExchange = exchange })
+	dataDir := t.TempDir()
+	if err := ProbeRestoreExchange(dataDir); err != nil {
+		t.Errorf("a server that can: %v", err)
+	}
+	restoreRenameExchange = func(string, string) error { return errors.New("something else") }
+	if err := ProbeRestoreExchange(dataDir); err != nil {
+		t.Errorf("not a sure no: %v", err)
+	}
+	restoreRenameExchange = unsupportedExchange
+	if err := ProbeRestoreExchange(dataDir); !errors.Is(err, ErrRestoreNoExchange) {
+		t.Errorf("a server that cannot: %v", err)
+	}
+	if left, err := os.ReadDir(dataDir); err != nil || len(left) != 0 {
+		t.Errorf("the probe left %v, %v", left, err)
+	}
 }
 
 func recoverRestore(t *testing.T, dataDir string, panelRuns bool) {

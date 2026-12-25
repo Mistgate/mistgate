@@ -95,6 +95,10 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 		writeRestoreConnectError(w, r, connect.CodeAborted, "a panel restore is already running")
 		return
 	}
+	if err := s.checkRestore(); err != nil {
+		writeRestoreConnectErr(w, r, err)
+		return
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/octet-stream" {
 		writeRestoreConnectError(w, r, connect.CodeInvalidArgument, "send the archive as application/octet-stream")
@@ -181,6 +185,14 @@ func (s *Service) endArchiveWork() {
 	s.restore.mu.Lock()
 	s.restore.archiveWork = false
 	s.restore.mu.Unlock()
+}
+
+// checkRestore refuses, before a file is uploaded or a key is asked for, where the helper would refuse too.
+func (s *Service) checkRestore() error {
+	if s.restore.check == nil || s.restore.check() == nil {
+		return nil
+	}
+	return connect.NewError(connect.CodeUnimplemented, errors.New("this server cannot replace the panel's data in one step"))
 }
 
 func safeUploadFileName(value string) string {
@@ -339,6 +351,9 @@ func (s *Service) prepareRestore(ctx context.Context, req *connect.Request[admin
 	}
 	if s.panelOperationRunning() {
 		return nil, connect.NewError(connect.CodeAborted, errors.New("a panel restore is already running"))
+	}
+	if err := s.checkRestore(); err != nil {
+		return nil, err
 	}
 	s.cleanupExpiredStages(s.now())
 	if req == nil || req.Msg == nil {
