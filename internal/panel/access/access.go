@@ -257,6 +257,8 @@ func (s *Service) recompute(ctx context.Context, userIDs []string) (int, bool, e
 	return changed, true, err
 }
 
+// refresh writes the periods and statuses that are due and returns how many statuses it changed. states only say whom to
+// write: the new status comes from the row at the moment of the write.
 func (s *Service) refresh(ctx context.Context, states []store.AccessUserState) (int, error) {
 	now := s.now()
 	a := s.st.Access()
@@ -268,19 +270,20 @@ func (s *Service) refresh(ctx context.Context, states []store.AccessUserState) (
 			used = 0
 		}
 		status := ComputeStatus(u.Disabled, u.ExpiresAt, u.QuotaBytes, used, now)
+		var wrote bool
 		var err error
 		switch {
 		case reset:
-			err = a.ResetUserPeriod(ctx, u.ID, u.PeriodStart, ps, status)
+			wrote, err = a.ResetUserPeriod(ctx, u.ID, u.PeriodStart, ps, now)
 		case status != u.Status:
-			err = a.SetUserStatus(ctx, u.ID, status)
+			wrote, err = a.SetUserStatus(ctx, u.ID, now)
 		default:
 			continue
 		}
 		if err != nil {
 			return changed, err
 		}
-		if status != u.Status {
+		if wrote {
 			changed++
 		}
 	}

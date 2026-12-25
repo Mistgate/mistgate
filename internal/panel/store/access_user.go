@@ -741,11 +741,11 @@ func accExtraGroupStmts(userID string, change AccessGroupChange) []Stmt {
 	return stmts
 }
 
-// UpdateUser writes every admin-editable column of u (matched by ID) and its status, provided the row still holds the
+// UpdateUser writes every admin-editable column of u (matched by ID), provided the row still holds the
 // columns of was, the row u was made from: another admin's switch-off, extension or new period between the read and the write
 // must not be written back with the old value. The usage counters, the last-seen fields, the subscription token and the
-// page password are not written here (the fleet and the page-password calls own them), and status is written but not
-// compared: the minute sweep recomputes it all the time. setNodes also replaces the explicit node list with u.NodeIDs, and
+// page password are not written here (the fleet and the page-password calls own them), nor is the status: it follows from the
+// row as it is after this write, so the caller recomputes it (SetUserStatus). setNodes also replaces the explicit node list with u.NodeIDs, and
 // then the stored list must be the one of was too. The main group is u.GroupID; the extra groups change by change only
 // (u.ExtraGroupIDs is not written; they are deltas on the stored rows), and the group that becomes the main one leaves them
 // in the same batch.
@@ -778,8 +778,9 @@ func (a Access) UpdateUser(ctx context.Context, u, was AccessUser, setNodes bool
 		{"device_speed_limit_bps", "device_speed_limit_bps", int64(u.DeviceSpeedLimitBps), int64(was.DeviceSpeedLimitBps)},
 		{"dns_preset_id", "coalesce(dns_preset_id, '')", accNullStr(u.DNSPresetID), was.DNSPresetID},
 	}
-	set, same := []string{"status = ?"}, []string{"id = ?"}
-	setArgs, sameArgs := []any{u.Status}, []any{u.ID}
+	var set []string
+	var setArgs []any
+	same, sameArgs := []string{"id = ?"}, []any{u.ID}
 	for _, e := range edits {
 		set, setArgs = append(set, e.col+" = ?"), append(setArgs, e.now)
 		same, sameArgs = append(same, e.stored+" = ?"), append(sameArgs, e.was)
@@ -854,18 +855,36 @@ func (a Access) SetUsersNodes(ctx context.Context, userIDs []string, all bool, a
 	return err
 }
 
-// SetUserStatus stores a recomputed status.
-func (a Access) SetUserStatus(ctx context.Context, id, status string) error {
-	_, err := a.s.W.ExecContext(ctx, `UPDATE user SET status = CASE WHEN disabled = 1 THEN 'disabled' ELSE ? END WHERE id = ?`, status, id)
-	return err
+// accStatusStmt sets the status that the stored row gives at now, and touches the row only when that is another status. The
+// write reads the row itself: a status worked out from an earlier read would undo what traffic, a reset or an admin changed
+// meanwhile. The rule is ComputeStatus of the access module.
+func accStatusStmt(id string, now time.Time) Stmt {
+	const status = `CASE WHEN disabled = 1 THEN 'disabled' WHEN expires_at > 0 AND expires_at <= ?2 THEN 'expired'
+		WHEN quota_bytes > 0 AND used_bytes >= quota_bytes THEN 'limited' ELSE 'active' END`
+	return Stmt{Query: `UPDATE user SET status = ` + status + ` WHERE id = ?1 AND status <> ` + status, Args: []any{id, unix(now)}}
 }
 
-// ResetUserPeriod starts a new quota period only if it is still the period the caller read. Usage added after a
-// concurrent reset is left intact.
-func (a Access) ResetUserPeriod(ctx context.Context, id string, oldPeriodStart, periodStart time.Time, status string) error {
-	_, err := a.s.W.ExecContext(ctx, `UPDATE user SET period_start = ?, used_bytes = 0, status = ? WHERE id = ? AND period_start = ?`,
-		unix(periodStart), status, id, unix(oldPeriodStart))
-	return err
+// SetUserStatus brings the stored status in line with the row and says whether this write changed it: the one that changed
+// it tells the nodes.
+func (a Access) SetUserStatus(ctx context.Context, id string, now time.Time) (bool, error) {
+	res, err := a.s.batch(ctx, accStatusStmt(id, now))
+	if err != nil {
+		return false, err
+	}
+	return res[0].RowsAffected > 0, nil
+}
+
+// ResetUserPeriod starts a new quota period only if it is still the period the caller read, and then does what SetUserStatus
+// does. Usage added after a concurrent reset is left intact.
+func (a Access) ResetUserPeriod(ctx context.Context, id string, oldPeriodStart, periodStart, now time.Time) (bool, error) {
+	res, err := a.s.batch(ctx,
+		Stmt{Query: `UPDATE user SET period_start = ?, used_bytes = 0 WHERE id = ? AND period_start = ?`,
+			Args: []any{unix(periodStart), id, unix(oldPeriodStart)}},
+		accStatusStmt(id, now))
+	if err != nil {
+		return false, err
+	}
+	return res[1].RowsAffected > 0, nil
 }
 
 // ResetUserTraffic clears current usage and stores a recomputed status without changing period_start.

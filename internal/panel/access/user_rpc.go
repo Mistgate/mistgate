@@ -790,6 +790,11 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 		takeBackKeys()
 		return nil, s.internal("update user", err)
 	}
+	// The status comes from the row as it is now: traffic or a reset may have landed since the read above. The edit is saved, so
+	// a failure here does not fail the call; the sweep does it within a minute anyway.
+	if err := s.Recompute(context.WithoutCancel(ctx), []string{u.ID}); err != nil {
+		s.log.Error("access: recompute after an edit", "code", "edit_recompute_failed", "err", err)
+	}
 	if pageAction != "" {
 		if _, err := a.SetPagePassword(ctx, u.ID, pageAction); errors.Is(err, store.ErrNotFound) {
 			return nil, notFound("user")
@@ -809,7 +814,7 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 		}
 	}
 	// No other credentials are issued here: a device gets the ones its apps allow when it fetches the subscription.
-	if u.Status != old.Status || groupsChanged || u.AppHapp != old.AppHapp || u.AppAmnezia != old.AppAmnezia || u.AppTelegram != old.AppTelegram || u.AppTrustTunnel != old.AppTrustTunnel || u.AppMistgateOff != old.AppMistgateOff ||
+	if groupsChanged || u.AppHapp != old.AppHapp || u.AppAmnezia != old.AppAmnezia || u.AppTelegram != old.AppTelegram || u.AppTrustTunnel != old.AppTrustTunnel || u.AppMistgateOff != old.AppMistgateOff ||
 		u.AllNodes != old.AllNodes || !slices.Equal(u.NodeIDs, old.NodeIDs) || u.SpeedLimitBps != old.SpeedLimitBps ||
 		u.DeviceSpeedLimitBps != old.DeviceSpeedLimitBps || !u.ExpiresAt.Equal(old.ExpiresAt) {
 		s.notify.StateChanged()
