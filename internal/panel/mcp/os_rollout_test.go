@@ -428,3 +428,32 @@ func TestOsRolloutPauseResumeToolsNeedApprovalAndKeepOptions(t *testing.T) {
 		t.Fatalf("skip_failed resume request %+v", e.w.osResumeReq)
 	}
 }
+
+// A resume that waits for the other kind of update says so and keeps the owner's approval.
+func TestARefusedResumeCanRetryTheSameApproval(t *testing.T) {
+	for _, tc := range []struct{ tool, id, refusal, code string }{
+		{"rollout_resume", "rol_1", "an OS update of a node is running; wait for it to finish", "rollout_active"},
+		{"os_rollout_resume", "osr_1", "os_blocked: reason=agent_rollout", "agent_rollout"},
+		{"os_rollout_resume", "osr_1", "os_blocked: reason=panel_busy", "panel_busy"},
+	} {
+		t.Run(tc.tool+" "+tc.code, func(t *testing.T) {
+			e := newTestEnv(t)
+			_, secret := e.token(ProfileAdmin)
+			s := e.session(secret)
+			e.setOsRollout(&adminv1.OsRollout{Id: "osr_1", Status: adminv1.OsRolloutStatus_OS_ROLLOUT_STATUS_PAUSED})
+			e.w.mu.Lock()
+			e.w.rolloutStat = adminv1.RolloutStatus_ROLLOUT_STATUS_PAUSED
+			e.w.resumeErr = connect.NewError(connect.CodeFailedPrecondition, errors.New(tc.refusal))
+			e.w.mu.Unlock()
+			p := planOf(t, s, tc.tool, map[string]any{"rollout_id": tc.id})
+			e.plans.decide(p.PlanID, true)
+			if got := applyError(t, s, tc.tool, p.ConfirmToken); !strings.Contains(got, "busy ("+tc.code+")") {
+				t.Fatalf("refusal = %q", got)
+			}
+			e.w.mu.Lock()
+			e.w.resumeErr = nil
+			e.w.mu.Unlock()
+			applyOf(t, s, tc.tool, p.ConfirmToken)
+		})
+	}
+}

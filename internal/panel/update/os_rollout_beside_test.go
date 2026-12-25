@@ -29,6 +29,8 @@ func (e *env) wantOthersHeld(node string) {
 	_, err := e.s.start(e.ctx, []string{node}, 0)
 	wantRefusal(e.t, "an agent rollout beside an OS job", err, osRunningRefusal)
 	wantRefusal(e.t, "a panel update beside an OS job", e.s.beginPanelUpdate(e.ctx), osRunningRefusal+" before updating the panel")
+	e.s.cfg.NodeBundleSource = &countingBundleSource{}
+	defer func() { e.s.cfg.NodeBundleSource = nil }()
 	if why := e.s.bundleSyncBlock(e.ctx); why != syncBlockOsRollout {
 		e.t.Fatalf("the bundle sync beside an OS job: %q", why)
 	}
