@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -409,7 +410,7 @@ func TestTakingARestoreRequestDropsAnEarlierResult(t *testing.T) {
 
 // A backup made by an earlier version can hold a request. The panel never ran on the restored data, so the cut restore is undone.
 func TestARequestFromTheBackupDoesNotFinishTheRestore(t *testing.T) {
-	names := append([]string{PanelRestoreMarkerPrefix + strings.Repeat("c", 32)}, panelHelperFiles...)
+	names := append([]string{PanelRestoreMarkerPrefix + strings.Repeat("c", 32), ".panel-restore-result-123"}, panelHelperFiles...)
 	for _, name := range names {
 		for _, phase := range []string{"swapped", "kept"} { // at "health" the helper has written a result of its own
 			t.Run(name+", "+phase, func(t *testing.T) {
@@ -423,5 +424,29 @@ func TestARequestFromTheBackupDoesNotFinishTheRestore(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Every file this package writes in the data directory under a temporary name is known as the helper's.
+func TestTemporaryNamesAreKnownAsTheHelpers(t *testing.T) {
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, source := range sources {
+		text, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`"(\.panel-[a-z-]+)\*"`).FindAllSubmatch(text, -1) {
+			found++
+			if name := string(m[1]) + "123"; !IsPanelHelperFile(name) {
+				t.Errorf("%s: %s would be backed up", source, name)
+			}
+		}
+	}
+	if found < 6 {
+		t.Errorf("only %d temporary names found", found)
 	}
 }

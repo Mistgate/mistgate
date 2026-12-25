@@ -19,11 +19,16 @@ const (
 	PanelKeptDeleteResultFileName = "panel-kept-delete.result"
 )
 
-var panelHelperFiles = []string{panelUpdateRequestName, panelRestoreRequestName, panelKeptDeleteRequestName, PanelRestoreResultFileName, PanelKeptDeleteResultFileName}
+var panelHelperFiles = []string{panelUpdateRequestName, panelRestoreRequestName, panelKeptDeleteRequestName, PanelRestoreResultFileName, PanelKeptDeleteResultFileName,
+	"panel-update.new"}
+
+// The marker, and the temporary files of the others: a helper cut while it writes one leaves a file of root's.
+var panelHelperPrefixes = []string{PanelRestoreMarkerPrefix, ".panel-update-", ".panel-restore-", ".panel-kept-delete-"}
 
 // IsPanelHelperFile says whether a path inside a data directory is one of those files.
 func IsPanelHelperFile(name string) bool {
-	return slices.Contains(panelHelperFiles, name) || !strings.Contains(name, "/") && strings.HasPrefix(name, PanelRestoreMarkerPrefix)
+	return slices.Contains(panelHelperFiles, name) ||
+		!strings.Contains(name, "/") && slices.ContainsFunc(panelHelperPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
 // RemovePanelHelperFiles takes them out of restored data: a backup made by an earlier version can hold them.

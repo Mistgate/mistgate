@@ -328,7 +328,8 @@ func TestTheEndOfAnEarlierRestoreLeavesTheWaitingOne(t *testing.T) {
 }
 
 var helperFiles = []string{"panel-update.request", "panel-restore.request", "panel-kept-delete.request", "panel-restore.result",
-	"panel-kept-delete.result", update.PanelRestoreMarkerPrefix + strings.Repeat("a", 32)}
+	"panel-kept-delete.result", "panel-update.new", ".panel-update-1", ".panel-update-request-1", ".panel-restore-request-1",
+	".panel-restore-result-1", ".panel-kept-delete-request-1", ".panel-kept-delete-result-1", update.PanelRestoreMarkerPrefix + strings.Repeat("a", 32)}
 
 // What the helper and the panel tell each other is about this server's running operation, and the marker the panel cannot even read.
 func TestBackupSkipsTheHelperFiles(t *testing.T) {
@@ -482,5 +483,36 @@ func TestAnEndThatCannotBeToldStopsTheNextRestore(t *testing.T) {
 	}
 	if _, err := update.ReadPanelRestoreResult(s.dataDir); err != nil {
 		t.Errorf("the untold end is gone: %v", err)
+	}
+}
+
+// A request that was told stays when its removal failed. While another restore is being accepted, the pass does not touch the file:
+// by then it can be the new one.
+func TestAToldRequestIsNotRemovedWhileAnotherIsAccepted(t *testing.T) {
+	ctx := context.Background()
+	s, first := deadHelper(t, false)
+	s.maintainRestore(ctx)
+	if err := os.Remove(filepath.Clean(s.dataDir) + ".mistgate-operation.lock"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dataDir, "panel-restore.request"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock() // as ConfirmRestore does
+	s.reconstructPendingRestore(ctx)
+	if _, err := update.ReadPanelRestoreRequest(s.dataDir); err != nil {
+		t.Errorf("the request was removed under the other restore: %v", err)
+	}
+	s.mu.Unlock()
+	s.reconstructPendingRestore(ctx)
+	if _, err := update.ReadPanelRestoreRequest(s.dataDir); !os.IsNotExist(err) {
+		t.Errorf("the told request stayed: %v", err)
+	}
+	if s.restore.pending.Load() {
+		t.Error("the told restore is waited for")
 	}
 }
