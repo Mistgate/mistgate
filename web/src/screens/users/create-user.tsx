@@ -29,7 +29,7 @@ import { useTx, type Tx } from "./t";
 import { InfoTip, ResetSelect, resetCode } from "./ui";
 import { MistgateAppRow } from "./mistgate-app";
 import { linkTargetOf, sendSize, SendWindow, SubscriptionAddressNotice } from "./link-modal";
-import { secretGc } from "./sub-link";
+import { newLink, secretGc } from "./sub-link";
 
 export type Created = { user: User; url: string; password: string };
 
@@ -68,7 +68,7 @@ export function CreateUserModal({ open, onOpenChange, onCreated, startName, star
       shot="create-user"
     >
       {done ? (
-        <SendWindow open={open} target={linkTargetOf(done.user, reachOf(done.user, groupList.data ?? []))} known={{ url: done.url, password: done.password }} created={{ facts: factsOf(done.user, t), onAgain: again }} />
+        <SendWindow open={open} target={linkTargetOf(done.user, reachOf(done.user, groupList.data ?? []))} known={newLink(done.url, done.password)} created={{ facts: factsOf(done.user, t), onAgain: again }} />
       ) : (
         <CreateForm
           key={round}

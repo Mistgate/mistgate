@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
+	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
 
 // The page password of a person through the API: UpdateUser's page_password_action changes, removes and restores it; the password
@@ -92,6 +94,44 @@ func TestPagePasswordChangeRemoveRestoreThroughTheAPI(t *testing.T) {
 	rot = must(e.s.GetSubscriptionLink(e.ctx, req(&adminv1.GetSubscriptionLinkRequest{UserId: u.Id, Rotate: true}))).Msg
 	if rot.PagePassword != "" || !must(e.s.GetUser(e.ctx, req(&adminv1.GetUserRequest{UserId: u.Id}))).Msg.User.PageOpen {
 		t.Errorf("a new link of a person with no password: %q", rot.PagePassword)
+	}
+}
+
+// The state says why there is no password, and always agrees with it: read, or answered with a new link. The switch of the
+// instance comes first, whatever the person's own state is.
+func TestPagePasswordStateSaysWhyThereIsNone(t *testing.T) {
+	e := newEnv(t)
+	e.node("nod_1", "de1", "de1.example.com", "active")
+	g := e.group("g", e.profile("hy", "").Id)
+	u := e.user("alice", g, nil).User
+	const (
+		set     = adminv1.PagePasswordState_PAGE_PASSWORD_STATE_SET
+		removed = adminv1.PagePasswordState_PAGE_PASSWORD_STATE_REMOVED
+		off     = adminv1.PagePasswordState_PAGE_PASSWORD_STATE_OFF
+	)
+	for _, c := range []struct {
+		asks   bool
+		action adminv1.PagePasswordAction
+		want   adminv1.PagePasswordState
+	}{
+		{true, adminv1.PagePasswordAction_PAGE_PASSWORD_ACTION_CHANGE, set},
+		{true, adminv1.PagePasswordAction_PAGE_PASSWORD_ACTION_REMOVE, removed},
+		{false, adminv1.PagePasswordAction_PAGE_PASSWORD_ACTION_REMOVE, off},
+		{false, adminv1.PagePasswordAction_PAGE_PASSWORD_ACTION_RESTORE, off},
+		{true, adminv1.PagePasswordAction_PAGE_PASSWORD_ACTION_RESTORE, set},
+	} {
+		s := subsettings.Defaults()
+		s.UserPage.RequirePagePassword = proto.Bool(c.asks)
+		if _, err := subsettings.NewCache(e.st, nil).Update(e.ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		must(e.s.UpdateUser(e.ctx, pageAction(u.Id, c.action)))
+		for _, rotate := range []bool{false, true} {
+			got := must(e.s.GetSubscriptionLink(e.ctx, req(&adminv1.GetSubscriptionLinkRequest{UserId: u.Id, Rotate: rotate}))).Msg
+			if got.PagePasswordState != c.want || (got.PagePassword != "") != (c.want == set) {
+				t.Errorf("asks=%v %v rotate=%v: %v with password %q, want %v", c.asks, c.action, rotate, got.PagePasswordState, got.PagePassword, c.want)
+			}
+		}
 	}
 }
 
