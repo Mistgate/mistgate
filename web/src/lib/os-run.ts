@@ -6,7 +6,6 @@ import { OsRolloutMode, OsRolloutStatus, OsStepState, type OsRebootPolicy } from
 import { useT, type T } from "@/i18n";
 import { en, type MessageKey } from "@/i18n/en";
 import { updates } from "./api";
-import { errorText } from "./errors";
 import { minutesText } from "./format";
 import { kernelBlock, kernelWhyKey, parseKernelBlock } from "./os-kernels";
 import { osUpdatesQuery, type OsRow, type OsRun, type OsStepRow } from "./os-updates";
