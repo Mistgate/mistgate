@@ -144,6 +144,16 @@ describe("the words of a refusal", () => {
     expect(ru[key]).toBe(russian);
   });
 
+  it.each([
+    ["up.e.tooManyNodes", "You can update up to 20 nodes at a time."],
+    ["up.e.noPanelRelease", "There are no releases on the selected channel yet."],
+    ["up.e.panelCurrent", "There is nothing to update: the panel is up to date."],
+    ["up.e.panelUnsigned", "The release is not signed with this panel’s release key: it cannot be installed."],
+    ["up.e.panelExpired", "The release’s signature has expired: it cannot be installed until it is signed again."],
+  ] as const)("the owner approved in English: %s", (key, english) => {
+    expect(en[key]).toBe(english);
+  });
+
   it("keeps the paths the server names when its helper cannot update this panel", () => {
     const msg = "panel self-update requires a supported systemd update path: mistgate-panel-update.service updates only /usr/local/bin/mistgate";
     expect(say(msg, Code.FailedPrecondition)).toBe(msg);

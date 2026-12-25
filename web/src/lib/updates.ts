@@ -341,11 +341,12 @@ export function lastUpdateView(t: T, lu: LastUpdate | undefined): { head: string
   }
 }
 
+const unsigned = "the selected release has no panel manifest signed with this panel's release key"; // may go on with ": why"
+
 /**
  * What the panel answers when it refuses, word for word (internal/panel/update, and fleet for a node that cannot be reached).
  * update-refusals.test.ts reads the server's source: a refusal without words here, and words for a text the server no longer sends, fail it.
  */
-const unsigned = "the selected release has no panel manifest signed with this panel's release key"; // may go on with ": why"
 export const refusals: Record<string, MessageKey> = {
   "no trusted bundle": "up.e.noBundle",
   "no release key in this build": "up.e.noKey",
