@@ -189,7 +189,7 @@ func TestAnOsResumeAndAnAgentStartAtOnce(t *testing.T) {
 }
 
 // The resume of an OS update waits for the step of a stopped agent rollout, so that step must end by itself too: with its node
-// gone or retired, and after a panel restart. Otherwise the two rollouts would hold each other.
+// silent, gone or retired, and after a panel restart. Otherwise the two rollouts would hold each other.
 func TestAStoppedAgentStepAlwaysEndsAndFreesTheOsUpdate(t *testing.T) {
 	stops := map[string]func(e *env) error{
 		"paused":    func(e *env) error { _, err := e.s.pauseByOwner(e.ctx, ""); return err },
@@ -197,7 +197,7 @@ func TestAStoppedAgentStepAlwaysEndsAndFreesTheOsUpdate(t *testing.T) {
 	}
 	for stopName, stop := range stops {
 		for _, state := range []string{store.StepSent, store.StepGating} {
-			for _, after := range []string{"the node is gone", "the panel restarts", "the node is retired"} {
+			for _, after := range []string{"the node stays and says nothing", "the node is gone", "the panel restarts", "the node is retired"} {
 				t.Run(stopName+", "+state+", "+after, func(t *testing.T) {
 					e := newEnv(t)
 					e.defaultBundle()
@@ -216,7 +216,9 @@ func TestAStoppedAgentStepAlwaysEndsAndFreesTheOsUpdate(t *testing.T) {
 					if err := stop(e); err != nil {
 						t.Fatal(err)
 					}
-					e.drop(other)
+					if after != "the node stays and says nothing" {
+						e.drop(other)
+					}
 					switch after {
 					case "the panel restarts":
 						e.restart()
@@ -224,13 +226,12 @@ func TestAStoppedAgentStepAlwaysEndsAndFreesTheOsUpdate(t *testing.T) {
 					case "the node is retired":
 						e.exec(`UPDATE node SET state = 'retired' WHERE id = ?`, other)
 					}
-					if _, err := e.s.resumeOs(e.ctx, "", false); err == nil {
-						t.Fatal("the OS update resumed with an agent update on a node")
-					}
+					_, err := e.s.resumeOs(e.ctx, "", false)
+					wantRefusal(t, "the resume with an agent update on a node", err, "os_blocked: reason="+blockAgentRollout)
 					e.clk.Advance(e.s.cfg.AnswerWait + e.s.cfg.ReconnectWait + e.s.cfg.GateWait)
 					e.tick()
 					if x := e.step(other); !x.Decided() {
-						t.Fatalf("the step of a lost node is still %s", x.State)
+						t.Fatalf("the step is still %s", x.State)
 					}
 					if _, err := e.s.resumeOs(e.ctx, "", false); err != nil {
 						t.Fatalf("the OS update is still held: %v", err)
