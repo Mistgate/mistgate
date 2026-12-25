@@ -256,7 +256,7 @@ func PanelHelperRequestPending(dataDir string, now time.Time) bool {
 	}
 	for _, name := range []string{panelUpdateRequestName, panelRestoreRequestName, panelKeptDeleteRequestName} {
 		info, err := os.Lstat(filepath.Join(dataDir, name))
-		if err == nil && info.Mode().IsRegular() && (now.IsZero() || now.Sub(info.ModTime()) < panelOperationStaleAfter) {
+		if err == nil && info.Mode().IsRegular() && (now.IsZero() || now.Sub(info.ModTime()).Abs() < panelOperationStaleAfter) {
 			return true
 		}
 	}

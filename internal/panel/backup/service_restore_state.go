@@ -14,6 +14,7 @@ import (
 
 type restoreState struct {
 	mu             sync.Mutex
+	consume        sync.Mutex // one reader of the helper's result at a time
 	panelData      func(context.Context, RestoreRequest, func() error) error
 	check          func() error
 	deleteKeptData func(context.Context, string) error
@@ -61,23 +62,32 @@ func (s *Service) maintainRestore(ctx context.Context) {
 func (s *Service) reconstructPendingRestore(ctx context.Context) {
 	request, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	state, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
-	if requestErr == nil {
+	found := func() {
+		s.restore.mu.Lock()
 		s.restore.pendingRestore = request
-		s.restore.pending.Store(true)
 		s.restore.activeStages[filepath.Join(s.dataDir, request.StageDir)] = true
-		return
+		s.restore.mu.Unlock()
+		s.restore.pending.Store(true)
+	}
+	if requestErr == nil {
+		if told, err := s.toldRestoreResult(ctx); err != nil {
+			return
+		} else if told.Attempts != nil && told.covers(request) { // its removal failed, or did not reach the disk
+			_ = update.RemovePanelRestoreRequest(s.dataDir)
+		} else {
+			found()
+			return
+		}
 	}
 	if stateErr == nil && exists && state.Kind == "restore" && state.RestoreRequest != nil {
 		request = *state.RestoreRequest
 		if request.RequestedUnix == 0 {
 			request.RequestedUnix = state.StartedUnix
 		}
-		if told, err := s.toldRestoreResult(ctx); err != nil || told.CompletedUnix >= request.RequestedUnix {
+		if told, err := s.toldRestoreResult(ctx); err != nil || told.covers(request) {
 			return
 		}
-		s.restore.pendingRestore = request
-		s.restore.pending.Store(true)
-		s.restore.activeStages[filepath.Join(s.dataDir, request.StageDir)] = true
+		found()
 		return
 	}
 	if active && stateErr == nil && state.Kind == "restore" {

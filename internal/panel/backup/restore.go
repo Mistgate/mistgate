@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -820,46 +821,126 @@ func (r rpc) GetRestoreResult(ctx context.Context, _ *connect.Request[adminv1.Ge
 		FileName: result.FileName, MadeByVersion: result.MadeByVersion, CompletedUnix: result.CompletedUnix}), nil
 }
 
+// toldRestore is the last end of a restore the owner was told, and which attempts were told at all.
+type toldRestore struct {
+	update.PanelRestoreResult
+	Attempts []toldAttempt `json:"attempts"` // the newest last; nil: told by a panel of an earlier version
+}
+
+// toldAttempt is a restore by the name of its stage, which no other has. The request's time is what the helper dates the end of
+// an interrupted restore by.
+type toldAttempt struct {
+	StageDir      string `json:"stage_dir"`
+	FileName      string `json:"file_name"`
+	RequestedUnix int64  `json:"requested_unix"`
+	Outcome       string `json:"outcome"`
+}
+
+// A dead helper's lock stays through restores whose helper never started, so more than the last attempt is remembered.
+const maxToldAttempts = 16
+
+// attempt finds the told attempt whose end the next helper run wrote once more when it closed the interrupted restore. The times
+// are compared for being the same, never for being later: the clock may have been wrong.
+func (t toldRestore) attempt(result update.PanelRestoreResult) int {
+	return slices.IndexFunc(t.Attempts, func(a toldAttempt) bool {
+		return a.FileName == result.FileName && a.RequestedUnix == result.CompletedUnix
+	})
+}
+
+func (t toldRestore) covers(request update.PanelRestoreRequest) bool {
+	if t.Attempts == nil {
+		return t.FileName == request.FileName && t.CompletedUnix >= request.RequestedUnix
+	}
+	return slices.ContainsFunc(t.Attempts, func(a toldAttempt) bool { return a.StageDir == request.StageDir })
+}
+
+// consumeRestoreResult tells the owner what the helper wrote.
 func (s *Service) consumeRestoreResult(ctx context.Context) {
+	s.restore.consume.Lock() // the page and the maintenance pass both come here
+	defer s.restore.consume.Unlock()
 	result, err := update.ReadPanelRestoreResult(s.dataDir)
 	if err != nil {
 		return
 	}
-	told, err := s.toldRestoreResult(ctx)
+	attempt := s.pendingAttempt()
+	if request, err := update.ReadPanelRestoreRequest(s.dataDir); err == nil && request.StageDir == attempt.StageDir {
+		attempt = update.PanelRestoreRequest{} // it still waits for the helper: the result is of an earlier one
+	} else if attempt.FileName != result.FileName {
+		attempt = update.PanelRestoreRequest{}
+	}
+	ended, err := s.tellRestoreEnd(ctx, result, attempt)
 	if err != nil {
 		return
 	}
-	// The next helper run closes an interrupted restore and writes its end once more. Unless it corrects what was said about
-	// that same restore, the owner knows it already.
-	if told.CompletedUnix < result.CompletedUnix || (told.FileName == result.FileName && told.Outcome != result.Outcome) {
-		action := "backup.restore_failed"
-		if result.Outcome == "restored" {
-			action = "backup.restored"
-		}
-		params := map[string]any{"source": result.Source, "file_name": result.FileName, "made_by_version": result.MadeByVersion}
-		if err := s.auditEvent(ctx, action, params); err != nil {
-			return
-		}
-		encoded, err := json.Marshal(result)
-		if err != nil {
-			return
-		}
-		if err := s.st.SetSettings(ctx, map[string]string{restoreResultKey: string(encoded)}); err != nil {
-			return
-		}
-	}
 	_ = os.Remove(filepath.Join(s.dataDir, update.PanelRestoreResultFileName))
-	s.restore.mu.Lock()
-	if s.restore.pendingRestore.StageDir != "" {
-		delete(s.restore.activeStages, filepath.Join(s.dataDir, s.restore.pendingRestore.StageDir))
+	s.closePendingAttempt(ended)
+}
+
+// tellRestoreEnd writes the end of a restore to the log and for the page, unless it was told already, and returns the stage it
+// ended. attempt has no name when it is not known whose end this is. The caller holds s.restore.consume.
+func (s *Service) tellRestoreEnd(ctx context.Context, result update.PanelRestoreResult, attempt update.PanelRestoreRequest) (ended string, err error) {
+	ctx = context.WithoutCancel(ctx) // the owner may leave the page between the log and the setting
+	told, err := s.toldRestoreResult(ctx)
+	if err != nil {
+		return "", err
 	}
+	ended = attempt.StageDir
+	if i := told.attempt(result); i >= 0 {
+		ended = told.Attempts[i].StageDir
+		if told.Attempts[i].Outcome != "failed" || result.Outcome != "restored" {
+			return ended, nil
+		}
+		told.Attempts[i].Outcome = result.Outcome // what was said is corrected, never to a failure
+		if i == len(told.Attempts)-1 {
+			told.PanelRestoreResult = result
+		}
+	} else if attempt.StageDir == "" && told.PanelRestoreResult == result || // read twice: the file could not be removed
+		told.Attempts == nil && told.FileName == result.FileName && told.Outcome == result.Outcome && told.CompletedUnix >= result.CompletedUnix {
+		return ended, nil
+	} else {
+		told.PanelRestoreResult = result
+		if told.Attempts == nil {
+			told.Attempts = []toldAttempt{}
+		}
+		if attempt.StageDir != "" {
+			told.Attempts = append(told.Attempts, toldAttempt{attempt.StageDir, attempt.FileName, attempt.RequestedUnix, result.Outcome})
+			told.Attempts = told.Attempts[max(0, len(told.Attempts)-maxToldAttempts):]
+		}
+	}
+	action := "backup.restore_failed"
+	if result.Outcome == "restored" {
+		action = "backup.restored"
+	}
+	encoded, err := json.Marshal(told)
+	if err != nil {
+		return "", err
+	}
+	if err := s.auditEvent(ctx, action, map[string]any{"source": result.Source, "file_name": result.FileName, "made_by_version": result.MadeByVersion}); err != nil {
+		return "", err
+	}
+	return ended, s.st.SetSettings(ctx, map[string]string{restoreResultKey: string(encoded)})
+}
+
+func (s *Service) pendingAttempt() update.PanelRestoreRequest {
+	s.restore.mu.Lock()
+	defer s.restore.mu.Unlock()
+	return s.restore.pendingRestore
+}
+
+// closePendingAttempt ends the wait for that stage's restore. Another one that waits goes on.
+func (s *Service) closePendingAttempt(stageDir string) {
+	s.restore.mu.Lock()
+	defer s.restore.mu.Unlock()
+	if s.restore.pendingRestore.StageDir != stageDir && s.restore.pendingRestore.StageDir != "" {
+		return
+	}
+	delete(s.restore.activeStages, filepath.Join(s.dataDir, stageDir))
 	s.restore.pendingRestore = update.PanelRestoreRequest{}
-	s.restore.mu.Unlock()
 	s.restore.pending.Store(false)
 }
 
-// toldRestoreResult is the last end of a restore this data's panel told the owner, zero when there was none.
-func (s *Service) toldRestoreResult(ctx context.Context) (told update.PanelRestoreResult, err error) {
+// toldRestoreResult is zero when this data's panel told no end of a restore.
+func (s *Service) toldRestoreResult(ctx context.Context) (told toldRestore, err error) {
 	encoded, err := s.st.Setting(ctx, restoreResultKey)
 	if errors.Is(err, store.ErrNotFound) {
 		return told, nil
@@ -868,7 +949,7 @@ func (s *Service) toldRestoreResult(ctx context.Context) (told update.PanelResto
 		return told, err
 	}
 	if json.Unmarshal([]byte(encoded), &told) != nil {
-		return update.PanelRestoreResult{}, nil // unreadable: as if nothing was told
+		return toldRestore{}, nil // unreadable: as if nothing was told
 	}
 	return told, nil
 }
@@ -877,49 +958,26 @@ func (s *Service) toldRestoreResult(ctx context.Context) (told update.PanelResto
 // The restore failed, unless the panel runs on the restored data. This also prevents an accepted request whose systemd unit
 // never started from locking backups.
 func (s *Service) reconcilePendingRestore(ctx context.Context) {
-	s.restore.mu.Lock()
-	request := s.restore.pendingRestore
-	s.restore.mu.Unlock()
-	if request.StageDir == "" {
+	if s.pendingAttempt().StageDir == "" {
 		s.reconstructPendingRestore(ctx)
-		s.restore.mu.Lock()
-		request = s.restore.pendingRestore
-		s.restore.mu.Unlock()
 	}
+	s.restore.consume.Lock()
+	defer s.restore.consume.Unlock()
+	request := s.pendingAttempt()
 	if request.StageDir == "" || !s.restore.pending.Load() {
 		return
 	}
 	if _, err := update.ReadPanelRestoreResult(s.dataDir); err == nil {
-		s.consumeRestoreResult(ctx)
-		return
+		return // the next pass tells it
 	}
-	state, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
+	_, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
 	if stateErr != nil || active {
 		return
 	}
-	requestedAt := time.Time{}
-	if request.RequestedUnix > 0 {
-		requestedAt = time.Unix(request.RequestedUnix, 0)
-	}
-	if state.Kind == "restore" && state.RestoreRequest != nil {
-		request = *state.RestoreRequest
-		if request.RequestedUnix == 0 {
-			request.RequestedUnix = state.StartedUnix
-		}
-		requestedAt = time.Unix(request.RequestedUnix, 0)
-	}
-	requestOnDisk, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
-	if requestErr == nil {
-		request = requestOnDisk
-		requestedAt = time.Unix(request.RequestedUnix, 0)
-	} else if requestedAt.IsZero() {
-		if info, err := os.Lstat(filepath.Join(s.dataDir, "panel-restore.request")); err == nil && info.Mode().IsRegular() {
-			requestedAt = info.ModTime()
-		}
-	}
-	if !requestedAt.IsZero() && s.now().Sub(requestedAt) < restoreHelperStartGrace {
+	if s.now().Sub(time.Unix(request.RequestedUnix, 0)).Abs() < restoreHelperStartGrace { // Abs: the clock may have been ahead
 		return
 	}
+	_, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	if s.restore.helperRunning != nil && s.restore.helperRunning() && requestErr != nil && !exists {
 		return
 	}
@@ -930,17 +988,17 @@ func (s *Service) reconcilePendingRestore(ctx context.Context) {
 	if update.PanelRunsOnRestore(s.dataDir, request.StageDir) {
 		result.Outcome = "restored"
 	}
-	if err := update.RemovePanelRestoreRequest(s.dataDir); err != nil {
-		s.log.Warn("remove stale panel restore request", "code", "restore_request_cleanup_failed")
-	}
-	if err := update.WritePanelRestoreResult(s.dataDir, result); err != nil {
+	if _, err := s.tellRestoreEnd(ctx, result, request); err != nil { // the request stays until its end is told
 		s.log.Error("record panel restore helper failure", "code", "restore_result_write_failed")
 		return
+	}
+	if err := update.RemovePanelRestoreRequest(s.dataDir); err != nil {
+		s.log.Warn("remove stale panel restore request", "code", "restore_request_cleanup_failed")
 	}
 	if stagePath, ok := restoreStagePath(s.dataDir, request.StageDir); ok {
 		_ = os.RemoveAll(stagePath)
 	}
-	s.consumeRestoreResult(ctx)
+	s.closePendingAttempt(request.StageDir)
 }
 
 func restoreStagePath(dataDir, name string) (string, bool) {

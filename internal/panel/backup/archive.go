@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/mistgate/mistgate/internal/panel/update"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
@@ -229,7 +230,8 @@ func preparePayload(ctx context.Context, dataDir, snapshotDB string, masterKey [
 
 func skipDataFile(name string) bool {
 	name = filepath.ToSlash(name)
-	if name == databaseName || name == masterKeyName {
+	// the marker is root's: a panel that runs as its own user cannot read it, and every backup failed until the next helper run
+	if name == databaseName || name == masterKeyName || strings.HasPrefix(name, update.PanelRestoreMarkerPrefix) {
 		return true
 	}
 	return strings.HasPrefix(name, databaseName+"-") || name == databaseName+"-journal"
