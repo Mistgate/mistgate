@@ -481,8 +481,28 @@ func TestD1RecordedUpdateStepMethods(t *testing.T) {
 	if ok, err := st.SetStepAnswer(ctx, "nod_alice", "req_d1", `{"ok":false}`); err != nil || ok {
 		t.Fatalf("SetStepAnswer(duplicate) = %v, %v", ok, err)
 	}
-	if ok, err := st.SetRolloutStatus(ctx, ro.ID, []string{RolloutPaused}, RolloutCancelled, "", nil, now.Add(time.Minute)); err != nil || !ok {
+	if ok, err := st.CancelRollout(ctx, ro.ID, "cancelled", "cancel_wait", now.Add(time.Minute)); err != nil || !ok {
 		t.Fatalf("cancel rollout = %v, %v", ok, err)
+	}
+	waiting, err := st.Rollout(ctx, ro.ID)
+	if err != nil || waiting.Status != RolloutPaused || waiting.PauseKey != "cancel_wait" || !waiting.FinishedAt.IsZero() {
+		t.Fatalf("cancelled with a step on the node = %+v, %v", waiting, err)
+	}
+	if ok, err := st.FinishRollout(ctx, waiting, RolloutCancelled, now.Add(time.Minute)); err != nil || ok {
+		t.Fatalf("finish with a step on the node = %v, %v", ok, err)
+	}
+	if loaded, err = st.RolloutSteps(ctx, ro.ID); err != nil {
+		t.Fatal(err)
+	}
+	loaded[0].State = StepFailed
+	if err := st.SaveStep(ctx, &loaded[0]); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.FinishRollout(ctx, waiting, RolloutCancelled, now.Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("finish = %v, %v", ok, err)
+	}
+	if ok, err := st.CancelRollout(ctx, ro.ID, "cancelled", "cancel_wait", now.Add(time.Hour)); err != nil || ok {
+		t.Fatalf("cancel an ended rollout = %v, %v", ok, err)
 	}
 	if _, _, err := st.DownloadStep(ctx, "nod_alice"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("DownloadStep(inactive rollout) = %v, want ErrNotFound", err)

@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -218,8 +219,17 @@ func TestEdgeNodeAddedInThePassThatEndsTheRollout(t *testing.T) {
 // A manual rollback that the node refuses puts the step back in the queue, also when the owner cancelled while it was asked.
 func TestAStepQueuedAgainAfterTheCancelIsCancelled(t *testing.T) {
 	e, node, _ := edgeInFlight(t)
-	e.exec(`UPDATE update_step SET state = 'pending'`)
-	e.setRollout(store.RolloutPaused, pauseCancelWait)
+	e.exec(`UPDATE update_step SET state = 'pending', request_id = ''`)
+	e.fl.onRollback = func(string) (*agentv1.CommandResult, error) {
+		if ro, err := e.s.cancel(e.ctx, ""); err != nil || ro.PauseKey != pauseCancelWait {
+			t.Errorf("cancel = %s %s, %v", ro.Status, ro.PauseKey, err)
+		}
+		return &agentv1.CommandResult{Error: "no_previous"}, nil
+	}
+	if _, err := e.s.rollbackNode(e.ctx, node); err == nil {
+		t.Fatal("the node refused, and the rollback answered with success")
+	}
+	e.wantStep(node, store.StepPending, "")
 	edgeTick(e)
 	e.wantStep(node, store.StepSkipped, errCancelled)
 	e.wantRollout(store.RolloutCancelled, "")
