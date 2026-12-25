@@ -1,7 +1,6 @@
 package update
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -58,6 +57,9 @@ type orderWorld struct {
 	ro        map[string]store.RolloutRow // the rollouts as last seen
 	order     []string                    // the rollout ids, oldest first
 	resumed   map[string]bool             // the owner resumed the rollout after its canary went wrong
+	rolled    map[string]int              // rollout/node -> rollbacks sent by the running panel
+	committed map[string]time.Time        // when the node last kept its new build
+	paused    bool                        // the owner paused in the middle of this pass
 	cancelled map[string]bool             // the owner cancelled it and was not refused
 	late      bool                        // the answer just given was to a command of an older rollout
 	broken    []string
@@ -163,7 +165,8 @@ func (b *orderBase) fresh() *env {
 }
 
 func newOrderWorld(b *orderBase) *orderWorld {
-	w := &orderWorld{env: b.fresh(), sent: map[string]int{}, was: map[string]store.StepRow{}, ro: map[string]store.RolloutRow{}, resumed: map[string]bool{}, cancelled: map[string]bool{}}
+	w := &orderWorld{env: b.fresh(), sent: map[string]int{}, was: map[string]store.StepRow{}, ro: map[string]store.RolloutRow{}, resumed: map[string]bool{}, cancelled: map[string]bool{},
+		rolled: map[string]int{}, committed: map[string]time.Time{}}
 	w.nodes = []string{w.addNode("de1", nodeOpts{}), w.addNode("nl1", nodeOpts{online: 1})}
 	command := func(rollback bool) func(string) (*agentv1.CommandResult, error) {
 		return func(node string) (*agentv1.CommandResult, error) {
@@ -205,8 +208,11 @@ func (w *orderWorld) active() (store.RolloutRow, bool) {
 }
 
 func (w *orderWorld) cancel(s *Service) {
-	if ro, err := s.cancel(w.ctx, ""); err == nil {
+	ro, ok := w.active()
+	if _, err := s.cancel(w.ctx, ""); err == nil {
 		w.cancelled[ro.ID] = true
+	} else if ok {
+		w.bad("the owner may not cancel: %v", err)
 	}
 }
 
@@ -222,6 +228,13 @@ func (w *orderWorld) answer(node string, r orderReply) {
 	ro, ok := w.active()
 	w.late = ok && c.rollout != ro.ID
 	c.reply <- r
+}
+
+// healthy: the node serves its people on the build it runs and keeps it.
+func (w *orderWorld) healthy(node string) {
+	w.hl.set(node, 1, 1, 0)
+	w.commit(node)
+	w.committed[node] = w.clk.Now()
 }
 
 func (w *orderWorld) updated(node string) bool { return w.sent[node] > 0 }
@@ -292,7 +305,8 @@ func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 		{name: "owner pauses", can: running(store.RolloutRunning), do: func(w *orderWorld) { _, _ = w.s.pauseByOwner(w.ctx, "") }},
 		{name: "owner resumes", can: running(store.RolloutPaused), do: func(w *orderWorld) {
 			ro, _ := w.active()
-			if _, err := w.s.resume(w.ctx, ""); err == nil {
+			first := w.was[ro.ID+"/"+w.nodes[0]].State
+			if _, err := w.s.resume(w.ctx, ""); err == nil && (first == store.StepFailed || first == store.StepRolledBack) {
 				w.resumed[ro.ID] = true
 			}
 		}},
@@ -300,10 +314,14 @@ func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 		{name: "owner starts another", can: func(*orderWorld) bool { return true }, do: func(w *orderWorld) { _, _ = w.s.start(w.ctx, w.nodes, 0) }},
 		{name: "panel restarts", can: running(""), do: func(w *orderWorld) {
 			w.dead, w.calls = append(w.dead, w.calls...), nil
+			clear(w.rolled) // it does not know of a rollback the old one sent
 			w.restart()
 		}},
 		{name: "owner pauses in the middle of a pass", mid: true, can: running(store.RolloutRunning), do: func(w *orderWorld) {
-			w.midPass(func(s *Service) { _, _ = s.pauseByOwner(w.ctx, "") })
+			w.midPass(func(s *Service) {
+				_, err := s.pauseByOwner(w.ctx, "")
+				w.paused = err == nil
+			})
 		}},
 		{name: "owner cancels in the middle of a pass", mid: true, can: running(""), do: func(w *orderWorld) {
 			w.midPass(w.cancel)
@@ -320,6 +338,9 @@ func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 			orderEvent[*orderWorld]{name: "the answer of " + name + " is lost", can: waits, do: func(w *orderWorld) {
 				w.answer(node, orderReply{err: connect.NewError(connect.CodeUnavailable, errors.New("stream closed"))})
 			}},
+			orderEvent[*orderWorld]{name: name + " does not answer in time", can: waits, do: func(w *orderWorld) {
+				w.answer(node, orderReply{err: connect.NewError(connect.CodeDeadlineExceeded, errors.New("no answer"))})
+			}},
 			orderEvent[*orderWorld]{name: name + " is back with the new build", can: func(w *orderWorld) bool { return w.updated(node) && (w.built(node) < newBuilt || !w.online(node)) },
 				do: func(w *orderWorld) { w.upgrade(node) }},
 			orderEvent[*orderWorld]{name: name + " is back with the old build", can: func(w *orderWorld) bool { return w.updated(node) && (w.built(node) == newBuilt || !w.online(node)) },
@@ -328,7 +349,7 @@ func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 					w.hello(node, "0.1.0-old", oldBuilt, []string{"doctor/1", agentcap.Update, agentcap.UpdateGuard}, lu.JSON())
 				}},
 			orderEvent[*orderWorld]{name: name + " is gone", can: func(w *orderWorld) bool { return w.online(node) }, do: func(w *orderWorld) { w.drop(node) }},
-			orderEvent[*orderWorld]{name: name + " is healthy", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.hl.set(node, 1, 1, 0); w.commit(node) }},
+			orderEvent[*orderWorld]{name: name + " is healthy", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.healthy(node) }},
 			orderEvent[*orderWorld]{name: name + " fails its checks", can: func(w *orderWorld) bool { return w.updated(node) }, do: func(w *orderWorld) { w.hl.set(node, 1, 0, 1) }},
 		)
 	}
@@ -338,14 +359,13 @@ func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 // play does one event and looks at the rules.
 func (w *orderWorld) play(ev orderEvent[*orderWorld]) {
 	before, wasActive := w.active()
-	sent := len(w.fl.sent()) + len(w.fl.rolledBack())
 	ev.do(w)
 	synctest.Wait()
-	w.check(ev, before, wasActive, sent)
+	w.check(ev, before, wasActive)
 	synctest.Wait()
 }
 
-func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, wasActive bool, sentBefore int) {
+func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, wasActive bool) {
 	ids := w.ids("update_rollout")
 	live := 0
 	now := map[string]store.StepRow{}
@@ -375,8 +395,17 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 			ro.PauseKey != pauseCancelWait && old.PauseKey != pauseOwner {
 			w.bad("the pause %s was replaced by %s", old.PauseKey, ro.PauseKey)
 		}
+		if seen && !w.cancelled[id] {
+			if why := pauseBroken(ev.name, old.Status, old.PauseKey, ro.Status, ro.PauseKey); why != "" {
+				w.bad("%s", why)
+			}
+		}
 		if w.cancelled[id] && ro.Status != store.RolloutCancelled && (ro.Status != store.RolloutPaused || ro.PauseKey != pauseCancelWait) {
 			w.bad("the owner cancelled, and the rollout is %s %s", ro.Status, ro.PauseKey)
+		}
+		if key := ro.PauseKey; ro.Status == store.RolloutPaused && key != pauseOwner && key != pauseCancelWait &&
+			!slices.ContainsFunc(steps, func(x store.StepRow) bool { return x.State == store.StepFailed || x.State == store.StepRolledBack }) {
+			w.bad("paused for %s and no step failed", key)
 		}
 		for _, x := range steps {
 			key := id + "/" + x.NodeID
@@ -393,11 +422,8 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 	if live > 1 {
 		w.bad("%d rollouts are active", live)
 	}
-	if ev.mid && wasActive { // what the owner did in the middle of the pass stays
-		got := w.ro[before.ID]
-		if strings.Contains(ev.name, "pauses") && got.Status == store.RolloutPaused && got.PauseKey != pauseOwner {
-			w.bad("the owner's pause was replaced by %s", got.PauseKey)
-		}
+	if got := w.ro[before.ID]; w.paused && (got.Status != store.RolloutPaused || got.PauseKey != pauseOwner) { // it was made in this pass, and stays
+		w.bad("the owner's pause was replaced by %s %s", got.Status, got.PauseKey)
 	}
 	// the commands sent by this event
 	for i, c := range w.calls {
@@ -414,6 +440,9 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 		if c.rollback {
 			if o := w.was[key]; o.State != store.StepSent && o.State != store.StepGating {
 				w.bad("%s was told to roll back out of step %q", c.node, o.State)
+			}
+			if w.rolled[key]++; w.rolled[key] > 1 {
+				w.bad("%s was told to roll back twice", c.node)
 			}
 			continue
 		}
@@ -435,10 +464,21 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 			}
 		}
 	}
-	if got := len(w.fl.sent()) + len(w.fl.rolledBack()); got != sentBefore && !slices.ContainsFunc(w.calls, func(c *orderCall) bool { return c.rollout != "" }) {
-		w.bad("a command was sent and is not waited for")
+	w.was, w.late, w.paused = now, false, false
+}
+
+// pauseBroken: only the owner pauses for the owner and lets a paused rollout go on, and a pause nobody cancelled is not ended by
+// itself. It is the rule of both rollouts.
+func pauseBroken(event, oldStatus, oldKey, status, key string) string {
+	switch {
+	case oldStatus == store.RolloutPaused && status == store.RolloutRunning && !strings.Contains(event, "resumes"):
+		return "the paused rollout went on without the owner"
+	case oldStatus == store.RolloutPaused && status != store.RolloutPaused && status != store.RolloutRunning:
+		return "the paused rollout ended without the owner as " + status
+	case key == pauseOwner && oldKey != pauseOwner && !strings.Contains(event, "pauses"):
+		return "paused for the owner, who did not pause"
 	}
-	w.was, w.late = now, false
+	return ""
 }
 
 // settle lets the nodes answer and the time pass, and wants an end or a pause with a reason.
@@ -450,8 +490,7 @@ func (w *orderWorld) settle() {
 		for _, node := range w.nodes {
 			for w.call(node) >= 0 {
 				rollback := w.calls[w.call(node)].rollback
-				w.answer(node, orderReply{res: okResult()})
-				synctest.Wait()
+				w.play(orderEvent[*orderWorld]{name: "the node answers", do: func(w *orderWorld) { w.answer(node, orderReply{res: okResult()}) }})
 				if rollback {
 					w.hello(node, "0.1.0-old", oldBuilt, []string{"doctor/1", agentcap.Update, agentcap.UpdateGuard}, "")
 				} else {
@@ -459,8 +498,7 @@ func (w *orderWorld) settle() {
 				}
 			}
 			if w.updated(node) && w.online(node) {
-				w.hl.set(node, 1, 1, 0)
-				w.commit(node)
+				w.healthy(node)
 			}
 		}
 		w.play(orderEvent[*orderWorld]{name: "pass", do: func(w *orderWorld) { w.s.tick(w.ctx) }})
@@ -495,7 +533,7 @@ func (w *orderWorld) state() string {
 	}
 	for _, id := range w.order {
 		ro := w.ro[id]
-		fmt.Fprintf(&b, "%s %s %v|", ro.Status, ro.PauseKey, w.resumed[id])
+		fmt.Fprintf(&b, "%s %s %v %v|", ro.Status, ro.PauseKey, w.resumed[id], w.cancelled[id])
 		if !ro.Active() {
 			for _, n := range w.nodes {
 				fmt.Fprintf(&b, "%d ", w.sent[id+"/"+n])
@@ -504,7 +542,7 @@ func (w *orderWorld) state() string {
 		}
 		for _, n := range w.nodes {
 			x := w.was[id+"/"+n]
-			fmt.Fprintf(&b, "%s %s sent %s acked %s back %s ×%d|", x.State, x.ErrorKey, ago(x.SentAt), ago(x.AckedAt), ago(x.ReconnectedAt), w.sent[id+"/"+n])
+			fmt.Fprintf(&b, "%s %s sent %s acked %s back %s ×%d rolled %d|", x.State, x.ErrorKey, ago(x.SentAt), ago(x.AckedAt), ago(x.ReconnectedAt), w.sent[id+"/"+n], w.rolled[id+"/"+n])
 		}
 	}
 	for _, n := range w.nodes {
@@ -514,23 +552,13 @@ func (w *orderWorld) state() string {
 		}
 		lu, ok := row.LastUpdate()
 		fmt.Fprintf(&b, "\n%s %v %d last %v %s %s checks %d/%d/%d", n, w.online(n), row.AgentBuilt, ok, lu.Outcome, ago(time.Unix(lu.AtUnix, 0)), w.hl.probeable[n], w.hl.ok[n], w.hl.failed[n])
-		if w.updated(n) {
-			committed, _ := w.st.NodeEventSince(w.ctx, n, "update_committed", w.was[cmp.Or(w.last(), "")+"/"+n].SentAt, newBuilt)
-			fmt.Fprintf(&b, " committed %v", committed)
-		}
+		fmt.Fprintf(&b, " committed %s", ago(w.committed[n]))
 		fmt.Fprintf(&b, " inflight %v orphan %v failing %s", w.s.inflight[n], w.s.orphans[n], ago(w.s.failing[n]))
 	}
 	for _, c := range w.calls {
 		fmt.Fprintf(&b, "\nwaits %s %v of rollout %d", c.node, c.rollback, slices.Index(w.order, c.rollout))
 	}
 	return b.String()
-}
-
-func (w *orderWorld) last() string {
-	if len(w.order) == 0 {
-		return ""
-	}
-	return w.order[len(w.order)-1]
 }
 
 func TestAgentRolloutInEveryOrder(t *testing.T) {

@@ -32,22 +32,27 @@ type osOrderWorld struct {
 	dead      []*osOrderCall
 	newCalls  int                        // calls the rules have not looked at yet
 	job       map[string]*agentv1.OsJob  // the last job each node got, as its snapshot shows it
+	shown     map[string]string          // the id of the job in the node's last snapshot
+	view      map[string]string          // and how far it was there
 	boots     map[string]int             // reboots of the node
+	rebooted  map[string]bool            // the node rebooted in its last job
 	jobs      map[string]map[string]int  // rollout/node -> job id -> times sent
-	mayAgain  map[string]bool            // the step may go out under a new job id: refused for now, or resumed by the owner
+	mayAgain  map[string]bool            // the step may go out under a new job id: it went back to the queue
 	was       map[string]store.OsStepRow // rollout/node -> the step as last seen
 	ro        map[string]store.OsRolloutRow
 	order     []string
-	resumed   map[string]bool
 	cancelled map[string]bool
 	late      bool // the answer just given was to a job the step no longer names
 	broken    []string
 }
 
 func newOsOrderWorld(b *orderBase) *osOrderWorld {
-	w := &osOrderWorld{env: b.fresh(), job: map[string]*agentv1.OsJob{}, boots: map[string]int{}, jobs: map[string]map[string]int{}, mayAgain: map[string]bool{},
-		was: map[string]store.OsStepRow{}, ro: map[string]store.OsRolloutRow{}, resumed: map[string]bool{}, cancelled: map[string]bool{}}
+	w := &osOrderWorld{env: b.fresh(), job: map[string]*agentv1.OsJob{}, boots: map[string]int{}, shown: map[string]string{}, view: map[string]string{}, rebooted: map[string]bool{}, jobs: map[string]map[string]int{}, mayAgain: map[string]bool{},
+		was: map[string]store.OsStepRow{}, ro: map[string]store.OsRolloutRow{}, cancelled: map[string]bool{}}
 	w.nodes = []string{w.osNode("de1"), w.osNode("nl1")}
+	for _, node := range w.nodes {
+		w.show(node)
+	}
 	w.fl.onOs = func(node string, req OsJobRequest) (*agentv1.CommandResult, error) {
 		c := &osOrderCall{node: node, job: req.JobID, reply: make(chan orderReply, 1)}
 		w.fl.mu.Lock()
@@ -113,11 +118,26 @@ func (w *osOrderWorld) running(node string) bool {
 	return w.job[node] != nil && w.job[node].State == osupdate.StateRunning
 }
 
+func (w *osOrderWorld) bootHash(node string) string { return fmt.Sprintf("%016x", w.boots[node]+1) }
+
+// refuses: the node did not start the job of this call.
+func (w *osOrderWorld) refuses(node, code string) {
+	c := w.calls[w.call(node)]
+	if w.job[node].GetJobId() == c.job {
+		w.job[node] = nil
+	}
+	w.answer(node, osupdate.AnswerUnsupported, code, nil)
+}
+
 // show stores the node's snapshot with its job, on the boot it is on.
 func (w *osOrderWorld) show(node string) {
 	w.osStatus(node, func(s *agentv1.OsStatus) {
-		s.Job, s.BootIdHash = w.job[node], fmt.Sprintf("%016x", w.boots[node]+1)
+		s.Job, s.BootIdHash = w.job[node], w.bootHash(node)
 	})
+	w.shown[node], w.view[node] = w.job[node].GetJobId(), ""
+	if j := w.job[node]; j != nil {
+		w.view[node] = strings.Join([]string{j.State, j.Phase, j.Code, j.Reboot}, " ")
+	}
 }
 
 func (w *osOrderWorld) reboot(node string) {
@@ -125,12 +145,13 @@ func (w *osOrderWorld) reboot(node string) {
 	w.job[node].Phase, w.job[node].KernelTo = osupdate.PhaseRebooting, kernelNew
 	w.show(node)
 	w.osEvent(node, "os_reboot_started", map[string]string{"job_id": id, "kernel_from": kernelOld, "kernel_to": kernelNew})
-	w.drop(node)
+	w.osDown(node)
 }
 
 func (w *osOrderWorld) back(node string) {
 	if j := w.job[node]; j != nil && j.Phase == osupdate.PhaseRebooting {
 		w.boots[node]++
+		w.rebooted[node] = true
 		j.Phase = "settling"
 		w.osBoot(node, w.clk.Now(), kernelNew)
 	} else {
@@ -144,7 +165,7 @@ func (w *osOrderWorld) back(node string) {
 func (w *osOrderWorld) end(node, state string) {
 	j := w.job[node]
 	reboot := osupdate.RebootNotRequired
-	if w.boots[node] > 0 {
+	if w.rebooted[node] {
 		reboot = osupdate.RebootDone
 	}
 	j.State, j.Phase, j.Reboot, j.Upgraded = state, "", reboot, 2
@@ -162,16 +183,7 @@ func osOrderEvents(nodes ...string) []orderEvent[*osOrderWorld] {
 	}
 	resume := func(skipFailed bool) func(*osOrderWorld) {
 		return func(w *osOrderWorld) {
-			ro, _ := w.active()
-			if _, err := w.s.resumeOs(w.ctx, "", skipFailed); err != nil {
-				return
-			}
-			w.resumed[ro.ID] = true
-			for _, n := range w.nodes {
-				if x := w.was[ro.ID+"/"+n]; x.State == store.OsStepFailed && !skipFailed {
-					w.mayAgain[ro.ID+"/"+n] = true
-				}
-			}
+			_, _ = w.s.resumeOs(w.ctx, "", skipFailed)
 		}
 	}
 	evs := []orderEvent[*osOrderWorld]{
@@ -182,9 +194,12 @@ func osOrderEvents(nodes ...string) []orderEvent[*osOrderWorld] {
 		{name: "owner resumes", can: active(store.RolloutPaused), do: resume(false)},
 		{name: "owner skips the failed one and resumes", can: active(store.RolloutPaused), do: resume(true)},
 		{name: "owner cancels", can: active(""), do: func(w *osOrderWorld) {
-			if ro, err := w.s.cancelOs(w.ctx, ""); err == nil {
-				w.cancelled[ro.ID] = true
+			ro, _ := w.active()
+			if _, err := w.s.cancelOs(w.ctx, ""); err != nil {
+				w.bad("the owner may not cancel: %v", err)
+				return
 			}
+			w.cancelled[ro.ID] = true
 		}},
 		{name: "owner starts another", can: func(*osOrderWorld) bool { return true }, do: func(w *osOrderWorld) {
 			_, _ = w.s.startOs(w.ctx, w.nodes, store.OsModeSecurity, store.OsRebootIfRequired)
@@ -198,23 +213,18 @@ func osOrderEvents(nodes ...string) []orderEvent[*osOrderWorld] {
 	for _, node := range nodes {
 		name := strings.TrimPrefix(node, "nod_")
 		waits := func(w *osOrderWorld) bool { return w.call(node) >= 0 }
+		// a node that showed the job, or ended it, does not then refuse it
+		mayRefuse := func(w *osOrderWorld) bool { return waits(w) && w.calls[w.call(node)].job != w.shown[node] }
 		runs := func(w *osOrderWorld) bool { return w.running(node) && w.online(node) }
 		evs = append(evs,
 			orderEvent[*osOrderWorld]{name: name + " accepts", can: waits, do: func(w *osOrderWorld) { w.answer(node, osupdate.AnswerStarted, "", nil) }},
-			orderEvent[*osOrderWorld]{name: name + " refuses", can: waits, do: func(w *osOrderWorld) {
-				w.answer(node, osupdate.AnswerUnsupported, osupdate.CodeDiskFull, nil)
-			}},
-			orderEvent[*osOrderWorld]{name: name + " is busy now", can: waits, do: func(w *osOrderWorld) {
-				if ro, ok := w.active(); ok {
-					w.mayAgain[ro.ID+"/"+node] = true
-				}
-				w.answer(node, osupdate.AnswerUnsupported, osupdate.CodeBusy, nil)
-			}},
+			orderEvent[*osOrderWorld]{name: name + " refuses", can: mayRefuse, do: func(w *osOrderWorld) { w.refuses(node, osupdate.CodeDiskFull) }},
+			orderEvent[*osOrderWorld]{name: name + " is busy now", can: mayRefuse, do: func(w *osOrderWorld) { w.refuses(node, osupdate.CodeBusy) }},
 			orderEvent[*osOrderWorld]{name: "the answer of " + name + " is lost", can: waits, do: func(w *osOrderWorld) {
 				w.answer(node, "", "", connect.NewError(connect.CodeUnavailable, errors.New("stream closed")))
 			}},
 			orderEvent[*osOrderWorld]{name: name + " reboots", can: func(w *osOrderWorld) bool { return runs(w) && w.job[node].Phase == "installing" }, do: func(w *osOrderWorld) { w.reboot(node) }},
-			orderEvent[*osOrderWorld]{name: name + " is gone", can: isOnline(node, true), do: func(w *osOrderWorld) { w.drop(node) }},
+			orderEvent[*osOrderWorld]{name: name + " is gone", can: isOnline(node, true), do: func(w *osOrderWorld) { w.osDown(node) }},
 			orderEvent[*osOrderWorld]{name: name + " is back", can: isOnline(node, false), do: func(w *osOrderWorld) { w.back(node) }},
 			orderEvent[*osOrderWorld]{name: name + " ends its job", can: runs, do: func(w *osOrderWorld) { w.end(node, osupdate.StateDone) }},
 			orderEvent[*osOrderWorld]{name: name + " fails its job", can: runs, do: func(w *osOrderWorld) { w.end(node, osupdate.StateFailed) }},
@@ -266,6 +276,15 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 			ro.PauseKey != pauseCancelWait && old.PauseKey != pauseOwner {
 			w.bad("the pause %s was replaced by %s", old.PauseKey, ro.PauseKey)
 		}
+		if seen && !w.cancelled[id] {
+			if why := pauseBroken(ev.name, old.Status, old.PauseKey, ro.Status, ro.PauseKey); why != "" {
+				w.bad("%s", why)
+			}
+		}
+		if key := ro.PauseKey; ro.Status == store.RolloutPaused && key != pauseOwner && key != pauseCancelWait &&
+			!slices.ContainsFunc(steps, func(x store.OsStepRow) bool { return x.State == store.OsStepFailed }) {
+			w.bad("paused for %s and no step failed", key)
+		}
 		if w.cancelled[id] && ro.Status != store.RolloutCancelled && (ro.Status != store.RolloutPaused || ro.PauseKey != pauseCancelWait) {
 			w.bad("the owner cancelled, and the rollout is %s %s", ro.Status, ro.PauseKey)
 		}
@@ -276,6 +295,9 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 				w.bad("the owner cancelled, and %s is queued", x.NodeName)
 			}
 			o, ok := w.was[key]
+			if ok && x.State == store.OsStepPending && o.State != store.OsStepPending {
+				w.mayAgain[key] = true
+			}
 			retried := strings.Contains(ev.name, "resumes") && o.State == store.OsStepFailed
 			if w.late && (x.State != o.State || !x.AckedAt.Equal(o.AckedAt)) {
 				w.bad("an answer about an older job moved the step of %s from %s to %s", x.NodeName, o.State, x.State)
@@ -319,13 +341,13 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 			switch {
 			case !first.Decided():
 				w.bad("%s got a job before the first node was decided", c.node)
-			case first.State == store.OsStepFailed && !w.resumed[ro.ID]:
+			case first.State == store.OsStepFailed: // a resume queues it again or skips it
 				w.bad("%s got a job after the first node failed", c.node)
 			}
 		}
-		if !again {
+		if !again || w.job[c.node] == nil {
 			w.job[c.node] = running(c.job, "installing") // the node works on it whether or not its answer arrives
-			w.boots[c.node] = 0
+			w.rebooted[c.node] = false
 		}
 	}
 	w.newCalls = 0
@@ -339,8 +361,7 @@ func (w *osOrderWorld) settle() {
 		}
 		for _, node := range w.nodes {
 			for w.call(node) >= 0 {
-				w.answer(node, osupdate.AnswerStarted, "", nil)
-				synctest.Wait()
+				w.play(orderEvent[*osOrderWorld]{name: "the node answers", do: func(w *osOrderWorld) { w.answer(node, osupdate.AnswerStarted, "", nil) }})
 			}
 			if !w.online(node) {
 				w.back(node)
@@ -382,15 +403,16 @@ func (w *osOrderWorld) state() string {
 	current := ""
 	for _, id := range w.order {
 		ro := w.ro[id]
-		fmt.Fprintf(&b, "%s %s %v|", ro.Status, ro.PauseKey, w.resumed[id])
+		fmt.Fprintf(&b, "%s %s %v|", ro.Status, ro.PauseKey, w.cancelled[id])
 		if !ro.Active() {
 			continue
 		}
 		current = id
 		for _, n := range w.nodes {
 			x := w.was[id+"/"+n]
-			fmt.Fprintf(&b, "%s %s %s ×%d sent %s acked %s phase %s reboot %s back %s retried %s after %s since %s again %v|", x.State, x.ErrorKey, x.Phase, x.Sends, ago(x.SentAt),
-				ago(x.AckedAt), ago(x.PhaseAt), ago(x.RebootAt), ago(x.BackAt), x.Params[osRetryCount], x.Params[osRetryAfter], x.Params[osRetrySince], w.mayAgain[id+"/"+n])
+			fmt.Fprintf(&b, "%s %s %s ×%d sent %s acked %s phase %s reboot %s back %s retried %s after %s since %s again %v job ×%d same boot %v|", x.State, x.ErrorKey, x.Phase, x.Sends, ago(x.SentAt),
+				ago(x.AckedAt), ago(x.PhaseAt), ago(x.RebootAt), ago(x.BackAt), x.Params[osRetryCount], x.Params[osRetryAfter], x.Params[osRetrySince], w.mayAgain[id+"/"+n],
+				w.jobs[id+"/"+n][x.JobID], x.Params["boot_hash"] == w.bootHash(n))
 		}
 	}
 	for _, n := range w.nodes {
@@ -399,10 +421,11 @@ func (w *osOrderWorld) state() string {
 			w.t.Fatal(err)
 		}
 		j := w.job[n]
-		fmt.Fprintf(&b, "\n%s %v booted %s checks %d/%d inflight %v failing %s", n, w.online(n), ago(row.BootAt), w.hl.ok[n], w.hl.failed[n], w.s.osInflight[n], ago(w.s.failing[n]))
+		fmt.Fprintf(&b, "\n%s %v gone %s booted %s checks %d/%d inflight %v failing %s", n, w.online(n), ago(row.LastDisconnectedAt), ago(row.BootAt), w.hl.ok[n], w.hl.failed[n], w.s.osInflight[n], ago(w.s.failing[n]))
 		if j != nil {
-			fmt.Fprintf(&b, " job %s %s %s current %v boots %d", j.State, j.Phase, j.Code, j.JobId == w.was[current+"/"+n].JobID, w.boots[n])
+			fmt.Fprintf(&b, " job %s %s %s current %v rebooted %v", j.State, j.Phase, j.Code, j.JobId == w.was[current+"/"+n].JobID, w.rebooted[n])
 		}
+		fmt.Fprintf(&b, " shown %v %s", w.shown[n] != "" && w.shown[n] == w.was[current+"/"+n].JobID, w.view[n])
 	}
 	for _, c := range w.calls {
 		fmt.Fprintf(&b, "\nwaits %s current %v", c.node, c.job == w.was[current+"/"+c.node].JobID)
