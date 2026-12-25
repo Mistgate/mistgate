@@ -5,6 +5,8 @@ package fleet
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,6 +15,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,7 +43,8 @@ import (
 // the clock played by the test. It tries every order of accessOrderDepth events after each start and looks at the rules after
 // every event: what the database says of the person and what the nodes let in are both what the events add up to.
 // An event can also land inside another one, between what that one read and the first thing it writes; such a pair counts as
-// two events. A state seen before is not expanded again. MISTGATE_ORDER_DEPTH goes deeper than the usual run.
+// two events. A state seen before is not expanded again. MISTGATE_ORDER_DEPTH goes deeper than the usual run; the job
+// `race` goes one event deep, for the panel is one goroutine here.
 
 func accessOrderDepth(t *testing.T) int {
 	v := os.Getenv("MISTGATE_ORDER_DEPTH")
@@ -96,6 +100,82 @@ func orderMust[T any](t *testing.T) func(T, error) T {
 	}
 }
 
+// keptStatements opens connections to the database that keep the statements they prepared twice: the orders ask the same few queries thousands of
+// times, and SQLite took half of the search to parse them.
+type keptStatements struct {
+	driver driver.Driver
+	dsn    string
+}
+
+func (k *keptStatements) Driver() driver.Driver { return k.driver }
+
+func (k *keptStatements) Connect(context.Context) (driver.Conn, error) {
+	c, err := k.driver.Open(k.dsn)
+	if err != nil {
+		return nil, err
+	}
+	return &keptConn{c.(sqliteConn), map[string]*keptStmt{}}, nil
+}
+
+// sqliteConn leaves out the queries without a statement, so database/sql prepares each one.
+type sqliteConn interface {
+	driver.Conn
+	driver.ConnPrepareContext
+	driver.ConnBeginTx
+	driver.SessionResetter
+	driver.Validator
+}
+
+type keptConn struct {
+	sqliteConn
+	kept map[string]*keptStmt // nil: asked once so far
+}
+
+type sqliteStmt interface {
+	driver.Stmt
+	driver.StmtExecContext
+	driver.StmtQueryContext
+}
+
+type keptStmt struct {
+	sqliteStmt
+	used bool
+}
+
+func (s *keptStmt) Close() error { s.used = false; return nil }
+
+func (c *keptConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	s, again := c.kept[query]
+	if s != nil && !s.used {
+		s.used = true
+		return s, nil
+	}
+	p, err := c.sqliteConn.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if !again { // a text with the time written into it never comes back
+		c.kept[query] = nil
+		return p, nil
+	}
+	if s != nil { // the kept one is being read
+		return p, nil
+	}
+	s = &keptStmt{p.(sqliteStmt), true}
+	c.kept[query] = s
+	return s, nil
+}
+
+func (c *keptConn) Close() error {
+	var errs []error
+	for _, s := range c.kept {
+		if s != nil {
+			errs = append(errs, s.sqliteStmt.Close())
+		}
+	}
+	return errors.Join(append(errs, c.sqliteConn.Close())...)
+}
+
 func newAccessBase(t *testing.T) *accessBase {
 	path := storetest.Path(t)
 	b := &accessBase{t: t}
@@ -103,7 +183,19 @@ func newAccessBase(t *testing.T) *accessBase {
 		*st = orderMust[*store.Store](t)(store.OpenExisting(t.Context(), path))
 		s := *st
 		t.Cleanup(func() { s.Close() })
-		orderMust[any](t)(s.W.ExecContext(t.Context(), `PRAGMA synchronous = OFF`)) // nothing here outlives the test
+		for _, db := range []**sql.DB{&s.W, &s.R} {
+			// synchronous(OFF): nothing here outlives the test.
+			dsn := "file:" + filepath.ToSlash(path) + "?_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)&_pragma=foreign_keys(1)"
+			if db == &s.R {
+				dsn += "&_pragma=query_only(1)"
+			}
+			kept := sql.OpenDB(&keptStatements{(*db).Driver(), dsn})
+			conns := (*db).Stats().MaxOpenConnections
+			kept.SetMaxOpenConns(conns)
+			kept.SetMaxIdleConns(conns)
+			orderMust[any](t)(nil, (*db).Close())
+			*db = kept
+		}
 	}
 	b.v = orderMust[*vault.Vault](t)(vault.New(make([]byte, vault.KeySize)))
 	b.reg = orderMust[*protocols.Registry](t)(protocols.NewRegistry(
@@ -254,6 +346,7 @@ type accessWorld struct {
 	truth    accessTruth
 	inside   bool // an event lands in another one now
 	broken   []string
+	starting bool   // the events of the start are being played
 	replays  bool   // a shorter order checked this place already
 	excused  bool   // this event may leave more devices in use than places
 	afterCut func() // set while a call is to be cut: runs the event that lands in it
@@ -840,6 +933,7 @@ func accessEvents() []accessEvent {
 		{"phone X uses traffic", carried(phoneX), func(w *accessWorld) { w.traffic(phoneX) }, false, true},
 		{"phone Y uses traffic", carried(phoneY), func(w *accessWorld) { w.traffic(phoneY) }, false, true},
 		{"an hour passes", always, func(w *accessWorld) { w.pass(time.Hour) }, false, false},
+		{"two days pass", func(w *accessWorld) bool { return w.starting }, func(w *accessWorld) { w.pass(48 * time.Hour) }, false, false},
 		{"40 days pass", always, func(w *accessWorld) { w.pass(40 * 24 * time.Hour) }, true, false},
 		{"node de1 loses the link", func(w *accessWorld) bool { return w.nodes[0].s != nil }, func(w *accessWorld) { w.unlink(w.nodes[0]) }, false, false},
 		{"node de1 links again", func(w *accessWorld) bool { return w.nodes[0].s == nil }, func(w *accessWorld) { w.link(w.nodes[0]) }, false, false},
@@ -1061,20 +1155,24 @@ var (
 
 func TestAccessInEveryOrder(t *testing.T) {
 	const x, y, traffic, block = "phone X comes", "phone Y comes", "phone X uses traffic", "the owner blocks phone X"
-	const late, extend = "node de1 begins to answer late", "the owner extends the term"
+	const late, extend, mode = "node de1 begins to answer late", "the owner extends the term", "the owner changes the mode of the limit"
+	const loses, links = "node de1 loses the link", "node de1 links again"
 	starts := []struct {
 		name string
 		evs  []string
+		less int // events after it, fewer than after the others
 	}{
-		{"phone X in use, half of the traffic gone", []string{x, traffic}},
-		{"over the traffic", []string{x, traffic, traffic}},
-		{"the term is over", []string{x, "40 days pass"}},
-		{"switched off", []string{x, "the owner switches alice off"}},
-		{"phone X blocked long ago, a profile lost", []string{x, block, "40 days pass", "40 days pass", "40 days pass", extend, "the groups lose a profile"}},
-		{"phone Y took the place of the silent phone X", []string{x, "40 days pass", extend, y}},
-		{"phone Y took the place of phone X, a node was out of reach", []string{x, "node de1 loses the link", "40 days pass", extend, y}},
-		{"both phones are silent", []string{x, "40 days pass", extend, y, "40 days pass", extend}},
-		{"a node answers late", []string{x, traffic, late, "the owner moves alice to the other group"}},
+		{"phone X in use, half of the traffic gone", []string{x, traffic}, 0},
+		{"over the traffic", []string{x, traffic, traffic}, 0},
+		{"the term is over", []string{x, "40 days pass"}, 0},
+		{"switched off", []string{x, "the owner switches alice off"}, 0},
+		{"phone X blocked long ago, a profile lost", []string{x, block, "40 days pass", "40 days pass", "40 days pass", extend, "the groups lose a profile"}, 0},
+		{"phone Y took the place of the silent phone X", []string{x, "40 days pass", extend, y}, 0},
+		{"phone Y took the place of phone X, a node was out of reach", []string{x, loses, "40 days pass", extend, y}, 0},
+		{"both phones are silent, the strict mode", []string{x, "40 days pass", extend, y, "40 days pass", extend, mode, mode}, 0},
+		{"a node answers late", []string{x, traffic, late, "the owner moves alice to the other group"}, 0},
+		{"a node was out of reach for long, two days ago", []string{x, loses, "40 days pass", extend, y, links, "two days pass"}, 1},
+		{"a node was out of reach for an hour, just now", []string{x, "40 days pass", extend, loses, "an hour passes", links, y}, 1},
 	}
 	storetest.Path(t) // the template database is built once, outside the clock of the orders
 	var mu sync.Mutex
@@ -1092,7 +1190,7 @@ func TestAccessInEveryOrder(t *testing.T) {
 	for _, start := range starts {
 		t.Run(start.name, func(t *testing.T) {
 			t.Parallel() // each has a database and a clock of its own
-			found := searchAccessOrders(t, start.evs, accessOrderDepth(t))
+			found := searchAccessOrders(t, start.evs, accessOrderDepth(t)-start.less)
 			mu.Lock()
 			defer mu.Unlock()
 			searched++
@@ -1146,6 +1244,7 @@ func searchAccessOrders(t *testing.T, start []string, depth int) map[string]bool
 			return true
 		}
 		w.replays = len(path) > 0
+		w.starting = true
 		for _, name := range start {
 			i := slices.IndexFunc(evs, func(e accessEvent) bool { return e.name == name })
 			if i < 0 || !evs[i].can(w) {
@@ -1153,6 +1252,7 @@ func searchAccessOrders(t *testing.T, start []string, depth int) map[string]bool
 			}
 			play(accessStep{ev: &evs[i]})
 		}
+		w.starting = false
 		for i, s := range path {
 			w.replays = i < len(path)-1
 			if len(w.broken) == 0 && !play(s) {
