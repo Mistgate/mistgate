@@ -66,11 +66,16 @@ const cutRequested = 1_700_000_000
 
 // cutRestore runs a restore of "restored" over "before" and stops it at phase. healthFails makes the restored panel unhealthy,
 // which is the way to the rollback phases. noExchange is a filesystem without renameat2 exchange.
-func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string {
+func cutRestore(t *testing.T, phase string, noExchange, healthFails bool, inBackup ...string) string {
 	t.Helper()
 	dataDir, _ := helperEnv(t)
 	writeData(t, dataDir, "before")
 	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
+	for _, name := range inBackup {
+		if err := os.WriteFile(filepath.Join(dataDir, restoreStagePrefixForTest, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	exchange, hook := restoreRenameExchange, restoreJournalHook
 	t.Cleanup(func() { restoreRenameExchange, restoreJournalHook = exchange, hook })
 	if noExchange {
@@ -399,5 +404,24 @@ func TestTakingARestoreRequestDropsAnEarlierResult(t *testing.T) {
 	}
 	if _, err := ReadPanelRestoreResult(dataDir); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the earlier result stayed: %v", err)
+	}
+}
+
+// A backup made by an earlier version can hold a request. The panel never ran on the restored data, so the cut restore is undone.
+func TestARequestFromTheBackupDoesNotFinishTheRestore(t *testing.T) {
+	names := append([]string{PanelRestoreMarkerPrefix + strings.Repeat("c", 32)}, panelHelperFiles...)
+	for _, name := range names {
+		for _, phase := range []string{"swapped", "kept"} { // at "health" the helper has written a result of its own
+			t.Run(name+", "+phase, func(t *testing.T) {
+				dataDir := cutRestore(t, phase, false, false, name)
+				if _, err := os.Lstat(filepath.Join(dataDir, name)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("%s of the backup is in the live data: %v", name, err)
+				}
+				recoverRestore(t, dataDir, false)
+				if got := liveData(dataDir); got != "before" {
+					t.Errorf("live = %q, want the previous data", got)
+				}
+			})
+		}
 	}
 }

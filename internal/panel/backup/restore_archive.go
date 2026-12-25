@@ -83,6 +83,9 @@ func RestoreEncryptedArchiveWithInfo(ctx context.Context, src io.Reader, identit
 	if err := extractEncryptedArchive(ctx, src, identities, stage, &manifest); err != nil {
 		return ArchiveInfo{}, err
 	}
+	if err := update.RemovePanelHelperFiles(stage); err != nil {
+		return ArchiveInfo{}, fmt.Errorf("backup: clean restored data: %w", err)
+	}
 	if err := validateRestoredData(ctx, stage, manifest.AppVersion); err != nil {
 		return ArchiveInfo{}, err
 	}

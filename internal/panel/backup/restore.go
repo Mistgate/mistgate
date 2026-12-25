@@ -597,7 +597,9 @@ func (r rpc) ConfirmRestore(ctx context.Context, req *connect.Request[adminv1.Co
 	if req == nil || req.Msg == nil || req.Msg.RestoreId == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("restore id is required"))
 	}
-	r.s.consumeRestoreResult(ctx) // the next helper run drops an unread one
+	if err := r.s.consumeRestoreResult(ctx); err != nil { // the next helper run drops an unread one
+		return nil, connect.NewError(connect.CodeInternal, errors.New("the end of the previous restore could not be recorded"))
+	}
 	r.s.cleanupExpiredStages(r.s.now())
 	r.s.restore.mu.Lock()
 	record, ok := r.s.restore.restores[req.Msg.RestoreId]
@@ -652,7 +654,7 @@ func (r rpc) ConfirmRestore(ctx context.Context, req *connect.Request[adminv1.Co
 		StageDir: acceptedRequest.StageDir, Source: acceptedRequest.Source, FileName: acceptedRequest.FileName,
 		MadeByVersion: acceptedRequest.MadeByVersion, RequestedUnix: acceptedRequest.RequestedUnix,
 	}, beforeStart); err != nil {
-		r.s.restore.pending.Store(false)
+		r.s.closePendingAttempt(acceptedRequest.StageDir) // a maintenance pass may have found its request meanwhile
 		return nil, restoreStartError(err)
 	}
 	restoreScheduled = true
@@ -791,7 +793,7 @@ func (r rpc) GetRestoreResult(ctx context.Context, _ *connect.Request[adminv1.Ge
 	if err := edition.Check(r.s.edge, edition.Backups); err != nil {
 		return nil, err
 	}
-	r.s.consumeRestoreResult(ctx)
+	_ = r.s.consumeRestoreResult(ctx) // the next pass tries again
 	encoded, err := r.s.st.Setting(ctx, restoreResultKey)
 	if errors.Is(err, store.ErrNotFound) {
 		return connect.NewResponse(&adminv1.GetRestoreResultResponse{}), nil
@@ -840,26 +842,29 @@ func (t toldRestore) covers(request update.PanelRestoreRequest) bool {
 	return slices.ContainsFunc(t.Attempts, func(a toldAttempt) bool { return a.StageDir == request.StageDir })
 }
 
-// consumeRestoreResult tells the owner what the helper wrote.
-func (s *Service) consumeRestoreResult(ctx context.Context) {
+// consumeRestoreResult tells the owner what the helper wrote. An error means that there is an end and it could not be told.
+func (s *Service) consumeRestoreResult(ctx context.Context) error {
 	s.restore.consume.Lock() // the page and the maintenance pass both come here
 	defer s.restore.consume.Unlock()
+	// The request is read before the result: the helper drops an earlier result before it takes the request.
+	attempt := s.pendingAttempt()
+	request, requestErr := update.ReadPanelRestoreRequest(s.dataDir)
 	result, err := update.ReadPanelRestoreResult(s.dataDir)
 	if err != nil {
-		return
+		return nil // none, or not one the panel can read
 	}
-	attempt := s.pendingAttempt()
-	if request, err := update.ReadPanelRestoreRequest(s.dataDir); err == nil && request.StageDir == attempt.StageDir {
+	if requestErr == nil && request.StageDir == attempt.StageDir {
 		attempt = update.PanelRestoreRequest{} // it still waits for the helper: the result is of an earlier one
 	} else if attempt.FileName != result.FileName {
 		attempt = update.PanelRestoreRequest{}
 	}
 	ended, err := s.tellRestoreEnd(ctx, result, attempt)
 	if err != nil {
-		return
+		return err
 	}
 	_ = os.Remove(filepath.Join(s.dataDir, update.PanelRestoreResultFileName))
 	s.closePendingAttempt(ended)
+	return nil
 }
 
 // tellRestoreEnd writes the end of a restore to the log and for the page, unless it was told already, and returns the stage it

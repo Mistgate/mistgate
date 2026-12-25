@@ -1,5 +1,48 @@
 package update
 
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// What the panel and its root helper tell each other through the data directory. It is about this server's running operation:
+// it is not backed up, and it is removed from restored data.
+const (
+	panelUpdateRequestName        = "panel-update.request"
+	panelRestoreRequestName       = "panel-restore.request"
+	panelKeptDeleteRequestName    = "panel-kept-delete.request"
+	PanelRestoreResultFileName    = "panel-restore.result"
+	PanelKeptDeleteResultFileName = "panel-kept-delete.result"
+)
+
+var panelHelperFiles = []string{panelUpdateRequestName, panelRestoreRequestName, panelKeptDeleteRequestName, PanelRestoreResultFileName, PanelKeptDeleteResultFileName}
+
+// IsPanelHelperFile says whether a path inside a data directory is one of those files.
+func IsPanelHelperFile(name string) bool {
+	return slices.Contains(panelHelperFiles, name) || !strings.Contains(name, "/") && strings.HasPrefix(name, PanelRestoreMarkerPrefix)
+}
+
+// RemovePanelHelperFiles takes them out of restored data: a backup made by an earlier version can hold them.
+func RemovePanelHelperFiles(dataDir string) error {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !IsPanelHelperFile(entry.Name()) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dataDir, entry.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 // PanelRestoreMarkerPrefix names root's file in a restored data directory, there until the restore is committed.
 const PanelRestoreMarkerPrefix = ".mistgate-restore-marker-"
 

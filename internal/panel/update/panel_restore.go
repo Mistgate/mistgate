@@ -15,11 +15,7 @@ import (
 	"time"
 )
 
-const (
-	PanelRestoreResultFileName    = "panel-restore.result"
-	PanelKeptDeleteResultFileName = "panel-kept-delete.result"
-	PanelRestoreStagePrefix       = ".mistgate-backup-restore-"
-)
+const PanelRestoreStagePrefix = ".mistgate-backup-restore-"
 
 // PanelKeptDeleteRequest names exactly one prior data directory for the root helper to remove.
 type PanelKeptDeleteRequest struct {

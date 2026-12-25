@@ -47,7 +47,7 @@ func (s *Service) initializeRestore() {
 }
 
 func (s *Service) reconcileRestore(ctx context.Context) {
-	s.consumeRestoreResult(ctx)
+	_ = s.consumeRestoreResult(ctx) // the next pass tries again
 	s.reconcilePendingRestore(ctx)
 }
 

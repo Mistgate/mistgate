@@ -3,8 +3,14 @@
 package backup
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +18,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"filippo.io/age"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/update"
@@ -310,7 +317,9 @@ func TestTheEndOfAnEarlierRestoreLeavesTheWaitingOne(t *testing.T) {
 			MadeByVersion: first.MadeByVersion, CompletedUnix: first.RequestedUnix}); err != nil {
 			t.Fatal(err)
 		}
-		s.consumeRestoreResult(ctx)
+		if err := s.consumeRestoreResult(ctx); err != nil {
+			t.Fatal(err)
+		}
 		if s.restore.pendingRestore != next || !s.restore.pending.Load() || !s.restore.activeStages[filepath.Join(s.dataDir, next.StageDir)] {
 			t.Errorf("same file %v: the waiting restore lost its stage", sameFile)
 		}
@@ -318,11 +327,93 @@ func TestTheEndOfAnEarlierRestoreLeavesTheWaitingOne(t *testing.T) {
 	}
 }
 
-// Root's marker stays while a restore is not closed, and the panel's user cannot read it.
-func TestBackupSkipsTheRestoreMarker(t *testing.T) {
-	if !skipDataFile(update.PanelRestoreMarkerPrefix + strings.Repeat("a", 32)) {
-		t.Error("a backup reads the marker")
+var helperFiles = []string{"panel-update.request", "panel-restore.request", "panel-kept-delete.request", "panel-restore.result",
+	"panel-kept-delete.result", update.PanelRestoreMarkerPrefix + strings.Repeat("a", 32)}
+
+// What the helper and the panel tell each other is about this server's running operation, and the marker the panel cannot even read.
+func TestBackupSkipsTheHelperFiles(t *testing.T) {
+	for _, name := range helperFiles {
+		if !skipDataFile(name) {
+			t.Errorf("%s is backed up", name)
+		}
+		if skipDataFile("credentials/" + name) {
+			t.Errorf("credentials/%s is not the helper's and is not backed up", name)
+		}
 	}
+}
+
+// Backups of earlier versions hold the files a cut operation left. Restored, they would tell of a restore this server never made.
+func TestRestoreLeavesOutTheHelperFilesOfAnOldBackup(t *testing.T) {
+	s, _, _ := newTestService(t)
+	identity, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := addToArchive(t, identity, restoreArchiveFixture(t, s, identity.Recipient(), "v1.2.3", time.Now()), helperFiles)
+	restored := filepath.Join(t.TempDir(), "restored")
+	if err := RestoreEncryptedArchive(context.Background(), bytes.NewReader(archive), []age.Identity{identity}, restored); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range helperFiles {
+		if _, err := os.Lstat(filepath.Join(restored, name)); !os.IsNotExist(err) {
+			t.Errorf("%s was restored: %v", name, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(restored, databaseName)); err != nil {
+		t.Error(err)
+	}
+}
+
+// addToArchive makes the archive an earlier version made: with these files in it.
+func addToArchive(t *testing.T, identity *age.HybridIdentity, archive []byte, names []string) []byte {
+	t.Helper()
+	must := func(err error) {
+		if err != nil {
+			t.Helper()
+			t.Fatal(err)
+		}
+	}
+	plain, err := age.Decrypt(bytes.NewReader(archive), identity)
+	must(err)
+	unzipped, err := gzip.NewReader(plain)
+	must(err)
+	in := tar.NewReader(unzipped)
+	_, err = in.Next()
+	must(err)
+	raw, err := io.ReadAll(in)
+	must(err)
+	manifest, err := decodeManifest(raw)
+	must(err)
+	content := []byte("{}")
+	hash := sha256.Sum256(content)
+	for _, name := range names {
+		manifest.Files = append(manifest.Files, backupFile{Path: name, Size: int64(len(content)), SHA256: hex.EncodeToString(hash[:])})
+	}
+	raw, err = json.Marshal(manifest)
+	must(err)
+	var out bytes.Buffer
+	encrypted, err := age.Encrypt(&out, identity.Recipient())
+	must(err)
+	zipped := gzip.NewWriter(encrypted)
+	tw := tar.NewWriter(zipped)
+	must(writeTarFile(tw, manifestName, raw, 0o600, time.Now()))
+	for {
+		header, err := in.Next()
+		if err == io.EOF {
+			break
+		}
+		must(err)
+		must(tw.WriteHeader(header))
+		_, err = io.Copy(tw, in)
+		must(err)
+	}
+	for _, name := range names {
+		must(writeTarFile(tw, name, content, 0o600, time.Now()))
+	}
+	must(tw.Close())
+	must(zipped.Close())
+	must(encrypted.Close())
+	return out.Bytes()
 }
 
 // The next restore's helper never starts, so the first one's dead lock is still there: only the next one is told.
@@ -375,4 +466,21 @@ func TestAnUnreadEndIsToldBeforeTheNextRestore(t *testing.T) {
 		t.Errorf("the result was not read: %v", err)
 	}
 	wantEnds(t, s, "failed", "backup.restore_failed")
+}
+
+// An end that could not be recorded is not lost to the next restore: that one is refused.
+func TestAnEndThatCannotBeToldStopsTheNextRestore(t *testing.T) {
+	s, _, _ := newTestService(t)
+	s.stepUp = func(context.Context) error { return nil }
+	writeResult(t, s, "failed", update.PanelRestoreRequest{Source: "upload", FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}, time.Now().Unix())
+	if _, err := s.st.W.ExecContext(context.Background(), `ALTER TABLE audit RENAME TO audit_away`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := (rpc{s}).ConfirmRestore(ownerContext("owner", store.RoleOwner), connect.NewRequest(&adminv1.ConfirmRestoreRequest{RestoreId: "none"}))
+	if connect.CodeOf(err) != connect.CodeInternal {
+		t.Errorf("confirm = %v", err)
+	}
+	if _, err := update.ReadPanelRestoreResult(s.dataDir); err != nil {
+		t.Errorf("the untold end is gone: %v", err)
+	}
 }
