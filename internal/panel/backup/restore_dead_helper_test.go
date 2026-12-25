@@ -175,7 +175,7 @@ func TestHelperCorrectsAFalseFailure(t *testing.T) {
 		MadeByVersion: request.MadeByVersion, CompletedUnix: request.RequestedUnix + 900})
 	s = s.restarted(t)
 	s.maintainRestore(ctx)
-	wantEnds(t, s, "failed") // the old panel's own log line is not in this test
+	wantEnds(t, s, "failed")                                                  // the old panel's own log line is not in this test
 	if err := os.Remove(s.dataDir + ".mistgate-operation.lock"); err != nil { // the next helper run took it over and ended
 		t.Fatal(err)
 	}
@@ -305,9 +305,7 @@ func TestTheEndOfAnEarlierRestoreLeavesTheWaitingOne(t *testing.T) {
 		if !sameFile {
 			next.FileName = "next.tar.gz.age"
 		}
-		s.restore.pendingRestore = next
-		s.restore.activeStages[filepath.Join(s.dataDir, next.StageDir)] = true
-		s.restore.pending.Store(true)
+		s = writeRequest(t, s, next)
 		if err := update.WritePanelRestoreResult(s.dataDir, update.PanelRestoreResult{Outcome: "failed", Source: first.Source, FileName: first.FileName,
 			MadeByVersion: first.MadeByVersion, CompletedUnix: first.RequestedUnix}); err != nil {
 			t.Fatal(err)
@@ -345,4 +343,36 @@ func TestDeadLockIsNotToldAgainAfterTheNextRestore(t *testing.T) {
 		s.maintainRestore(ctx)
 	}
 	wantEnds(t, s, "failed", "backup.restore_failed", "backup.restore_failed")
+}
+
+// The clock went back, and the next restore of the same file ends in the very second the first was asked for.
+func TestTheSameSecondIsNotTheSameRestore(t *testing.T) {
+	ctx := context.Background()
+	s, first := deadHelper(t, false)
+	s.maintainRestore(ctx)
+	next := first
+	next.StageDir, next.RequestedUnix = restoreStagePrefix+strings.Repeat("b", 32), first.RequestedUnix-50
+	writeLock(t, s.dataDir, next)
+	s = s.restarted(t)
+	writeResult(t, s, "restored", next, first.RequestedUnix)
+	s.maintainRestore(ctx)
+	wantEnds(t, s, "restored", "backup.restore_failed", "backup.restored")
+	if s.restore.pending.Load() {
+		t.Error("the restore that ended is waited for")
+	}
+}
+
+// The next helper run drops a result nobody read, so it is told before another restore is asked for.
+func TestAnUnreadEndIsToldBeforeTheNextRestore(t *testing.T) {
+	s, _, _ := newTestService(t)
+	s.stepUp = func(context.Context) error { return nil }
+	writeResult(t, s, "failed", update.PanelRestoreRequest{Source: "upload", FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}, time.Now().Unix())
+	_, err := (rpc{s}).ConfirmRestore(ownerContext("owner", store.RoleOwner), connect.NewRequest(&adminv1.ConfirmRestoreRequest{RestoreId: "none"}))
+	if connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("confirm = %v", err)
+	}
+	if _, err := update.ReadPanelRestoreResult(s.dataDir); !os.IsNotExist(err) {
+		t.Errorf("the result was not read: %v", err)
+	}
+	wantEnds(t, s, "failed", "backup.restore_failed")
 }

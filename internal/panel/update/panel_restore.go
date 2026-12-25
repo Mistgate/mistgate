@@ -84,6 +84,10 @@ func takePanelRestoreRequest(dataDir string) (PanelRestoreRequest, error) {
 	if err != nil {
 		return PanelRestoreRequest{}, fmt.Errorf("no confirmed panel restore request: %w", err)
 	}
+	// an unread result is of an earlier restore; without a request beside it the panel takes a result for this one's
+	if err := os.Remove(filepath.Join(dataDir, PanelRestoreResultFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return PanelRestoreRequest{}, fmt.Errorf("remove the previous restore result: %w", err)
+	}
 	defer os.Remove(path)
 	if !info.Mode().IsRegular() || info.Size() > 4<<10 {
 		return PanelRestoreRequest{}, errors.New("the panel restore request is not a small regular file")

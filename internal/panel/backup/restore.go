@@ -597,6 +597,7 @@ func (r rpc) ConfirmRestore(ctx context.Context, req *connect.Request[adminv1.Co
 	if req == nil || req.Msg == nil || req.Msg.RestoreId == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("restore id is required"))
 	}
+	r.s.consumeRestoreResult(ctx) // the next helper run drops an unread one
 	r.s.cleanupExpiredStages(r.s.now())
 	r.s.restore.mu.Lock()
 	record, ok := r.s.restore.restores[req.Msg.RestoreId]
@@ -870,7 +871,7 @@ func (s *Service) tellRestoreEnd(ctx context.Context, result update.PanelRestore
 		return "", err
 	}
 	ended = attempt.StageDir
-	if i := told.attempt(result); i >= 0 {
+	if i := told.attempt(result); attempt.StageDir == "" && i >= 0 {
 		ended = told.Attempts[i].StageDir
 		if told.Attempts[i].Outcome != "failed" || result.Outcome != "restored" {
 			return ended, nil
@@ -879,8 +880,8 @@ func (s *Service) tellRestoreEnd(ctx context.Context, result update.PanelRestore
 		if i == len(told.Attempts)-1 {
 			told.PanelRestoreResult = result
 		}
-	} else if attempt.StageDir == "" && told.PanelRestoreResult == result || // read twice: the file could not be removed
-		told.Attempts == nil && told.FileName == result.FileName && told.Outcome == result.Outcome && told.CompletedUnix >= result.CompletedUnix {
+	} else if attempt.StageDir == "" && (told.PanelRestoreResult == result || // read twice: the file could not be removed
+		told.Attempts == nil && told.FileName == result.FileName && told.Outcome == result.Outcome && told.CompletedUnix >= result.CompletedUnix) {
 		return ended, nil
 	} else {
 		told.PanelRestoreResult = result
@@ -952,12 +953,12 @@ func (s *Service) reconcilePendingRestore(ctx context.Context) {
 	if request.StageDir == "" || !s.restore.pending.Load() {
 		return
 	}
-	if _, err := update.ReadPanelRestoreResult(s.dataDir); err == nil {
-		return // the next pass tells it
-	}
 	_, active, exists, stateErr := update.ReadPanelOperationState(s.dataDir, s.now())
 	if stateErr != nil || active {
 		return
+	}
+	if _, err := update.ReadPanelRestoreResult(s.dataDir); err == nil { // read after the lock: the helper writes it before it lets go
+		return // the next pass tells it
 	}
 	if s.now().Sub(time.Unix(request.RequestedUnix, 0)).Abs() < restoreHelperStartGrace { // Abs: the clock may have been ahead
 		return
