@@ -14,7 +14,7 @@ func isCancelWait(pauseKey string, legacyOSParams map[string]string) bool {
 	return pauseKey == pauseCancelWait || legacyOSParams["cancel_requested"] == "true"
 }
 
-// A cancellation waits only on work already handed to a node; this keeps the agent and OS rollouts aligned when no queue remains.
+// A cancellation waits only on work already handed to a node (of an agent rollout the store decides the same in its batch).
 func cancelMustWaitForStep[T any](steps []T, inFlight func(T) bool) bool {
 	return slices.ContainsFunc(steps, inFlight)
 }
