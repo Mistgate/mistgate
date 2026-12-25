@@ -115,11 +115,12 @@ func (a Access) BlockDevice(ctx context.Context, id string, now time.Time) (stri
 }
 
 // UnblockDevice lets the hash of a blocked device register again and returns its user; ErrNotFound when the device is not
-// blocked. The device itself stays revoked: its app gets a device and keys of its own on the next fetch.
-func (a Access) UnblockDevice(ctx context.Context, id string) (string, error) {
+// blocked. The device itself stays revoked: its app gets a device and keys of its own on the next fetch. revoked_at becomes now,
+// so that PruneRevokedDevices keeps the row for its whole term: until the app comes back, its old key has to answer "removed".
+func (a Access) UnblockDevice(ctx context.Context, id string, now time.Time) (string, error) {
 	results, err := a.s.batch(ctx,
 		guard(`EXISTS (SELECT 1 FROM device WHERE id = ? AND blocked_at IS NOT NULL)`, id),
-		Stmt{Query: `UPDATE device SET blocked_at = NULL WHERE id = ?`, Args: []any{id}},
+		Stmt{Query: `UPDATE device SET blocked_at = NULL, revoked_at = ? WHERE id = ?`, Args: []any{unix(now), id}},
 		Stmt{Query: `SELECT user_id FROM device WHERE id = ?`, Args: []any{id}, Returning: true})
 	if errors.Is(err, errGuard) {
 		return "", ErrNotFound
