@@ -15,7 +15,9 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -260,13 +262,13 @@ func orderStrings(ctx context.Context, st *store.Store, q string, args ...any) (
 // reset puts the database back to what newAccessBase left. Most tables were empty then and still are: they are passed over.
 func (b *accessBase) reset() {
 	used := orderMust[[]string](b.t)(orderStrings(b.t.Context(), b.st, b.filled))
-	var q strings.Builder
-	q.WriteString("PRAGMA foreign_keys = OFF; BEGIN;")
+	q := []string{"PRAGMA foreign_keys = OFF", "BEGIN"} // one by one, on the only connection that writes: a script is parsed each time
 	for _, name := range used {
-		fmt.Fprintf(&q, `DELETE FROM "%s"; INSERT INTO "%s" SELECT * FROM "order_%s";`, name, name, name)
+		q = append(q, `DELETE FROM "`+name+`"`, `INSERT INTO "`+name+`" SELECT * FROM "order_`+name+`"`)
 	}
-	q.WriteString("COMMIT; PRAGMA foreign_keys = ON;")
-	orderMust[any](b.t)(b.st.W.ExecContext(b.t.Context(), q.String()))
+	for _, q := range append(q, "COMMIT", "PRAGMA foreign_keys = ON") {
+		orderMust[any](b.t)(b.st.W.ExecContext(b.t.Context(), q))
+	}
 }
 
 // accessTruth is what the events add up to, kept by the test alone.
@@ -1153,6 +1155,11 @@ var (
 	accessOrderEnd   = time.Date(2250, 1, 1, 0, 0, 0, 0, time.UTC)
 )
 
+const (
+	orderChild  = "MISTGATE_ORDER_CHILD" // set: this process searches the start it was asked for
+	orderLanded = "something landed inside: "
+)
+
 func TestAccessInEveryOrder(t *testing.T) {
 	const x, y, traffic, block = "phone X comes", "phone Y comes", "phone X uses traffic", "the owner blocks phone X"
 	const late, extend, mode = "node de1 begins to answer late", "the owner extends the term", "the owner changes the mode of the limit"
@@ -1174,11 +1181,11 @@ func TestAccessInEveryOrder(t *testing.T) {
 		{"a node was out of reach for long, two days ago", []string{x, loses, "40 days pass", extend, y, links, "two days pass"}, 1},
 		{"a node was out of reach for an hour, just now", []string{x, "40 days pass", extend, loses, "an hour passes", links, y}, 1},
 	}
-	storetest.Path(t) // the template database is built once, outside the clock of the orders
+	storetest.Path(t) // the template database is built before the clock of the orders starts
 	var mu sync.Mutex
 	landed, searched := map[string]bool{}, 0
 	t.Cleanup(func() { // when all the starts are through
-		if searched < len(starts) || accessOrderDepth(t) < 2 { // -run chose some of them, or nothing lands inside another event
+		if os.Getenv(orderChild) != "" || searched < len(starts) || accessOrderDepth(t) < 2 { // -run chose some of them, or nothing lands inside another event
 			return
 		}
 		for _, ev := range accessEvents() {
@@ -1189,8 +1196,33 @@ func TestAccessInEveryOrder(t *testing.T) {
 	})
 	for _, start := range starts {
 		t.Run(start.name, func(t *testing.T) {
-			t.Parallel() // each has a database and a clock of its own
-			found := searchAccessOrders(t, start.evs, accessOrderDepth(t)-start.less)
+			if os.Getenv(orderChild) != "" {
+				for name := range searchAccessOrders(t, start.evs, accessOrderDepth(t)-start.less) {
+					t.Log(orderLanded + name)
+				}
+				return
+			}
+			// Each start is a process of its own: SQLite in Go has one lock for all the memory of a process, and four searches in
+			// one process were hardly faster than one after another.
+			t.Parallel()
+			name := strings.Split(t.Name(), "/")
+			child := exec.CommandContext(t.Context(), orderMust[string](t)(os.Executable()), "-test.count=1", "-test.v",
+				"-test.run=^"+name[0]+"$/^"+regexp.QuoteMeta(name[1])+"$")
+			child.Env = append(os.Environ(), orderChild+"=1")
+			out, err := child.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			found := map[string]bool{}
+			for line := range strings.Lines(string(out)) {
+				if _, name, ok := strings.Cut(line, orderLanded); ok {
+					found[strings.TrimSpace(name)] = true
+				}
+			}
+			if !strings.Contains(string(out), "orders tried") {
+				t.Fatalf("the search did not run:\n%s", out)
+			}
+			t.Logf("%s", out)
 			mu.Lock()
 			defer mu.Unlock()
 			searched++
@@ -1315,6 +1347,6 @@ func searchAccessOrders(t *testing.T, start []string, depth int) map[string]bool
 	for _, f := range slices.Sorted(maps.Keys(failures)) {
 		t.Error(f)
 	}
-	t.Logf("%d orders tried, %d states, something landed inside: %s", tried, len(seen), strings.Join(slices.Sorted(maps.Keys(landed)), ", "))
+	t.Logf("%d orders tried, %d states", tried, len(seen))
 	return landed
 }
