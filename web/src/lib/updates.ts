@@ -351,6 +351,7 @@ const preconditions: Record<string, MessageKey> = {
   "rollout is not paused": "up.e.notPaused",
   "the active rollout changed; refresh the page and try again": "up.e.changed",
   "rollout cancellation is waiting for a node to finish": "up.e.cancelling",
+  "rollout cancellation is waiting for a job on a node to finish": "up.e.cancelling",
   "the update step changed; retry the rollback": "up.e.stepChanged",
   "node cannot update itself": "up.e.cantUpdate",
   "node is offline": "up.e.offline",

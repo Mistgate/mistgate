@@ -465,10 +465,11 @@ describe("manualCommands", () => {
     expect(callErrorText(new ConnectError("x", Code.Unavailable), t)).toBe(en["err.network"]);
   });
 
-  // The left side is what internal/panel/update/rollout.go answers, word for word.
+  // The left side is what rollout.go and os_rollout.go of internal/panel/update answer, word for word.
   it.each([
     ["the active rollout changed; refresh the page and try again", "The rollout has just changed. Check its state and try again."],
     ["rollout cancellation is waiting for a node to finish", "The rollout is being cancelled: waiting for a node to finish."],
+    ["rollout cancellation is waiting for a job on a node to finish", "The rollout is being cancelled: waiting for a node to finish."],
     ["the update step changed; retry the rollback", "The update step has just changed. Check the node's state and try the rollback again."],
   ])("says in its own words: %s", (message, words) => {
     expect(callErrorText(new ConnectError(message, Code.FailedPrecondition), t)).toBe(words);
