@@ -1380,7 +1380,7 @@ export const zh: typeof en = {
   "up.e.notPaused": "滚动更新未处于暂停状态。",
   "up.e.changed": "滚动更新刚刚发生了变化。请查看其状态后重试。",
   "up.e.cancelling": "滚动更新正在取消：等待一个节点完成。",
-  "up.e.stepChanged": "更新步骤刚刚发生了变化。请查看节点状态后再次尝试回退。",
+  "up.e.stepChanged": "更新步骤刚刚发生了变化。请查看节点状态后再次尝试回滚。",
   "up.e.cantUpdate": "此节点无法自行更新。",
   "up.e.offline": "节点已离线。",
   "up.e.bundleDiffers": "发布包与此滚动更新使用的不同：请取消并重新开始。",
