@@ -384,3 +384,20 @@ func TestRestoreRecoveryStandsWhenThePanelAskedForMore(t *testing.T) {
 		})
 	}
 }
+
+// Once the request is taken, a result in the data directory is this restore's.
+func TestTakingARestoreRequestDropsAnEarlierResult(t *testing.T) {
+	dataDir := t.TempDir()
+	if err := WritePanelRestoreResult(dataDir, PanelRestoreResult{Outcome: "restored", Source: "upload", FileName: "backup.tar.gz.age", CompletedUnix: cutRequested}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePanelRestoreRequest(dataDir, PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload", FileName: "backup.tar.gz.age", RequestedUnix: cutRequested + 60}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := takePanelRestoreRequest(dataDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadPanelRestoreResult(dataDir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the earlier result stayed: %v", err)
+	}
+}

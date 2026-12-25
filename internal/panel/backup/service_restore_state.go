@@ -65,8 +65,8 @@ func (s *Service) reconstructPendingRestore(ctx context.Context) {
 		s.restore.mu.Lock()
 		s.restore.pendingRestore = request
 		s.restore.activeStages[filepath.Join(s.dataDir, request.StageDir)] = true
-		s.restore.mu.Unlock()
 		s.restore.pending.Store(true)
+		s.restore.mu.Unlock()
 	}
 	if requestErr == nil {
 		if told, err := s.toldRestoreResult(ctx); err != nil {
