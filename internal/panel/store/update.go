@@ -326,7 +326,8 @@ func (s *Store) setRolloutStatus(ctx context.Context, table, id string, from []s
 }
 
 // SaveStep overwrites the mutable fields of a step. A row read by RolloutSteps is a compare-and-set on the
-// state and recorded-answer identity; a caller that did not read the row saves without that guard.
+// state and recorded-answer identity, and needs the rollout to be active still; a caller that did not read the row saves
+// without that guard.
 func (s *Store) SaveStep(ctx context.Context, x *StepRow) error {
 	if x == nil {
 		return ErrNotFound
@@ -350,7 +351,8 @@ func (s *Store) SaveStep(ctx context.Context, x *StepRow) error {
 	args = append(args, fleetUnix(x.ReconnectedAt), fleetUnix(x.FinishedAt), x.ErrorKey, jsonMap(x.Params), x.RequestID, fleetUnix(x.RequestAt),
 		x.Answer, x.DownloadSHA, x.RolloutID, x.NodeID)
 	if x.loaded {
-		query += ` AND state = ? AND request_id = ? AND answer_json = ?`
+		query += ` AND state = ? AND request_id = ? AND answer_json = ?
+			AND EXISTS (SELECT 1 FROM update_rollout WHERE id = update_step.rollout_id AND status IN ('running', 'paused'))`
 		args = append(args, x.loadedState, x.loadedRequestID, x.loadedAnswer)
 	}
 	res, err := s.W.ExecContext(ctx, query, args...)

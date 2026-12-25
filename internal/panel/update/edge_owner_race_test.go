@@ -224,3 +224,18 @@ func TestAStepQueuedAgainAfterTheCancelIsCancelled(t *testing.T) {
 	e.wantStep(node, store.StepSkipped, errCancelled)
 	e.wantRollout(store.RolloutCancelled, "")
 }
+
+// A manual rollback marks the step of an active rollout. When the rollout ends right then, its step is left as it is, and the
+// next try finds no rollout.
+func TestEdgeManualRollbackMeetsTheEndOfTheRollout(t *testing.T) {
+	e, node, _ := edgeInFlight(t)
+	e.exec(`UPDATE update_step SET state = 'passed'`)
+	now := e.s.now
+	e.s.now = func() time.Time { // asked for between the read of the step and its write
+		e.setRollout(store.RolloutDone, "")
+		return now()
+	}
+	_, err := e.s.rollbackNode(e.ctx, node)
+	wantPrecondition(t, err, "the update step changed; retry the rollback")
+	e.wantStep(node, store.StepPassed, "")
+}
