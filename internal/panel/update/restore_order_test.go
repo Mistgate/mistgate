@@ -559,11 +559,12 @@ func (w *restoreWorld) check() {
 			break
 		}
 		told[n] = true
-		want := "backup.restore_failed:" // the log is the tree's own: a restore that ended well is told in what it restored
-		if w.live() == restoreTree(n) {
-			want = "backup.restored:"
+		// the log is the tree's own: a restore that ended well is told in what it restored, a failed one in what it left alone
+		want, tree := "backup.restored:", restoreTree(n)
+		if w.live() != tree {
+			want, tree = "backup.restore_failed:", w.from[n-1]
 		}
-		if !strings.HasPrefix(end, want) {
+		if !strings.HasPrefix(end, want) || w.live() != tree {
 			w.bad("the log tells %s, and the panel runs on %q", end, w.live())
 		}
 	}
