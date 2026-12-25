@@ -342,7 +342,7 @@ func PanelRunsOnRestore(dataDir, stageDir string) bool {
 }
 
 func restoreMarkerName(stageDir string) string {
-	return ".mistgate-restore-marker-" + strings.TrimPrefix(stageDir, PanelRestoreStagePrefix)
+	return PanelRestoreMarkerPrefix + strings.TrimPrefix(stageDir, PanelRestoreStagePrefix)
 }
 
 // restoredDataIsLive says whether the data directory holds the restored tree. The marker stays in that tree until the

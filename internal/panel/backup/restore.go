@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -805,7 +806,42 @@ func (r rpc) GetRestoreResult(ctx context.Context, _ *connect.Request[adminv1.Ge
 		FileName: result.FileName, MadeByVersion: result.MadeByVersion, CompletedUnix: result.CompletedUnix}), nil
 }
 
+// toldRestore is the last end of a restore the owner was told, and which attempts were told at all.
+type toldRestore struct {
+	update.PanelRestoreResult
+	Attempts []toldAttempt `json:"attempts,omitempty"` // the newest last; empty: told by a panel of an earlier version
+}
+
+// toldAttempt is a restore by the name of its stage, which no other has. The request's time is what the helper dates the end of
+// an interrupted restore by.
+type toldAttempt struct {
+	StageDir      string `json:"stage_dir"`
+	FileName      string `json:"file_name"`
+	RequestedUnix int64  `json:"requested_unix"`
+	Outcome       string `json:"outcome"`
+}
+
+// A dead helper's lock stays through restores whose helper never started, so more than the last attempt is remembered.
+const maxToldAttempts = 16
+
+// attempt finds the told attempt whose end the next helper run wrote once more when it closed the interrupted restore. The times
+// are compared for being the same, never for being later: the clock may have been wrong.
+func (t toldRestore) attempt(result update.PanelRestoreResult) int {
+	return slices.IndexFunc(t.Attempts, func(a toldAttempt) bool {
+		return a.FileName == result.FileName && a.RequestedUnix == result.CompletedUnix
+	})
+}
+
+func (t toldRestore) covers(request update.PanelRestoreRequest) bool {
+	if len(t.Attempts) == 0 {
+		return t.FileName == request.FileName && t.CompletedUnix >= request.RequestedUnix
+	}
+	return slices.ContainsFunc(t.Attempts, func(a toldAttempt) bool { return a.StageDir == request.StageDir })
+}
+
 func (s *Service) consumeRestoreResult(ctx context.Context) {
+	s.restore.consume.Lock() // the page and the maintenance pass both come here
+	defer s.restore.consume.Unlock()
 	result, err := update.ReadPanelRestoreResult(s.dataDir)
 	if err != nil {
 		return
@@ -814,9 +850,29 @@ func (s *Service) consumeRestoreResult(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	// The next helper run closes an interrupted restore and writes its end once more. Unless it corrects what was said about
-	// that same restore, the owner knows it already.
-	if told.CompletedUnix < result.CompletedUnix || (told.FileName == result.FileName && told.Outcome != result.Outcome) {
+	s.restore.mu.Lock()
+	attempt := s.restore.pendingRestore
+	s.restore.mu.Unlock()
+	earlier, tell := false, true // earlier: the result is of an attempt told before
+	if i := told.attempt(result); i >= 0 {
+		earlier = told.Attempts[i].StageDir != attempt.StageDir
+		if tell = told.Attempts[i].Outcome == "failed" && result.Outcome == "restored"; tell { // what was said is corrected, never to a failure
+			told.Attempts[i].Outcome = result.Outcome
+			if i == len(told.Attempts)-1 {
+				told.PanelRestoreResult = result
+			}
+		}
+	} else if told.PanelRestoreResult == result || // read twice: the file could not be removed
+		len(told.Attempts) == 0 && told.FileName == result.FileName && told.Outcome == result.Outcome && told.CompletedUnix >= result.CompletedUnix {
+		tell = false
+	} else {
+		told.PanelRestoreResult = result
+		if attempt.StageDir != "" && attempt.FileName == result.FileName {
+			told.Attempts = append(told.Attempts, toldAttempt{attempt.StageDir, attempt.FileName, attempt.RequestedUnix, result.Outcome})
+			told.Attempts = told.Attempts[max(0, len(told.Attempts)-maxToldAttempts):]
+		}
+	}
+	if tell {
 		action := "backup.restore_failed"
 		if result.Outcome == "restored" {
 			action = "backup.restored"
@@ -825,7 +881,7 @@ func (s *Service) consumeRestoreResult(ctx context.Context) {
 		if err := s.auditEvent(ctx, action, params); err != nil {
 			return
 		}
-		encoded, err := json.Marshal(result)
+		encoded, err := json.Marshal(told)
 		if err != nil {
 			return
 		}
@@ -834,17 +890,20 @@ func (s *Service) consumeRestoreResult(ctx context.Context) {
 		}
 	}
 	_ = os.Remove(filepath.Join(s.dataDir, update.PanelRestoreResultFileName))
+	if attempt.StageDir != "" && (earlier || attempt.FileName != result.FileName) {
+		return // the one that waits keeps its stage
+	}
 	s.restore.mu.Lock()
-	if s.restore.pendingRestore.StageDir != "" {
-		delete(s.restore.activeStages, filepath.Join(s.dataDir, s.restore.pendingRestore.StageDir))
+	if attempt.StageDir != "" {
+		delete(s.restore.activeStages, filepath.Join(s.dataDir, attempt.StageDir))
 	}
 	s.restore.pendingRestore = update.PanelRestoreRequest{}
 	s.restore.mu.Unlock()
 	s.restore.pending.Store(false)
 }
 
-// toldRestoreResult is the last end of a restore this data's panel told the owner, zero when there was none.
-func (s *Service) toldRestoreResult(ctx context.Context) (told update.PanelRestoreResult, err error) {
+// toldRestoreResult is zero when this data's panel told no end of a restore.
+func (s *Service) toldRestoreResult(ctx context.Context) (told toldRestore, err error) {
 	encoded, err := s.st.Setting(ctx, restoreResultKey)
 	if errors.Is(err, store.ErrNotFound) {
 		return told, nil
@@ -853,7 +912,7 @@ func (s *Service) toldRestoreResult(ctx context.Context) (told update.PanelResto
 		return told, err
 	}
 	if json.Unmarshal([]byte(encoded), &told) != nil {
-		return update.PanelRestoreResult{}, nil // unreadable: as if nothing was told
+		return toldRestore{}, nil // unreadable: as if nothing was told
 	}
 	return told, nil
 }
@@ -925,6 +984,9 @@ func (s *Service) reconcilePendingRestore(ctx context.Context) {
 	if stagePath, ok := restoreStagePath(s.dataDir, request.StageDir); ok {
 		_ = os.RemoveAll(stagePath)
 	}
+	s.restore.mu.Lock()
+	s.restore.pendingRestore = request // what the disk says is the attempt this end belongs to
+	s.restore.mu.Unlock()
 	s.consumeRestoreResult(ctx)
 }
 

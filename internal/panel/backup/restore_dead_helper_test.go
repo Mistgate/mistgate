@@ -25,14 +25,7 @@ func deadHelper(t *testing.T, onBackup bool) (*Service, update.PanelRestoreReque
 	id, asked := strings.Repeat("a", 32), time.Now().Add(-time.Hour)
 	request := update.PanelRestoreRequest{StageDir: restoreStagePrefix + id, Source: "upload", FileName: "backup.tar.gz.age",
 		MadeByVersion: "v1.2.3", RequestedUnix: asked.Unix()}
-	lock, err := json.Marshal(update.PanelOperationState{ID: strings.Repeat("1", 32), Kind: "restore", StartedUnix: asked.Unix(),
-		HeartbeatUnix: asked.Unix(), RestoreRequest: &request})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(s.dataDir+".mistgate-operation.lock", lock, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeLock(t, s.dataDir, request)
 	t.Cleanup(func() { _ = os.Remove(s.dataDir + ".mistgate-operation.lock") })
 	if onBackup {
 		if err := os.WriteFile(filepath.Join(s.dataDir, ".mistgate-restore-marker-"+id), []byte(request.StageDir), 0o600); err != nil {
@@ -40,6 +33,18 @@ func deadHelper(t *testing.T, onBackup bool) (*Service, update.PanelRestoreReque
 		}
 	}
 	return s.restarted(t), request
+}
+
+func writeLock(t *testing.T, dataDir string, request update.PanelRestoreRequest) {
+	t.Helper()
+	lock, err := json.Marshal(update.PanelOperationState{ID: strings.Repeat("1", 32), Kind: "restore", StartedUnix: request.RequestedUnix,
+		HeartbeatUnix: request.RequestedUnix, RestoreRequest: &request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dataDir+".mistgate-operation.lock", lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (s *Service) restarted(t *testing.T) *Service {
@@ -99,8 +104,11 @@ func TestDeadHelperRestoreIsToldOnceByWhatThePanelRunsOn(t *testing.T) {
 			s.maintainRestore(ctx)
 			wantEnds(t, s, outcome, action)
 
-			// a new restore of the same file is another matter
-			end.Outcome, end.CompletedUnix = "failed", time.Now().Unix()+1
+			// a new restore of the same file is another matter, also when the clock was ahead and is right again
+			request.StageDir, request.RequestedUnix = restoreStagePrefix+strings.Repeat("b", 32), request.RequestedUnix-3600
+			writeLock(t, s.dataDir, request)
+			s = s.restarted(t)
+			end.Outcome, end.CompletedUnix = "failed", request.RequestedUnix+50
 			if err := update.WritePanelRestoreResult(s.dataDir, end); err != nil {
 				t.Fatal(err)
 			}
@@ -138,4 +146,75 @@ func TestHelperCorrectsAFalseFailure(t *testing.T) {
 	s.maintainRestore(ctx)
 	s.maintainRestore(ctx)
 	wantEnds(t, s, "restored", "backup.restore_failed", "backup.restored")
+}
+
+// The clock was three hours ahead when the first end was told. The next restore dies too: that is told as well.
+func TestDeadHelperIsToldAfterTheClockWentBack(t *testing.T) {
+	ctx := context.Background()
+	s, request := deadHelper(t, false)
+	s.now = func() time.Time { return time.Now().Add(3 * time.Hour) }
+	s.maintainRestore(ctx)
+	wantEnds(t, s, "failed", "backup.restore_failed")
+
+	s = s.restarted(t)
+	request.StageDir = restoreStagePrefix + strings.Repeat("b", 32)
+	request.RequestedUnix += 60
+	writeLock(t, s.dataDir, request)
+	for range 3 {
+		s.maintainRestore(ctx)
+	}
+	wantEnds(t, s, "failed", "backup.restore_failed", "backup.restore_failed")
+}
+
+// The helper closes the first restore while the second waits for it: the second keeps its stage and stays pending.
+func TestTheEndOfAnEarlierRestoreLeavesTheWaitingOne(t *testing.T) {
+	ctx := context.Background()
+	for _, sameFile := range []bool{true, false} {
+		s, first := deadHelper(t, false)
+		s.maintainRestore(ctx)
+		next := first
+		next.StageDir, next.RequestedUnix = restoreStagePrefix+strings.Repeat("b", 32), time.Now().Unix()
+		if !sameFile {
+			next.FileName = "next.tar.gz.age"
+		}
+		s.restore.pendingRestore = next
+		s.restore.activeStages[filepath.Join(s.dataDir, next.StageDir)] = true
+		s.restore.pending.Store(true)
+		if err := update.WritePanelRestoreResult(s.dataDir, update.PanelRestoreResult{Outcome: "failed", Source: first.Source, FileName: first.FileName,
+			MadeByVersion: first.MadeByVersion, CompletedUnix: first.RequestedUnix}); err != nil {
+			t.Fatal(err)
+		}
+		s.consumeRestoreResult(ctx)
+		if s.restore.pendingRestore != next || !s.restore.pending.Load() || !s.restore.activeStages[filepath.Join(s.dataDir, next.StageDir)] {
+			t.Errorf("same file %v: the waiting restore lost its stage", sameFile)
+		}
+		wantEnds(t, s, "failed", "backup.restore_failed")
+	}
+}
+
+// Root's marker stays while a restore is not closed, and the panel's user cannot read it.
+func TestBackupSkipsTheRestoreMarker(t *testing.T) {
+	if !skipDataFile(update.PanelRestoreMarkerPrefix + strings.Repeat("a", 32)) {
+		t.Error("a backup reads the marker")
+	}
+}
+
+// The next restore's helper never starts, so the first one's dead lock is still there: only the next one is told.
+func TestDeadLockIsNotToldAgainAfterTheNextRestore(t *testing.T) {
+	ctx := context.Background()
+	s, request := deadHelper(t, false)
+	s.maintainRestore(ctx)
+	request.StageDir, request.FileName = restoreStagePrefix+strings.Repeat("b", 32), "next.tar.gz.age"
+	b, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dataDir, "panel-restore.request"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s = s.restarted(t)
+	for range 3 {
+		s.maintainRestore(ctx)
+	}
+	wantEnds(t, s, "failed", "backup.restore_failed", "backup.restore_failed")
 }
