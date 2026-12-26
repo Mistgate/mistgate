@@ -212,10 +212,13 @@ func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.No
 			}
 			told[h.InboundID] = h.RunState == "failed" || h.RunState == "active"
 		}
-		// A server the agent keeps stopped is not in the statistics. One that refused a change and runs as before is, and works.
-		for _, id := range slices.Sorted(maps.Keys(enabled)) {
-			if in := enabled[id]; in.Failed && !told[id] {
-				failed = append(failed, liveJSONHealth{InboundID: id, Detail: in.Error})
+		// A server the agent keeps stopped is not in the statistics. One that refused a change and runs as before is, and works:
+		// before the first batch of a session, or in a list cut at its limit, the two look the same and nothing is said.
+		if view.IntervalEndUnix > 0 && len(view.Health) < maxLiveHealth {
+			for _, id := range slices.Sorted(maps.Keys(enabled)) {
+				if in := enabled[id]; in.Failed && !told[id] {
+					failed = append(failed, liveJSONHealth{InboundID: id, Detail: in.Error})
+				}
 			}
 		}
 		switch {

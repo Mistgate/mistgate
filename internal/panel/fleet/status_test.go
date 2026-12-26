@@ -57,7 +57,7 @@ func setHealth(e *env, id string, h ...*agentv1.InboundHealth) {
 		e.t.Fatalf("load node live projection: rows=%+v err=%v", rows, err)
 	}
 	view := decodeLiveView(rows[0])
-	view.Health = make([]liveJSONHealth, 0, len(h))
+	view.Health, view.IntervalEndUnix = make([]liveJSONHealth, 0, len(h)), e.f.now().Unix()
 	for _, health := range h {
 		if health != nil {
 			view.Health = append(view.Health, liveJSONHealth{InboundID: clip(health.InboundId, 64), RunState: runState(health.State), Detail: clip(health.Detail, 256)})
@@ -172,7 +172,22 @@ func TestStatusCountsTheStoredFailureOfAStoppedInbound(t *testing.T) {
 		t.Fatalf("two stopped: %v", r)
 	}
 
+	// a list cut at its limit and a new session without statistics do not tell a stopped one from one that runs as before
+	cut := make([]*agentv1.InboundHealth, maxLiveHealth)
+	for i := range cut {
+		cut[i] = &agentv1.InboundHealth{InboundId: "inb_" + strconv.Itoa(i), State: running}
+	}
+	setHealth(e, a.nodeID, cut...)
+	if _, r := reasonOf(t, e, a.nodeID); r != nil {
+		t.Fatalf("a cut list: %v", r)
+	}
+	e.exec(`INSERT OR REPLACE INTO node_live (node_id, session) SELECT node_id, session FROM node_live WHERE node_id = ?`, a.nodeID)
+	if _, r := reasonOf(t, e, a.nodeID); r != nil {
+		t.Fatalf("no statistics yet: %v", r)
+	}
+
 	// switched off by a person, and one that has not been applied yet, are no failure
+	setHealth(e, a.nodeID)
 	e.exec(`UPDATE inbound SET enabled = 0 WHERE id = ?`, ids.i2)
 	stored(ids.i1, "pending", "")
 	if _, r := reasonOf(t, e, a.nodeID); r != nil {
