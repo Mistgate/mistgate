@@ -13,11 +13,23 @@ const nameKey: Partial<Record<SubFormat, Key>> = {
   [SubFormat.XRAY_JSON]: "subs.fmt.xray",
   [SubFormat.SINGBOX_JSON]: "profiles.fmt.singbox",
 };
+const labelKey: Partial<Record<SubFormat, Key>> = {
+  [SubFormat.BASE64_URIS]: "subs.fmt.base64",
+  [SubFormat.MIHOMO_YAML]: "subs.fmt.mihomo",
+  [SubFormat.XRAY_JSON]: "subs.fmt.xray",
+  [SubFormat.SINGBOX_JSON]: "subs.fmt.singbox",
+};
 export const nameOf = (f: SubFormat, t: Tx) => {
   const key = nameKey[f];
   return key ? t(key) : SubFormat[f];
 };
-const why = (note: string, t: Tx) => t.opt(`profiles.fmt.why.${note}`) ?? note;
+/** The name of a format as "Apps & formats" and "Who gets what" write it. */
+export const subFormatLabel = (f: SubFormat, t: Tx) => {
+  const key = labelKey[f];
+  return key ? t(key) : SubFormat[f];
+};
+/** Why a format does not carry a server, in a word or two. */
+export const why = (note: string, t: Tx) => t.opt(`profiles.fmt.why.${note}`) ?? note;
 const tip = (note: string, t: Tx) => t.opt(`profiles.fmt.tip.${note}`) ?? why(note, t);
 
 /** The formats that drop a profile, one entry per reason in the order of the list: AmneziaWG is one mark for three formats. */

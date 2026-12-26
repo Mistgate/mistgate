@@ -1812,7 +1812,15 @@ type Device struct {
 	DnsStale bool `protobuf:"varint,28,opt,name=dns_stale,json=dnsStale,proto3" json:"dns_stale,omitempty"`
 	// The same for a plain WireGuard key with the route "ru-direct": the list of Russian services in the file is not the one the panel has
 	// now. The key works. Only GetUser fills it.
-	RouteStale    bool `protobuf:"varint,29,opt,name=route_stale,json=routeStale,proto3" json:"route_stale,omitempty"`
+	RouteStale bool `protobuf:"varint,29,opt,name=route_stale,json=routeStale,proto3" json:"route_stale,omitempty"`
+	// The format the app last took the subscription in (BASE64_URIS, MIHOMO_YAML, XRAY_JSON, SINGBOX_JSON). UNSPECIFIED = not known:
+	// it has not fetched since the panel began to remember it, or the device takes no server from the link that a format could
+	// leave out (the shared place, a key, a device connected through the client API, a person without access). Only GetUser fills it.
+	SubFormat SubFormat `protobuf:"varint,30,opt,name=sub_format,json=subFormat,proto3,enum=mistgate.admin.v1.SubFormat" json:"sub_format,omitempty"`
+	// The person's servers that sub_format does not carry, by the profiles as they are now, not as they were at the fetch.
+	LeftOut []*LeftOutServer `protobuf:"bytes,31,rep,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`
+	// With left_out: the person has no server that sub_format carries.
+	LeftOutAll    bool `protobuf:"varint,32,opt,name=left_out_all,json=leftOutAll,proto3" json:"left_out_all,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2043,6 +2051,97 @@ func (x *Device) GetRouteStale() bool {
 	return false
 }
 
+func (x *Device) GetSubFormat() SubFormat {
+	if x != nil {
+		return x.SubFormat
+	}
+	return SubFormat_SUB_FORMAT_UNSPECIFIED
+}
+
+func (x *Device) GetLeftOut() []*LeftOutServer {
+	if x != nil {
+		return x.LeftOut
+	}
+	return nil
+}
+
+func (x *Device) GetLeftOutAll() bool {
+	if x != nil {
+		return x.LeftOutAll
+	}
+	return false
+}
+
+// A profile on a node that a subscription format does not carry.
+type LeftOutServer struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	NodeId      string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NodeName    string                 `protobuf:"bytes,2,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	ProfileName string                 `protobuf:"bytes,3,opt,name=profile_name,json=profileName,proto3" json:"profile_name,omitempty"`
+	// Why: the codes of ProfileFormat.note of a format with ok = false.
+	Note          string `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeftOutServer) Reset() {
+	*x = LeftOutServer{}
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeftOutServer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeftOutServer) ProtoMessage() {}
+
+func (x *LeftOutServer) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeftOutServer.ProtoReflect.Descriptor instead.
+func (*LeftOutServer) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *LeftOutServer) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *LeftOutServer) GetNodeName() string {
+	if x != nil {
+		return x.NodeName
+	}
+	return ""
+}
+
+func (x *LeftOutServer) GetProfileName() string {
+	if x != nil {
+		return x.ProfileName
+	}
+	return ""
+}
+
+func (x *LeftOutServer) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
 type DayTraffic struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 00:00 UTC of the day.
@@ -2054,7 +2153,7 @@ type DayTraffic struct {
 
 func (x *DayTraffic) Reset() {
 	*x = DayTraffic{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2066,7 +2165,7 @@ func (x *DayTraffic) String() string {
 func (*DayTraffic) ProtoMessage() {}
 
 func (x *DayTraffic) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2079,7 +2178,7 @@ func (x *DayTraffic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DayTraffic.ProtoReflect.Descriptor instead.
 func (*DayTraffic) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DayTraffic) GetDayUnix() int64 {
@@ -2110,7 +2209,7 @@ type NodeTraffic struct {
 
 func (x *NodeTraffic) Reset() {
 	*x = NodeTraffic{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2122,7 +2221,7 @@ func (x *NodeTraffic) String() string {
 func (*NodeTraffic) ProtoMessage() {}
 
 func (x *NodeTraffic) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2135,7 +2234,7 @@ func (x *NodeTraffic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeTraffic.ProtoReflect.Descriptor instead.
 func (*NodeTraffic) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *NodeTraffic) GetNodeId() string {
@@ -2187,7 +2286,7 @@ type NodeAccess struct {
 
 func (x *NodeAccess) Reset() {
 	*x = NodeAccess{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2199,7 +2298,7 @@ func (x *NodeAccess) String() string {
 func (*NodeAccess) ProtoMessage() {}
 
 func (x *NodeAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2212,7 +2311,7 @@ func (x *NodeAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeAccess.ProtoReflect.Descriptor instead.
 func (*NodeAccess) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *NodeAccess) GetNodeId() string {
@@ -2286,7 +2385,7 @@ type ProfileRef struct {
 
 func (x *ProfileRef) Reset() {
 	*x = ProfileRef{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2298,7 +2397,7 @@ func (x *ProfileRef) String() string {
 func (*ProfileRef) ProtoMessage() {}
 
 func (x *ProfileRef) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2311,7 +2410,7 @@ func (x *ProfileRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileRef.ProtoReflect.Descriptor instead.
 func (*ProfileRef) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ProfileRef) GetId() string {
@@ -2368,7 +2467,7 @@ type GetUserResponse struct {
 
 func (x *GetUserResponse) Reset() {
 	*x = GetUserResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2380,7 +2479,7 @@ func (x *GetUserResponse) String() string {
 func (*GetUserResponse) ProtoMessage() {}
 
 func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2393,7 +2492,7 @@ func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserResponse.ProtoReflect.Descriptor instead.
 func (*GetUserResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetUserResponse) GetUser() *User {
@@ -2463,7 +2562,7 @@ type BlockedDevice struct {
 
 func (x *BlockedDevice) Reset() {
 	*x = BlockedDevice{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2475,7 +2574,7 @@ func (x *BlockedDevice) String() string {
 func (*BlockedDevice) ProtoMessage() {}
 
 func (x *BlockedDevice) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2488,7 +2587,7 @@ func (x *BlockedDevice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockedDevice.ProtoReflect.Descriptor instead.
 func (*BlockedDevice) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *BlockedDevice) GetId() string {
@@ -2562,7 +2661,7 @@ type CreateUserRequest struct {
 
 func (x *CreateUserRequest) Reset() {
 	*x = CreateUserRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2574,7 +2673,7 @@ func (x *CreateUserRequest) String() string {
 func (*CreateUserRequest) ProtoMessage() {}
 
 func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2587,7 +2686,7 @@ func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserRequest.ProtoReflect.Descriptor instead.
 func (*CreateUserRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreateUserRequest) GetName() string {
@@ -2679,7 +2778,7 @@ type CreateUserResponse struct {
 
 func (x *CreateUserResponse) Reset() {
 	*x = CreateUserResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2691,7 +2790,7 @@ func (x *CreateUserResponse) String() string {
 func (*CreateUserResponse) ProtoMessage() {}
 
 func (x *CreateUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2704,7 +2803,7 @@ func (x *CreateUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserResponse.ProtoReflect.Descriptor instead.
 func (*CreateUserResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateUserResponse) GetUser() *User {
@@ -2768,7 +2867,7 @@ type UpdateUserRequest struct {
 
 func (x *UpdateUserRequest) Reset() {
 	*x = UpdateUserRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2780,7 +2879,7 @@ func (x *UpdateUserRequest) String() string {
 func (*UpdateUserRequest) ProtoMessage() {}
 
 func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2793,7 +2892,7 @@ func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserRequest.ProtoReflect.Descriptor instead.
 func (*UpdateUserRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UpdateUserRequest) GetUserId() string {
@@ -2928,7 +3027,7 @@ type UpdateUserResponse struct {
 
 func (x *UpdateUserResponse) Reset() {
 	*x = UpdateUserResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2940,7 +3039,7 @@ func (x *UpdateUserResponse) String() string {
 func (*UpdateUserResponse) ProtoMessage() {}
 
 func (x *UpdateUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2953,7 +3052,7 @@ func (x *UpdateUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserResponse.ProtoReflect.Descriptor instead.
 func (*UpdateUserResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{20}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *UpdateUserResponse) GetUser() *User {
@@ -2990,7 +3089,7 @@ type AccessImpact struct {
 
 func (x *AccessImpact) Reset() {
 	*x = AccessImpact{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3002,7 +3101,7 @@ func (x *AccessImpact) String() string {
 func (*AccessImpact) ProtoMessage() {}
 
 func (x *AccessImpact) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3015,7 +3114,7 @@ func (x *AccessImpact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessImpact.ProtoReflect.Descriptor instead.
 func (*AccessImpact) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{21}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AccessImpact) GetLost() []*ImpactProfile {
@@ -3068,7 +3167,7 @@ type ImpactProfile struct {
 
 func (x *ImpactProfile) Reset() {
 	*x = ImpactProfile{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3080,7 +3179,7 @@ func (x *ImpactProfile) String() string {
 func (*ImpactProfile) ProtoMessage() {}
 
 func (x *ImpactProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3093,7 +3192,7 @@ func (x *ImpactProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImpactProfile.ProtoReflect.Descriptor instead.
 func (*ImpactProfile) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{22}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ImpactProfile) GetId() string {
@@ -3141,7 +3240,7 @@ type SetUsersEnabledRequest struct {
 
 func (x *SetUsersEnabledRequest) Reset() {
 	*x = SetUsersEnabledRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3153,7 +3252,7 @@ func (x *SetUsersEnabledRequest) String() string {
 func (*SetUsersEnabledRequest) ProtoMessage() {}
 
 func (x *SetUsersEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3166,7 +3265,7 @@ func (x *SetUsersEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsersEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetUsersEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{23}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SetUsersEnabledRequest) GetUserIds() []string {
@@ -3192,7 +3291,7 @@ type SetUsersEnabledResponse struct {
 
 func (x *SetUsersEnabledResponse) Reset() {
 	*x = SetUsersEnabledResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3204,7 +3303,7 @@ func (x *SetUsersEnabledResponse) String() string {
 func (*SetUsersEnabledResponse) ProtoMessage() {}
 
 func (x *SetUsersEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3217,7 +3316,7 @@ func (x *SetUsersEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsersEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetUsersEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{24}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetUsersEnabledResponse) GetUsers() []*User {
@@ -3237,7 +3336,7 @@ type ExtendUsersRequest struct {
 
 func (x *ExtendUsersRequest) Reset() {
 	*x = ExtendUsersRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3249,7 +3348,7 @@ func (x *ExtendUsersRequest) String() string {
 func (*ExtendUsersRequest) ProtoMessage() {}
 
 func (x *ExtendUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3262,7 +3361,7 @@ func (x *ExtendUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtendUsersRequest.ProtoReflect.Descriptor instead.
 func (*ExtendUsersRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{25}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ExtendUsersRequest) GetUserIds() []string {
@@ -3288,7 +3387,7 @@ type ExtendUsersResponse struct {
 
 func (x *ExtendUsersResponse) Reset() {
 	*x = ExtendUsersResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3300,7 +3399,7 @@ func (x *ExtendUsersResponse) String() string {
 func (*ExtendUsersResponse) ProtoMessage() {}
 
 func (x *ExtendUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3313,7 +3412,7 @@ func (x *ExtendUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtendUsersResponse.ProtoReflect.Descriptor instead.
 func (*ExtendUsersResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{26}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ExtendUsersResponse) GetUsers() []*User {
@@ -3342,7 +3441,7 @@ type SetUsersNodesRequest struct {
 
 func (x *SetUsersNodesRequest) Reset() {
 	*x = SetUsersNodesRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3354,7 +3453,7 @@ func (x *SetUsersNodesRequest) String() string {
 func (*SetUsersNodesRequest) ProtoMessage() {}
 
 func (x *SetUsersNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3367,7 +3466,7 @@ func (x *SetUsersNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsersNodesRequest.ProtoReflect.Descriptor instead.
 func (*SetUsersNodesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{27}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetUsersNodesRequest) GetUserIds() []string {
@@ -3410,7 +3509,7 @@ type SetUsersNodesSkipped struct {
 
 func (x *SetUsersNodesSkipped) Reset() {
 	*x = SetUsersNodesSkipped{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3422,7 +3521,7 @@ func (x *SetUsersNodesSkipped) String() string {
 func (*SetUsersNodesSkipped) ProtoMessage() {}
 
 func (x *SetUsersNodesSkipped) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3435,7 +3534,7 @@ func (x *SetUsersNodesSkipped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsersNodesSkipped.ProtoReflect.Descriptor instead.
 func (*SetUsersNodesSkipped) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{28}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SetUsersNodesSkipped) GetUserId() string {
@@ -3464,7 +3563,7 @@ type SetUsersNodesResponse struct {
 
 func (x *SetUsersNodesResponse) Reset() {
 	*x = SetUsersNodesResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3476,7 +3575,7 @@ func (x *SetUsersNodesResponse) String() string {
 func (*SetUsersNodesResponse) ProtoMessage() {}
 
 func (x *SetUsersNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3489,7 +3588,7 @@ func (x *SetUsersNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsersNodesResponse.ProtoReflect.Descriptor instead.
 func (*SetUsersNodesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{29}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SetUsersNodesResponse) GetUsers() []*User {
@@ -3515,7 +3614,7 @@ type ResetUserTrafficRequest struct {
 
 func (x *ResetUserTrafficRequest) Reset() {
 	*x = ResetUserTrafficRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3527,7 +3626,7 @@ func (x *ResetUserTrafficRequest) String() string {
 func (*ResetUserTrafficRequest) ProtoMessage() {}
 
 func (x *ResetUserTrafficRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3540,7 +3639,7 @@ func (x *ResetUserTrafficRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetUserTrafficRequest.ProtoReflect.Descriptor instead.
 func (*ResetUserTrafficRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{30}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ResetUserTrafficRequest) GetUserIds() []string {
@@ -3559,7 +3658,7 @@ type ResetUserTrafficResponse struct {
 
 func (x *ResetUserTrafficResponse) Reset() {
 	*x = ResetUserTrafficResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3571,7 +3670,7 @@ func (x *ResetUserTrafficResponse) String() string {
 func (*ResetUserTrafficResponse) ProtoMessage() {}
 
 func (x *ResetUserTrafficResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3584,7 +3683,7 @@ func (x *ResetUserTrafficResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetUserTrafficResponse.ProtoReflect.Descriptor instead.
 func (*ResetUserTrafficResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{31}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ResetUserTrafficResponse) GetUsers() []*User {
@@ -3606,7 +3705,7 @@ type RevokeDeviceRequest struct {
 
 func (x *RevokeDeviceRequest) Reset() {
 	*x = RevokeDeviceRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3618,7 +3717,7 @@ func (x *RevokeDeviceRequest) String() string {
 func (*RevokeDeviceRequest) ProtoMessage() {}
 
 func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3631,7 +3730,7 @@ func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{32}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RevokeDeviceRequest) GetDeviceId() string {
@@ -3657,7 +3756,7 @@ type RevokeDeviceResponse struct {
 
 func (x *RevokeDeviceResponse) Reset() {
 	*x = RevokeDeviceResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3669,7 +3768,7 @@ func (x *RevokeDeviceResponse) String() string {
 func (*RevokeDeviceResponse) ProtoMessage() {}
 
 func (x *RevokeDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3682,7 +3781,7 @@ func (x *RevokeDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceResponse.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{33}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RevokeDeviceResponse) GetUser() *User {
@@ -3702,7 +3801,7 @@ type UnblockDeviceRequest struct {
 
 func (x *UnblockDeviceRequest) Reset() {
 	*x = UnblockDeviceRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3714,7 +3813,7 @@ func (x *UnblockDeviceRequest) String() string {
 func (*UnblockDeviceRequest) ProtoMessage() {}
 
 func (x *UnblockDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3727,7 +3826,7 @@ func (x *UnblockDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnblockDeviceRequest.ProtoReflect.Descriptor instead.
 func (*UnblockDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{34}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *UnblockDeviceRequest) GetDeviceId() string {
@@ -3746,7 +3845,7 @@ type UnblockDeviceResponse struct {
 
 func (x *UnblockDeviceResponse) Reset() {
 	*x = UnblockDeviceResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3758,7 +3857,7 @@ func (x *UnblockDeviceResponse) String() string {
 func (*UnblockDeviceResponse) ProtoMessage() {}
 
 func (x *UnblockDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3771,7 +3870,7 @@ func (x *UnblockDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnblockDeviceResponse.ProtoReflect.Descriptor instead.
 func (*UnblockDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{35}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *UnblockDeviceResponse) GetUser() *User {
@@ -3790,7 +3889,7 @@ type DeleteUsersRequest struct {
 
 func (x *DeleteUsersRequest) Reset() {
 	*x = DeleteUsersRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[36]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3802,7 +3901,7 @@ func (x *DeleteUsersRequest) String() string {
 func (*DeleteUsersRequest) ProtoMessage() {}
 
 func (x *DeleteUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[36]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3815,7 +3914,7 @@ func (x *DeleteUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUsersRequest.ProtoReflect.Descriptor instead.
 func (*DeleteUsersRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{36}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DeleteUsersRequest) GetUserIds() []string {
@@ -3833,7 +3932,7 @@ type DeleteUsersResponse struct {
 
 func (x *DeleteUsersResponse) Reset() {
 	*x = DeleteUsersResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[37]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3845,7 +3944,7 @@ func (x *DeleteUsersResponse) String() string {
 func (*DeleteUsersResponse) ProtoMessage() {}
 
 func (x *DeleteUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[37]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3858,7 +3957,7 @@ func (x *DeleteUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUsersResponse.ProtoReflect.Descriptor instead.
 func (*DeleteUsersResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{37}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{38}
 }
 
 type GetSubscriptionLinkRequest struct {
@@ -3871,7 +3970,7 @@ type GetSubscriptionLinkRequest struct {
 
 func (x *GetSubscriptionLinkRequest) Reset() {
 	*x = GetSubscriptionLinkRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[38]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3883,7 +3982,7 @@ func (x *GetSubscriptionLinkRequest) String() string {
 func (*GetSubscriptionLinkRequest) ProtoMessage() {}
 
 func (x *GetSubscriptionLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[38]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3896,7 +3995,7 @@ func (x *GetSubscriptionLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSubscriptionLinkRequest.ProtoReflect.Descriptor instead.
 func (*GetSubscriptionLinkRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{38}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetSubscriptionLinkRequest) GetUserId() string {
@@ -3929,7 +4028,7 @@ type GetSubscriptionLinkResponse struct {
 
 func (x *GetSubscriptionLinkResponse) Reset() {
 	*x = GetSubscriptionLinkResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[39]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3941,7 +4040,7 @@ func (x *GetSubscriptionLinkResponse) String() string {
 func (*GetSubscriptionLinkResponse) ProtoMessage() {}
 
 func (x *GetSubscriptionLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[39]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3954,7 +4053,7 @@ func (x *GetSubscriptionLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSubscriptionLinkResponse.ProtoReflect.Descriptor instead.
 func (*GetSubscriptionLinkResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{39}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetSubscriptionLinkResponse) GetUrl() string {
@@ -3987,7 +4086,7 @@ type GetTelegramLinksRequest struct {
 
 func (x *GetTelegramLinksRequest) Reset() {
 	*x = GetTelegramLinksRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[40]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3999,7 +4098,7 @@ func (x *GetTelegramLinksRequest) String() string {
 func (*GetTelegramLinksRequest) ProtoMessage() {}
 
 func (x *GetTelegramLinksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[40]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4012,7 +4111,7 @@ func (x *GetTelegramLinksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTelegramLinksRequest.ProtoReflect.Descriptor instead.
 func (*GetTelegramLinksRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{40}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetTelegramLinksRequest) GetUserId() string {
@@ -4041,7 +4140,7 @@ type TelegramProxyLink struct {
 
 func (x *TelegramProxyLink) Reset() {
 	*x = TelegramProxyLink{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[41]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4053,7 +4152,7 @@ func (x *TelegramProxyLink) String() string {
 func (*TelegramProxyLink) ProtoMessage() {}
 
 func (x *TelegramProxyLink) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[41]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4066,7 +4165,7 @@ func (x *TelegramProxyLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelegramProxyLink.ProtoReflect.Descriptor instead.
 func (*TelegramProxyLink) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{41}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *TelegramProxyLink) GetNodeId() string {
@@ -4140,7 +4239,7 @@ type GetTelegramLinksResponse struct {
 
 func (x *GetTelegramLinksResponse) Reset() {
 	*x = GetTelegramLinksResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[42]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4152,7 +4251,7 @@ func (x *GetTelegramLinksResponse) String() string {
 func (*GetTelegramLinksResponse) ProtoMessage() {}
 
 func (x *GetTelegramLinksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[42]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4165,7 +4264,7 @@ func (x *GetTelegramLinksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTelegramLinksResponse.ProtoReflect.Descriptor instead.
 func (*GetTelegramLinksResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{42}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetTelegramLinksResponse) GetLinks() []*TelegramProxyLink {
@@ -4205,7 +4304,7 @@ type IssueTelegramKeyRequest struct {
 
 func (x *IssueTelegramKeyRequest) Reset() {
 	*x = IssueTelegramKeyRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[43]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4217,7 +4316,7 @@ func (x *IssueTelegramKeyRequest) String() string {
 func (*IssueTelegramKeyRequest) ProtoMessage() {}
 
 func (x *IssueTelegramKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[43]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4230,7 +4329,7 @@ func (x *IssueTelegramKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueTelegramKeyRequest.ProtoReflect.Descriptor instead.
 func (*IssueTelegramKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{43}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *IssueTelegramKeyRequest) GetUserId() string {
@@ -4249,7 +4348,7 @@ type IssueTelegramKeyResponse struct {
 
 func (x *IssueTelegramKeyResponse) Reset() {
 	*x = IssueTelegramKeyResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[44]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4261,7 +4360,7 @@ func (x *IssueTelegramKeyResponse) String() string {
 func (*IssueTelegramKeyResponse) ProtoMessage() {}
 
 func (x *IssueTelegramKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[44]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4274,7 +4373,7 @@ func (x *IssueTelegramKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueTelegramKeyResponse.ProtoReflect.Descriptor instead.
 func (*IssueTelegramKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{44}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *IssueTelegramKeyResponse) GetProxy() *GetTelegramLinksResponse {
@@ -4293,7 +4392,7 @@ type RotateTelegramKeyRequest struct {
 
 func (x *RotateTelegramKeyRequest) Reset() {
 	*x = RotateTelegramKeyRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[45]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4305,7 +4404,7 @@ func (x *RotateTelegramKeyRequest) String() string {
 func (*RotateTelegramKeyRequest) ProtoMessage() {}
 
 func (x *RotateTelegramKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[45]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4318,7 +4417,7 @@ func (x *RotateTelegramKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateTelegramKeyRequest.ProtoReflect.Descriptor instead.
 func (*RotateTelegramKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{45}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RotateTelegramKeyRequest) GetUserId() string {
@@ -4337,7 +4436,7 @@ type RotateTelegramKeyResponse struct {
 
 func (x *RotateTelegramKeyResponse) Reset() {
 	*x = RotateTelegramKeyResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[46]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4349,7 +4448,7 @@ func (x *RotateTelegramKeyResponse) String() string {
 func (*RotateTelegramKeyResponse) ProtoMessage() {}
 
 func (x *RotateTelegramKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[46]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4362,7 +4461,7 @@ func (x *RotateTelegramKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateTelegramKeyResponse.ProtoReflect.Descriptor instead.
 func (*RotateTelegramKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{46}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RotateTelegramKeyResponse) GetProxy() *GetTelegramLinksResponse {
@@ -4381,7 +4480,7 @@ type RevokeTelegramKeyRequest struct {
 
 func (x *RevokeTelegramKeyRequest) Reset() {
 	*x = RevokeTelegramKeyRequest{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[47]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4393,7 +4492,7 @@ func (x *RevokeTelegramKeyRequest) String() string {
 func (*RevokeTelegramKeyRequest) ProtoMessage() {}
 
 func (x *RevokeTelegramKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[47]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4406,7 +4505,7 @@ func (x *RevokeTelegramKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeTelegramKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeTelegramKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{47}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *RevokeTelegramKeyRequest) GetUserId() string {
@@ -4425,7 +4524,7 @@ type RevokeTelegramKeyResponse struct {
 
 func (x *RevokeTelegramKeyResponse) Reset() {
 	*x = RevokeTelegramKeyResponse{}
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[48]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4437,7 +4536,7 @@ func (x *RevokeTelegramKeyResponse) String() string {
 func (*RevokeTelegramKeyResponse) ProtoMessage() {}
 
 func (x *RevokeTelegramKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_user_proto_msgTypes[48]
+	mi := &file_mistgate_admin_v1_user_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4450,7 +4549,7 @@ func (x *RevokeTelegramKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeTelegramKeyResponse.ProtoReflect.Descriptor instead.
 func (*RevokeTelegramKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{48}
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *RevokeTelegramKeyResponse) GetProxy() *GetTelegramLinksResponse {
@@ -4464,7 +4563,7 @@ var File_mistgate_admin_v1_user_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmistgate/admin/v1/user.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1fmistgate/admin/v1/profile.proto\"b\n" +
+	"\x1cmistgate/admin/v1/user.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1fmistgate/admin/v1/profile.proto\x1a$mistgate/admin/v1/subscription.proto\"b\n" +
 	"\x18GetUserConnectionRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05hours\x18\x02 \x01(\rR\x05hours\x12\x17\n" +
@@ -4599,7 +4698,7 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x125\n" +
 	"\x06counts\x18\x03 \x01(\v2\x1d.mistgate.admin.v1.UserCountsR\x06counts\")\n" +
 	"\x0eGetUserRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xb0\a\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xcc\b\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bplatform\x18\x02 \x01(\tR\bplatform\x12\x14\n" +
@@ -4634,7 +4733,17 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"app_notify\x18\x1b \x01(\tR\tappNotify\x12\x1b\n" +
 	"\tdns_stale\x18\x1c \x01(\bR\bdnsStale\x12\x1f\n" +
 	"\vroute_stale\x18\x1d \x01(\bR\n" +
-	"routeStale\"E\n" +
+	"routeStale\x12;\n" +
+	"\n" +
+	"sub_format\x18\x1e \x01(\x0e2\x1c.mistgate.admin.v1.SubFormatR\tsubFormat\x12;\n" +
+	"\bleft_out\x18\x1f \x03(\v2 .mistgate.admin.v1.LeftOutServerR\aleftOut\x12 \n" +
+	"\fleft_out_all\x18  \x01(\bR\n" +
+	"leftOutAll\"|\n" +
+	"\rLeftOutServer\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
+	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12!\n" +
+	"\fprofile_name\x18\x03 \x01(\tR\vprofileName\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"E\n" +
 	"\n" +
 	"DayTraffic\x12\x1d\n" +
 	"\bday_unix\x18\x01 \x01(\x03B\x020\x02R\adayUnix\x12\x18\n" +
@@ -4911,7 +5020,7 @@ func file_mistgate_admin_v1_user_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_mistgate_admin_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_mistgate_admin_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_mistgate_admin_v1_user_proto_goTypes = []any{
 	(UserStatus)(0),                     // 0: mistgate.admin.v1.UserStatus
 	(QuotaReset)(0),                     // 1: mistgate.admin.v1.QuotaReset
@@ -4932,56 +5041,58 @@ var file_mistgate_admin_v1_user_proto_goTypes = []any{
 	(*ListUsersResponse)(nil),           // 16: mistgate.admin.v1.ListUsersResponse
 	(*GetUserRequest)(nil),              // 17: mistgate.admin.v1.GetUserRequest
 	(*Device)(nil),                      // 18: mistgate.admin.v1.Device
-	(*DayTraffic)(nil),                  // 19: mistgate.admin.v1.DayTraffic
-	(*NodeTraffic)(nil),                 // 20: mistgate.admin.v1.NodeTraffic
-	(*NodeAccess)(nil),                  // 21: mistgate.admin.v1.NodeAccess
-	(*ProfileRef)(nil),                  // 22: mistgate.admin.v1.ProfileRef
-	(*GetUserResponse)(nil),             // 23: mistgate.admin.v1.GetUserResponse
-	(*BlockedDevice)(nil),               // 24: mistgate.admin.v1.BlockedDevice
-	(*CreateUserRequest)(nil),           // 25: mistgate.admin.v1.CreateUserRequest
-	(*CreateUserResponse)(nil),          // 26: mistgate.admin.v1.CreateUserResponse
-	(*UpdateUserRequest)(nil),           // 27: mistgate.admin.v1.UpdateUserRequest
-	(*UpdateUserResponse)(nil),          // 28: mistgate.admin.v1.UpdateUserResponse
-	(*AccessImpact)(nil),                // 29: mistgate.admin.v1.AccessImpact
-	(*ImpactProfile)(nil),               // 30: mistgate.admin.v1.ImpactProfile
-	(*SetUsersEnabledRequest)(nil),      // 31: mistgate.admin.v1.SetUsersEnabledRequest
-	(*SetUsersEnabledResponse)(nil),     // 32: mistgate.admin.v1.SetUsersEnabledResponse
-	(*ExtendUsersRequest)(nil),          // 33: mistgate.admin.v1.ExtendUsersRequest
-	(*ExtendUsersResponse)(nil),         // 34: mistgate.admin.v1.ExtendUsersResponse
-	(*SetUsersNodesRequest)(nil),        // 35: mistgate.admin.v1.SetUsersNodesRequest
-	(*SetUsersNodesSkipped)(nil),        // 36: mistgate.admin.v1.SetUsersNodesSkipped
-	(*SetUsersNodesResponse)(nil),       // 37: mistgate.admin.v1.SetUsersNodesResponse
-	(*ResetUserTrafficRequest)(nil),     // 38: mistgate.admin.v1.ResetUserTrafficRequest
-	(*ResetUserTrafficResponse)(nil),    // 39: mistgate.admin.v1.ResetUserTrafficResponse
-	(*RevokeDeviceRequest)(nil),         // 40: mistgate.admin.v1.RevokeDeviceRequest
-	(*RevokeDeviceResponse)(nil),        // 41: mistgate.admin.v1.RevokeDeviceResponse
-	(*UnblockDeviceRequest)(nil),        // 42: mistgate.admin.v1.UnblockDeviceRequest
-	(*UnblockDeviceResponse)(nil),       // 43: mistgate.admin.v1.UnblockDeviceResponse
-	(*DeleteUsersRequest)(nil),          // 44: mistgate.admin.v1.DeleteUsersRequest
-	(*DeleteUsersResponse)(nil),         // 45: mistgate.admin.v1.DeleteUsersResponse
-	(*GetSubscriptionLinkRequest)(nil),  // 46: mistgate.admin.v1.GetSubscriptionLinkRequest
-	(*GetSubscriptionLinkResponse)(nil), // 47: mistgate.admin.v1.GetSubscriptionLinkResponse
-	(*GetTelegramLinksRequest)(nil),     // 48: mistgate.admin.v1.GetTelegramLinksRequest
-	(*TelegramProxyLink)(nil),           // 49: mistgate.admin.v1.TelegramProxyLink
-	(*GetTelegramLinksResponse)(nil),    // 50: mistgate.admin.v1.GetTelegramLinksResponse
-	(*IssueTelegramKeyRequest)(nil),     // 51: mistgate.admin.v1.IssueTelegramKeyRequest
-	(*IssueTelegramKeyResponse)(nil),    // 52: mistgate.admin.v1.IssueTelegramKeyResponse
-	(*RotateTelegramKeyRequest)(nil),    // 53: mistgate.admin.v1.RotateTelegramKeyRequest
-	(*RotateTelegramKeyResponse)(nil),   // 54: mistgate.admin.v1.RotateTelegramKeyResponse
-	(*RevokeTelegramKeyRequest)(nil),    // 55: mistgate.admin.v1.RevokeTelegramKeyRequest
-	(*RevokeTelegramKeyResponse)(nil),   // 56: mistgate.admin.v1.RevokeTelegramKeyResponse
-	(*LinkHour)(nil),                    // 57: mistgate.admin.v1.LinkHour
-	(*HelloKexDevice)(nil),              // 58: mistgate.admin.v1.HelloKexDevice
-	(App)(0),                            // 59: mistgate.admin.v1.App
-	(*ProfileFormat)(nil),               // 60: mistgate.admin.v1.ProfileFormat
+	(*LeftOutServer)(nil),               // 19: mistgate.admin.v1.LeftOutServer
+	(*DayTraffic)(nil),                  // 20: mistgate.admin.v1.DayTraffic
+	(*NodeTraffic)(nil),                 // 21: mistgate.admin.v1.NodeTraffic
+	(*NodeAccess)(nil),                  // 22: mistgate.admin.v1.NodeAccess
+	(*ProfileRef)(nil),                  // 23: mistgate.admin.v1.ProfileRef
+	(*GetUserResponse)(nil),             // 24: mistgate.admin.v1.GetUserResponse
+	(*BlockedDevice)(nil),               // 25: mistgate.admin.v1.BlockedDevice
+	(*CreateUserRequest)(nil),           // 26: mistgate.admin.v1.CreateUserRequest
+	(*CreateUserResponse)(nil),          // 27: mistgate.admin.v1.CreateUserResponse
+	(*UpdateUserRequest)(nil),           // 28: mistgate.admin.v1.UpdateUserRequest
+	(*UpdateUserResponse)(nil),          // 29: mistgate.admin.v1.UpdateUserResponse
+	(*AccessImpact)(nil),                // 30: mistgate.admin.v1.AccessImpact
+	(*ImpactProfile)(nil),               // 31: mistgate.admin.v1.ImpactProfile
+	(*SetUsersEnabledRequest)(nil),      // 32: mistgate.admin.v1.SetUsersEnabledRequest
+	(*SetUsersEnabledResponse)(nil),     // 33: mistgate.admin.v1.SetUsersEnabledResponse
+	(*ExtendUsersRequest)(nil),          // 34: mistgate.admin.v1.ExtendUsersRequest
+	(*ExtendUsersResponse)(nil),         // 35: mistgate.admin.v1.ExtendUsersResponse
+	(*SetUsersNodesRequest)(nil),        // 36: mistgate.admin.v1.SetUsersNodesRequest
+	(*SetUsersNodesSkipped)(nil),        // 37: mistgate.admin.v1.SetUsersNodesSkipped
+	(*SetUsersNodesResponse)(nil),       // 38: mistgate.admin.v1.SetUsersNodesResponse
+	(*ResetUserTrafficRequest)(nil),     // 39: mistgate.admin.v1.ResetUserTrafficRequest
+	(*ResetUserTrafficResponse)(nil),    // 40: mistgate.admin.v1.ResetUserTrafficResponse
+	(*RevokeDeviceRequest)(nil),         // 41: mistgate.admin.v1.RevokeDeviceRequest
+	(*RevokeDeviceResponse)(nil),        // 42: mistgate.admin.v1.RevokeDeviceResponse
+	(*UnblockDeviceRequest)(nil),        // 43: mistgate.admin.v1.UnblockDeviceRequest
+	(*UnblockDeviceResponse)(nil),       // 44: mistgate.admin.v1.UnblockDeviceResponse
+	(*DeleteUsersRequest)(nil),          // 45: mistgate.admin.v1.DeleteUsersRequest
+	(*DeleteUsersResponse)(nil),         // 46: mistgate.admin.v1.DeleteUsersResponse
+	(*GetSubscriptionLinkRequest)(nil),  // 47: mistgate.admin.v1.GetSubscriptionLinkRequest
+	(*GetSubscriptionLinkResponse)(nil), // 48: mistgate.admin.v1.GetSubscriptionLinkResponse
+	(*GetTelegramLinksRequest)(nil),     // 49: mistgate.admin.v1.GetTelegramLinksRequest
+	(*TelegramProxyLink)(nil),           // 50: mistgate.admin.v1.TelegramProxyLink
+	(*GetTelegramLinksResponse)(nil),    // 51: mistgate.admin.v1.GetTelegramLinksResponse
+	(*IssueTelegramKeyRequest)(nil),     // 52: mistgate.admin.v1.IssueTelegramKeyRequest
+	(*IssueTelegramKeyResponse)(nil),    // 53: mistgate.admin.v1.IssueTelegramKeyResponse
+	(*RotateTelegramKeyRequest)(nil),    // 54: mistgate.admin.v1.RotateTelegramKeyRequest
+	(*RotateTelegramKeyResponse)(nil),   // 55: mistgate.admin.v1.RotateTelegramKeyResponse
+	(*RevokeTelegramKeyRequest)(nil),    // 56: mistgate.admin.v1.RevokeTelegramKeyRequest
+	(*RevokeTelegramKeyResponse)(nil),   // 57: mistgate.admin.v1.RevokeTelegramKeyResponse
+	(*LinkHour)(nil),                    // 58: mistgate.admin.v1.LinkHour
+	(*HelloKexDevice)(nil),              // 59: mistgate.admin.v1.HelloKexDevice
+	(App)(0),                            // 60: mistgate.admin.v1.App
+	(SubFormat)(0),                      // 61: mistgate.admin.v1.SubFormat
+	(*ProfileFormat)(nil),               // 62: mistgate.admin.v1.ProfileFormat
 }
 var file_mistgate_admin_v1_user_proto_depIdxs = []int32{
-	57, // 0: mistgate.admin.v1.DeviceConnection.hours:type_name -> mistgate.admin.v1.LinkHour
+	58, // 0: mistgate.admin.v1.DeviceConnection.hours:type_name -> mistgate.admin.v1.LinkHour
 	9,  // 1: mistgate.admin.v1.GetUserConnectionResponse.rows:type_name -> mistgate.admin.v1.DeviceConnection
-	58, // 2: mistgate.admin.v1.GetUserConnectionResponse.hello_kex:type_name -> mistgate.admin.v1.HelloKexDevice
+	59, // 2: mistgate.admin.v1.GetUserConnectionResponse.hello_kex:type_name -> mistgate.admin.v1.HelloKexDevice
 	0,  // 3: mistgate.admin.v1.User.status:type_name -> mistgate.admin.v1.UserStatus
 	11, // 4: mistgate.admin.v1.User.apps:type_name -> mistgate.admin.v1.AppToggles
-	59, // 5: mistgate.admin.v1.User.via:type_name -> mistgate.admin.v1.App
+	60, // 5: mistgate.admin.v1.User.via:type_name -> mistgate.admin.v1.App
 	1,  // 6: mistgate.admin.v1.User.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
 	12, // 7: mistgate.admin.v1.User.nodes:type_name -> mistgate.admin.v1.NodeSelection
 	4,  // 8: mistgate.admin.v1.User.dns_source:type_name -> mistgate.admin.v1.DnsSource
@@ -4990,77 +5101,79 @@ var file_mistgate_admin_v1_user_proto_depIdxs = []int32{
 	13, // 11: mistgate.admin.v1.ListUsersResponse.users:type_name -> mistgate.admin.v1.User
 	15, // 12: mistgate.admin.v1.ListUsersResponse.counts:type_name -> mistgate.admin.v1.UserCounts
 	5,  // 13: mistgate.admin.v1.Device.kind:type_name -> mistgate.admin.v1.DeviceKind
-	60, // 14: mistgate.admin.v1.ProfileRef.formats:type_name -> mistgate.admin.v1.ProfileFormat
-	13, // 15: mistgate.admin.v1.GetUserResponse.user:type_name -> mistgate.admin.v1.User
-	18, // 16: mistgate.admin.v1.GetUserResponse.devices:type_name -> mistgate.admin.v1.Device
-	19, // 17: mistgate.admin.v1.GetUserResponse.daily_traffic:type_name -> mistgate.admin.v1.DayTraffic
-	20, // 18: mistgate.admin.v1.GetUserResponse.node_traffic:type_name -> mistgate.admin.v1.NodeTraffic
-	22, // 19: mistgate.admin.v1.GetUserResponse.profiles:type_name -> mistgate.admin.v1.ProfileRef
-	21, // 20: mistgate.admin.v1.GetUserResponse.node_access:type_name -> mistgate.admin.v1.NodeAccess
-	24, // 21: mistgate.admin.v1.GetUserResponse.blocked_devices:type_name -> mistgate.admin.v1.BlockedDevice
-	1,  // 22: mistgate.admin.v1.CreateUserRequest.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
-	11, // 23: mistgate.admin.v1.CreateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
-	12, // 24: mistgate.admin.v1.CreateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
-	13, // 25: mistgate.admin.v1.CreateUserResponse.user:type_name -> mistgate.admin.v1.User
-	1,  // 26: mistgate.admin.v1.UpdateUserRequest.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
-	11, // 27: mistgate.admin.v1.UpdateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
-	12, // 28: mistgate.admin.v1.UpdateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
-	6,  // 29: mistgate.admin.v1.UpdateUserRequest.page_password_action:type_name -> mistgate.admin.v1.PagePasswordAction
-	13, // 30: mistgate.admin.v1.UpdateUserResponse.user:type_name -> mistgate.admin.v1.User
-	29, // 31: mistgate.admin.v1.UpdateUserResponse.impact:type_name -> mistgate.admin.v1.AccessImpact
-	30, // 32: mistgate.admin.v1.AccessImpact.lost:type_name -> mistgate.admin.v1.ImpactProfile
-	30, // 33: mistgate.admin.v1.AccessImpact.gained:type_name -> mistgate.admin.v1.ImpactProfile
-	13, // 34: mistgate.admin.v1.SetUsersEnabledResponse.users:type_name -> mistgate.admin.v1.User
-	13, // 35: mistgate.admin.v1.ExtendUsersResponse.users:type_name -> mistgate.admin.v1.User
-	13, // 36: mistgate.admin.v1.SetUsersNodesResponse.users:type_name -> mistgate.admin.v1.User
-	36, // 37: mistgate.admin.v1.SetUsersNodesResponse.skipped:type_name -> mistgate.admin.v1.SetUsersNodesSkipped
-	13, // 38: mistgate.admin.v1.ResetUserTrafficResponse.users:type_name -> mistgate.admin.v1.User
-	13, // 39: mistgate.admin.v1.RevokeDeviceResponse.user:type_name -> mistgate.admin.v1.User
-	13, // 40: mistgate.admin.v1.UnblockDeviceResponse.user:type_name -> mistgate.admin.v1.User
-	7,  // 41: mistgate.admin.v1.GetSubscriptionLinkResponse.page_password_state:type_name -> mistgate.admin.v1.PagePasswordState
-	49, // 42: mistgate.admin.v1.GetTelegramLinksResponse.links:type_name -> mistgate.admin.v1.TelegramProxyLink
-	50, // 43: mistgate.admin.v1.IssueTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
-	50, // 44: mistgate.admin.v1.RotateTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
-	50, // 45: mistgate.admin.v1.RevokeTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
-	14, // 46: mistgate.admin.v1.UserService.ListUsers:input_type -> mistgate.admin.v1.ListUsersRequest
-	17, // 47: mistgate.admin.v1.UserService.GetUser:input_type -> mistgate.admin.v1.GetUserRequest
-	25, // 48: mistgate.admin.v1.UserService.CreateUser:input_type -> mistgate.admin.v1.CreateUserRequest
-	27, // 49: mistgate.admin.v1.UserService.UpdateUser:input_type -> mistgate.admin.v1.UpdateUserRequest
-	31, // 50: mistgate.admin.v1.UserService.SetUsersEnabled:input_type -> mistgate.admin.v1.SetUsersEnabledRequest
-	33, // 51: mistgate.admin.v1.UserService.ExtendUsers:input_type -> mistgate.admin.v1.ExtendUsersRequest
-	35, // 52: mistgate.admin.v1.UserService.SetUsersNodes:input_type -> mistgate.admin.v1.SetUsersNodesRequest
-	38, // 53: mistgate.admin.v1.UserService.ResetUserTraffic:input_type -> mistgate.admin.v1.ResetUserTrafficRequest
-	40, // 54: mistgate.admin.v1.UserService.RevokeDevice:input_type -> mistgate.admin.v1.RevokeDeviceRequest
-	42, // 55: mistgate.admin.v1.UserService.UnblockDevice:input_type -> mistgate.admin.v1.UnblockDeviceRequest
-	44, // 56: mistgate.admin.v1.UserService.DeleteUsers:input_type -> mistgate.admin.v1.DeleteUsersRequest
-	46, // 57: mistgate.admin.v1.UserService.GetSubscriptionLink:input_type -> mistgate.admin.v1.GetSubscriptionLinkRequest
-	48, // 58: mistgate.admin.v1.UserService.GetTelegramLinks:input_type -> mistgate.admin.v1.GetTelegramLinksRequest
-	51, // 59: mistgate.admin.v1.UserService.IssueTelegramKey:input_type -> mistgate.admin.v1.IssueTelegramKeyRequest
-	53, // 60: mistgate.admin.v1.UserService.RotateTelegramKey:input_type -> mistgate.admin.v1.RotateTelegramKeyRequest
-	55, // 61: mistgate.admin.v1.UserService.RevokeTelegramKey:input_type -> mistgate.admin.v1.RevokeTelegramKeyRequest
-	8,  // 62: mistgate.admin.v1.UserService.GetUserConnection:input_type -> mistgate.admin.v1.GetUserConnectionRequest
-	16, // 63: mistgate.admin.v1.UserService.ListUsers:output_type -> mistgate.admin.v1.ListUsersResponse
-	23, // 64: mistgate.admin.v1.UserService.GetUser:output_type -> mistgate.admin.v1.GetUserResponse
-	26, // 65: mistgate.admin.v1.UserService.CreateUser:output_type -> mistgate.admin.v1.CreateUserResponse
-	28, // 66: mistgate.admin.v1.UserService.UpdateUser:output_type -> mistgate.admin.v1.UpdateUserResponse
-	32, // 67: mistgate.admin.v1.UserService.SetUsersEnabled:output_type -> mistgate.admin.v1.SetUsersEnabledResponse
-	34, // 68: mistgate.admin.v1.UserService.ExtendUsers:output_type -> mistgate.admin.v1.ExtendUsersResponse
-	37, // 69: mistgate.admin.v1.UserService.SetUsersNodes:output_type -> mistgate.admin.v1.SetUsersNodesResponse
-	39, // 70: mistgate.admin.v1.UserService.ResetUserTraffic:output_type -> mistgate.admin.v1.ResetUserTrafficResponse
-	41, // 71: mistgate.admin.v1.UserService.RevokeDevice:output_type -> mistgate.admin.v1.RevokeDeviceResponse
-	43, // 72: mistgate.admin.v1.UserService.UnblockDevice:output_type -> mistgate.admin.v1.UnblockDeviceResponse
-	45, // 73: mistgate.admin.v1.UserService.DeleteUsers:output_type -> mistgate.admin.v1.DeleteUsersResponse
-	47, // 74: mistgate.admin.v1.UserService.GetSubscriptionLink:output_type -> mistgate.admin.v1.GetSubscriptionLinkResponse
-	50, // 75: mistgate.admin.v1.UserService.GetTelegramLinks:output_type -> mistgate.admin.v1.GetTelegramLinksResponse
-	52, // 76: mistgate.admin.v1.UserService.IssueTelegramKey:output_type -> mistgate.admin.v1.IssueTelegramKeyResponse
-	54, // 77: mistgate.admin.v1.UserService.RotateTelegramKey:output_type -> mistgate.admin.v1.RotateTelegramKeyResponse
-	56, // 78: mistgate.admin.v1.UserService.RevokeTelegramKey:output_type -> mistgate.admin.v1.RevokeTelegramKeyResponse
-	10, // 79: mistgate.admin.v1.UserService.GetUserConnection:output_type -> mistgate.admin.v1.GetUserConnectionResponse
-	63, // [63:80] is the sub-list for method output_type
-	46, // [46:63] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	61, // 14: mistgate.admin.v1.Device.sub_format:type_name -> mistgate.admin.v1.SubFormat
+	19, // 15: mistgate.admin.v1.Device.left_out:type_name -> mistgate.admin.v1.LeftOutServer
+	62, // 16: mistgate.admin.v1.ProfileRef.formats:type_name -> mistgate.admin.v1.ProfileFormat
+	13, // 17: mistgate.admin.v1.GetUserResponse.user:type_name -> mistgate.admin.v1.User
+	18, // 18: mistgate.admin.v1.GetUserResponse.devices:type_name -> mistgate.admin.v1.Device
+	20, // 19: mistgate.admin.v1.GetUserResponse.daily_traffic:type_name -> mistgate.admin.v1.DayTraffic
+	21, // 20: mistgate.admin.v1.GetUserResponse.node_traffic:type_name -> mistgate.admin.v1.NodeTraffic
+	23, // 21: mistgate.admin.v1.GetUserResponse.profiles:type_name -> mistgate.admin.v1.ProfileRef
+	22, // 22: mistgate.admin.v1.GetUserResponse.node_access:type_name -> mistgate.admin.v1.NodeAccess
+	25, // 23: mistgate.admin.v1.GetUserResponse.blocked_devices:type_name -> mistgate.admin.v1.BlockedDevice
+	1,  // 24: mistgate.admin.v1.CreateUserRequest.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
+	11, // 25: mistgate.admin.v1.CreateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
+	12, // 26: mistgate.admin.v1.CreateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
+	13, // 27: mistgate.admin.v1.CreateUserResponse.user:type_name -> mistgate.admin.v1.User
+	1,  // 28: mistgate.admin.v1.UpdateUserRequest.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
+	11, // 29: mistgate.admin.v1.UpdateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
+	12, // 30: mistgate.admin.v1.UpdateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
+	6,  // 31: mistgate.admin.v1.UpdateUserRequest.page_password_action:type_name -> mistgate.admin.v1.PagePasswordAction
+	13, // 32: mistgate.admin.v1.UpdateUserResponse.user:type_name -> mistgate.admin.v1.User
+	30, // 33: mistgate.admin.v1.UpdateUserResponse.impact:type_name -> mistgate.admin.v1.AccessImpact
+	31, // 34: mistgate.admin.v1.AccessImpact.lost:type_name -> mistgate.admin.v1.ImpactProfile
+	31, // 35: mistgate.admin.v1.AccessImpact.gained:type_name -> mistgate.admin.v1.ImpactProfile
+	13, // 36: mistgate.admin.v1.SetUsersEnabledResponse.users:type_name -> mistgate.admin.v1.User
+	13, // 37: mistgate.admin.v1.ExtendUsersResponse.users:type_name -> mistgate.admin.v1.User
+	13, // 38: mistgate.admin.v1.SetUsersNodesResponse.users:type_name -> mistgate.admin.v1.User
+	37, // 39: mistgate.admin.v1.SetUsersNodesResponse.skipped:type_name -> mistgate.admin.v1.SetUsersNodesSkipped
+	13, // 40: mistgate.admin.v1.ResetUserTrafficResponse.users:type_name -> mistgate.admin.v1.User
+	13, // 41: mistgate.admin.v1.RevokeDeviceResponse.user:type_name -> mistgate.admin.v1.User
+	13, // 42: mistgate.admin.v1.UnblockDeviceResponse.user:type_name -> mistgate.admin.v1.User
+	7,  // 43: mistgate.admin.v1.GetSubscriptionLinkResponse.page_password_state:type_name -> mistgate.admin.v1.PagePasswordState
+	50, // 44: mistgate.admin.v1.GetTelegramLinksResponse.links:type_name -> mistgate.admin.v1.TelegramProxyLink
+	51, // 45: mistgate.admin.v1.IssueTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
+	51, // 46: mistgate.admin.v1.RotateTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
+	51, // 47: mistgate.admin.v1.RevokeTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
+	14, // 48: mistgate.admin.v1.UserService.ListUsers:input_type -> mistgate.admin.v1.ListUsersRequest
+	17, // 49: mistgate.admin.v1.UserService.GetUser:input_type -> mistgate.admin.v1.GetUserRequest
+	26, // 50: mistgate.admin.v1.UserService.CreateUser:input_type -> mistgate.admin.v1.CreateUserRequest
+	28, // 51: mistgate.admin.v1.UserService.UpdateUser:input_type -> mistgate.admin.v1.UpdateUserRequest
+	32, // 52: mistgate.admin.v1.UserService.SetUsersEnabled:input_type -> mistgate.admin.v1.SetUsersEnabledRequest
+	34, // 53: mistgate.admin.v1.UserService.ExtendUsers:input_type -> mistgate.admin.v1.ExtendUsersRequest
+	36, // 54: mistgate.admin.v1.UserService.SetUsersNodes:input_type -> mistgate.admin.v1.SetUsersNodesRequest
+	39, // 55: mistgate.admin.v1.UserService.ResetUserTraffic:input_type -> mistgate.admin.v1.ResetUserTrafficRequest
+	41, // 56: mistgate.admin.v1.UserService.RevokeDevice:input_type -> mistgate.admin.v1.RevokeDeviceRequest
+	43, // 57: mistgate.admin.v1.UserService.UnblockDevice:input_type -> mistgate.admin.v1.UnblockDeviceRequest
+	45, // 58: mistgate.admin.v1.UserService.DeleteUsers:input_type -> mistgate.admin.v1.DeleteUsersRequest
+	47, // 59: mistgate.admin.v1.UserService.GetSubscriptionLink:input_type -> mistgate.admin.v1.GetSubscriptionLinkRequest
+	49, // 60: mistgate.admin.v1.UserService.GetTelegramLinks:input_type -> mistgate.admin.v1.GetTelegramLinksRequest
+	52, // 61: mistgate.admin.v1.UserService.IssueTelegramKey:input_type -> mistgate.admin.v1.IssueTelegramKeyRequest
+	54, // 62: mistgate.admin.v1.UserService.RotateTelegramKey:input_type -> mistgate.admin.v1.RotateTelegramKeyRequest
+	56, // 63: mistgate.admin.v1.UserService.RevokeTelegramKey:input_type -> mistgate.admin.v1.RevokeTelegramKeyRequest
+	8,  // 64: mistgate.admin.v1.UserService.GetUserConnection:input_type -> mistgate.admin.v1.GetUserConnectionRequest
+	16, // 65: mistgate.admin.v1.UserService.ListUsers:output_type -> mistgate.admin.v1.ListUsersResponse
+	24, // 66: mistgate.admin.v1.UserService.GetUser:output_type -> mistgate.admin.v1.GetUserResponse
+	27, // 67: mistgate.admin.v1.UserService.CreateUser:output_type -> mistgate.admin.v1.CreateUserResponse
+	29, // 68: mistgate.admin.v1.UserService.UpdateUser:output_type -> mistgate.admin.v1.UpdateUserResponse
+	33, // 69: mistgate.admin.v1.UserService.SetUsersEnabled:output_type -> mistgate.admin.v1.SetUsersEnabledResponse
+	35, // 70: mistgate.admin.v1.UserService.ExtendUsers:output_type -> mistgate.admin.v1.ExtendUsersResponse
+	38, // 71: mistgate.admin.v1.UserService.SetUsersNodes:output_type -> mistgate.admin.v1.SetUsersNodesResponse
+	40, // 72: mistgate.admin.v1.UserService.ResetUserTraffic:output_type -> mistgate.admin.v1.ResetUserTrafficResponse
+	42, // 73: mistgate.admin.v1.UserService.RevokeDevice:output_type -> mistgate.admin.v1.RevokeDeviceResponse
+	44, // 74: mistgate.admin.v1.UserService.UnblockDevice:output_type -> mistgate.admin.v1.UnblockDeviceResponse
+	46, // 75: mistgate.admin.v1.UserService.DeleteUsers:output_type -> mistgate.admin.v1.DeleteUsersResponse
+	48, // 76: mistgate.admin.v1.UserService.GetSubscriptionLink:output_type -> mistgate.admin.v1.GetSubscriptionLinkResponse
+	51, // 77: mistgate.admin.v1.UserService.GetTelegramLinks:output_type -> mistgate.admin.v1.GetTelegramLinksResponse
+	53, // 78: mistgate.admin.v1.UserService.IssueTelegramKey:output_type -> mistgate.admin.v1.IssueTelegramKeyResponse
+	55, // 79: mistgate.admin.v1.UserService.RotateTelegramKey:output_type -> mistgate.admin.v1.RotateTelegramKeyResponse
+	57, // 80: mistgate.admin.v1.UserService.RevokeTelegramKey:output_type -> mistgate.admin.v1.RevokeTelegramKeyResponse
+	10, // 81: mistgate.admin.v1.UserService.GetUserConnection:output_type -> mistgate.admin.v1.GetUserConnectionResponse
+	65, // [65:82] is the sub-list for method output_type
+	48, // [48:65] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_user_proto_init() }
@@ -5070,15 +5183,16 @@ func file_mistgate_admin_v1_user_proto_init() {
 	}
 	file_mistgate_admin_v1_common_proto_init()
 	file_mistgate_admin_v1_profile_proto_init()
+	file_mistgate_admin_v1_subscription_proto_init()
 	file_mistgate_admin_v1_user_proto_msgTypes[3].OneofWrappers = []any{}
-	file_mistgate_admin_v1_user_proto_msgTypes[19].OneofWrappers = []any{}
+	file_mistgate_admin_v1_user_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_user_proto_rawDesc), len(file_mistgate_admin_v1_user_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   49,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -567,6 +567,9 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 	if err != nil {
 		return nil, s.internal("inbounds", err)
 	}
+	if err := s.markLeftOut(ctx, u, gs, full, devs, resp.Devices); err != nil {
+		return nil, s.internal("servers the apps do not get", err)
+	}
 	// Only plain WireGuard keys: nobody but the owner can tell their person that the file on the device has an old DNS or an old list of Russian services.
 	if wgDevs := slices.DeleteFunc(awgDevs, func(d store.AccessAWGDevice) bool { return !wireGuard(d.ProfileSettingsJSON) }); len(wgDevs) > 0 {
 		s.markDNSStale(u, gs, full, s.newNodeDNS(ctx, u.ID), wgDevs)
