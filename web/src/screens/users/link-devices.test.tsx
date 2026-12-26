@@ -326,11 +326,12 @@ describe("a Keenetic router", () => {
     expect(server.querySelector("[tabindex]")!.getAttribute("aria-label")).toMatch(/^de1, fi1\. .*connected to 2 servers right now/);
   });
 
-  it("never says when it was last online, and leads nowhere", async () => {
+  it("never says when it was last online, and leads to its page by the name alone", async () => {
     await mount([router("r1", "Home router", { online: true, onlineNodeIds: ["de1"] }), router("r2", "Dacha"), router("r3", "Old one", { idle: true, idleSinceUnix: now - 86400 * 40 })]);
     for (const c of cards()) {
       expect(all(c)).not.toMatch(/online| ago|in touch|°/i);
-      expect(c.querySelector("a, .up-seen")).toBeNull();
+      expect(c.querySelector(".up-seen")).toBeNull();
+      expect([...c.querySelectorAll("a")].map((a) => [a.parentElement!.tagName, a.getAttribute("href")])).toEqual([["H3", "/users/$id/routers/$device"]]);
     }
     await menu("Home router");
     const details = [...document.querySelectorAll(".up-mn p")].map((p) => p.textContent);

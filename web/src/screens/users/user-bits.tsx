@@ -40,6 +40,12 @@ export const P = {
   x: "M6 6l12 12M18 6L6 18",
   external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
   download: "M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14",
+  server: "M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01",
+  gauge: "M5 17a8 8 0 1 1 14 0M12 13l4-4",
+  box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  shield: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z",
+  power: "M12 4v8M7.5 6.8a7 7 0 1 0 9 0",
+  person: "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20c0-3.6 3.1-6 7-6s7 2.4 7 6",
   replace: "M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4",
 } as const;
 
