@@ -96,8 +96,8 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
         <div className="up-ht">
           <div className="up-h1">
             <h1>{name}</h1>
-            {router !== undefined && <LinkPill router={router} d={d} names={names} />}
-            {router && <LevelPill level={router.level} />}
+            {router !== undefined && <LinkPill router={router} d={d} names={names} stale={q.isError} />}
+            {router && router.seenUnix > 0 && <LevelPill level={router.level} />}
             <DeviceBadges d={d} t={t} logs={logs} />
           </div>
           <div className="up-meta">
@@ -122,22 +122,26 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
 }
 
 /** Whether the router is reached now, and how. One that never talked to the panel is known only by its sessions on the nodes. */
-function LinkPill({ router, d, names }: { router: Router | null; d: Device; names: NodeNames }) {
+function LinkPill({ router, d, names, stale }: { router: Router | null; d: Device; names: NodeNames; stale: boolean }) {
   const t = useTx();
   const moment = useMoment();
   const throughVpn = (id: string | undefined) => {
     const node = id ? names.nodeName(id) : "";
-    // a node this person has no access to has no name here, only its id
+    // a node that is gone has no name here, only its id
     return node && node !== id ? t("rtr.onVpnNode", { node }) : t("rtr.onVpn");
   };
   let tone = "ok";
   let text: string;
-  if (!router) {
+  // the panel does not answer any more: whether the router is reached now is not known
+  if (stale) return null;
+  // a router that stopped asking the panel may still be on the nodes: they see it
+  if (!router || (!router.online && d.online)) {
     if (!d.online) return null;
     text = throughVpn(d.onlineNodeIds.length === 1 ? d.onlineNodeIds[0] : "");
   } else if (!router.online) {
     [tone, text] = router.seenUnix > 0 ? ["crit", t("rtr.off", { time: moment(router.seenUnix) })] : ["", t("rtr.never")];
-  } else if (router.state?.via === "vpn") text = throughVpn(router.state.nodeId);
+  } else if (router.stateUnix < router.seenUnix) text = t("rtr.on"); // it came with an older request: the way may have changed since
+  else if (router.state?.via === "vpn") text = throughVpn(router.state.nodeId);
   else text = t(router.state?.via === "direct" ? "rtr.onDirect" : "rtr.on");
   return (
     <span className={cx("up-pill", tone)}>
@@ -179,7 +183,8 @@ function StateCard({ router, d, names }: { router: Router | null; d: Device; nam
   const state = router?.state;
   const old = !!state && !router.online;
   const tiles = useTiles(state, router?.stateUnix ?? 0, d, names);
-  const few = router?.level === "subscription" ? t("rtr.fewSubscription") : router?.level === "unset" ? t("rtr.fewUnset") : "";
+  // before its first request the level is not the router's word yet
+  const few = !router?.seenUnix ? "" : router.level === "subscription" ? t("rtr.fewSubscription") : router.level === "unset" ? t("rtr.fewUnset") : "";
   return (
     <>
       {router && !router.trusted && <Note glyph={P.lock} title={t("rtr.trust.t")} line={t("rtr.trust.b")} />}
@@ -257,19 +262,18 @@ function useTiles(state: State | undefined, stateUnix: number, d: Device, names:
     if (killSwitch !== undefined) tiles.push({ id: "kill", glyph: P.shield, tone: "sage", label: t("rtr.kill"), value: t(killSwitch ? "rtr.killOn" : "rtr.killOff") });
   }
 
-  tiles.push({ id: "sub", glyph: P.replace, tone: "lavender", label: t("up.router.updated"), value: <UpdatedAt unix={state?.refreshedUnix || d.lastSeenUnix} /> });
+  tiles.push({ id: "sub", glyph: P.replace, tone: "lavender", label: t("up.router.updated"), value: <UpdatedAt unix={Math.max(state?.refreshedUnix ?? 0, d.lastSeenUnix)} /> });
   return tiles;
 }
 
 function vpnTile(state: State, t: ReturnType<typeof useTx>, names: NodeNames): Tile {
-  const { vpn, nodeId, killSwitch } = state;
+  const { vpn, nodeId } = state;
   const protocol = state.protocol && <bdi>{protocolName(state.protocol)}</bdi>;
   if (vpn === "other_subscription") return { id: "vpn", glyph: P.link, tone: "sand", label: t("rtr.sub"), value: t("rtr.subOther"), sub: t("rtr.subOtherLine") };
-  // a node this person has no access to has no name here, only its id
+  // a node that is gone has no name here, only its id
   if (vpn === "connected" && nodeId && names.nodeName(nodeId) !== nodeId) return { id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <NodeTag id={nodeId} {...names} />, sub: protocol };
   const value = t.opt(`rtr.vpn.${vpn}`);
   if (!value) return { id: "vpn", glyph: P.power, label: "VPN", value: t("rtr.vpnUnknown"), sub: <Mono>{vpn}</Mono> };
-  const closed = vpn === "blocked" || (killSwitch && vpn !== "connected");
-  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "crit" } as const)[vpn];
-  return { id: "vpn", glyph: P.power, tone, label: "VPN", value, sub: closed ? t("rtr.vpnClosed") : protocol };
+  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "sand" } as const)[vpn];
+  return { id: "vpn", glyph: P.power, tone, label: "VPN", value, sub: protocol };
 }

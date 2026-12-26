@@ -32,7 +32,6 @@ export const en = {
   "rtr.vpn.connecting": "Connecting",
   "rtr.vpn.error": "Didn’t connect",
   "rtr.vpn.blocked": "Not connected",
-  "rtr.vpnClosed": "the home’s internet is blocked",
   "rtr.vpnUnknown": "Unknown state",
   "rtr.sub": "Subscription",
   "rtr.subOther": "Another one",
@@ -60,7 +59,7 @@ export const en = {
   "rtr.killOn": "Internet blocked",
   "rtr.killOff": "Internet goes directly",
   "rtr.gone": "No such router here",
-  "rtr.goneBody": "It was removed, or it belongs to someone else",
+  "rtr.goneBody": "It was removed or blocked, or it belongs to someone else",
   "rtr.goneBack": "To devices",
 };
 
@@ -95,7 +94,6 @@ export const ru: typeof en = {
   "rtr.vpn.connecting": "Подключается",
   "rtr.vpn.error": "Не подключился",
   "rtr.vpn.blocked": "Не подключён",
-  "rtr.vpnClosed": "интернет дома закрыт",
   "rtr.vpnUnknown": "Незнакомое состояние",
   "rtr.sub": "Подписка",
   "rtr.subOther": "Другая",
@@ -123,7 +121,7 @@ export const ru: typeof en = {
   "rtr.killOn": "Интернет закрыт",
   "rtr.killOff": "Интернет напрямую",
   "rtr.gone": "Такого роутера здесь нет",
-  "rtr.goneBody": "Его удалили, или он у другого человека",
+  "rtr.goneBody": "Его удалили или заблокировали, или он у другого человека",
   "rtr.goneBack": "К устройствам",
 };
 
@@ -158,7 +156,6 @@ export const zh: typeof en = {
   "rtr.vpn.connecting": "正在连接",
   "rtr.vpn.error": "连接失败",
   "rtr.vpn.blocked": "未连接",
-  "rtr.vpnClosed": "家中网络已阻断",
   "rtr.vpnUnknown": "未知状态",
   "rtr.sub": "订阅",
   "rtr.subOther": "其他订阅",
@@ -186,7 +183,7 @@ export const zh: typeof en = {
   "rtr.killOn": "阻断网络",
   "rtr.killOff": "直连网络",
   "rtr.gone": "这里没有该路由器",
-  "rtr.goneBody": "它已被删除，或属于其他用户",
+  "rtr.goneBody": "它已被删除或拉黑，或属于其他用户",
   "rtr.goneBack": "返回设备",
 };
 
@@ -221,7 +218,6 @@ export const fa: typeof en = {
   "rtr.vpn.connecting": "در حال اتصال",
   "rtr.vpn.error": "وصل نشد",
   "rtr.vpn.blocked": "وصل نیست",
-  "rtr.vpnClosed": "اینترنت خانه بسته است",
   "rtr.vpnUnknown": "وضعیت ناشناخته",
   "rtr.sub": "اشتراک",
   "rtr.subOther": "اشتراک دیگر",
@@ -249,7 +245,7 @@ export const fa: typeof en = {
   "rtr.killOn": "اینترنت بسته است",
   "rtr.killOff": "اینترنت مستقیم",
   "rtr.gone": "چنین روتری اینجا نیست",
-  "rtr.goneBody": "حذف شده یا برای فرد دیگری است",
+  "rtr.goneBody": "حذف یا مسدود شده یا برای فرد دیگری است",
   "rtr.goneBack": "به دستگاه‌ها",
 };
 
@@ -284,7 +280,6 @@ export const tr: typeof en = {
   "rtr.vpn.connecting": "Bağlanıyor",
   "rtr.vpn.error": "Bağlanamadı",
   "rtr.vpn.blocked": "Bağlı değil",
-  "rtr.vpnClosed": "evin interneti kapalı",
   "rtr.vpnUnknown": "Bilinmeyen durum",
   "rtr.sub": "Abonelik",
   "rtr.subOther": "Başka bir abonelik",
@@ -312,6 +307,6 @@ export const tr: typeof en = {
   "rtr.killOn": "İnternet kapalı",
   "rtr.killOff": "İnternet doğrudan",
   "rtr.gone": "Burada böyle bir yönlendirici yok",
-  "rtr.goneBody": "Silinmiş veya başka birine ait",
+  "rtr.goneBody": "Silinmiş, engellenmiş veya başka birine ait",
   "rtr.goneBack": "Cihazlara",
 };
