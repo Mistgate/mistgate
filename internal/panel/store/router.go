@@ -94,7 +94,7 @@ func (s *Store) BindRouter(ctx context.Context, deviceID string, deviceKeyHash, 
 			WHERE ` + other + ` AND ` + routerOpen, Args: []any{unix(now), deviceID, publicKey}},
 		Stmt{Query: `INSERT INTO router (device_id, device_key_hash, public_key, bound_at) VALUES (?1, ?2, ?3, ?4)
 			ON CONFLICT (device_id) DO UPDATE SET device_key_hash = excluded.device_key_hash, public_key = excluded.public_key, bound_at = excluded.bound_at,
-			trusted = 1, level = 'unset', remote_login = 0, acme_account = '', state_json = '', state_at = 0
+			seen_at = 0, trusted = 1, level = 'unset', remote_login = 0, acme_account = '', state_json = '', state_at = 0
 			WHERE device_key_hash <> excluded.device_key_hash OR public_key <> excluded.public_key`,
 			Args: []any{deviceID, deviceKeyHash, publicKey, unix(now)}},
 	)
