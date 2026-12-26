@@ -46,7 +46,9 @@ type panelUpdateJournal struct {
 	Target  string `json:"target"`
 	OldSHA  string `json:"old_sha256"`
 	NewSHA  string `json:"new_sha256"`
-	BootID  string `json:"boot_id"`
+	// BackedUp: the backup is of this update. Until then its name holds the copy of an earlier one, and nothing is undone.
+	BackedUp bool   `json:"backed_up,omitempty"`
+	BootID   string `json:"boot_id"`
 }
 
 func panelUpdateJournalPath(dataDir string) string {
@@ -200,14 +202,20 @@ func settlePanelUpdate(dataDir, service string, asked bool, systemctl systemctlF
 		_, err := systemctl("start", "--no-block", service)
 		return err
 	}
-	if installed := regularRequestExists(j.Target); installed && asked {
-		return closePanelUpdateJournal(j)
-	} else if installed && verifyFileSHA256(j.Target, j.NewSHA) != nil {
-		// the new binary never got there, is gone again, or the owner has put another one
-		return errors.Join(closePanelUpdateJournal(j), start())
-	} else if _, inactive := systemctl("is-active", "--quiet", service); installed &&
-		(inactive == nil || regularRequestExists(filepath.Join(j.DataDir, panelUpdateAliveName))) {
-		return errors.Join(closePanelUpdateJournal(j), start())
+	if regularRequestExists(j.Target) {
+		if asked {
+			return closePanelUpdateJournal(j)
+		}
+		sum, err := fileSHA256(j.Target)
+		if err != nil {
+			return fmt.Errorf("panel-update-helper: installed binary: %w", err)
+		}
+		// Kept: another binary (the new one never got there, is gone again, or the owner has put one), the new one put there by
+		// hand, one that has proved itself, or that does now. The panel is not started for that: its start would wait for this unit.
+		if sum != j.NewSHA || !j.BackedUp || regularRequestExists(filepath.Join(j.DataDir, panelUpdateAliveName)) ||
+			watchPanelService(service, systemctl) == nil {
+			return errors.Join(closePanelUpdateJournal(j), start())
+		}
 	}
 	// At boot the panel waits for this unit. A panel that systemd keeps restarting has to stop first.
 	if state, err := systemctl("show", "--property=ActiveState", "--value", service); err != nil || state != "inactive" && state != "failed" {
@@ -274,8 +282,13 @@ WantedBy=multi-user.target
 	if err := writeFileDurable(path, []byte(unit), 0o644); err != nil {
 		return err
 	}
-	_, err := systemctl("enable", path)
-	return err
+	if _, err := systemctl("enable", path); err != nil {
+		return err
+	}
+	// systemd does not wait for the disk to have its links, and the journal must not be there without them
+	syncDirectory("/etc/systemd/system")
+	syncDirectory("/etc/systemd/system/multi-user.target.wants")
+	return nil
 }
 
 // markPanelAlive tells a later recovery that this panel has proved itself: its update is finished then, not undone.

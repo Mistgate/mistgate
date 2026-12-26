@@ -322,19 +322,34 @@ func (u *GitHubPanelUpdater) keepKnownRelease(errorKey string) bool {
 	u.status.ErrorKey, u.status.CheckedUnix = errorKey, u.now().Unix()
 	return true
 }
+
+// markAlive says in the data that this panel runs, once it has for panelAliveAfter; until that is written it tries again.
+func (u *GitHubPanelUpdater) markAlive(stop <-chan struct{}) {
+	tick := time.NewTicker(panelAliveAfter)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
+		err := markPanelAlive(u.cfg.DataDir)
+		if err == nil {
+			return
+		}
+		u.log.Warn("panel update: mark the running panel", "code", "panel_update_alive_failed", "err", err)
+	}
+}
+
 func (u *GitHubPanelUpdater) Run(ctx context.Context) {
 	check := func() { _ = u.Check(ctx) }
 	if !u.supported {
 		// no self-update here, but the node card still shows "What's new" for the bundle
 		check = func() { u.refreshNotes(ctx) }
-	} else {
-		alive := time.AfterFunc(panelAliveAfter, func() {
-			if err := markPanelAlive(u.cfg.DataDir); err != nil {
-				u.log.Warn("panel update: mark the running panel", "code", "panel_update_alive_failed", "err", err)
-			}
-		})
-		defer alive.Stop()
 	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go u.markAlive(stop)
 	check()
 	tick := time.NewTicker(panelUpdateInterval)
 	defer tick.Stop()

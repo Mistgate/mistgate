@@ -23,7 +23,7 @@ const (
 )
 
 var panelHelperFiles = []string{panelUpdateRequestName, panelRestoreRequestName, panelKeptDeleteRequestName, PanelRestoreResultFileName, PanelKeptDeleteResultFileName,
-	"panel-update.new", panelUpdateAliveName}
+	"panel-update.new", panelUpdateAliveName, panelUpdateAliveName + ".new"}
 
 // The marker, and the temporary files of the others: a helper cut while it writes one leaves a file of root's.
 var panelHelperPrefixes = []string{PanelRestoreMarkerPrefix, ".panel-update-", ".panel-restore-", ".panel-kept-delete-"}

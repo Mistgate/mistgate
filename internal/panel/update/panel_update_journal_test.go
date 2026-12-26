@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,8 @@ type updateHost struct {
 	calls                     [][]string
 	active                    bool
 	broken                    bool // the new panel does not stay up
+	flapping                  bool // it is up at any one look, and systemd restarts it all the time
+	restarts                  int
 	steps                     []string
 	cutAt                     int    // the step after which the power goes, -1 = never
 	disk                      string // what was on the disk at that moment: a dead helper runs none of its deferred clean-up
@@ -96,7 +99,10 @@ func (h *updateHost) systemctl(args ...string) (string, error) {
 			}
 			return "inactive", nil
 		}
-		return "0", nil
+		if h.flapping && h.isNew() {
+			h.restarts++
+		}
+		return strconv.Itoa(h.restarts), nil
 	}
 	return "", nil
 }
@@ -289,6 +295,40 @@ func TestRecoveryByHandStartsThePanel(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.wantSettled(false, step)
+	}
+}
+
+// Started by hand beside a new panel that is up at this moment and crashes every few seconds, the recovery is not fooled.
+func TestRecoveryByHandWatchesThePanel(t *testing.T) {
+	h := newUpdateHost(t, false)
+	h.cutAfter("binary replaced", h.update)
+	h.flapping = true
+	if _, err := h.systemctl("start"); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverPanelUpdate(h.dataDir, "mistgate.service", h.systemctl); err != nil {
+		t.Fatal(err)
+	}
+	h.wantSettled(false, "a panel that restarts")
+}
+
+// The helper died before its backup was complete and the owner put the new version in place by hand: under the backup's name is
+// the copy of an earlier update, and it must not replace the data.
+func TestRecoveryNeverUsesAnEarlierBackup(t *testing.T) {
+	h := newUpdateHost(t, false)
+	h.cutAfter("backup written", h.update)
+	if err := placeBinary(filepath.Join(h.dataDir, "panel-update.new"), h.target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.systemctl("start"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.boot("boot-2"); err != nil {
+		t.Fatal(err)
+	}
+	h.wantSettled(true, "by hand")
+	if got, _ := os.ReadFile(panelUpdateBackupPath(h.dataDir)); string(got) != "earlier copy" {
+		t.Errorf("the earlier copy is %q", got)
 	}
 }
 
@@ -486,7 +526,7 @@ func TestRunningPanelMarksItself(t *testing.T) {
 		panelAliveAfter = wait
 		dir := t.TempDir()
 		u := NewGitHubPanelUpdater(PanelUpdateConfig{DataDir: dir})
-		u.supported, u.cfg.DataDir = true, dir
+		u.cfg.DataDir = dir
 		u.client = &http.Client{Transport: noNetwork{}}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})

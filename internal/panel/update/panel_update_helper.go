@@ -528,14 +528,22 @@ func applyPanelUpdate(dataDir, target, service, expectedSHA, arch string, system
 	if err := errors.Join(syncDirectoryDurable(dataDir), backupDataDirectory(dataDir, panelUpdateBackupPath(dataDir))); err != nil {
 		return giveUp(fmt.Errorf("panel-update-helper: back up panel data: %w", err))
 	}
+	journal.BackedUp = true
+	if err := writePanelUpdateJournal(journal); err != nil {
+		return giveUp(fmt.Errorf("panel-update-helper: write update journal: %w", err))
+	}
 	panelUpdateStep("data backed up")
 	if err := os.Rename(newBinary, target); err != nil {
 		return giveUp(fmt.Errorf("panel-update-helper: replace binary: %w", err))
 	}
 	panelUpdateStep("binary replaced")
-	syncDirectory(filepath.Dir(target))
 
-	if err := startPanelService(service, systemctlOut); err != nil {
+	// on the disk before the new panel migrates the data: the previous binary must not come back alone
+	err = syncDirectoryDurable(filepath.Dir(target))
+	if err == nil {
+		err = startPanelService(service, systemctlOut)
+	}
+	if err != nil {
 		if stopErr := systemctl("stop", service); stopErr != nil {
 			// the journal stays: the next boot undoes the update, unless this panel proves itself after all
 			return errors.Join(
@@ -622,6 +630,11 @@ func startPanelService(service string, systemctl systemctlFunc) error {
 	if _, err := systemctl("start", service); err != nil {
 		return err
 	}
+	return watchPanelService(service, systemctl)
+}
+
+// watchPanelService is that wait, for a panel that has been started.
+func watchPanelService(service string, systemctl systemctlFunc) error {
 	restarts, err := systemctl("show", "--property=NRestarts", "--value", service)
 	if err != nil {
 		return err
@@ -839,27 +852,16 @@ func extractDataBackup(backup, target string) error {
 				return err
 			}
 			_, copyErr := io.CopyN(out, tr, header.Size)
-			syncErr := out.Sync()
-			closeErr := out.Close()
-			if err := errors.Join(copyErr, syncErr, closeErr); err != nil {
-				return err
-			}
+			var chownErr error
 			if runtime.GOOS != "windows" {
-				if err := os.Chown(path, header.Uid, header.Gid); err != nil {
-					return err
-				}
+				chownErr = out.Chown(header.Uid, header.Gid)
 			}
-			if err := os.Chmod(path, os.FileMode(header.Mode).Perm()); err != nil {
+			// the owner and the mode before the sync: with the update's journal gone nobody would set them again
+			if err := errors.Join(copyErr, chownErr, out.Chmod(os.FileMode(header.Mode).Perm()), out.Sync(), out.Close()); err != nil {
 				return err
 			}
 		default:
 			return fmt.Errorf("unsupported file type in panel data backup: %q", header.Name)
-		}
-	}
-	// the names on the disk before the exchange; the files are
-	for _, dir := range append(dirs, dirMode{path: target}) {
-		if err := syncDirectoryDurable(dir.path); err != nil {
-			return err
 		}
 	}
 	for i := len(dirs) - 1; i >= 0; i-- {
@@ -886,6 +888,12 @@ func extractDataBackup(backup, target string) error {
 		rel := filepath.FromSlash(header.Name)
 		path := filepath.Join(target, filepath.Clean(rel))
 		if err := os.Symlink(header.Linkname, path); err != nil {
+			return err
+		}
+	}
+	// the names, owners and modes on the disk before the exchange; the files are
+	for _, dir := range append(dirs, dirMode{path: target}) {
+		if err := syncDirectoryDurable(dir.path); err != nil {
 			return err
 		}
 	}
