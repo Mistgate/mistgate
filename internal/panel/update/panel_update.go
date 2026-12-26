@@ -54,6 +54,9 @@ var (
 // panelWatchInterval is how often an accepted update looks at its helper unit (a test seam).
 var panelWatchInterval = 5 * time.Second
 
+// panelAliveAfter is longer than the helper's own health check: a panel that ran this long would have passed it.
+var panelAliveAfter = time.Minute
+
 var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var unitPattern = regexp.MustCompile(`^[A-Za-z0-9_.@-]+\.service$`)
 
@@ -324,6 +327,13 @@ func (u *GitHubPanelUpdater) Run(ctx context.Context) {
 	if !u.supported {
 		// no self-update here, but the node card still shows "What's new" for the bundle
 		check = func() { u.refreshNotes(ctx) }
+	} else {
+		alive := time.AfterFunc(panelAliveAfter, func() {
+			if err := markPanelAlive(u.cfg.DataDir); err != nil {
+				u.log.Warn("panel update: mark the running panel", "code", "panel_update_alive_failed", "err", err)
+			}
+		})
+		defer alive.Stop()
 	}
 	check()
 	tick := time.NewTicker(panelUpdateInterval)
