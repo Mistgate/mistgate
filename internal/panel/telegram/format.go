@@ -889,6 +889,7 @@ var toolTitles = map[string]localizedText{
 	"user_enable":                      {en: "Enable users", ru: "Включить пользователей", zh: "启用用户"},
 	"user_reset_traffic":               {en: "Reset users’ traffic", ru: "Сбросить трафик пользователей", zh: "重置用户流量"},
 	"device_revoke":                    {en: "Remove a device", ru: "Удалить устройство", zh: "移除设备"},
+	"router_refresh":                   {en: "Update a router’s subscription", ru: "Обновить подписку роутера", zh: "更新路由器的订阅"},
 	"alert_mute":                       {en: "Mute an alert", ru: "Заглушить алерт", zh: "静默告警"},
 	"alert_close":                      {en: "Close an alert", ru: "Закрыть алерт", zh: "关闭告警"},
 	"node_fix":                         {en: "Fix a node", ru: "Исправить ноду", zh: "修复节点"},

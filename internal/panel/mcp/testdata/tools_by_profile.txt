@@ -51,6 +51,7 @@ reachability_history
 relay_candidates
 relays_list
 resolver_rules_get
+router_status
 subscription_mihomo_template_get
 subscription_preview
 subscription_settings_get
@@ -143,6 +144,9 @@ reachability_history
 relay_candidates
 relays_list
 resolver_rules_get
+router_refresh_apply
+router_refresh_plan
+router_status
 subscription_app_remove_apply
 subscription_app_remove_plan
 subscription_app_upsert_apply
@@ -364,6 +368,9 @@ rollout_resume_apply
 rollout_resume_plan
 rollout_start_apply
 rollout_start_plan
+router_refresh_apply
+router_refresh_plan
+router_status
 subscription_app_remove_apply
 subscription_app_remove_plan
 subscription_app_upsert_apply

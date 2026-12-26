@@ -44,6 +44,7 @@ API описан в `proto/mistgate/admin/v1/`. Сгенерированный �
 | `GroupService` | `group.proto` | Группы |
 | `UserService` | `user.proto` | Пользователи, их трафик, устройства и ссылка подписки |
 | `DeviceService` | `device.proto` | Устройства AmneziaWG и их ключи |
+| `RouterService` | `router.proto` | Роутеры с Mistgate: что они сообщили о себе в последний раз, и их команды |
 | `SubscriptionService` | `subscription.proto` | Настройки подписок и правила для приложений |
 | `DnsService` | `dns.proto` | DNS-пресеты, пресеты, которые нода предлагает на странице пользователя, и выборы людей |
 | `HealthService` | `health.proto` | Алерты, проверки глазами клиента, доктор и его исправления |

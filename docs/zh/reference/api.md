@@ -32,6 +32,7 @@ API 定义位于 `proto/mistgate/admin/v1/`。生成的代码也在仓库中：G
 | `GroupService` | `group.proto` | 分组 |
 | `UserService` | `user.proto` | 用户、流量、设备和订阅链接 |
 | `DeviceService` | `device.proto` | AmneziaWG 设备及其密钥 |
+| `RouterService` | `router.proto` | 装有 Mistgate 的路由器：最近一次报告的状态及其命令 |
 | `SubscriptionService` | `subscription.proto` | 订阅设置和应用规则 |
 | `DnsService` | `dns.proto` | DNS 预设、各节点在用户页面提供的预设，以及用户的选择 |
 | `HealthService` | `health.proto` | 告警、客户端视角检测、诊断及其修复 |

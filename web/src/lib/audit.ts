@@ -85,6 +85,8 @@ const keys: Record<string, MessageKey> = {
   device_configs: "audit.device_configs",
   device_rotate: "audit.device_rotate",
   device_revoke: "audit.device_revoke",
+  router_command_sent: "audit.router_command_sent",
+  router_command_cancelled: "audit.router_command_cancelled",
   user_reset_traffic: "audit.user_reset_traffic",
   "health.mute_alert": "audit.health.mute_alert",
   "health.dismiss_alert": "audit.health.dismiss_alert",

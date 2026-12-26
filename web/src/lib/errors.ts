@@ -24,6 +24,13 @@ export const errorCodes = [
   "stale_inbound",
   // a person (UpdateUser) who was changed by someone else (switched off, extended, edited) between its read and its write: nothing is written
   "stale_user",
+  // the commands of a router (RouterService)
+  "router_not_linked",
+  "router_untrusted",
+  "router_level",
+  "router_unsupported",
+  "router_command_open",
+  "router_command_given",
   // the owner's own rules of the node resolver (SetResolverRules): "resolver_rule_invalid: domain=<sent>&list=<block|allow>",
   // "resolver_rules_too_many: list=<block|allow>", and rules changed since they were read. The sentences name no field: the
   // screen shows each at the field "list" names

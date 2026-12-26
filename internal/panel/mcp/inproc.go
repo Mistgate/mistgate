@@ -59,6 +59,7 @@ type clients struct {
 	Node         adminv1connect.NodeServiceClient
 	Health       adminv1connect.HealthServiceClient
 	User         adminv1connect.UserServiceClient
+	Router       adminv1connect.RouterServiceClient
 	Group        adminv1connect.GroupServiceClient
 	Profile      adminv1connect.ProfileServiceClient
 	Subs         adminv1connect.SubscriptionServiceClient
@@ -93,6 +94,7 @@ func newClients(h http.Handler, header http.Header, remote string) *clients {
 		Node:         adminv1connect.NewNodeServiceClient(hc, base),
 		Health:       adminv1connect.NewHealthServiceClient(hc, base),
 		User:         adminv1connect.NewUserServiceClient(hc, base),
+		Router:       adminv1connect.NewRouterServiceClient(hc, base),
 		Group:        adminv1connect.NewGroupServiceClient(hc, base),
 		Profile:      adminv1connect.NewProfileServiceClient(hc, base),
 		Subs:         adminv1connect.NewSubscriptionServiceClient(hc, base),

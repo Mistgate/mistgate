@@ -79,7 +79,7 @@ type Config struct {
 	GiveResolver func(ctx context.Context, nodeIDs []string) error
 }
 
-// Service implements ProfileService, UserService, GroupService, DeviceService, AwgService and RelayService (adminv1connect
+// Service implements ProfileService, UserService, GroupService, DeviceService, RouterService, AwgService and RelayService (adminv1connect
 // handler interfaces).
 type Service struct {
 	hostRoles     atomic.Pointer[subHostRoles] // host_guard.go
@@ -197,6 +197,11 @@ func (s *Service) GroupHandler() (string, http.Handler) {
 // DeviceHandler returns the Connect path and handler of DeviceService.
 func (s *Service) DeviceHandler() (string, http.Handler) {
 	return adminv1connect.NewDeviceServiceHandler(s, handlerOpts...)
+}
+
+// RouterHandler returns the Connect path and handler of RouterService.
+func (s *Service) RouterHandler() (string, http.Handler) {
+	return adminv1connect.NewRouterServiceHandler(s, handlerOpts...)
 }
 
 // AwgHandler returns the Connect path and handler of AwgService.
