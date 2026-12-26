@@ -499,8 +499,6 @@ type held struct {
 	place   uint32 // Agent.place of the inbound when it was applied
 	expired int    // credentials withheld because their term ended
 	res     *pb.InboundResult
-	// panicked: Apply ended in a panic, so what the engine says about the inbound means nothing
-	panicked bool
 }
 
 // New loads the identity from cfg.StateDir and builds the engines. The panel is not contacted.

@@ -314,16 +314,14 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	down := false // it is not running although it should: it failed after its start, or the start itself failed
 	if mayRun && spec.Enabled && h != nil && h.spec == sh {
 		live, known := liveState(eng, spec.ID)
-		down = h.panicked || (known && live == plugin.RunFailed) || (!known && wasFailing)
+		down = (known && live == plugin.RunFailed) || (!known && wasFailing)
 	}
 	if mayRun && h != nil && !force && h.spec == sh && h.creds == ch {
 		r, clock := a.revivals[spec.ID], a.clock()
 		switch {
 		case down && r != nil && clock.Before(r.next): // the pause between two tries
-			r.alive = time.Time{}
 			res := proto.Clone(h.res).(*pb.InboundResult)
 			a.refreshState(res)
-			res.State = pb.InboundRunState_INBOUND_RUN_STATE_FAILED // also after a panic, whatever the engine says
 			return res
 		case !down && !wasFailing:
 			if r != nil && r.seenAlive(clock) {
@@ -352,7 +350,7 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	} else if blocked {
 		err = a.blockedFail(ctx, spec, why)
 	} else if crashed != "" {
-		err = errors.New(crashed)
+		err = a.blockedFail(ctx, spec, crashed) // the spec before it may still run, with the people it had
 	} else {
 		rep, err = a.applyEngine(ctx, spec, creds, eng)
 	}
@@ -360,7 +358,7 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	if mayRun && spec.Enabled {
 		if err != nil && !down { // a failed start opens a streak; a refused change of an inbound that runs does not
 			live, known := liveState(eng, spec.ID)
-			down = isEnginePanic(err) || !known || live == plugin.RunFailed
+			down = !known || live == plugin.RunFailed
 		}
 		if down {
 			if r == nil {
@@ -418,8 +416,12 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 			a.event(pb.Severity_SEVERITY_INFO, "engine_restarted", spec.ID, map[string]string{"protocol": spec.Protocol, "reason": "restart_command"})
 		case rep.Restarted && h != nil && !wasFailing:
 			a.event(pb.Severity_SEVERITY_INFO, "engine_restarted", spec.ID, map[string]string{"protocol": spec.Protocol, "reason": "config_changed"})
-		case r != nil && h != nil && (r.toldAlive || res.State == pb.InboundRunState_INBOUND_RUN_STATE_FAILED):
-			// it dies again and again after its start: said once in a streak
+		case r != nil && h != nil && res.State == pb.InboundRunState_INBOUND_RUN_STATE_FAILED: // the start said yes, the engine says no
+			if !r.toldDown {
+				r.toldDown = true
+				a.event(pb.Severity_SEVERITY_ERROR, "engine_failed", spec.ID, map[string]string{"error": res.Error})
+			}
+		case r != nil && h != nil && r.toldAlive: // it dies again and again after its start: said once in a streak
 		case h == nil || wasFailing:
 			if r != nil {
 				r.toldAlive = true
@@ -441,7 +443,7 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	if expired > prevExpired {
 		a.event(pb.Severity_SEVERITY_INFO, "credential_expired", spec.ID, map[string]string{"count": strconv.Itoa(expired - prevExpired)})
 	}
-	a.held[spec.ID] = &held{spec: sh, creds: ch, place: a.place[spec.ID], expired: expired, res: proto.Clone(res).(*pb.InboundResult), panicked: isEnginePanic(err)}
+	a.held[spec.ID] = &held{spec: sh, creds: ch, place: a.place[spec.ID], expired: expired, res: proto.Clone(res).(*pb.InboundResult)}
 	return res
 }
 
@@ -544,10 +546,12 @@ func (a *Agent) beginApplyMarker(id, specHash string) {
 	a.saveApplyMarkers(id)
 }
 
-// finishApplyMarker: Apply returned, so it did not crash the agent. Only one that worked ends the count of crashes in a row.
+// finishApplyMarker: Apply returned, so it did not crash the agent. Only one that worked ends the count of crashes in a row,
+// and only of its own spec: after a crash on a new spec the saved state still holds the old one, which starts and works.
 func (a *Agent) finishApplyMarker(id string, applied bool) {
+	hash := a.applyMarkers[id]
 	delete(a.applyMarkers, id)
-	if applied {
+	if applied && a.crashes[id].Spec == hash {
 		delete(a.crashes, id)
 	}
 	a.saveApplyMarkers(id)

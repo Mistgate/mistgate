@@ -25,10 +25,14 @@ type dyingEngine struct {
 	*fakeEngine
 	tries  map[string]int
 	panics map[string]bool
+	inside func() // runs inside Apply
 }
 
 func (e *dyingEngine) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin.UserCred) (engine.ApplyReport, error) {
 	e.tries[spec.ID]++
+	if e.inside != nil {
+		e.inside()
+	}
 	if e.panics[spec.ID] {
 		panic("fake apply failure")
 	}
@@ -137,12 +141,9 @@ func TestLastingFailureIsTriedLessAndLessOften(t *testing.T) {
 			s.e.applyErr["inb_a"] = errors.New("port is busy")
 			s.a.setModel(mustMerge(s.t, fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0))))
 		}},
-		{"panics, and the engine says it runs", func(s *reviveStand) {
+		{"panics", func(s *reviveStand) {
 			s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
 			s.e.unhealthy["inb_a"], s.e.panics["inb_a"] = true, true
-			s.sweep()
-			delete(s.e.unhealthy, "inb_a")
-			delete(s.a.revivals, "inb_a")
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -242,18 +243,58 @@ func TestPauseHoldsBackNoChange(t *testing.T) {
 			if got := s.e.tries["inb_a"]; got != n+1 {
 				t.Fatalf("%d tries after the change, want one", got-n)
 			}
+			if name == "spec" || name == "restart command" { // a streak of its own, from the quick tries
+				if got := s.triesDuring(90*time.Second, nil); !slices.Equal(got, []int{0, 30, 60}) {
+					t.Fatalf("tries after a new start at %v", got)
+				}
+			}
 		})
 	}
 }
 
 // A running inbound that refused a change of its people (one of them lost the access) is asked again at every pass.
 func TestRefusedChangeOfARunningInboundDoesNotWait(t *testing.T) {
+	for name, refuse := range map[string]func(*reviveStand){
+		"error": func(s *reviveStand) { s.e.applyErr["inb_a"] = errors.New("live update failed") },
+		"panic": func(s *reviveStand) { s.e.panics["inb_a"] = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.apply(fullState(1, inb("inb_a", 0, 0, cred("c1"), cred("c2"))))
+			refuse(s)
+			s.apply(&pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{inb("inb_a", 0, 0, cred("c1"))}})
+			if got := s.triesDuring(20*time.Minute, nil); len(got) != 40 {
+				t.Fatalf("%d tries in 40 passes: %v", len(got), got)
+			}
+		})
+	}
+}
+
+// Ten minutes in a row: a failure between two shorter healthy times does not end the streak.
+func TestHealthyTimeStartsAnewAfterAFailure(t *testing.T) {
 	s := newReviveStand(t)
-	s.apply(fullState(1, inb("inb_a", 0, 0, cred("c1"), cred("c2"))))
-	s.e.applyErr["inb_a"] = errors.New("live update failed")
-	s.apply(&pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{inb("inb_a", 0, 0, cred("c1"))}})
-	if got := s.triesDuring(20*time.Minute, nil); len(got) != 40 {
-		t.Fatalf("%d tries in 40 passes: %v", len(got), got)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	for range 2 {
+		s.e.unhealthy["inb_a"] = true
+		if got := s.triesDuring(6*time.Minute, nil); !slices.Equal(got, []int{0}) {
+			t.Fatalf("tries at %v, want one", got)
+		}
+	}
+	s.e.unhealthy["inb_a"], s.e.applyErr["inb_a"] = true, errors.New("port is busy")
+	if got := s.triesDuring(150*time.Second, nil); !slices.Equal(got, []int{0, 120}) {
+		t.Fatalf("tries at %v, want the pauses of the same streak", got)
+	}
+}
+
+// An engine that takes the start and goes on saying FAILED is told as a failure, not as a recovery.
+func TestStartThatChangesNothingIsAFailure(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.a.engines["fake"] = s.eng // its Apply heals nothing
+	s.eng.unhealthy["inb_a"] = true
+	s.triesDuring(time.Hour, nil)
+	if got, want := s.events(), []string{"engine_started profile_added", "engine_failed"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
 
@@ -387,6 +428,53 @@ func TestFailedApplyIsNotACrash(t *testing.T) {
 	s.now = s.now.Add(crashHold)
 	s.want(s.sweep()["inb_a"], stRunning, "")
 	s.noMarkFile()
+}
+
+// The mark is on disk while the engine is inside Apply: that is all a crash leaves behind.
+func TestApplyIsMarkedOnDiskWhileItRuns(t *testing.T) {
+	s := newReviveStand(t)
+	marked := ""
+	s.e.inside = func() {
+		file, err := loadApplyMarkers(s.dir)
+		if err != nil {
+			t.Error(err)
+		}
+		marked = file.Inbounds["inb_a"]
+	}
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	if want := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec); marked != want {
+		t.Fatalf("on disk inside Apply: %q, want %q", marked, want)
+	}
+	s.noMarkFile()
+}
+
+// A crash on a new spec: the saved state still holds the old one, which starts and works. That must not clear the count of the
+// new one, or the panel's next push would take the node down again, for ever.
+func TestCrashOnANewSpecIsCountedAcrossTheOldOne(t *testing.T) {
+	changed := inb("inb_a", 0, 0)
+	changed.Spec.Listen.Port = 444
+	push := &pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{changed}}
+	hash := statehash.Spec(mustMerge(t, fullState(1, changed)).inbounds["inb_a"].spec)
+	for crashes, text := range map[int]string{1: crashHeldText, 2: crashStoppedText} {
+		s := newReviveStand(t)
+		s.apply(fullState(1, inb("inb_a", 0, 0)))
+		for range crashes {
+			s.a.beginApplyMarker("inb_a", hash)
+			s.process()
+			s.want(s.a.held["inb_a"].res, stRunning, "") // the old spec
+		}
+		s.want(s.apply(push)["inb_a"], stFailed, text)
+		if s.eng.has("inb_a") {
+			t.Fatal("the old spec still runs under a result that says failed")
+		}
+		if got := s.triesDuring(crashHold, nil); got != nil {
+			t.Fatalf("applied during the hold at %v", got)
+		}
+		if crashes == 1 {
+			s.want(s.sweep()["inb_a"], stRunning, "")
+			s.noMarkFile()
+		}
+	}
 }
 
 // The file of an agent before the count holds only what was inside Apply.
