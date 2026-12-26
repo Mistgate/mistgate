@@ -525,6 +525,7 @@ type listener struct {
 	conns chan net.Conn
 	err   error
 	done  chan struct{} // Mistgate: closed by the accept goroutine after it set err; see MISTGATE.md
+	retry acceptRetry   // Mistgate: a transient accept error does not end the listener, mistgate_compat.go
 }
 
 // Accept waits for and returns the next incoming TLS connection.
@@ -557,14 +558,19 @@ func NewListener(inner net.Listener, config *Config) net.Listener {
 	{
 		l.conns = make(chan net.Conn)
 		l.done = make(chan struct{})
+		l.retry.closing = make(chan struct{})
 		go func() {
 			for {
 				c, err := l.Listener.Accept()
 				if err != nil {
+					if err = l.retry.after(err); err == nil {
+						continue // Mistgate: a transient error, waited out
+					}
 					l.err = err
 					close(l.done) // Mistgate: conns is never closed, so a finished handshake cannot send on a closed channel
 					return
 				}
+				l.retry.pause = 0
 				go func() {
 					defer func() { recover() }()
 					c, err = Server(context.Background(), c, l.config)
