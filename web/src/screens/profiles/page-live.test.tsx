@@ -194,6 +194,7 @@ const now = async (states: Record<string, InboundState>, out: string[] = []) => 
   await poll();
 };
 const saved = async () => {
+  without = "nl3"; // the made-up fleet has it out of touch
   search = { tab: "servers" };
   starts = { de1: PENDING, de2: PENDING };
   await mount();
@@ -237,6 +238,36 @@ it.each([
   expect(headline()).toBe("Applying on 2 nodes · 1 of 2");
   await now({});
   expect(headline()).toBe("Applied on all nodes");
+});
+
+it("a node that was out of touch before the save: no 'Applied on all nodes', and the course does not wait for it", async () => {
+  without = "nl3";
+  search = { tab: "servers" };
+  down = ["de1"];
+  await mount();
+  await now({}, ["de1"]);
+  expect(document.querySelector(".pp-apply")).toBeNull();
+  await now({ de1: PENDING, de2: PENDING }, ["de1"]);
+  expect(headline()).toBe("Applying on 2 nodes · 0 of 2");
+  await now({ de1: PENDING }, ["de1"]);
+  expect(headline()).toBeUndefined();
+  expect(course()).toEqual(["de2 applied", "de1 Node out of touch"]);
+});
+
+it.each([
+  ["that failed earlier", { de1: FAILED }, []],
+  ["out of touch, running when last seen", {}, ["de1"]],
+])("a node %s and is not of this course: no 'Applied on all nodes'", async (_name, before, out) => {
+  without = "nl3";
+  search = { tab: "servers" };
+  starts = before;
+  down = out;
+  await mount();
+  await now({ ...before, de2: PENDING }, out);
+  expect(headline()).toBe("Applying on 1 node · 0 of 1");
+  await now(before, out);
+  expect(headline()).toBeUndefined();
+  expect(course()).toEqual(["de2 applied"]);
 });
 
 it("a node that fails or is switched off while 'Applied on all nodes' is shown takes it away", async () => {

@@ -593,6 +593,24 @@ describe("step 4 and 5, the people and the run", () => {
     expect(restartInbounds).not.toHaveBeenCalled(); // the change is what starts it
   });
 
+  it("a read that began before the try again of another row does not bring that row's old failure back", async () => {
+    const failed = (n: number) => ({ id: `inb_nod_${n}`, nodeId: `nod_${n}`, state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" });
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [failed(1), failed(2)] });
+    await toPeople();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+    let late: (v: unknown) => void = () => {};
+    getProfile.mockReturnValueOnce(new Promise((r) => (late = r))); // the read after the first try again
+    getProfile.mockReturnValue(new Promise(() => {}));
+    await click(button("Retry: de1"));
+    await settle();
+    await click(button("Retry: de2"));
+    await settle();
+    await act(async () => late({ profile: { id: "prf_new" }, inbounds: [{ ...failed(1), state: InboundState.ACTIVE }, failed(2)] }));
+    await settle();
+    expect(document.querySelector(".pw-dn-b .bad")).toBeNull(); // de2 waits for a read of its own
+  });
+
   describe("a try again with the port and the domain as they were", () => {
     const failed = { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" };
     const why = () => document.querySelector(".pw-dn-b .bad > span")?.textContent;

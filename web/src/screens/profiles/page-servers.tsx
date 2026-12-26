@@ -94,7 +94,7 @@ const applied = (r: ServerRow) => r.kind === "ok" || r.kind === "part";
 /**
  * The course of an apply (the board's .pp-apply): while some server of the profile is starting after the profile was saved, a card says
  * "Applying on N nodes · k of N" with a line that fills and a row for each node; when none is starting any more the rows stay for six
- * seconds, under "Applied on all nodes" only when that is so (`all`).
+ * seconds, under "Applied on all nodes" only when that is so of the whole profile (`all`), a server that this course did not touch too.
  */
 function useApply(rows: readonly ServerRow[], frozen: "" | "run" | "done") {
   // a node that is being updated starts its servers again too, but nothing of the profile is being applied there
@@ -117,10 +117,11 @@ function useApply(rows: readonly ServerRow[], frozen: "" | "run" | "done") {
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids that are starting now, as a key
   }, [busyIds.join(",")]);
-  const list = rows.filter((r) => ids.includes(r.inbound.id));
+  // a node that was out of touch already when the profile was saved has not got it either: it is of the course, but does not keep it going
+  const list = rows.filter((r) => ids.includes(r.inbound.id) || (!frozen && r.kind === "gone" && r.inbound.state === InboundState.PENDING));
   const upN = list.filter(applied).length;
   const over = busyIds.length === 0 && done;
-  return { on: frozen === "run" || busyIds.length > 0 || (done && list.length > 0), done: over, all: over && upN === list.length, list, upN };
+  return { on: frozen === "run" || busyIds.length > 0 || (done && list.length > 0), done: over, all: over && upN === list.length && rows.every((r) => r.kind === "off" || applied(r)), list, upN };
 }
 
 export function ServersTab(ctx: TabCtx) {

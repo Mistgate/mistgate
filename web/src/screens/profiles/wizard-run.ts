@@ -150,6 +150,8 @@ export function useRun(onCreated: (profileId: string) => void) {
     // a read that failed is no news: the rows wait on, and are let go after PATIENCE_MS like any other. Signed out, or the
     // profile gone, is the end of it
     let got: Awaited<ReturnType<typeof profiles.getProfile>> | null = null;
+    // only the rows that waited when the read began: it may be older than the try again of a row that joined them meanwhile
+    const asked = new Map(live.current.nodes.filter((n) => n.phase === "apply").map((n) => [n.id, n.since]));
     try {
       got = await profiles.getProfile({ profileId });
     } catch (e) {
@@ -159,7 +161,7 @@ export function useRun(onCreated: (profileId: string) => void) {
       }
     }
     for (const n of live.current.nodes) {
-      if (n.phase !== "apply") continue;
+      if (n.phase !== "apply" || asked.get(n.id) !== n.since) continue;
       const i = got?.inbounds.find((x) => x.nodeId === n.id);
       if (i?.state === InboundState.ACTIVE) row(n.id, { phase: "ok", text: t("wiz.run.ok") });
       else if (i?.state === InboundState.FAILED) row(n.id, { phase: "bad", inboundId: i.id, ...failure(i.lastError, i.port, protocol, i.awgVersion) });
