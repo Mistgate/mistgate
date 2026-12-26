@@ -75,7 +75,8 @@ func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view
 			r.state_since AS resolver_since`
 		from += ` LEFT JOIN node_resolver AS r ON r.node_id = n.id`
 	} else {
-		columns += `, json_extract(l.live_json, '$.failing') AS failing` // live_json itself is up to 1.5 MB
+		// live_json is up to 1.5 MB and this runs for every subscription: it is parsed only when it has the list
+		columns += `, CASE WHEN instr(l.live_json, '"failing":') > 0 THEN json_extract(l.live_json, '$.failing') END AS failing`
 	}
 	results, err := s.read(ctx, Stmt{Query: `SELECT ` + columns + `
 		FROM ` + from + `
