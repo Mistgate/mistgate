@@ -991,6 +991,15 @@ a.up-gtag:hover {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+.up-rtr h3 a {
+  border-radius: 4px;
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.15s var(--e);
+}
+.up-rtr h3 a:hover {
+  text-decoration-color: var(--muted);
+}
 .up-rtr .up-badge {
   margin-inline-start: 0;
 }
@@ -1065,6 +1074,172 @@ a.up-gtag:hover {
   }
   .up-rtr > dl > div:nth-child(n + 3) {
     border-top: 1px solid var(--up-hair);
+  }
+}
+/* ---- the page of one router: the head, a note, the tiles of its state ---- */
+.rt .up-h {
+  align-items: flex-start;
+}
+.rt-g {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--tone-mint-bg);
+  color: var(--tone-mint);
+}
+.rt .up-h1 {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.rt .up-h1 h1 {
+  font-family: inherit;
+}
+.rt .up-h1 .up-badge {
+  margin-inline-start: 0;
+}
+.rt .up-meta .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+.up-pill.ask {
+  background: var(--tone-sand-bg);
+  color: var(--tone-sand);
+}
+.rt-note {
+  background: var(--tone-sky-bg);
+}
+.rt-note > .g {
+  color: var(--tone-sky);
+}
+.rt-st {
+  container-type: inline-size;
+  overflow: hidden;
+}
+.rt-st h2 {
+  margin-inline-end: auto;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.rt-st .up-chd p {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+/* every tile draws the line above it and before it; the first of a row draws its own under the card's edge */
+.rt-st > dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rt-st > dl[data-n="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rt-st > dl[data-n="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rt-st > dl[data-n="5"] > :last-child {
+  grid-column: span 2;
+}
+.rt-st > dl > div {
+  position: relative;
+  min-width: 0;
+  min-height: 84px;
+  margin-inline-start: -1px;
+  padding-block: 16px;
+  padding-inline: 76px 16px;
+  border-top: 1px solid var(--up-hair);
+  border-inline-start: 1px solid var(--up-hair);
+}
+.rt-st dt,
+.rt-st dd {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.rt-st dt .g {
+  position: absolute;
+  inset-block-start: 22px;
+  inset-inline-start: 24px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--t-bg, var(--step));
+  color: var(--t-fg, var(--sec));
+}
+.rt-st dt .g.crit {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.rt-st dd {
+  overflow-wrap: anywhere;
+}
+.rt-st dd.v {
+  margin-block: 2px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--text);
+}
+.rt-st dd.v .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+.rt-st dd.v.off,
+.rt-st dd.v .off {
+  font-weight: 400;
+  color: var(--muted);
+}
+.rt-st dd .nds {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.rt-st dd .nd {
+  display: inline-flex;
+  vertical-align: top;
+  align-items: center;
+  gap: 8px;
+}
+/* old figures lose their colour, not their contrast */
+.rt-st.old .up-chd p {
+  color: var(--warning-text);
+}
+.rt-st.old dt .g {
+  background: var(--step);
+  color: var(--muted);
+}
+.rt-st.old dd.v {
+  color: var(--sec);
+}
+.rt-few {
+  padding: 12px 24px;
+  border-top: 1px solid var(--up-hair);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+@container (width <= 860px) {
+  .rt-st > dl,
+  .rt-st > dl[data-n="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rt-st > dl[data-n] > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (width <= 480px) {
+  .rt-st > dl > div {
+    padding: 16px;
+  }
+  .rt-st dt .g {
+    position: static;
+    margin-bottom: 8px;
+  }
+  .rt-few {
+    padding-inline: 16px;
   }
 }
 /* the row's menu */
@@ -2218,6 +2393,14 @@ a.up-gtag:hover {
 @media (width <= 720px) {
   .up-h1 h1 {
     font-size: 24px;
+  }
+  .rt .up-h {
+    gap: 12px;
+  }
+  .rt-g {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
   }
   .up-ha > * {
     flex: 1;

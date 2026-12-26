@@ -242,7 +242,7 @@ export function DevicesPanel({
         </section>
       )}
 
-      <RouterCards devices={routers} nodeName={nodeName} nodeCountry={nodeCountry} now={now} onChanged={actions.refresh} logs={logs} />
+      <RouterCards userId={user.id} devices={routers} nodeName={nodeName} nodeCountry={nodeCountry} now={now} onChanged={actions.refresh} logs={logs} />
 
       {showSub && (
         <section className="up-card">
