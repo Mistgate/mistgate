@@ -79,6 +79,8 @@ flowchart TD
 
 Everything changed after the backup was made is gone, the sessions too: sign in with the password and passkeys of the backup. The section then shows the result, "Restored from a backup" or "The restore failed; the panel runs on its previous data"; the audit log has `backup.restore_started` in the old data and `backup.restored` in the restored. **Data from before a restore** lists the directories moved aside, with their size; each stays until **Delete** (the owner, with a step-up). To go back by hand, stop the service and swap the directories.
 
+The button needs a file system that can swap two directories in one step, so that a power loss never leaves the server without its data. ext4, XFS, Btrfs, F2FS and ZFS 2.2 or newer can; ZFS 2.1 and older, NFS, 9p, JFS and a data directory that is a mount of its own cannot. There the panel refuses before anything is uploaded or changed. Restore on another server, or on the same one by hand, as **Restore on a new panel** below shows: into a new directory, with the service pointed at it. The installer's command does not work on a server that already has a panel.
+
 One restore runs at a time, and never during a backup, a panel update or a node rollout. A panel that cannot update itself cannot restore itself either (the same helper does both): the window says so, and the way below works.
 
 *From scratch*
@@ -106,7 +108,7 @@ mistgate backup restore \
 
 Use a `mistgate` binary at least as new as the panel that made the backup. An archive whose database has migrations the binary does not know is refused, with the version that made it; an older archive is fine, and the panel brings its database up to date when it starts.
 
-Run the restore as the panel service account, or set the restored directory's owner before starting the service. Point the systemd unit at `/var/lib/mistgate-restored` with `serve --data-dir`. The restored data includes the database, panel CA and master key, so enrolled nodes and encrypted panel secrets can continue working.
+Run the restore as the panel service account, or set the restored directory's owner before starting the service. Point the systemd unit at `/var/lib/mistgate-restored` with `serve --data-dir`; if the unit has `ReadWritePaths`, name the new directory there too. The restored data includes the database, panel CA and master key, so enrolled nodes and encrypted panel secrets can continue working.
 
 If systemd supplies `master.key` through `CREDENTIALS_DIRECTORY`, replace that credential with the restored `master.key` before starting Mistgate. The service must use the restored key to read the restored database.
 

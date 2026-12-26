@@ -143,9 +143,10 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	// Telegram adds five reads (a link code waiting, a chat of a person for the status notices, a draft waiting for the owner or a card open, a notice to render for the app, a notice to a person due) and updates one, the empty-owner watcher adds one, and
 	// cheburcheck and bsbord each read their settings once while off. The proposals work adds one read (the proposals that apply: none) and, with none, no lease.
 	// The rest is the four sweeps, two country settings and eight evaluator calls on an empty fleet. The evaluator pass reads
-	// both external-source settings in one batched call, even while those sources are off.
-	if got := counts.Get("sequentialQueries").Int(); got != 26 {
-		t.Fatalf("cron used %d sequential D1 calls, want 26 (6 tick + updates read + Telegram code check + Telegram people's chat check + Telegram incident work check + Telegram drafts check + Telegram app texts check + Telegram people's notices check + empty-owner watcher + one cheburcheck and one bsbord settings read + 8 evaluator on an empty fleet + one batched external settings read per evaluator pass + the proposals read)", got)
+	// both external-source settings in one batched call, even while those sources are off. The fan-out of minute 10 parks the
+	// idle devices of people whose places are all taken first (one batch).
+	if got := counts.Get("sequentialQueries").Int(); got != 27 {
+		t.Fatalf("cron used %d sequential D1 calls, want 27 (6 tick + the idle devices of full people + updates read + Telegram code check + Telegram people's chat check + Telegram incident work check + Telegram drafts check + Telegram app texts check + Telegram people's notices check + empty-owner watcher + one cheburcheck and one bsbord settings read + 8 evaluator on an empty fleet + one batched external settings read per evaluator pass + the proposals read)", got)
 	}
 	if got := remote.pokeCount(); got != 1 {
 		t.Fatalf("minute 10 remote fan-outs = %d, want 1", got)

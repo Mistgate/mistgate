@@ -354,6 +354,7 @@ func (k *core) provisionAndBackup() (*nodeprovision.Service, *backup.Service, er
 				MadeByVersion: request.MadeByVersion, RequestedUnix: request.RequestedUnix,
 			}, beforeStart)
 		},
+		CheckRestore:         func() error { return update.ProbeRestoreExchange(k.c.DataDir) },
 		DeleteKeptData:       k.upd.DeleteKeptData,
 		RestoreHelperRunning: k.upd.PanelUpdateRunning,
 	})

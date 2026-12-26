@@ -35,10 +35,7 @@ const (
 	panelUpdateGuardTimeout    = panelUpdateApplyTimeout + 5*time.Minute
 	panelUpdateApplyTimeoutArg = "30min"
 	panelUpdateHelperService   = "mistgate-panel-update.service"
-	panelUpdateRequestName     = "panel-update.request"
 	panelUpdateChannelPath     = "/etc/mistgate/panel-update-channel"
-	panelRestoreRequestName    = "panel-restore.request"
-	panelKeptDeleteRequestName = "panel-kept-delete.request"
 )
 
 var (

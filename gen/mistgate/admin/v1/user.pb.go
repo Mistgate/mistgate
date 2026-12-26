@@ -1795,7 +1795,7 @@ type Device struct {
 	// With enrolled: the user's link was changed since the device connected, so it waits to reconnect on its own (the app
 	// gets link_changed and enrols again at its next sync).
 	EnrolLinkStale bool `protobuf:"varint,22,opt,name=enrol_link_stale,json=enrolLinkStale,proto3" json:"enrol_link_stale,omitempty"`
-	// The device has no connection or subscription fetch within the configured idle period; its credentials remain valid.
+	// The device has no connection or subscription fetch within the configured idle period; the nodes may leave its keys out (device limit).
 	Idle bool `protobuf:"varint,23,opt,name=idle,proto3" json:"idle,omitempty"`
 	// When it crossed the idle threshold (last node connection, else last fetch/sync, else creation time); 0 when not idle.
 	IdleSinceUnix int64 `protobuf:"varint,24,opt,name=idle_since_unix,json=idleSinceUnix,proto3" json:"idle_since_unix,omitempty"`

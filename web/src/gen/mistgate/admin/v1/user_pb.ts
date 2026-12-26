@@ -915,7 +915,7 @@ export type Device = Message<"mistgate.admin.v1.Device"> & {
   enrolLinkStale: boolean;
 
   /**
-   * The device has no connection or subscription fetch within the configured idle period; its credentials remain valid.
+   * The device has no connection or subscription fetch within the configured idle period; the nodes may leave its keys out (device limit).
    *
    * @generated from field: bool idle = 23;
    */

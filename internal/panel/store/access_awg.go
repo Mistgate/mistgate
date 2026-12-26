@@ -108,7 +108,7 @@ func (a Access) AddAWGDevice(ctx context.Context, add AWGDeviceAdd, now time.Tim
 		idx = 0
 		var used int
 		if err := a.s.R.QueryRowContext(ctx,
-			accLimitDevices("?", now), add.Device.UserID).Scan(&used); err != nil {
+			accLimitDevices("?1", "?2"), add.Device.UserID, unix(now)).Scan(&used); err != nil {
 			return nil, accMapErr(err)
 		}
 		if used >= add.Limit {
@@ -134,12 +134,12 @@ func (a Access) AddAWGDevice(ctx context.Context, add AWGDeviceAdd, now time.Tim
 		device.AWG, device.CreatedAt = true, now
 		cred.DeviceID, cred.UserID, cred.ProfileID, cred.ConfigEpoch, cred.CreatedAt = device.ID, device.UserID, add.ProfileID, epoch, now
 		guardSQL := `(
-			(` + accLimitDevices("?4", now) + `) < ?5
+			(` + accLimitDevices("?4", "?7") + `) < ?5
 			AND EXISTS (SELECT 1 FROM profile WHERE id = ?1 AND critical_epoch = ?6)
 			AND ?3 NOT IN (` + awgTakenSQL("?4") + `)
 		)`
 		stmts := []Stmt{
-			guard(guardSQL, add.ProfileID, cutoff, int64(idx), device.UserID, int64(add.Limit), epoch),
+			guard(guardSQL, add.ProfileID, cutoff, int64(idx), device.UserID, int64(add.Limit), epoch, unix(now)),
 			awgPurgeExpiredStmt(add.ProfileID, cutoff),
 			accInsertDeviceStmt(device),
 		}
@@ -657,7 +657,7 @@ func (a Access) ensureLinkAWGCreds(ctx context.Context, dev AccessDevice, limit 
 			stmts = append(stmts, awgInsertPeerStmt(issue.cred.ID, issue.profileID, issue.idx, issue.publicKey, now))
 			result.Added = append(result.Added, issue.cred)
 		}
-		stmts = append(stmts, Stmt{Query: linkDeviceCredsSQLAt(now), Args: []any{userID, hwidArg(dev.HWIDHash)}, Returning: true})
+		stmts = append(stmts, Stmt{Query: linkDeviceCredsSQL, Args: []any{userID, hwidArg(dev.HWIDHash), unix(now)}, Returning: true})
 		return stmts, nil
 	})
 	if err != nil {

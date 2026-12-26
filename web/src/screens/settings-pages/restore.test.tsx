@@ -142,6 +142,28 @@ describe("the restore window", () => {
     expect(confirmRestore).not.toHaveBeenCalled();
   });
 
+  it("says at once that this server cannot swap its data, at the upload and at the check", async () => {
+    const refused = new ConnectError("this server cannot replace the panel's data in one step", Code.Unimplemented);
+    const en = "This server can't restore a backup: its file system has no safe way to replace the panel's data. Restore it on another server with the command under “On a new server”.";
+    const ru = "Здесь восстановить нельзя: файловая система этого сервера не умеет безопасно заменить данные панели. Восстанови бэкап на другом сервере командой из «На новом сервере».";
+    await mount();
+    await choose(document.querySelector("input[type=file][accept^='.age']") as HTMLInputElement, new File(["x"], "backup.tar.gz.age"));
+    await click(tab("File passphrase"));
+    await type(field("Passphrase of the file"), "correct horse battery");
+    uploadBackup.mockRejectedValueOnce(refused);
+    await click(button("Check backup"));
+    await settle();
+    expect(text()).toContain(en);
+    expect(prepareRestore).not.toHaveBeenCalled();
+    uploadBackup.mockResolvedValueOnce("upl_1");
+    prepareRestore.mockRejectedValueOnce(refused);
+    await click(button("Check backup"));
+    await settle();
+    expect(text()).toContain(en);
+    await act(async () => setLang("ru"));
+    expect(text()).toContain(ru);
+  });
+
   it("says when the helper cannot restore, and stays on the confirmation", async () => {
     prepareRestore.mockResolvedValue({ restoreId: "rst_3", summary });
     confirmRestore.mockRejectedValue(new ConnectError("panel restore helper is unavailable", Code.FailedPrecondition));
@@ -156,5 +178,21 @@ describe("the restore window", () => {
     expect(text()).toContain("the panel's update helper is unavailable");
     expect(waitForRestart).not.toHaveBeenCalled();
     expect(button("Restore")).toBeTruthy();
+  });
+
+  it("says that something else is under way, not that the server cannot restore, when a rollout holds the helper", async () => {
+    prepareRestore.mockResolvedValue({ restoreId: "rst_4", summary });
+    confirmRestore.mockRejectedValue(new ConnectError("finish or cancel the active node rollout before updating the panel", Code.FailedPrecondition));
+    await mount("mistgate/2026-11-05T00-00-00Z.tar.gz.age");
+    await click(tab("File passphrase"));
+    await type(field("Passphrase of the file"), "correct horse battery");
+    await click(button("Check backup"));
+    await settle();
+    await type(field("to confirm"), "Mistgate");
+    await click(button("Restore"));
+    await settle();
+    expect(text()).toContain("A backup, an update or another restore is running");
+    expect(text()).not.toContain("helper is unavailable");
+    expect(button("Check backup")).toBeTruthy(); // the panel dropped the checked backup: it is checked again, not confirmed again
   });
 });

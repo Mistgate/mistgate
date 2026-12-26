@@ -86,7 +86,7 @@ describe("the inactive devices card", () => {
     await mount(30);
     expect(text()).toContain("Inactive devices");
     expect(text()).toContain("A device with no connections for 30 days does not take a place in the limit.");
-    expect(text()).toContain("The device is not deleted and its keys keep working. If it comes back, it counts again, as long as there is room.");
+    expect(text()).toContain("The device is not deleted. If the limit is on and every place is taken, it may not connect. When a place frees up, it works again by itself.");
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     expect(input()?.value).toBe("30");
   });
@@ -102,7 +102,7 @@ describe("the inactive devices card", () => {
     expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(input()).toBeNull();
     expect(text()).toContain("Off. A device that is no longer used keeps its place until you delete it.");
-    expect(text()).toContain("its keys keep working");
+    expect(text()).toContain("it works again by itself");
   });
 
   it("saves 0 when switched off, and 30 when switched on again", async () => {
@@ -152,6 +152,6 @@ describe("the inactive devices card", () => {
     await mount(21);
     expect(text()).toContain("Неактивные устройства");
     expect(text()).toContain("не подключалось 21 день");
-    expect(text()).toContain("Устройство не удаляется, его ключи продолжают работать.");
+    expect(text()).toContain("Устройство не удаляется. Если лимит включён и все места заняты, оно может не подключиться.");
   });
 });
