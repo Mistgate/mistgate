@@ -523,13 +523,15 @@ type RouterState struct {
 	// The node it is connected through; empty when it is not, or the node is not here any more.
 	NodeId   string `protobuf:"bytes,10,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	Protocol string `protobuf:"bytes,11,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	// Without the VPN the home has no internet.
+	// The setting: without the VPN the devices that go through Mistgate get no internet. Not what is in force now, see net_closed.
 	KillSwitch *bool `protobuf:"varint,12,opt,name=kill_switch,json=killSwitch,proto3,oneof" json:"kill_switch,omitempty"`
 	// How its last request came: "vpn" or "direct".
 	Via string `protobuf:"bytes,13,opt,name=via,proto3" json:"via,omitempty"`
 	// When it last took its subscription; 0 = not told.
 	RefreshedUnix int64        `protobuf:"varint,14,opt,name=refreshed_unix,json=refreshedUnix,proto3" json:"refreshed_unix,omitempty"`
 	Check         *RouterCheck `protobuf:"bytes,15,opt,name=check,proto3" json:"check,omitempty"`
+	// The devices that go through Mistgate have no internet now; it is not the whole home. Absent: the router is not certain.
+	NetClosed     *bool `protobuf:"varint,16,opt,name=net_closed,json=netClosed,proto3,oneof" json:"net_closed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -669,6 +671,13 @@ func (x *RouterState) GetCheck() *RouterCheck {
 	return nil
 }
 
+func (x *RouterState) GetNetClosed() bool {
+	if x != nil && x.NetClosed != nil {
+		return *x.NetClosed
+	}
+	return false
+}
+
 // The router's last check of its connection.
 type RouterCheck struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -769,7 +778,7 @@ const file_mistgate_admin_v1_router_proto_rawDesc = "" +
 	"\fremote_login\x18\x05 \x01(\bR\vremoteLogin\x12!\n" +
 	"\n" +
 	"state_unix\x18\x06 \x01(\x03B\x020\x02R\tstateUnix\x124\n" +
-	"\x05state\x18\a \x01(\v2\x1e.mistgate.admin.v1.RouterStateR\x05state\"\xc6\x03\n" +
+	"\x05state\x18\a \x01(\v2\x1e.mistgate.admin.v1.RouterStateR\x05state\"\xf9\x03\n" +
 	"\vRouterState\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x10\n" +
@@ -787,9 +796,12 @@ const file_mistgate_admin_v1_router_proto_rawDesc = "" +
 	"killSwitch\x88\x01\x01\x12\x10\n" +
 	"\x03via\x18\r \x01(\tR\x03via\x12)\n" +
 	"\x0erefreshed_unix\x18\x0e \x01(\x03B\x020\x02R\rrefreshedUnix\x124\n" +
-	"\x05check\x18\x0f \x01(\v2\x1e.mistgate.admin.v1.RouterCheckR\x05checkB\x06\n" +
+	"\x05check\x18\x0f \x01(\v2\x1e.mistgate.admin.v1.RouterCheckR\x05check\x12\"\n" +
+	"\n" +
+	"net_closed\x18\x10 \x01(\bH\x02R\tnetClosed\x88\x01\x01B\x06\n" +
 	"\x04_cpuB\x0e\n" +
-	"\f_kill_switch\"N\n" +
+	"\f_kill_switchB\r\n" +
+	"\v_net_closed\"N\n" +
 	"\vRouterCheck\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x1b\n" +

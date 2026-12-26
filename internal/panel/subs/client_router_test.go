@@ -334,14 +334,14 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) {
 		m["level"], m["remote_login"] = "consent", true
 		m["state"] = map[string]any{"model": "KN-1012", "os": "KeeneticOS 5.1.8", "app": "0.3.1", "up_s": 3600, "cpu": 0, "mem_mb": 512, "mem_free_mb": 230,
-			"vpn": "connected", "server_id": sync.Servers[0].ID, "protocol": "awg", "kill_switch": false, "via": "vpn", "refreshed_s": 0,
+			"vpn": "connected", "server_id": sync.Servers[0].ID, "protocol": "awg", "kill_switch": false, "net_closed": false, "via": "vpn", "refreshed_s": 0,
 			"check": map[string]any{"ok": false, "code": "no_answer", "ago_s": 60}}
 	}))
 	at := e.now.Unix()
 	r := get()
 	want := &adminv1.RouterStatus{SeenUnix: at, Online: true, Trusted: true, Level: "consent", RemoteLogin: true, StateUnix: at,
 		State: &adminv1.RouterState{Model: "KN-1012", Os: "KeeneticOS 5.1.8", App: "0.3.1", StartedUnix: at - 3600, Cpu: proto.Int32(0), MemMb: 512, MemFreeMb: 230,
-			Vpn: "connected", NodeId: "nod_1", Protocol: "awg", KillSwitch: proto.Bool(false), Via: "vpn", RefreshedUnix: at,
+			Vpn: "connected", NodeId: "nod_1", Protocol: "awg", KillSwitch: proto.Bool(false), NetClosed: proto.Bool(false), Via: "vpn", RefreshedUnix: at,
 			Check: &adminv1.RouterCheck{Code: "no_answer", AtUnix: at - 60}}}
 	if !proto.Equal(r, want) {
 		t.Fatalf("router = %v\nwant     %v", r, want)

@@ -138,7 +138,7 @@ func (s *Service) routerState(ctx context.Context, r store.Router) (*adminv1.Rou
 	}
 	ago := func(seconds int64) int64 { return max(r.StateAt.Unix()-seconds, 1) }
 	out := &adminv1.RouterState{Model: in.Model, Os: in.OS, App: in.App, Acts: in.Acts, MemMb: int32(in.MemMB), MemFreeMb: int32(in.MemFreeMB),
-		Vpn: in.VPN, Protocol: in.Protocol, KillSwitch: in.KillSwitch, Via: in.Via}
+		Vpn: in.VPN, Protocol: in.Protocol, KillSwitch: in.KillSwitch, NetClosed: in.NetClosed, Via: in.Via}
 	if in.UpS > 0 {
 		out.StartedUnix = ago(in.UpS)
 	}

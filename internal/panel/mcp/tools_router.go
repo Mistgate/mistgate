@@ -41,6 +41,7 @@ type routerStateV struct {
 	NodeID        string        `json:"node_id,omitempty"`
 	Protocol      string        `json:"protocol,omitempty"`
 	KillSwitch    *bool         `json:"kill_switch,omitempty"`
+	NetClosed     *bool         `json:"net_closed,omitempty"`
 	Via           string        `json:"via,omitempty"`
 	RefreshedUnix int64         `json:"refreshed_unix,omitempty"`
 	Check         *routerCheckV `json:"check,omitempty"`
@@ -72,7 +73,7 @@ func routerStatusView(deviceID string, m *adminv1.GetRouterResponse) *RouterStat
 	if s := r.GetState(); s != nil {
 		v.State = &routerStateV{Model: nm(s.GetModel()), OS: nm(s.GetOs()), App: nm(s.GetApp()), StartedUnix: s.GetStartedUnix(), CPU: s.Cpu,
 			MemMB: s.GetMemMb(), MemFreeMB: s.GetMemFreeMb(), VPN: clean(s.GetVpn(), 40), NodeID: s.GetNodeId(), Protocol: clean(s.GetProtocol(), 40),
-			KillSwitch: s.KillSwitch, Via: clean(s.GetVia(), 40), RefreshedUnix: s.GetRefreshedUnix()}
+			KillSwitch: s.KillSwitch, NetClosed: s.NetClosed, Via: clean(s.GetVia(), 40), RefreshedUnix: s.GetRefreshedUnix()}
 		if c := s.GetCheck(); c != nil {
 			v.State.Check = &routerCheckV{OK: c.GetOk(), Code: clean(c.GetCode(), 64), AtUnix: c.GetAtUnix()}
 		}
@@ -88,7 +89,7 @@ func routerTools() []toolDef {
 	return append([]toolDef{
 		readTool("router_status", ProfileReadonly, procs(adminv1connect.RouterServiceGetRouterProcedure),
 			"What a person's router with Mistgate last said of itself: linked (false: it has never talked to the panel this way), online, when it was seen, trusted (false: it waits for its owner to accept the panel's new key and takes no commands), "+
-				"level (full, consent, subscription or unset: what its owner lets the panel do; only the router changes it), its state (model, firmware, Mistgate version, start time, CPU, memory, VPN, node, protocol, kill switch, last subscription refresh and connection check) "+
+				"level (full, consent, subscription or unset: what its owner lets the panel do; only the router changes it), its state (model, firmware, Mistgate version, start time, CPU, memory, VPN, node, protocol, kill_switch (the setting only), net_closed (true: the devices that go through Mistgate have no internet now), last subscription refresh and connection check) "+
 				"and its newest commands. A field that is absent was not told. While somebody asks, the router reports more often.",
 			func(c *call, in routerArg) (any, error) {
 				r, err := c.router(in.DeviceID)

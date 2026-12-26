@@ -100,13 +100,15 @@ message RouterState {
   // The node it is connected through; empty when it is not, or the node is not here any more.
   string node_id = 10;
   string protocol = 11;
-  // Without the VPN the home has no internet.
+  // The setting: without the VPN the devices that go through Mistgate get no internet. Not what is in force now, see net_closed.
   optional bool kill_switch = 12;
   // How its last request came: "vpn" or "direct".
   string via = 13;
   // When it last took its subscription; 0 = not told.
   int64 refreshed_unix = 14 [jstype = JS_NUMBER];
   RouterCheck check = 15;
+  // The devices that go through Mistgate have no internet now; it is not the whole home. Absent: the router is not certain.
+  optional bool net_closed = 16;
 }
 
 // The router's last check of its connection.

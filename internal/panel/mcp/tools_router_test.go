@@ -54,7 +54,10 @@ func TestRouterStatusAndRefresh(t *testing.T) {
 	if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "not a router") {
 		t.Errorf("no router: %s", got)
 	}
-	set(&adminv1.RouterStatus{Level: "full"})
+	set(&adminv1.RouterStatus{Level: "full", State: &adminv1.RouterState{Vpn: "off", KillSwitch: proto.Bool(true), NetClosed: proto.Bool(false)}})
+	if out := mustOK(t, r, "router_status", map[string]any{"device_id": "dev_1"}); !strings.Contains(out, `"kill_switch":true`) || !strings.Contains(out, `"net_closed":false`) {
+		t.Errorf("the setting and what is in force: %s", out)
+	}
 	if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "trust") {
 		t.Errorf("untrusted: %s", got)
 	}
