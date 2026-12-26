@@ -1,7 +1,7 @@
 name: tmp-breaks
 on:
   push:
-    branches: [tmp/small-check]
+    branches: [tmp/alert-check]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        a: ["fleet 0/3", "fleet 1/3", "fleet 2/3", "web 0/1"]
+        a: ["health 0/3", "health 1/3", "health 2/3", "store 0/1"]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with: { persist-credentials: false }
