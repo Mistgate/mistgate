@@ -3871,7 +3871,7 @@ export const fa: typeof en = {
   "node.banner.noProfilesText": "روی نود یک پروفایل بگذار: کاربرانی که گروهشان آن پروفایل را دارد، این نود را در اشتراکشان می‌گیرند.",
   "node.banner.failedOne": "«{profile}» راه نیفتاد",
   "node.banner.failedMany": "{n} از {total} پروفایل راه نیفتاد",
-  "node.banner.failedFirst": "{profile}: {why}",
+  "node.banner.failedFirst": "\u2068{profile}\u2069: {why}",
   "node.banner.blip": "میزبان قطع و وصل شد",
   "node.banner.blipText": "{minutes} دقیقه ارتباطی با نود نبود. چنین افت‌های کوتاهی معمولاً از سمت سرویس‌دهنده است: نود فقط بعد از 10 دقیقه سکوت «در دسترس نیست» علامت می‌خورد.",
   "node.banner.gotIt": "فهمیدم",
