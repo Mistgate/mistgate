@@ -14,6 +14,8 @@ B=[
 ("one on its way is no failure","fleet",F+"admin_node.go",'told[h.InboundID] = h.RunState == "failed" || h.RunState == "active"','told[h.InboundID] = true'),
 ("the handshake by the offset of the Hello","agent","internal/node/agent/l3.go","a.panelTime(time.Unix(r.NewestHandshakeUnix, 0)).Unix()","time.Unix(r.NewestHandshakeUnix, 0).Add(time.Duration(a.offset.Load()) * time.Second).Unix()"),
 ("the handshake as the kernel says it","agent","internal/node/agent/l3.go","a.panelTime(time.Unix(r.NewestHandshakeUnix, 0)).Unix()","r.NewestHandshakeUnix"),
+("before the first statistics","fleet",F+"admin_node.go","view.IntervalEndUnix > 0 && len(","len("),
+("a cut list","fleet",F+"admin_node.go"," && len(view.Health) < maxLiveHealth",""),
 ("codes instead of words","web","web/src/lib/node-status.ts",', "old", "share", "shadowed", "warp"]',"]"),
 ("the banner counts for itself","web","web/src/screens/node/banner.tsx","Number(params.failed) || failed.length","failed.length"),
 ("the banner does not name the profile","web","web/src/screens/node/banner.tsx","{count > 1 && profile ?","{false && profile ?"),
