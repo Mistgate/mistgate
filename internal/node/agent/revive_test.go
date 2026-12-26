@@ -11,6 +11,7 @@ import (
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/hostctl"
 	"github.com/mistgate/mistgate/internal/node/update"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
@@ -812,25 +813,67 @@ func TestKilledInsideApplyIsNoCrash(t *testing.T) {
 	}
 }
 
-// The whole start of the process: what systemd says of the last run decides about the inbound it left inside Apply.
+// The whole start of the process: what systemd says of the last run decides about the inbound it left inside Apply, also when
+// the host has just booted and while an update is not confirmed.
 func TestStartReadsHowTheLastRunEnded(t *testing.T) {
-	for signal, want := range map[string]pb.InboundRunState{"KILL": stRunning, "SEGV": stFailed, "": stFailed} {
-		t.Run("signal "+signal, func(t *testing.T) {
-			s := newReviveStand(t)
-			s.apply(fullState(1, inb("inb_a", 0, 0)))
-			if err := os.WriteFile(filepath.Join(s.dir, fileLastVersion), []byte(s.a.cfg.Version+"\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			s.a.beginApplyMarker("inb_a", statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec))
-			s.eng = newFakeEngine("fake")
-			s.a = s.newAgent()
-			s.a.exitProbe = func(context.Context) exitFacts { return exitFacts{Restarts: 1, Signal: signal} }
-			s.a.announceStart(context.Background())
-			s.a.restore(context.Background())
-			if got := s.a.held["inb_a"].res; got.State != want {
-				t.Fatalf("result = %v, want %v", got, want)
-			}
-		})
+	for _, when := range []string{"later", "just booted", "update"} {
+		for signal, kill := range map[string]bool{"KILL": true, "SEGV": false, "": false} {
+			t.Run(when+", signal "+signal, func(t *testing.T) {
+				s := newReviveStand(t)
+				s.apply(fullState(1, inb("inb_a", 0, 0)))
+				if err := os.WriteFile(filepath.Join(s.dir, fileLastVersion), []byte(s.a.cfg.Version+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				hash := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec)
+				s.a.beginApplyMarker("inb_a", hash)
+				s.a = s.newAgent()
+				s.a.exitProbe = func(context.Context) exitFacts { return exitFacts{Restarts: 1, Signal: signal} }
+				switch when {
+				case "just booted":
+					s.a.host = &bootedHost{fakeHost: &fakeHost{}, at: s.a.now().Add(-time.Minute)}
+				case "update":
+					s.a.upMarker = &update.Marker{FromVersion: "1.0.0", ToVersion: s.a.cfg.Version}
+				}
+				s.a.announceStart(context.Background())
+				s.a.loadApplyMarkers()
+				want := 1
+				if kill {
+					want = killedOnce
+				}
+				if got := s.a.crashes["inb_a"][hash]; got != want {
+					t.Fatalf("the count is %d, want %d", got, want)
+				}
+			})
+		}
+	}
+}
+
+type bootedHost struct {
+	*fakeHost
+	at time.Time
+}
+
+func (h *bootedHost) Facts(ctx context.Context) hostctl.Facts {
+	f := h.fakeHost.Facts(ctx)
+	f.Boot = h.at
+	return f
+}
+
+// The count of a kill cannot be written (a full disk): the next process would take every kill for the first one, so this one waits.
+func TestKillThatIsNotOnDiskWaits(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	if err := os.MkdirAll(filepath.Join(s.dir, fileCrashes, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.killed = true
+	for range 3 {
+		s.a.beginApplyMarker("inb_a", statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec))
+		s.process()
+		s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+	}
+	if at := s.triesDuring(2*crashHold, nil); len(at) != 1 || at[0] != int(crashHold/time.Second) {
+		t.Fatalf("tried after %v s, want once after the wait", at)
 	}
 }
 

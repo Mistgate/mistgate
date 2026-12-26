@@ -78,7 +78,8 @@ func (a *Agent) crashHeld(id, specHash string) string {
 	switch n := a.crashes[id][specHash]; {
 	case n >= crashLimit:
 		return crashStoppedText
-	case (n > 0 || n == killedAgain) && a.clock().Before(a.crashHeldTill):
+	// A first kill that is not on disk would be the first again after the next one, and so on without a pause.
+	case (n > 0 || n == killedAgain || n < 0 && a.uncounted[id] == specHash) && a.clock().Before(a.crashHeldTill):
 		return crashHeldText
 	}
 	return ""
