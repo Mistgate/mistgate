@@ -32,6 +32,9 @@ const (
 	h3KeepAlive = 20 * time.Second
 )
 
+// h3Pauses are the waits before the tries to listen on UDP again, in units of timings.h3Retry; the last one repeats.
+var h3Pauses = [...]time.Duration{1, 1, 2, 4, 8, 10}
+
 type h3ConnectionKey struct{}
 
 func (in *inbound) startH3(addr string) error {
@@ -40,7 +43,11 @@ func (in *inbound) startH3(addr string) error {
 		return fmt.Errorf("listen udp %d: %w", in.spec.Listen.Port, err)
 	}
 
-	limiter := sitehttp.NewTunnelLimiter()
+	// Made once: request handlers read the field with no lock, and a later listen finds them still running.
+	if in.h3Anonymous == nil {
+		in.h3Anonymous = sitehttp.NewTunnelLimiter()
+	}
+	limiter := in.h3Anonymous
 	tlsConfig := in.srv.TLSConfig.Clone()
 	tlsConfig.MinVersion = tls.VersionTLS13
 	tlsConfig.NextProtos = []string{"h3"}
@@ -99,26 +106,77 @@ func (in *inbound) startH3(addr string) error {
 	in.h3Transport = transport
 	in.h3Listener = listener
 	in.h3Server = server
-	in.h3ServeDone = make(chan struct{})
-	in.h3Anonymous = limiter
 	return nil
 }
 
-func (in *inbound) serveH3() {
+// serveH3 serves HTTP/3 until the inbound stops: one goroutine, over every listen of the UDP side, so h3ServeDone closes
+// once. A listener that ends by anything but stop does not fail the inbound and leaves TCP alone; UDP listens again.
+func (in *inbound) serveH3(addr string) {
 	server, listener := in.h3Server, in.h3Listener
-	in.everH3Serve = true
+	done := make(chan struct{})
+	in.h3ServeDone, in.everH3Serve = done, true
 	go func() {
-		err := server.ServeListener(listener)
-		close(in.h3ServeDone)
-		if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
-			in.e.log.Warn("TrustTunnel HTTP/3 listener stopped", "code", codeH3ServeFailed, "inbound", in.spec.ID, "err", err)
-			in.mu.Lock()
-			if in.state == plugin.RunRunning {
-				in.state, in.detail, in.since = plugin.RunFailed, err.Error(), in.e.now()
+		defer close(done)
+		for server != nil {
+			err := server.ServeListener(listener)
+			// Not told by the error: a socket that died says net.ErrClosed too (quic-go wraps it in its transport error).
+			if in.stopped.Err() != nil {
+				return
 			}
-			in.mu.Unlock()
+			in.e.log.Warn("TrustTunnel HTTP/3 listener stopped", "code", codeH3ServeFailed, "inbound", in.spec.ID, "err", err)
+			in.setH3Err(err.Error())
+			server, listener = in.relistenH3(addr)
 		}
 	}()
+}
+
+func (in *inbound) setH3Err(text string) {
+	in.mu.Lock()
+	in.h3Err = text
+	in.mu.Unlock()
+}
+
+// relistenH3 tries until the UDP side listens again; a nil server says that the inbound stopped instead.
+func (in *inbound) relistenH3(addr string) (*http3.Server, *quic.EarlyListener) {
+	for try := 0; ; try++ {
+		timer := time.NewTimer(h3Pauses[min(try, len(h3Pauses)-1)] * in.e.timing.h3Retry)
+		select {
+		case <-in.stopped.Done():
+			timer.Stop()
+			return nil, nil
+		case <-timer.C:
+		}
+		if server, listener := in.tryH3(addr); server != nil {
+			return server, listener
+		}
+	}
+}
+
+// tryH3 is one try, under e.mu as every change of the listeners is; a nil server says that nothing listens yet. stop does
+// not wait for this goroutine, so a stop that holds e.mu cannot deadlock with it.
+func (in *inbound) tryH3(addr string) (*http3.Server, *quic.EarlyListener) {
+	e := in.e
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || e.inbounds[in.spec.ID] != in {
+		return nil, nil
+	}
+	in.mu.Lock()
+	running := in.state == plugin.RunRunning
+	in.mu.Unlock()
+	if !running {
+		return nil, nil // TCP is down too: the next Apply says what is rebuilt
+	}
+	// The old listener, its transport and its socket go first: the port is theirs until then.
+	in.stopH3()
+	if err := in.startH3(addr); err != nil {
+		e.log.Debug("TrustTunnel HTTP/3 cannot listen yet", "inbound", in.spec.ID, "err", err)
+		in.setH3Err(err.Error())
+		return nil, nil
+	}
+	in.setH3Err("")
+	e.log.Info("TrustTunnel HTTP/3 listens again", "inbound", in.spec.ID)
+	return in.h3Server, in.h3Listener
 }
 
 // stopH3 ends the QUIC side: no new connections, the open ones closed with H3_NO_ERROR, the UDP port released. Closing the
