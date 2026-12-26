@@ -271,6 +271,10 @@ func (b *accessBase) reset() {
 	}
 }
 
+// orderNow is the time as the database keeps it, in whole seconds. The clock of the test does not stay on them: on Windows SQLite
+// waits by time.Sleep when two connections meet, and that moves the clock by a millisecond.
+func orderNow() time.Time { return time.Now().Truncate(time.Second) }
+
 // accessTruth is what the events add up to, kept by the test alone.
 type accessTruth struct {
 	disabled bool
@@ -297,6 +301,14 @@ type orderKey struct {
 	device string
 	state  error     // nil, store.ErrDeviceRevoked or store.ErrAccessBlocked
 	since  time.Time // of the state
+}
+
+// period begins the next traffic period once it is due. The panel does it every minute, and at a fetch before it answers.
+func (a *accessTruth) period() {
+	for !time.Now().Before(a.resets) {
+		a.used = 0
+		a.resets = a.resets.AddDate(0, 0, 30)
+	}
 }
 
 func (a *accessTruth) status() string {
@@ -361,6 +373,7 @@ type accessWorld struct {
 	starting bool   // the events of the start are being played
 	replays  bool   // a shorter order checked this place already
 	excused  bool   // this event may leave more devices in use than places
+	returned bool   // the access came back inside this fetch of a silent phone, see lingers
 	afterCut func() // set while a call is to be cut: runs the event that lands in it
 }
 
@@ -400,7 +413,7 @@ func newAccessWorld(b *accessBase) *accessWorld {
 	b.reset()
 	w := &accessWorld{t: b.t, b: b}
 	w.boot()
-	now := time.Now()
+	now := orderNow()
 	w.must(func() error { // the person was made when the base was: their term and period begin with the order
 		_, err := b.st.W.ExecContext(b.t.Context(), `UPDATE user SET expires_at = ?, period_start = ?, created_at = ?`,
 			now.AddDate(0, 0, orderTerm).Unix(), now.Unix(), now.Unix())
@@ -598,7 +611,7 @@ func (w *accessWorld) extend() {
 		_, err := s.ExtendUsers(w.t.Context(), connect.NewRequest(&adminv1.ExtendUsersRequest{UserIds: users(w), Days: 30}))
 		return err
 	}))
-	if now := time.Now(); w.truth.ends.Before(now) {
+	if now := orderNow(); w.truth.ends.Before(now) {
 		w.truth.ends = now
 	}
 	w.truth.ends = w.truth.ends.Add(30 * 24 * time.Hour)
@@ -704,7 +717,7 @@ func (w *accessWorld) remove(phone string, block bool) {
 func (w *accessWorld) keyState(device string, state error) {
 	for _, k := range w.truth.keys {
 		if k.device == device {
-			k.state, k.since = state, time.Now()
+			k.state, k.since = state, orderNow()
 		}
 	}
 }
@@ -722,7 +735,9 @@ func (w *accessWorld) unblock(phone string) {
 // comes is the app of a phone asking for its servers.
 func (w *accessWorld) comes(phone string) {
 	hint := access.NewDeviceHint(phone, "android", "15", "Phone", "app/1")
-	refused, cut := "", w.inside || w.afterCut != nil
+	outer := w.afterCut != nil && !w.inside
+	refused, cut := "", w.inside || outer
+	w.truth.period()
 	devices, status := w.devices(), w.truth.status()
 	d := devices[phone]
 	back := d != nil && d.counts() && w.truth.idle(phone) // a silent device takes a place back, if there is one
@@ -761,16 +776,17 @@ func (w *accessWorld) comes(phone string) {
 		case errors.Is(err, store.ErrAccessExists) && cut:
 			return
 		case err == nil:
-			w.truth.keys = append(w.truth.keys, &orderKey{hash: hash[:], device: res.Device.ID, since: time.Now()})
+			w.truth.keys = append(w.truth.keys, &orderKey{hash: hash[:], device: res.Device.ID, since: orderNow()})
 		}
 	}
 	w.must(err)
 	// The fetch of a person without access is a use as well, but it takes no place back from another device.
 	if refused == "" && (status == access.StatusActive || d != nil && !(back && taken)) {
-		w.truth.last[phone] = time.Now()
+		w.truth.last[phone] = orderNow()
 		// Another device may have taken the place between the look at it and the write: both stay (an accepted limit).
 		w.excused = w.excused || cut && back
 	}
+	w.returned = outer && w.landed && back && status != access.StatusActive && w.truth.status() == access.StatusActive
 	if cut || w.truth.status() != access.StatusActive {
 		return
 	}
@@ -877,10 +893,7 @@ func (w *accessWorld) pass(d time.Duration) {
 		s.Run(ctx)
 		return nil
 	}))
-	for !time.Now().Before(w.truth.resets) {
-		w.truth.used = 0
-		w.truth.resets = w.truth.resets.AddDate(0, 0, 30)
-	}
+	w.truth.period()
 	if d >= time.Hour {
 		_, err := w.b.st.PruneRevokedDevices(w.t.Context(), time.Now().Add(-orderKeep), 100)
 		w.must(err)
@@ -912,7 +925,7 @@ func (w *accessWorld) traffic(phone string) {
 	w.truth.used += orderTraffic
 	// A node that has not heard yet still lets a silent device in: it is over the limit then, and is not cut off.
 	w.excused = w.excused || w.truth.idle(phone)
-	w.truth.last[phone] = time.Now()
+	w.truth.last[phone] = orderNow()
 }
 
 func (w *accessWorld) restart() {
@@ -1077,11 +1090,38 @@ func (w *accessWorld) check() {
 	}
 }
 
+// lingers is an accepted limit. A silent phone asks for its servers while the person has no access, and between the read and the
+// write of that fetch the access comes back. The fetch believed that no node has a key of the person, so it takes the place and
+// does not have the other silent phone parked: both work until the panel's next pass, a minute away (up to ten on Cloudflare).
+// Nothing else may be wrong then, and after the pass the nodes must let in no more devices than there are places.
+func (w *accessWorld) lingers() {
+	parked := w.truth.parked
+	w.truth.parked = nil // nobody is parked yet
+	only := len(w.wrong()) == 0
+	w.truth.parked = parked
+	if !only || len(parked) == 0 {
+		return
+	}
+	w.pass(time.Minute)
+	w.flush()
+	w.places()
+	for i, n := range w.nodes {
+		for p := range w.b.profiles {
+			if in := len(w.admitted(n, orderInbound(p, i))); in > w.truth.limit {
+				w.bad("STAYS: node %d lets %d devices in by profile %d after the pass, there are %d places", i+1, in, p+1, w.truth.limit)
+			}
+		}
+	}
+}
+
 func (w *accessWorld) play(ev accessEvent) {
-	w.excused = false
+	w.excused, w.returned = false, false
 	ev.do(w)
 	w.flush()
 	w.places()
+	if w.returned && len(w.broken) == 0 {
+		w.lingers() // in a replay too: its minute is a part of the order
+	}
 	if len(w.broken) == 0 && !w.replays {
 		w.check()
 	}
@@ -1140,7 +1180,7 @@ func (w *accessWorld) state() string {
 	var b strings.Builder
 	now, a := time.Now(), w.truth
 	atMost := func(t time.Time, d time.Duration) time.Duration { return min(now.Sub(t), d) } // longer ago makes no difference
-	fmt.Fprintf(&b, "mode %s limit %d ", a.mode, a.limit)
+	fmt.Fprintf(&b, "mode %s limit %d holds %v ", a.mode, a.limit, a.holds)
 	fmt.Fprintf(&b, "off %v ends %s used %d resets %s group %d lost %v blocked %v keys", a.disabled, a.ends.Sub(now), a.used, a.resets.Sub(now), a.group, a.lost, a.blocked[phoneX])
 	for _, k := range a.keys {
 		fmt.Fprintf(&b, " %v %s", k.state, now.Sub(k.since))
@@ -1180,10 +1220,11 @@ func (w *accessWorld) state() string {
 // ---- search ----
 
 // The orders of a base follow each other on one clock. It must not come near 2262, where Go's time ends: from accessOrderEnd on
-// the search goes on with a new base and a new clock.
+// the search goes on with a new base and a new clock. It looks only between two states, and the orders tried from one state take
+// more than a century at three events: from 2250 they went over the end, and the runtime died.
 var (
 	accessOrderStart = time.Date(2027, 3, 15, 12, 0, 0, 0, time.UTC)
-	accessOrderEnd   = time.Date(2250, 1, 1, 0, 0, 0, 0, time.UTC)
+	accessOrderEnd   = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
 )
 
 const (
@@ -1203,6 +1244,7 @@ func TestAccessInEveryOrder(t *testing.T) {
 		{"phone X in use, half of the traffic gone", []string{x, traffic}, 0},
 		{"over the traffic", []string{x, traffic, traffic}, 0},
 		{"the term is over", []string{x, "40 days pass"}, 0},
+		{"both phones are silent, the term is over", []string{x, "40 days pass", extend, y, "40 days pass"}, 0},
 		{"switched off", []string{x, "the owner switches alice off"}, 0},
 		{"phone X blocked long ago, a profile lost", []string{x, block, "40 days pass", "40 days pass", "40 days pass", extend, "the groups lose a profile"}, 0},
 		{"phone Y took the place of the silent phone X", []string{x, "40 days pass", extend, y}, 0},
