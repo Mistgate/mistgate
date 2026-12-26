@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/routers"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -285,5 +289,50 @@ func TestRouterPollsHaveTheirOwnBudget(t *testing.T) {
 	}
 	if rec := e.request("GET", "/client/sync", e.dev.Key); rec.Code != 200 {
 		t.Errorf("sync = %d", rec.Code)
+	}
+}
+
+// What the page of a router shows, from the poll to the admin's answer. The server is the id the router read in sync.
+func TestRouterStateReachesTheAdmin(t *testing.T) {
+	e := newRouterEnv(t)
+	get := func() *adminv1.RouterStatus {
+		t.Helper()
+		return must(e.syncEnv.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Router
+	}
+	if r := get(); r != nil {
+		t.Fatalf("a device that never talked this way: %v", r)
+	}
+	e.now = e.clock
+	e.bind()
+	if r := get(); r == nil || r.Online || r.SeenUnix != 0 || r.State != nil || r.Level != "unset" || !r.Trusted {
+		t.Fatalf("after hello: %v", r)
+	}
+	var sync struct{ Servers []struct{ ID string } }
+	if err := json.Unmarshal(e.request("GET", "/client/sync", e.dev.Key).Body.Bytes(), &sync); err != nil || len(sync.Servers) == 0 {
+		t.Fatalf("sync: %+v, %v", sync, err)
+	}
+	e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) {
+		m["level"], m["remote_login"] = "consent", true
+		m["state"] = map[string]any{"model": "KN-1012", "os": "KeeneticOS 5.1.8", "app": "0.3.1", "up_s": 3600, "cpu": 0, "mem_mb": 512, "mem_free_mb": 230,
+			"vpn": "connected", "server_id": sync.Servers[0].ID, "protocol": "awg", "kill_switch": false, "via": "vpn", "refreshed_s": 0,
+			"check": map[string]any{"ok": false, "code": "no_answer", "ago_s": 60}}
+	}))
+	at := e.now.Unix()
+	r := get()
+	want := &adminv1.RouterStatus{SeenUnix: at, Online: true, Trusted: true, Level: "consent", RemoteLogin: true, StateUnix: at,
+		State: &adminv1.RouterState{Model: "KN-1012", Os: "KeeneticOS 5.1.8", App: "0.3.1", StartedUnix: at - 3600, Cpu: proto.Int32(0), MemMb: 512, MemFreeMb: 230,
+			Vpn: "connected", NodeId: "nod_1", Protocol: "awg", KillSwitch: proto.Bool(false), Via: "vpn", RefreshedUnix: at,
+			Check: &adminv1.RouterCheck{Code: "no_answer", AtUnix: at - 60}}}
+	if !proto.Equal(r, want) {
+		t.Fatalf("router = %v\nwant     %v", r, want)
+	}
+	if a := e.poll(0); a.EveryS != 30 || !a.Watch {
+		t.Errorf("somebody looks at the page: %+v", a)
+	}
+
+	// The device gets another key: what the router with the old one said is not its state any more.
+	e.exec(`UPDATE device SET key_hash = zeroblob(32) WHERE id = ?`, e.dev.DeviceID)
+	if r := get(); r != nil {
+		t.Errorf("after a new key: %v", r)
 	}
 }

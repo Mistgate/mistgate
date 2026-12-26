@@ -45,6 +45,8 @@ const (
 	// DeviceServiceRenameDeviceProcedure is the fully-qualified name of the DeviceService's
 	// RenameDevice RPC.
 	DeviceServiceRenameDeviceProcedure = "/mistgate.admin.v1.DeviceService/RenameDevice"
+	// DeviceServiceGetRouterProcedure is the fully-qualified name of the DeviceService's GetRouter RPC.
+	DeviceServiceGetRouterProcedure = "/mistgate.admin.v1.DeviceService/GetRouter"
 )
 
 // DeviceServiceClient is a client for the mistgate.admin.v1.DeviceService service.
@@ -58,6 +60,9 @@ type DeviceServiceClient interface {
 	RotateDeviceKeys(context.Context, *connect.Request[v1.RotateDeviceKeysRequest]) (*connect.Response[v1.RotateDeviceKeysResponse], error)
 	// Changes the label only (Device.model).
 	RenameDevice(context.Context, *connect.Request[v1.RenameDeviceRequest]) (*connect.Response[v1.RenameDeviceResponse], error)
+	// What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
+	// report more often. Reading only, no key and no secret.
+	GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error)
 }
 
 // NewDeviceServiceClient constructs a client for the mistgate.admin.v1.DeviceService service. By
@@ -95,6 +100,12 @@ func NewDeviceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(deviceServiceMethods.ByName("RenameDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		getRouter: connect.NewClient[v1.GetRouterRequest, v1.GetRouterResponse](
+			httpClient,
+			baseURL+DeviceServiceGetRouterProcedure,
+			connect.WithSchema(deviceServiceMethods.ByName("GetRouter")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -104,6 +115,7 @@ type deviceServiceClient struct {
 	getDeviceConfigs *connect.Client[v1.GetDeviceConfigsRequest, v1.GetDeviceConfigsResponse]
 	rotateDeviceKeys *connect.Client[v1.RotateDeviceKeysRequest, v1.RotateDeviceKeysResponse]
 	renameDevice     *connect.Client[v1.RenameDeviceRequest, v1.RenameDeviceResponse]
+	getRouter        *connect.Client[v1.GetRouterRequest, v1.GetRouterResponse]
 }
 
 // CreateAwgDevice calls mistgate.admin.v1.DeviceService.CreateAwgDevice.
@@ -126,6 +138,11 @@ func (c *deviceServiceClient) RenameDevice(ctx context.Context, req *connect.Req
 	return c.renameDevice.CallUnary(ctx, req)
 }
 
+// GetRouter calls mistgate.admin.v1.DeviceService.GetRouter.
+func (c *deviceServiceClient) GetRouter(ctx context.Context, req *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error) {
+	return c.getRouter.CallUnary(ctx, req)
+}
+
 // DeviceServiceHandler is an implementation of the mistgate.admin.v1.DeviceService service.
 type DeviceServiceHandler interface {
 	// Creates the device, its key pair and its tunnel address, and returns the configs for every usable node.
@@ -137,6 +154,9 @@ type DeviceServiceHandler interface {
 	RotateDeviceKeys(context.Context, *connect.Request[v1.RotateDeviceKeysRequest]) (*connect.Response[v1.RotateDeviceKeysResponse], error)
 	// Changes the label only (Device.model).
 	RenameDevice(context.Context, *connect.Request[v1.RenameDeviceRequest]) (*connect.Response[v1.RenameDeviceResponse], error)
+	// What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
+	// report more often. Reading only, no key and no secret.
+	GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error)
 }
 
 // NewDeviceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -170,6 +190,12 @@ func NewDeviceServiceHandler(svc DeviceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(deviceServiceMethods.ByName("RenameDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	deviceServiceGetRouterHandler := connect.NewUnaryHandler(
+		DeviceServiceGetRouterProcedure,
+		svc.GetRouter,
+		connect.WithSchema(deviceServiceMethods.ByName("GetRouter")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.DeviceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DeviceServiceCreateAwgDeviceProcedure:
@@ -180,6 +206,8 @@ func NewDeviceServiceHandler(svc DeviceServiceHandler, opts ...connect.HandlerOp
 			deviceServiceRotateDeviceKeysHandler.ServeHTTP(w, r)
 		case DeviceServiceRenameDeviceProcedure:
 			deviceServiceRenameDeviceHandler.ServeHTTP(w, r)
+		case DeviceServiceGetRouterProcedure:
+			deviceServiceGetRouterHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -203,4 +231,8 @@ func (UnimplementedDeviceServiceHandler) RotateDeviceKeys(context.Context, *conn
 
 func (UnimplementedDeviceServiceHandler) RenameDevice(context.Context, *connect.Request[v1.RenameDeviceRequest]) (*connect.Response[v1.RenameDeviceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DeviceService.RenameDevice is not implemented"))
+}
+
+func (UnimplementedDeviceServiceHandler) GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DeviceService.GetRouter is not implemented"))
 }

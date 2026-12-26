@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/device.proto.
  */
 export const file_mistgate_admin_v1_device: GenFile = /*@__PURE__*/
-  fileDesc("Ch5taXN0Z2F0ZS9hZG1pbi92MS9kZXZpY2UucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIm0KFkNyZWF0ZUF3Z0RldmljZVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRISCgpwcm9maWxlX2lkGAIgASgJEhAKCHBsYXRmb3JtGAMgASgJEg0KBWxhYmVsGAQgASgJEg0KBXJvdXRlGAUgASgJIp0BChdDcmVhdGVBd2dEZXZpY2VSZXNwb25zZRIpCgZkZXZpY2UYASABKAsyGS5taXN0Z2F0ZS5hZG1pbi52MS5EZXZpY2USMAoHY29uZmlncxgCIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLkRldmljZUNvbmZpZxIlCgR1c2VyGAMgASgLMhcubWlzdGdhdGUuYWRtaW4udjEuVXNlciIsChdHZXREZXZpY2VDb25maWdzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkidwoYR2V0RGV2aWNlQ29uZmlnc1Jlc3BvbnNlEikKBmRldmljZRgBIAEoCzIZLm1pc3RnYXRlLmFkbWluLnYxLkRldmljZRIwCgdjb25maWdzGAIgAygLMh8ubWlzdGdhdGUuYWRtaW4udjEuRGV2aWNlQ29uZmlnIiwKF1JvdGF0ZURldmljZUtleXNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSJ3ChhSb3RhdGVEZXZpY2VLZXlzUmVzcG9uc2USKQoGZGV2aWNlGAEgASgLMhkubWlzdGdhdGUuYWRtaW4udjEuRGV2aWNlEjAKB2NvbmZpZ3MYAiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EZXZpY2VDb25maWciNwoTUmVuYW1lRGV2aWNlUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSDQoFbGFiZWwYAiABKAkiQQoUUmVuYW1lRGV2aWNlUmVzcG9uc2USKQoGZGV2aWNlGAEgASgLMhkubWlzdGdhdGUuYWRtaW4udjEuRGV2aWNlItECCgxEZXZpY2VDb25maWcSEgoKaW5ib3VuZF9pZBgBIAEoCRIPCgdub2RlX2lkGAIgASgJEhEKCW5vZGVfbmFtZRgDIAEoCRIUCgxjb3VudHJ5X2NvZGUYBCABKAkSFAoMcHJvZmlsZV9uYW1lGAUgASgJEhMKC2F3Z192ZXJzaW9uGAYgASgJEgwKBGNvbmYYByABKAkSDwoHdnBuX2tleRgIIAEoCRINCgVzdGFsZRgJIAEoCBI5CgttaW5fY2xpZW50cxgKIAMoCzIkLm1pc3RnYXRlLmFkbWluLnYxLkNsaWVudFJlcXVpcmVtZW50EhAKCHdhcm5pbmdzGAsgAygJEhUKDWNvbmZfZmlsZW5hbWUYDCABKAkSEwoLdmlhX2NvdW50cnkYDSABKAkSEwoLdmlhX25vZGVfaWQYDiABKAkSDAoEaXB2NhgPIAEoCCI1ChFDbGllbnRSZXF1aXJlbWVudBILCgNhcHAYASABKAkSEwoLbWluX3ZlcnNpb24YAiABKAkytAMKDURldmljZVNlcnZpY2USaAoPQ3JlYXRlQXdnRGV2aWNlEikubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlQXdnRGV2aWNlUmVxdWVzdBoqLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZUF3Z0RldmljZVJlc3BvbnNlEmsKEEdldERldmljZUNvbmZpZ3MSKi5taXN0Z2F0ZS5hZG1pbi52MS5HZXREZXZpY2VDb25maWdzUmVxdWVzdBorLm1pc3RnYXRlLmFkbWluLnYxLkdldERldmljZUNvbmZpZ3NSZXNwb25zZRJrChBSb3RhdGVEZXZpY2VLZXlzEioubWlzdGdhdGUuYWRtaW4udjEuUm90YXRlRGV2aWNlS2V5c1JlcXVlc3QaKy5taXN0Z2F0ZS5hZG1pbi52MS5Sb3RhdGVEZXZpY2VLZXlzUmVzcG9uc2USXwoMUmVuYW1lRGV2aWNlEiYubWlzdGdhdGUuYWRtaW4udjEuUmVuYW1lRGV2aWNlUmVxdWVzdBonLm1pc3RnYXRlLmFkbWluLnYxLlJlbmFtZURldmljZVJlc3BvbnNlQsYBChVjb20ubWlzdGdhdGUuYWRtaW4udjFCC0RldmljZVByb3RvUAFaOmdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL2FkbWluL3YxO2FkbWludjGiAgNNQViqAhFNaXN0Z2F0ZS5BZG1pbi5WMcoCEU1pc3RnYXRlXEFkbWluXFYx4gIdTWlzdGdhdGVcQWRtaW5cVjFcR1BCTWV0YWRhdGHqAhNNaXN0Z2F0ZTo6QWRtaW46OlYxYgZwcm90bzM", [file_mistgate_admin_v1_user]);
+  fileDesc("Ch5taXN0Z2F0ZS9hZG1pbi92MS9kZXZpY2UucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIm0KFkNyZWF0ZUF3Z0RldmljZVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRISCgpwcm9maWxlX2lkGAIgASgJEhAKCHBsYXRmb3JtGAMgASgJEg0KBWxhYmVsGAQgASgJEg0KBXJvdXRlGAUgASgJIp0BChdDcmVhdGVBd2dEZXZpY2VSZXNwb25zZRIpCgZkZXZpY2UYASABKAsyGS5taXN0Z2F0ZS5hZG1pbi52MS5EZXZpY2USMAoHY29uZmlncxgCIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLkRldmljZUNvbmZpZxIlCgR1c2VyGAMgASgLMhcubWlzdGdhdGUuYWRtaW4udjEuVXNlciIsChdHZXREZXZpY2VDb25maWdzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkidwoYR2V0RGV2aWNlQ29uZmlnc1Jlc3BvbnNlEikKBmRldmljZRgBIAEoCzIZLm1pc3RnYXRlLmFkbWluLnYxLkRldmljZRIwCgdjb25maWdzGAIgAygLMh8ubWlzdGdhdGUuYWRtaW4udjEuRGV2aWNlQ29uZmlnIiwKF1JvdGF0ZURldmljZUtleXNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSJ3ChhSb3RhdGVEZXZpY2VLZXlzUmVzcG9uc2USKQoGZGV2aWNlGAEgASgLMhkubWlzdGdhdGUuYWRtaW4udjEuRGV2aWNlEjAKB2NvbmZpZ3MYAiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EZXZpY2VDb25maWciNwoTUmVuYW1lRGV2aWNlUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSDQoFbGFiZWwYAiABKAkiQQoUUmVuYW1lRGV2aWNlUmVzcG9uc2USKQoGZGV2aWNlGAEgASgLMhkubWlzdGdhdGUuYWRtaW4udjEuRGV2aWNlIiUKEEdldFJvdXRlclJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIkQKEUdldFJvdXRlclJlc3BvbnNlEi8KBnJvdXRlchgBIAEoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlclN0YXR1cyKyAQoMUm91dGVyU3RhdHVzEhUKCXNlZW5fdW5peBgBIAEoA0ICMAISDgoGb25saW5lGAIgASgIEg8KB3RydXN0ZWQYAyABKAgSDQoFbGV2ZWwYBCABKAkSFAoMcmVtb3RlX2xvZ2luGAUgASgIEhYKCnN0YXRlX3VuaXgYBiABKANCAjACEi0KBXN0YXRlGAcgASgLMh4ubWlzdGdhdGUuYWRtaW4udjEuUm91dGVyU3RhdGUizgIKC1JvdXRlclN0YXRlEg0KBW1vZGVsGAEgASgJEgoKAm9zGAIgASgJEgsKA2FwcBgDIAEoCRIMCgRhY3RzGAQgAygJEhgKDHN0YXJ0ZWRfdW5peBgFIAEoA0ICMAISEAoDY3B1GAYgASgFSACIAQESDgoGbWVtX21iGAcgASgFEhMKC21lbV9mcmVlX21iGAggASgFEgsKA3ZwbhgJIAEoCRIPCgdub2RlX2lkGAogASgJEhAKCHByb3RvY29sGAsgASgJEhgKC2tpbGxfc3dpdGNoGAwgASgISAGIAQESCwoDdmlhGA0gASgJEhoKDnJlZnJlc2hlZF91bml4GA4gASgDQgIwAhItCgVjaGVjaxgPIAEoCzIeLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlckNoZWNrQgYKBF9jcHVCDgoMX2tpbGxfc3dpdGNoIjwKC1JvdXRlckNoZWNrEgoKAm9rGAEgASgIEgwKBGNvZGUYAiABKAkSEwoHYXRfdW5peBgDIAEoA0ICMAIi0QIKDERldmljZUNvbmZpZxISCgppbmJvdW5kX2lkGAEgASgJEg8KB25vZGVfaWQYAiABKAkSEQoJbm9kZV9uYW1lGAMgASgJEhQKDGNvdW50cnlfY29kZRgEIAEoCRIUCgxwcm9maWxlX25hbWUYBSABKAkSEwoLYXdnX3ZlcnNpb24YBiABKAkSDAoEY29uZhgHIAEoCRIPCgd2cG5fa2V5GAggASgJEg0KBXN0YWxlGAkgASgIEjkKC21pbl9jbGllbnRzGAogAygLMiQubWlzdGdhdGUuYWRtaW4udjEuQ2xpZW50UmVxdWlyZW1lbnQSEAoId2FybmluZ3MYCyADKAkSFQoNY29uZl9maWxlbmFtZRgMIAEoCRITCgt2aWFfY291bnRyeRgNIAEoCRITCgt2aWFfbm9kZV9pZBgOIAEoCRIMCgRpcHY2GA8gASgIIjUKEUNsaWVudFJlcXVpcmVtZW50EgsKA2FwcBgBIAEoCRITCgttaW5fdmVyc2lvbhgCIAEoCTKMBAoNRGV2aWNlU2VydmljZRJoCg9DcmVhdGVBd2dEZXZpY2USKS5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVBd2dEZXZpY2VSZXF1ZXN0GioubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlQXdnRGV2aWNlUmVzcG9uc2USawoQR2V0RGV2aWNlQ29uZmlncxIqLm1pc3RnYXRlLmFkbWluLnYxLkdldERldmljZUNvbmZpZ3NSZXF1ZXN0GisubWlzdGdhdGUuYWRtaW4udjEuR2V0RGV2aWNlQ29uZmlnc1Jlc3BvbnNlEmsKEFJvdGF0ZURldmljZUtleXMSKi5taXN0Z2F0ZS5hZG1pbi52MS5Sb3RhdGVEZXZpY2VLZXlzUmVxdWVzdBorLm1pc3RnYXRlLmFkbWluLnYxLlJvdGF0ZURldmljZUtleXNSZXNwb25zZRJfCgxSZW5hbWVEZXZpY2USJi5taXN0Z2F0ZS5hZG1pbi52MS5SZW5hbWVEZXZpY2VSZXF1ZXN0GicubWlzdGdhdGUuYWRtaW4udjEuUmVuYW1lRGV2aWNlUmVzcG9uc2USVgoJR2V0Um91dGVyEiMubWlzdGdhdGUuYWRtaW4udjEuR2V0Um91dGVyUmVxdWVzdBokLm1pc3RnYXRlLmFkbWluLnYxLkdldFJvdXRlclJlc3BvbnNlQsYBChVjb20ubWlzdGdhdGUuYWRtaW4udjFCC0RldmljZVByb3RvUAFaOmdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL2FkbWluL3YxO2FkbWludjGiAgNNQViqAhFNaXN0Z2F0ZS5BZG1pbi5WMcoCEU1pc3RnYXRlXEFkbWluXFYx4gIdTWlzdGdhdGVcQWRtaW5cVjFcR1BCTWV0YWRhdGHqAhNNaXN0Z2F0ZTo6QWRtaW46OlYxYgZwcm90bzM", [file_mistgate_admin_v1_user]);
 
 /**
  * @generated from message mistgate.admin.v1.CreateAwgDeviceRequest
@@ -207,6 +207,244 @@ export const RenameDeviceResponseSchema: GenMessage<RenameDeviceResponse> = /*@_
   messageDesc(file_mistgate_admin_v1_device, 7);
 
 /**
+ * @generated from message mistgate.admin.v1.GetRouterRequest
+ */
+export type GetRouterRequest = Message<"mistgate.admin.v1.GetRouterRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetRouterRequest.
+ * Use `create(GetRouterRequestSchema)` to create a new message.
+ */
+export const GetRouterRequestSchema: GenMessage<GetRouterRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_device, 8);
+
+/**
+ * @generated from message mistgate.admin.v1.GetRouterResponse
+ */
+export type GetRouterResponse = Message<"mistgate.admin.v1.GetRouterResponse"> & {
+  /**
+   * Absent: this device has never talked to the panel this way (an app, an older client, or a router that got a new key).
+   *
+   * @generated from field: mistgate.admin.v1.RouterStatus router = 1;
+   */
+  router?: RouterStatus | undefined;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetRouterResponse.
+ * Use `create(GetRouterResponseSchema)` to create a new message.
+ */
+export const GetRouterResponseSchema: GenMessage<GetRouterResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_device, 9);
+
+/**
+ * @generated from message mistgate.admin.v1.RouterStatus
+ */
+export type RouterStatus = Message<"mistgate.admin.v1.RouterStatus"> & {
+  /**
+   * The last time it asked the panel for a command; 0 = it only gave its key.
+   *
+   * @generated from field: int64 seen_unix = 1 [jstype = JS_NUMBER];
+   */
+  seenUnix: bigint;
+
+  /**
+   * It asked within the last 15 minutes, which is longer than any pace it is given.
+   *
+   * @generated from field: bool online = 2;
+   */
+  online: boolean;
+
+  /**
+   * false: the router still trusts another key of the panel (a move or a restore) and takes no commands until its owner accepts
+   * the new one at home.
+   *
+   * @generated from field: bool trusted = 3;
+   */
+  trusted: boolean;
+
+  /**
+   * What the router's owner lets the panel do: "full", "consent" (it asks at home), "subscription", "unset" (nothing chosen yet, as
+   * "subscription"). Only the router can change it.
+   *
+   * @generated from field: string level = 4;
+   */
+  level: string;
+
+  /**
+   * The router's own switch for remote sign-in.
+   *
+   * @generated from field: bool remote_login = 5;
+   */
+  remoteLogin: boolean;
+
+  /**
+   * When state came; 0 = none yet.
+   *
+   * @generated from field: int64 state_unix = 6 [jstype = JS_NUMBER];
+   */
+  stateUnix: bigint;
+
+  /**
+   * @generated from field: mistgate.admin.v1.RouterState state = 7;
+   */
+  state?: RouterState | undefined;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.RouterStatus.
+ * Use `create(RouterStatusSchema)` to create a new message.
+ */
+export const RouterStatusSchema: GenMessage<RouterStatus> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_device, 10);
+
+/**
+ * The state as the router tells it: text of another machine, never to be shown as the panel's words. A field that is empty or absent
+ * was not told; at the levels "subscription" and "unset" most are not.
+ *
+ * @generated from message mistgate.admin.v1.RouterState
+ */
+export type RouterState = Message<"mistgate.admin.v1.RouterState"> & {
+  /**
+   * @generated from field: string model = 1;
+   */
+  model: string;
+
+  /**
+   * "KeeneticOS 5.1.8".
+   *
+   * @generated from field: string os = 2;
+   */
+  os: string;
+
+  /**
+   * The version of Mistgate on it.
+   *
+   * @generated from field: string app = 3;
+   */
+  app: string;
+
+  /**
+   * The commands this version knows.
+   *
+   * @generated from field: repeated string acts = 4;
+   */
+  acts: string[];
+
+  /**
+   * When it was started; 0 = not told.
+   *
+   * @generated from field: int64 started_unix = 5 [jstype = JS_NUMBER];
+   */
+  startedUnix: bigint;
+
+  /**
+   * Percent.
+   *
+   * @generated from field: optional int32 cpu = 6;
+   */
+  cpu?: number | undefined;
+
+  /**
+   * @generated from field: int32 mem_mb = 7;
+   */
+  memMb: number;
+
+  /**
+   * @generated from field: int32 mem_free_mb = 8;
+   */
+  memFreeMb: number;
+
+  /**
+   * "off", "connecting", "connected", "error", "blocked", "other_subscription" (it works by a subscription of another panel).
+   *
+   * @generated from field: string vpn = 9;
+   */
+  vpn: string;
+
+  /**
+   * The node it is connected through; empty when it is not, or the node is not here any more.
+   *
+   * @generated from field: string node_id = 10;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: string protocol = 11;
+   */
+  protocol: string;
+
+  /**
+   * Without the VPN the home has no internet.
+   *
+   * @generated from field: optional bool kill_switch = 12;
+   */
+  killSwitch?: boolean | undefined;
+
+  /**
+   * How its last request came: "vpn" or "direct".
+   *
+   * @generated from field: string via = 13;
+   */
+  via: string;
+
+  /**
+   * When it last took its subscription; 0 = not told.
+   *
+   * @generated from field: int64 refreshed_unix = 14 [jstype = JS_NUMBER];
+   */
+  refreshedUnix: bigint;
+
+  /**
+   * @generated from field: mistgate.admin.v1.RouterCheck check = 15;
+   */
+  check?: RouterCheck | undefined;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.RouterState.
+ * Use `create(RouterStateSchema)` to create a new message.
+ */
+export const RouterStateSchema: GenMessage<RouterState> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_device, 11);
+
+/**
+ * The router's last check of its connection.
+ *
+ * @generated from message mistgate.admin.v1.RouterCheck
+ */
+export type RouterCheck = Message<"mistgate.admin.v1.RouterCheck"> & {
+  /**
+   * @generated from field: bool ok = 1;
+   */
+  ok: boolean;
+
+  /**
+   * A code when it failed.
+   *
+   * @generated from field: string code = 2;
+   */
+  code: string;
+
+  /**
+   * @generated from field: int64 at_unix = 3 [jstype = JS_NUMBER];
+   */
+  atUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.RouterCheck.
+ * Use `create(RouterCheckSchema)` to create a new message.
+ */
+export const RouterCheckSchema: GenMessage<RouterCheck> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_device, 12);
+
+/**
  * One config of a device on one node. The QR code is rendered by the SPA from `conf`.
  *
  * @generated from message mistgate.admin.v1.DeviceConfig
@@ -313,7 +551,7 @@ export type DeviceConfig = Message<"mistgate.admin.v1.DeviceConfig"> & {
  * Use `create(DeviceConfigSchema)` to create a new message.
  */
 export const DeviceConfigSchema: GenMessage<DeviceConfig> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_device, 8);
+  messageDesc(file_mistgate_admin_v1_device, 13);
 
 /**
  * @generated from message mistgate.admin.v1.ClientRequirement
@@ -339,7 +577,7 @@ export type ClientRequirement = Message<"mistgate.admin.v1.ClientRequirement"> &
  * Use `create(ClientRequirementSchema)` to create a new message.
  */
 export const ClientRequirementSchema: GenMessage<ClientRequirement> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_device, 9);
+  messageDesc(file_mistgate_admin_v1_device, 14);
 
 /**
  * Devices that hold their own keys: AmneziaWG. A Happ/Hysteria2 device needs no call here: it appears
@@ -401,6 +639,17 @@ export const DeviceService: GenService<{
     methodKind: "unary";
     input: typeof RenameDeviceRequestSchema;
     output: typeof RenameDeviceResponseSchema;
+  },
+  /**
+   * What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
+   * report more often. Reading only, no key and no secret.
+   *
+   * @generated from rpc mistgate.admin.v1.DeviceService.GetRouter
+   */
+  getRouter: {
+    methodKind: "unary";
+    input: typeof GetRouterRequestSchema;
+    output: typeof GetRouterResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_admin_v1_device, 0);

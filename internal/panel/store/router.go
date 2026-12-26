@@ -48,6 +48,7 @@ type Router struct {
 	BoundAt, SeenAt          time.Time
 	LastSeq                  int64
 	Trusted                  bool // it holds this panel's key
+	Live                     bool // the device is there and still has the key the binding was made with
 	Level                    string
 	RemoteLogin              bool
 	ACMEAccount              string
@@ -71,8 +72,9 @@ func (s *Store) Router(ctx context.Context, deviceID string) (Router, error) {
 	r := Router{DeviceID: deviceID}
 	var bound, seen, stateAt, watch int64
 	err := s.R.QueryRowContext(ctx, `SELECT device_key_hash, public_key, bound_at, seen_at, last_seq, trusted, level, remote_login,
-		acme_account, state_json, state_at, watch_until FROM router WHERE device_id = ?`, deviceID).
-		Scan(&r.DeviceKeyHash, &r.PublicKey, &bound, &seen, &r.LastSeq, &r.Trusted, &r.Level, &r.RemoteLogin, &r.ACMEAccount, &r.State, &stateAt, &watch)
+		acme_account, state_json, state_at, watch_until, EXISTS (SELECT 1 FROM device d WHERE d.id = router.device_id
+		AND d.key_hash = router.device_key_hash AND d.revoked_at IS NULL AND d.blocked_at IS NULL) FROM router WHERE device_id = ?`, deviceID).
+		Scan(&r.DeviceKeyHash, &r.PublicKey, &bound, &seen, &r.LastSeq, &r.Trusted, &r.Level, &r.RemoteLogin, &r.ACMEAccount, &r.State, &stateAt, &watch, &r.Live)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Router{}, ErrNotFound
 	}
