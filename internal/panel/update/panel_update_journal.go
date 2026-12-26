@@ -205,12 +205,9 @@ func settlePanelUpdate(dataDir, service string, asked bool, systemctl systemctlF
 		_, err := systemctl("start", "--no-block", service)
 		return err
 	}
-	// A panel that asks, or that ran for a minute, has been in use: its data stays, whatever lies at the binary's place now.
+	// A panel that asks has been in use: its data stays, whatever lies at the binary's place now.
 	if asked {
 		return closePanelUpdateJournal(j)
-	}
-	if regularRequestExists(filepath.Join(j.DataDir, panelUpdateAliveName)) {
-		return errors.Join(closePanelUpdateJournal(j), start())
 	}
 	sum, err := fileSHA256(j.Target) // through a link too, if the owner has put one
 	missing := errors.Is(err, os.ErrNotExist)
@@ -222,6 +219,10 @@ func settlePanelUpdate(dataDir, service string, asked bool, systemctl systemctlF
 		if err := errors.Join(verifyFileSHA256(previous, j.OldSHA), placeBinary(previous, j.Target)); err != nil {
 			return fmt.Errorf("panel-update-helper: put the previous binary back: %w", err)
 		}
+	}
+	// So has one that ran for a minute.
+	if regularRequestExists(filepath.Join(j.DataDir, panelUpdateAliveName)) {
+		return errors.Join(closePanelUpdateJournal(j), start())
 	}
 	// Kept: another binary (the new one never got there, is gone again, or the owner has put one), the new one put there by
 	// hand, or one that proves itself now. The panel is not started for that: its start would wait for this unit.

@@ -347,6 +347,9 @@ func TestRecoveryWithoutABinaryKeepsTheData(t *testing.T) {
 		t.Fatal(err)
 	}
 	panelUpdateStep = func(string) {} // the host's own step expects a binary at all times
+	if err := markPanelAlive(h.dataDir); err != nil { // of the panel before the update
+		t.Fatal(err)
+	}
 	previous := h.target + ".prev"
 	if err := os.WriteFile(previous, []byte("damaged"), 0o755); err != nil {
 		t.Fatal(err)
@@ -503,6 +506,32 @@ func TestPanelUpdateCutAfterAMarkedPanelFailed(t *testing.T) {
 	}
 }
 
+// The same with a panel that works after all and marks itself again: it has been in use, and the next boot keeps it.
+func TestUpdateThatCouldNotStopAWorkingPanelIsKept(t *testing.T) {
+	h := newUpdateHost(t, false)
+	h.marks = "start"
+	started := false
+	err := applyPanelUpdate(h.dataDir, h.target, "mistgate.service", h.digest, "amd64", func(args ...string) (string, error) {
+		if started && args[0] != "start" { // systemd answers no more
+			return "", errors.New("timed out")
+		}
+		started = started || args[0] == "start"
+		return h.systemctl(args...)
+	})
+	if err == nil || regularRequestExists(filepath.Join(h.dataDir, panelUpdateAliveName)) {
+		t.Fatalf("update = %v; the mark must be gone", err)
+	}
+	if err := errors.Join(markPanelAlive(h.dataDir), os.WriteFile(h.database, []byte("weeks of use"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverPanelUpdate(h.dataDir, "mistgate.service", func(...string) (string, error) { return "inactive", errors.New("inactive") }); err == nil {
+		t.Error("the start of the panel failed without a word")
+	}
+	if !h.isNew() || h.data() != "weeks of use" {
+		t.Errorf("new binary %v, data %q", h.isNew(), h.data())
+	}
+}
+
 // With a damaged previous binary or backup nothing is moved: half a rollback is worse than none.
 func TestUpdateRecoveryNeedsBothHalves(t *testing.T) {
 	for _, damaged := range []string{"binary", "backup"} {
@@ -646,7 +675,7 @@ func TestRollbackCutWithoutADataDirectory(t *testing.T) {
 	}
 }
 
-// A panel that has run for a while says so in its data; one that ends before that does not.
+// A panel that has run for a while says so in its data, again when the mark was taken away; one that ends before that does not.
 func TestRunningPanelMarksItself(t *testing.T) {
 	after := panelAliveAfter
 	t.Cleanup(func() { panelAliveAfter = after })
@@ -660,11 +689,16 @@ func TestRunningPanelMarksItself(t *testing.T) {
 		done := make(chan struct{})
 		go func() { u.Run(ctx); close(done) }()
 		marked := func() bool { return regularRequestExists(filepath.Join(dir, panelUpdateAliveName)) }
-		for end := time.Now().Add(10 * time.Second); wait < time.Second && !marked() && time.Now().Before(end); {
-			time.Sleep(time.Millisecond)
-		}
-		if marked() != (wait < time.Second) {
-			t.Errorf("after %v: marked %v", wait, marked())
+		for _, when := range []string{"started", "unmarked"} {
+			for end := time.Now().Add(10 * time.Second); wait < time.Second && !marked() && time.Now().Before(end); {
+				time.Sleep(time.Millisecond)
+			}
+			if marked() != (wait < time.Second) {
+				t.Errorf("%s, after %v: marked %v", when, wait, marked())
+			}
+			if err := os.Remove(filepath.Join(dir, panelUpdateAliveName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
 		}
 		cancel()
 		<-done

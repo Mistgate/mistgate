@@ -323,7 +323,8 @@ func (u *GitHubPanelUpdater) keepKnownRelease(errorKey string) bool {
 	return true
 }
 
-// markAlive says in the data that this panel runs, once it has for panelAliveAfter; until that is written it tries again.
+// markAlive says in the data that this panel runs, once it has for panelAliveAfter. It looks again every time: a helper that took
+// the mark away and then could not stop this panel has left it in use, and the next boot must not undo it.
 func (u *GitHubPanelUpdater) markAlive(stop <-chan struct{}) {
 	tick := time.NewTicker(panelAliveAfter)
 	defer tick.Stop()
@@ -333,11 +334,9 @@ func (u *GitHubPanelUpdater) markAlive(stop <-chan struct{}) {
 			return
 		case <-tick.C:
 		}
-		err := markPanelAlive(u.cfg.DataDir)
-		if err == nil {
-			return
+		if err := markPanelAlive(u.cfg.DataDir); err != nil {
+			u.log.Warn("panel update: mark the running panel", "code", "panel_update_alive_failed", "err", err)
 		}
-		u.log.Warn("panel update: mark the running panel", "code", "panel_update_alive_failed", "err", err)
 	}
 }
 
