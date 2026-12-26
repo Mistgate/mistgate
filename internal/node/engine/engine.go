@@ -115,7 +115,9 @@ type Env struct {
 	// Masquerade serves unauthenticated requests: the decoy site. The same handler is used
 	// for HTTP/3 (the core's MasqHandler) and for TCP 443 (hysteria extras/masq.MasqTCPServer).
 	Masquerade func(inboundID string) http.Handler
-	Now        func() time.Time
+	// Now is the panel's clock: a credential's validity is on it. The Since of a session and of an inbound is on the host's
+	// clock (time.Now), like the handshakes the kernel stamps: the agent puts them on the panel's clock when it reports.
+	Now func() time.Time
 	// UserLimits holds the person limit buckets, shared by every engine of the agent so that a person's hysteria2 and vless
 	// credentials draw on one bucket. Nil: the engine keeps a registry of its own.
 	UserLimits *ratelimit.Registry

@@ -518,7 +518,7 @@ func (s *Server) handshake(conn net.Conn, a admission, deadline time.Time) (*ses
 	sess := &session{
 		info: SessionInfo{
 			ID: seq, CredentialID: cred.ID, DC: dc, Tag: tag,
-			Remote: conn.RemoteAddr().String(), SNI: normalizeDomain(hello.sni), Since: now,
+			Remote: conn.RemoteAddr().String(), SNI: normalizeDomain(hello.sni), Since: time.Now(),
 		},
 		key: cred.Key, client: conn, tc: tc, fromCli: fromCli, toCli: toCli,
 	}

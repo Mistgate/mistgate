@@ -696,6 +696,13 @@ func (a *Agent) offsetNow() int64 {
 	return jumpedOffset(off, wall, mono)
 }
 
+// panelTime puts a time of the host's clock on the panel's clock. The age is by the monotonic clock where t carries it, so
+// neither an offset measured anew nor a step of the host's clock moves it.
+func (a *Agent) panelTime(t time.Time) time.Time {
+	now := time.Now()
+	return now.Add(time.Duration(a.offsetNow())*time.Second - now.Sub(t))
+}
+
 func wallAndMonoSince(at time.Time) (wall, mono time.Duration) {
 	now := time.Now()
 	return now.Round(0).Sub(at.Round(0)), now.Sub(at) // Round(0) drops the monotonic reading: wall difference only

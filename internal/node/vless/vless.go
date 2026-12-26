@@ -202,7 +202,7 @@ func (e *eng) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin
 
 	in := &inbound{
 		e: e, spec: spec, specHash: sh, generation: generations.Add(1), cfg: cfg, creds: creds,
-		state: plugin.RunStarting, since: e.now(), unknownKeys: e.unknownKeyTracker(spec.ID),
+		state: plugin.RunStarting, since: time.Now(), unknownKeys: e.unknownKeyTracker(spec.ID),
 	}
 	in.ctx, in.cancel = context.WithCancel(context.Background())
 	in.idx.Store(ix)
@@ -376,7 +376,7 @@ func (in *inbound) start(ctx context.Context) error {
 	}
 	started = true
 	in.mu.Lock()
-	in.state, in.detail, in.since, in.everServe = plugin.RunRunning, "", in.e.now(), true
+	in.state, in.detail, in.since, in.everServe = plugin.RunRunning, "", time.Now(), true
 	in.mu.Unlock()
 	if in.cfg.reality.self {
 		// The node's own site is local and always up: there is nothing to probe, but REALITY cannot measure it (see
@@ -500,7 +500,7 @@ func (in *inbound) stop(releaseCert bool) {
 		in.releaseCert()
 	}
 	in.mu.Lock()
-	in.state, in.since = plugin.RunStopped, in.e.now()
+	in.state, in.since = plugin.RunStopped, time.Now()
 	in.mu.Unlock()
 }
 
@@ -518,7 +518,7 @@ func (in *inbound) serving() bool {
 
 func (in *inbound) setState(state plugin.RunState, detail string) {
 	in.mu.Lock()
-	in.state, in.detail, in.since = state, detail, in.e.now()
+	in.state, in.detail, in.since = state, detail, time.Now()
 	in.mu.Unlock()
 }
 

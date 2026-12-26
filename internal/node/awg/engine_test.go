@@ -240,6 +240,33 @@ func TestObservedShowsAPeerThatVanished(t *testing.T) {
 	}
 }
 
+// The kernel stamps a handshake by the host's clock, so whether a peer is online is judged by that clock, however far it is
+// from the panel's.
+func TestHandshakesAreJudgedByTheHostClock(t *testing.T) {
+	for _, skew := range []time.Duration{-24 * time.Hour, -10 * time.Minute, 10 * time.Minute, 24 * time.Hour} {
+		fb := newFake()
+		e := newEngine(engine.Env{Now: func() time.Time { return time.Now().Add(skew) }}, fb,
+			BackendStatus{Mode: "auto", Name: fb.name, Version: fb.Version(), Available: true})
+		e.portListening = func(uint16) bool { return true }
+		mustApply(t, e, spec(t, "inb1", 51842, nil), cred("a", 0x0a, 5), cred("b", 0x0b, 6))
+		fresh := time.Now().Add(-5 * time.Second)
+		fb.mutate(p1, func(d *fakeDev) {
+			d.peers[pk(0x0a)].hs, d.peers[pk(0x0b)].hs = fresh, time.Now().Add(-10*time.Minute)
+		})
+		c, err := e.Collect(context.Background())
+		if err != nil || len(c.Sessions) != 1 || c.Sessions[0].CredID != "a" || !c.Sessions[0].Since.Equal(fresh) {
+			t.Errorf("skew %v: sessions %+v (%v), want a's since its handshake", skew, c.Sessions, err)
+		}
+		if h := e.AwgHealth(); len(h) != 1 || h[0].PeersOnline != 1 {
+			t.Errorf("skew %v: health %+v, want one peer online", skew, h)
+		}
+		if h := e.Health(); len(h) != 1 || time.Since(h[0].Since) < 0 || time.Since(h[0].Since) > time.Minute {
+			t.Errorf("skew %v: health %+v, want a start on the host's clock", skew, h)
+		}
+		_ = e.Close(context.Background())
+	}
+}
+
 func TestCollectDeltasSessionsAndCounterReset(t *testing.T) {
 	e, fb, clk := newTestEngine(t)
 	s := spec(t, "inb1", 51842, nil)
