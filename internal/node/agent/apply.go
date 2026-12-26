@@ -36,6 +36,7 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	}
 	if ds.BaseRevision != 0 && ds.Revision < cur.revision {
 		a.log.Debug("old delta ignored", "revision", ds.Revision, "applied", cur.revision)
+		a.forgetGateLogins(ds.Settings)
 		return nil
 	}
 	if ds.BaseRevision != 0 && ds.Revision == cur.revision { // re-delivery of what we already run

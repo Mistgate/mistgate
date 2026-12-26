@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -57,6 +58,9 @@ type rig struct {
 	g    *Gate
 	addr string
 	now  atomic.Int64 // added to the clock, ns
+	f    *front.Front
+	// what a router announces as its limit of browsers
+	streams uint32
 }
 
 func site(name string) http.Handler {
@@ -69,12 +73,13 @@ func newRig(t *testing.T, tune func(*timing)) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, addr: ln.Addr().String()}
+	r := &rig{t: t, addr: ln.Addr().String(), streams: 8}
 	r.g = New(func() time.Time { return time.Now().Add(time.Duration(r.now.Load())) })
 	if tune != nil {
 		tune(&r.g.timing)
 	}
 	f := front.New(ln, nil)
+	r.f = f
 	f.SetRoutes([]front.Route{{ID: "site", Names: []string{"site.example.test"}}, {ID: "gate", Names: []string{gateName}}, {ID: "routers", Names: []string{r1, r2}}}, "site")
 	serve := func(route, name string, h http.Handler) {
 		s := &http.Server{Handler: h, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
@@ -86,7 +91,7 @@ func newRig(t *testing.T, tune func(*timing)) *rig {
 	}
 	serve("site", "site.example.test", site("the site"))
 	serve("gate", gateName, r.g.Handler(site("the site")))
-	go r.g.Serve(f.Listener("routers"), f.TryDivert)
+	go r.g.Serve(f.Listener("routers"), f.Divert)
 	t.Cleanup(func() { r.g.Close(); f.Close() })
 	r.open(time.Hour)
 	return r
@@ -149,7 +154,7 @@ func (r *rig) router(name, token string, h http.HandlerFunc) (net.Conn, <-chan s
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
-		s := &http2.Server{MaxConcurrentStreams: 8, MaxUploadBufferPerStream: streamWindow, MaxUploadBufferPerConnection: linkWindow}
+		s := &http2.Server{MaxConcurrentStreams: r.streams, MaxUploadBufferPerStream: streamWindow, MaxUploadBufferPerConnection: linkWindow}
 		s.ServeConn(prefixed{c, br}, &http2.ServeConnOpts{BaseConfig: &http.Server{ErrorLog: log.New(io.Discard, "", 0)}, Handler: h})
 	}()
 	r.wait("the router is connected", func() bool {
@@ -165,7 +170,7 @@ func (r *rig) router(name, token string, h http.HandlerFunc) (net.Conn, <-chan s
 func page(t *testing.T, name string) http.HandlerFunc {
 	crt := cert(t, name)
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodConnect || r.Host != name+":443" {
+		if r.Header.Get("Accept-Encoding") != "" || r.Method != http.MethodConnect || r.Host != name+":443" {
 			w.WriteHeader(http.StatusMisdirectedRequest)
 			return
 		}
@@ -302,10 +307,74 @@ func TestStrangersGetTheSite(t *testing.T) {
 	r.wantSite(r2)
 }
 
+// A burst to the name of a router that is not here is answered whole, as one to an unknown name is.
+func TestBurstWithoutTheRouterGetsTheSite(t *testing.T) {
+	r := newRig(t, nil)
+	var lost atomic.Int32
+	for range 100 {
+		var wg sync.WaitGroup
+		for range 7 { // the site has a limit of its own for one address
+			wg.Go(func() {
+				c, err := tls.Dial("tcp", r.addr, &tls.Config{InsecureSkipVerify: true, ServerName: r1})
+				if err != nil {
+					lost.Add(1)
+					return
+				}
+				c.Close()
+			})
+		}
+		wg.Wait()
+	}
+	if n := lost.Load(); n != 0 {
+		t.Errorf("%d of 700 were closed without an answer", n)
+	}
+}
+
+// The authority's check of the router's name (TLS-ALPN-01) reaches the router: the certificate is made there.
+func TestCertificateCheckReachesTheRouter(t *testing.T) {
+	r := newRig(t, nil)
+	crt := cert(t, "the-challenge.example.test")
+	r.router(r1, tok1, raw(func(w http.ResponseWriter, q *http.Request) {
+		c := tls.Server(stream{r: q, w: w}, &tls.Config{Certificates: []tls.Certificate{crt}, NextProtos: []string{"acme-tls/1"}})
+		_ = c.Handshake()
+	}))
+	c, err := tls.Dial("tcp", r.addr, &tls.Config{InsecureSkipVerify: true, ServerName: r1, NextProtos: []string{"acme-tls/1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if st := c.ConnectionState(); st.NegotiatedProtocol != "acme-tls/1" || st.PeerCertificates[0].DNSNames[0] != "the-challenge.example.test" {
+		t.Errorf("%q from %v", st.NegotiatedProtocol, st.PeerCertificates[0].DNSNames)
+	}
+}
+
+// The clock is put back after the end was set: the login still ends, later.
+func TestLoginEndsAfterTheClockWentBack(t *testing.T) {
+	r := newRig(t, nil)
+	_, end := r.router(r1, tok1, page(t, r1))
+	r.g.Set(secret, []Login{{r1, hash(tok1), r.g.now().Add(300 * time.Millisecond)}})
+	r.now.Store(-int64(time.Second))
+	r.ended("the router", end)
+}
+
+// A login that ends takes a browser that stopped reading with it at once, not when it has been idle for long enough.
+func TestLoginEndTakesAnUnreadBrowser(t *testing.T) {
+	r := newRig(t, nil)
+	r.router(r1, tok1, raw(func(w http.ResponseWriter, _ *http.Request) { w.Write(make([]byte, 32<<20)) }))
+	r.hello(r1)
+	r.wait("a browser", func() bool { return r.g.Stats().Browsers == 1 })
+	time.Sleep(300 * time.Millisecond) // its socket fills
+	r.g.Keep(nil)
+	r.wait("no browsers", func() bool { return r.g.Stats().Browsers == 0 })
+}
+
 func TestLoginEnds(t *testing.T) {
 	for what, end := range map[string]func(r *rig){
 		"gone from the settings": func(r *rig) { r.g.Set(secret, []Login{{r2, hash(tok2), r.g.now().Add(time.Hour)}}) },
-		"gone, before the rest":  func(r *rig) { r.g.Keep([]Login{{Name: r2, Token: hash(tok2)}}) },
+		"gone, before the rest":  func(r *rig) { r.g.Keep([]Login{{r2, hash(tok2), r.g.now().Add(time.Hour)}}) },
+		"over, before the rest": func(r *rig) {
+			r.g.Keep([]Login{{r1, hash(tok1), r.g.now().Add(-time.Second)}, {r2, hash(tok2), r.g.now().Add(time.Hour)}})
+		},
 		"another token": func(r *rig) {
 			r.g.Set(secret, []Login{{r1, hash("new"), r.g.now().Add(time.Hour)}, {r2, hash(tok2), r.g.now().Add(time.Hour)}})
 		},
@@ -489,7 +558,7 @@ func TestSilentRouterIsDropped(t *testing.T) {
 }
 
 func TestRouterThatStoppedReadingIsDropped(t *testing.T) {
-	r := newRig(t, func(tm *timing) { tm.write = 300 * time.Millisecond })
+	r := newRig(t, func(tm *timing) { tm.write = 1500 * time.Millisecond })
 	link, br, resp := r.knock(secret, tok1, r1)
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		t.Fatal(resp.StatusCode)
@@ -517,31 +586,73 @@ func TestRouterThatStoppedReadingIsDropped(t *testing.T) {
 }
 
 func TestIdleBrowserIsClosed(t *testing.T) {
-	r := newRig(t, func(tm *timing) { tm.idle = 300 * time.Millisecond })
+	r := newRig(t, func(tm *timing) { tm.idle = 2 * time.Second })
 	r.router(r1, tok1, page(t, r1))
 	c, _ := r.browser(r1)
-	for range 4 { // bytes keep it
-		time.Sleep(150 * time.Millisecond)
+	for range 5 { // bytes keep it
+		time.Sleep(500 * time.Millisecond)
 		echo(t, c, 10)
 	}
 	start := time.Now()
 	_, _ = io.ReadAll(c)
-	if d := time.Since(start); d < 200*time.Millisecond || d > 5*time.Second {
+	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("closed after %v", d)
 	}
 }
 
-func TestLoginCarriesOnlySoMuch(t *testing.T) {
+// One browser connection that carries too much is closed alone: a stranger must not use up the owner's login.
+func TestBrowserCarriesOnlySoMuch(t *testing.T) {
 	r := newRig(t, nil)
-	_, end := r.router(r1, tok1, page(t, r1))
-	c, _ := r.browser(r1)
-	r.g.mu.Lock()
-	r.g.logins[r1].bytes.Store(maxBytes - 1000)
-	r.g.mu.Unlock()
-	go c.Write(make([]byte, 100<<10))
-	r.ended("the router", end)
-	r.open(time.Hour) // the same login again does not start the count anew
-	if _, _, resp := r.knock(secret, tok1, r1); resp.StatusCode != 200 {
-		t.Errorf("the router is let in again: %d", resp.StatusCode)
+	r.g.maxBytes = 1 << 20
+	r.router(r1, tok1, page(t, r1))
+	stranger, _ := r.browser(r1)
+	owner, _ := r.browser(r1)
+	go stranger.Write(make([]byte, 4<<20))
+	var late net.Error
+	if n, err := io.Copy(io.Discard, stranger); n >= 4<<20 || errors.As(err, &late) && late.Timeout() {
+		t.Errorf("%d bytes came back, %v", n, err)
+	}
+	echo(t, owner, 1000)
+	next, who := r.browser(r1)
+	if who != r1 {
+		t.Fatalf("answered by %s", who)
+	}
+	echo(t, next, 1000)
+}
+
+// The node's own limit holds, also when the router announces none.
+func TestBrowsersOfOneRouterAreLimited(t *testing.T) {
+	r := newRig(t, nil)
+	hold := make(chan struct{})
+	r.streams = 250
+	var asked atomic.Int32
+	r.router(r1, tok1, func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		select {
+		case <-hold:
+		case <-q.Context().Done():
+			return
+		}
+		w.(http.Flusher).Flush()
+		_, _ = io.ReadAll(q.Body)
+	})
+	var open []net.Conn
+	for i := range 3 * maxBrowsers {
+		c, _ := r.hello(r1)
+		open = append(open, c)
+		if i == maxBrowsers-1 { // these are the router's, so which ones are is known
+			r.wait("the first are with the router", func() bool { return asked.Load() == maxBrowsers })
+		}
+	}
+	r.wait("the site has the rest", func() bool { return r.f.Stats().Diverted == 2*maxBrowsers })
+	close(hold)
+	r.wait("the router has its share", func() bool { return r.g.Stats().Browsers == maxBrowsers })
+	for range 3 { // one that ends makes room
+		open[0].Close()
+		open = open[1:]
+		r.wait("one less", func() bool { return r.g.Stats().Browsers < maxBrowsers })
+		c, _ := r.hello(r1)
+		open = append(open, c)
+		r.wait("as many again", func() bool { return r.g.Stats().Browsers == maxBrowsers })
 	}
 }

@@ -39,6 +39,8 @@ type gateHost struct {
 	site  *hostSite
 	names net.Listener // the routers' names: what browsers open
 	pin   string       // of the site's public key
+
+	latest *pb.NodeSettings // the newest that arrived, nil = none since the start: a.settings are
 }
 
 // gateRole is the role of the settings, nil when the node has none.
@@ -63,12 +65,34 @@ func (a *Agent) cutGateLogins(s *pb.NodeSettings) {
 	if s == nil {
 		return
 	}
+	logins := gateLogins(s.GetRouterGate())
 	a.hostMu.Lock()
-	gate := a.rg.gate
-	a.hostMu.Unlock()
-	if gate != nil {
-		gate.Keep(gateLogins(s.GetRouterGate()))
+	defer a.hostMu.Unlock()
+	a.rg.latest = s
+	if a.rg.gate != nil {
+		a.rg.gate.Keep(logins)
 	}
+}
+
+// forgetGateLogins takes back s, settings the worker threw away as old, unless newer ones came since.
+func (a *Agent) forgetGateLogins(s *pb.NodeSettings) {
+	a.hostMu.Lock()
+	defer a.hostMu.Unlock()
+	if s != nil && a.rg.latest == s {
+		a.rg.latest = nil
+	}
+}
+
+// openLogins are the logins of role that the newest settings hold too, with the end those give them: the worker may still be
+// at older settings, and must not open again what cutGateLogins just cut. hostMu is held.
+func (a *Agent) openLogins(role *pb.RouterGateRole) []routergate.Login {
+	logins := gateLogins(role)
+	if a.rg.latest == nil {
+		return logins
+	}
+	return slices.DeleteFunc(gateLogins(a.rg.latest.GetRouterGate()), func(l routergate.Login) bool {
+		return !slices.ContainsFunc(logins, func(o routergate.Login) bool { return o.Name == l.Name && o.Token == l.Token })
+	})
 }
 
 // gateExtra is planShares' part: the gate's routes beside the inbounds to run and the routes of the other roles, or none (with
@@ -127,7 +151,7 @@ func (a *Agent) syncGate(ctx context.Context, fronts map[uint16]plugin.TCPPortSh
 		}
 	}
 	// Every sweep comes here, so a clock corrected at the next Hello moves the ends of the logins too.
-	a.rg.gate.Set(role.Path, gateLogins(role))
+	a.rg.gate.Set(role.Path, a.openLogins(role))
 	a.rg.err = ""
 }
 
@@ -152,7 +176,7 @@ func (a *Agent) startGateSite(ctx context.Context, f *front.Front, name string) 
 	}
 	a.rg.site = newHostSite(f.Listener(plugin.RouterGateRouteID), cert.GetCertificate, a.rg.gate.Handler(a.decoySite.Handler()), sitehttp.ConfigureSiteHTTP2)
 	a.rg.front, a.rg.name, a.rg.pin, a.rg.names = f, name, pin, f.Listener(plugin.RoutersRouteID)
-	go a.rg.gate.Serve(a.rg.names, f.TryDivert)
+	go a.rg.gate.Serve(a.rg.names, f.Divert)
 	return nil
 }
 

@@ -14,9 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/certs"
 	"github.com/mistgate/mistgate/internal/node/routergate"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -45,6 +47,16 @@ func (n *mirrorNode) gate(r *pb.RouterGateRole) {
 
 func (n *mirrorNode) gateStatus() *pb.RouterGateStatus {
 	return n.a.buildBatch(context.Background(), time.Now(), time.Now()).RouterGate
+}
+
+// waitRouters waits until want routers are connected: the gate answers one before it counts it.
+func (n *mirrorNode) waitRouters(want uint32) {
+	n.t.Helper()
+	for end := time.Now().Add(10 * time.Second); n.gateStatus().GetRouters() != want; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			n.t.Fatalf("status %+v, want %d routers", n.gateStatus(), want)
+		}
+	}
 }
 
 // knock dials the gate as a router does; it returns the answer, the connection and the pin of the certificate it met.
@@ -113,6 +125,8 @@ func TestRouterGateBesideAnInbound(t *testing.T) {
 		t.Fatalf("status %+v, the certificate's key is %s", st, pin)
 	}
 
+	n.waitRouters(1)
+
 	// The names change: the router that stays keeps its connection, and so does the front.
 	f := n.front().f
 	n.gate(gatePB(gateTestR1, "r2.example.test"))
@@ -147,7 +161,9 @@ func TestRouterGateCutsBeforeTheWorker(t *testing.T) {
 			n.gate(gatePB(gateTestR1))
 			n.wantRunning(n.apply(n.tt("inb_a", "tt.example.test")), "inb_a")
 			_, router, _ := n.knock(gateTestR1)
+			n.waitRouters(1)
 			s := proto.CloneOf(n.a.settings.Load())
+			before := s
 			n.a.cutGateLogins(nil) // a desired state without settings says nothing of them
 			arrive(n.a, s)
 			time.Sleep(50 * time.Millisecond)
@@ -158,7 +174,35 @@ func TestRouterGateCutsBeforeTheWorker(t *testing.T) {
 			s.RouterGate.Logins = nil
 			arrive(n.a, s)
 			wantCut(t, "the login is gone", router)
+			// The worker is still at the settings from before.
+			n.a.settings.Store(before)
+			n.wantRunning(n.apply(n.tt("inb_a", "tt.example.test")), "inb_a")
+			if code, _, _ := n.knock(gateTestR1); code == http.StatusSwitchingProtocols {
+				t.Errorf("older settings opened the login again: %d", code)
+			}
 		})
+	}
+}
+
+// A delta that comes late is thrown away, and what it did not know yet stays open.
+func TestRouterGateLateDelta(t *testing.T) {
+	n := newMirrorNode(t)
+	n.gate(gatePB(gateTestR1))
+	in := n.tt("inb_a", "tt.example.test")
+	n.wantRunning(n.apply(in), "inb_a")
+	old := proto.CloneOf(n.a.settings.Load())
+	old.RouterGate.Logins = nil
+	ds := &pb.DesiredState{Revision: 1, BaseRevision: 1, Settings: old}
+	n.a.dispatch(&session{a: n.a, ctx: context.Background()}, &pb.ConnectResponse{Message: &pb.ConnectResponse_DesiredState{DesiredState: ds}})
+	m := *n.a.snapshotModel()
+	m.revision = 5
+	n.a.setModel(&m)
+	if res := n.a.applyDesired(context.Background(), ds); res != nil {
+		t.Fatalf("not ignored: %+v", res)
+	}
+	n.wantRunning(n.apply(in), "inb_a")
+	if code, _, _ := n.knock(gateTestR1); code != http.StatusSwitchingProtocols {
+		t.Errorf("a late delta closed the login: %d", code)
 	}
 }
 
@@ -225,4 +269,47 @@ func TestRouterGateIsListed(t *testing.T) {
 	if caps := n.a.hello(context.Background()).GetHello().GetCapabilities(); !slices.Contains(caps, "router-gate/1") {
 		t.Errorf("router-gate/1 is not among %v", caps)
 	}
+}
+
+// The router knows the gate by its key alone, so the key outlives new settings, a reconnect to the panel and a restart of the
+// node. The login does too: the node keeps its hash and its end with the state, and the router comes back with the same token.
+func TestRouterGateKeepsItsKeyAndLogins(t *testing.T) {
+	n := newMirrorNode(t)
+	dir := t.TempDir()
+	n.a.cfg.Certs = certs.New(dir) // the real source: the gate asks it for nothing but a self-signed certificate
+	in := n.tt("inb_a", "tt.example.test")
+	n.gate(gatePB(gateTestR1))
+	n.wantRunning(n.apply(in), "inb_a")
+	code, _, pin := n.knock(gateTestR1)
+	same := func(what string) {
+		t.Helper()
+		got, _, p := n.knock(gateTestR1)
+		if got != code || p != pin || n.gateStatus().GetPinSha256() != pin {
+			t.Fatalf("%s: answered %d, key %s, status %+v; want %d and %s", what, got, p, n.gateStatus(), code, pin)
+		}
+	}
+	n.gate(gatePB(gateTestR1, "r2.example.test"))
+	n.wantRunning(n.apply(in), "inb_a")
+	same("new settings")
+	n.a.onHelloAck(&pb.HelloAck{Settings: proto.CloneOf(n.a.settings.Load())})
+	n.wantRunning(n.apply(in), "inb_a")
+	same("a reconnect")
+
+	// A restart: the site and the certificate source are made anew, and the settings come from the node's disk.
+	kept := proto.CloneOf(n.a.settings.Load())
+	raw, err := protojson.Marshal((&model{revision: 1, settings: kept}).snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ds pb.DesiredState
+	if err := protojson.Unmarshal(raw, &ds); err != nil {
+		t.Fatal(err)
+	}
+	n.gate(nil)
+	n.wantRunning(n.apply(in), "inb_a")
+	n.a.rg.gate = nil
+	n.a.cfg.Certs = certs.New(dir)
+	n.a.settings.Store(ds.Settings)
+	n.wantRunning(n.apply(in), "inb_a")
+	same("a restart")
 }

@@ -33,8 +33,10 @@ const (
 	streamWindow = 32 << 10
 	linkWindow   = 256 << 10
 
-	maxBrowsers = 16        // of one router at once; the router announces a lower limit of its own
-	maxBytes    = 128 << 20 // both ways, for one login: a page needs a few MB, and the gate is no tunnel
+	maxBrowsers = 16 // of one router at once; the router announces a lower limit of its own
+	// Both ways, for one browser connection: a page needs a few MB, and the gate is no tunnel. Not for a login: anybody can
+	// open a router's name, and would use up what its owner needs.
+	maxBytes = 128 << 20
 )
 
 // timing is shortened by tests.
@@ -65,6 +67,8 @@ type Stats struct {
 type Gate struct {
 	now    func() time.Time
 	timing timing
+	// maxBytes, for tests to lower.
+	maxBytes int64
 
 	mu     sync.Mutex
 	path   string
@@ -80,12 +84,11 @@ type login struct {
 	Login
 	expiry *time.Timer
 	link   *link
-	bytes  atomic.Int64 // outlives a reconnect
 }
 
 // New makes a gate that lets nobody in until Set.
 func New(now func() time.Time) *Gate {
-	return &Gate{now: now, timing: defaultTiming, logins: map[string]*login{}}
+	return &Gate{now: now, timing: defaultTiming, maxBytes: maxBytes, logins: map[string]*login{}}
 }
 
 // Set replaces the path and the open logins. A login that stays keeps its connection; one that is gone, expired or has
@@ -117,14 +120,14 @@ func (g *Gate) Set(path string, logins []Login) {
 	}
 }
 
-// Keep cuts every login that is not among logins, and adds none.
+// Keep cuts every login that is not among logins or has ended by them, and adds none.
 func (g *Gate) Keep(logins []Login) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.cut(func(l *login) bool {
 		for _, k := range logins {
 			if k.Name == l.Name && k.Token == l.Token {
-				return true
+				return g.now().Before(k.Expires)
 			}
 		}
 		return false
@@ -156,10 +159,15 @@ func (g *Gate) cut(keep func(*login) bool) {
 func (g *Gate) expire(l *login) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	// Set may have moved the end while this waited for the lock.
-	if g.logins[l.Name] == l && !g.now().Before(l.Expires) {
-		g.cut(func(o *login) bool { return o != l })
+	if g.logins[l.Name] != l {
+		return
 	}
+	// Set may have moved the end while this waited for the lock, and the clock may have been put back.
+	if left := l.Expires.Sub(g.now()); left > 0 {
+		l.expiry.Reset(left)
+		return
+	}
+	g.cut(func(o *login) bool { return o != l })
 }
 
 // Stats returns the counters.
@@ -212,7 +220,7 @@ func (g *Gate) admit(r *http.Request) *login {
 	want := sha256.Sum256([]byte(g.path))
 	l := g.logins[r.Header.Get(RouterHeader)]
 	if l == nil || g.path == "" || subtle.ConstantTimeCompare(path[:], want[:]) != 1 ||
-		subtle.ConstantTimeCompare(got[:], l.Token[:]) != 1 || !g.now().Before(l.Expires) || l.bytes.Load() >= maxBytes {
+		subtle.ConstantTimeCompare(got[:], l.Token[:]) != 1 || !g.now().Before(l.Expires) {
 		return nil
 	}
 	return l
@@ -221,6 +229,7 @@ func (g *Gate) admit(r *http.Request) *login {
 // connect makes conn the router's connection of l, in place of an earlier one.
 func (g *Gate) connect(l *login, conn net.Conn, buffered io.Reader) {
 	k := &link{conn: conn, r: buffered}
+	k.ctx, k.cancel = context.WithCancel(context.Background())
 	k.gone = func() {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -228,12 +237,12 @@ func (g *Gate) connect(l *login, conn net.Conn, buffered io.Reader) {
 			l.link = nil
 		}
 	}
-	tr, err := http2.ConfigureTransports(&http.Transport{HTTP2: &http.HTTP2Config{
+	tr, err := http2.ConfigureTransports(&http.Transport{DisableCompression: true, HTTP2: &http.HTTP2Config{
 		MaxReceiveBufferPerStream: streamWindow, MaxReceiveBufferPerConnection: linkWindow,
 		SendPingTimeout: g.timing.ping, PingTimeout: g.timing.ping, WriteByteTimeout: g.timing.write,
 	}})
 	if err != nil {
-		_ = conn.Close()
+		k.close()
 		return
 	}
 	if k.cc, err = tr.NewClientConn(k); err != nil {
@@ -264,6 +273,9 @@ type link struct {
 	conn   net.Conn
 	r      io.Reader // conn behind what the HTTP server had read already
 	cc     *http2.ClientConn
+	open   atomic.Int32    // browser connections, also those the router has not answered yet
+	ctx    context.Context // done when the connection is closed
+	cancel context.CancelFunc
 	closed atomic.Bool
 	gone   func() // takes the link off its login; never called with Gate.mu held
 }
@@ -287,6 +299,7 @@ func (k *link) close() {
 	if k.closed.Swap(true) {
 		return
 	}
+	k.cancel()
 	go func() {
 		k.gone()
 		if c, ok := k.conn.(interface{ NetConn() net.Conn }); ok {
@@ -324,11 +337,12 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 	if k == nil {
 		return false
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(k.ctx)
 	defer cancel()
 	up, body := io.Pipe()
 	req, err := http.NewRequestWithContext(ctx, http.MethodConnect, "https://"+name+":443", up)
-	if err != nil || k.cc.State().StreamsActive >= maxBrowsers || !k.cc.ReserveNewRequest() {
+	defer k.open.Add(-1)
+	if k.open.Add(1) > maxBrowsers || err != nil || !k.cc.ReserveNewRequest() {
 		return false
 	}
 	late := time.AfterFunc(g.timing.open, func() { cancel(); _ = body.CloseWithError(context.DeadlineExceeded) })
@@ -353,10 +367,12 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 	}
 	idle := time.AfterFunc(g.timing.idle, func() { abort(errIdle) })
 	defer idle.Stop()
+	// A browser that does not read holds the copy to it, which would not see the stream end.
+	defer context.AfterFunc(k.ctx, func() { abort(errGone) })()
+	var bytes atomic.Int64
 	count := func(n int) error {
 		idle.Reset(g.timing.idle)
-		if l.bytes.Add(int64(n)) >= maxBytes {
-			k.close()
+		if bytes.Add(int64(n)) > g.maxBytes {
 			return errTooMuch
 		}
 		return nil
@@ -391,8 +407,9 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 
 var (
 	errRefused = errors.New("routergate: the router took no more")
+	errGone    = errors.New("routergate: the router is gone")
 	errIdle    = errors.New("routergate: idle")
-	errTooMuch = errors.New("routergate: the login carried too much")
+	errTooMuch = errors.New("routergate: the connection carried too much")
 )
 
 // pipe copies until src ends; count sees every chunk and can stop it.
