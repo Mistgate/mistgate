@@ -247,7 +247,7 @@ describe("the page of a router", () => {
     ] as const) {
       await page(status({}, state({ vpn, killSwitch, netClosed, nodeId: "", protocol: "" })));
       expect(tiles().VPN!.endsWith(line)).toBe(says);
-      expect(!!host!.querySelector(".rt-st dl > div:first-child .g.crit")).toBe(says || vpn === "error");
+      expect(!!host!.querySelector(".rt-st dl > div:first-child .g.crit")).toBe(says || vpn === "error" || vpn === "blocked");
       act(() => root!.unmount());
       host!.remove();
     }
@@ -256,6 +256,11 @@ describe("the page of a router", () => {
   it("is connected and the devices have no internet: the server and the protocol stay, the line comes under them", async () => {
     await page(status({}, state({ netClosed: true })));
     expect(tiles().Server).toBe(`nl1|AmneziaWG|${en["rtr.netClosed"]}`);
+  });
+
+  it("did not say how the VPN is, but that the devices have no internet: the line stands by the server the nodes see", async () => {
+    await page(status({}, state({ vpn: "", netClosed: true })));
+    expect(tiles().Server).toBe(`nl1|as the nodes see it|${en["rtr.netClosed"]}`);
   });
 
   it("is connected through a node that is not here: the VPN is on, no id is shown as a name", async () => {

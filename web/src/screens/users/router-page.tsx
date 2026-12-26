@@ -237,12 +237,11 @@ function useTiles(state: State | undefined, stateUnix: number, d: Device, names:
   const moment = useMoment();
   const tiles: Tile[] = [];
 
-  if (!state?.vpn) tiles.push({ id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <ServersNow d={d} {...names} />, sub: t("rtr.byNodes") });
-  else {
-    const tile = vpnTile(state, t, names);
-    // only the router's own word: neither its setting nor a blocked VPN says it
-    tiles.push(state.netClosed ? { ...tile, tone: "crit", alert: t("rtr.netClosed") } : tile);
-  }
+  const first: Tile = state?.vpn
+    ? vpnTile(state, t, names)
+    : { id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <ServersNow d={d} {...names} />, sub: t("rtr.byNodes") };
+  // only the router's own word: neither its setting nor a blocked VPN says it
+  tiles.push(state?.netClosed ? { ...first, tone: "crit", alert: t("rtr.netClosed") } : first);
 
   if (state) {
     const { cpu, startedUnix, memMb, memFreeMb, check, killSwitch } = state;
@@ -279,6 +278,6 @@ function vpnTile(state: State, t: ReturnType<typeof useTx>, names: NodeNames): T
   if (vpn === "connected" && nodeId && names.nodeName(nodeId) !== nodeId) return { id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <NodeTag id={nodeId} {...names} />, sub: protocol };
   const value = t.opt(`rtr.vpn.${vpn}`);
   if (!value) return { id: "vpn", glyph: P.power, label: "VPN", value: t("rtr.vpnUnknown"), sub: <Mono>{vpn}</Mono> };
-  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "sand" } as const)[vpn];
+  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "crit" } as const)[vpn];
   return { id: "vpn", glyph: P.power, tone, label: "VPN", value, sub: protocol };
 }

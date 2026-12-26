@@ -107,6 +107,7 @@ export function RouterCommands({ deviceId, router, commands, stale }: { deviceId
         <SentList
           commands={commands}
           silent={silent}
+          untrusted={router?.trusted === false}
           busy={busy}
           onCancel={readonly ? undefined : (id) => void run(() => routers.cancelRouterCommand({ deviceId, commandId: id }), t("rtr.cmd.cancelledToast"))}
         />
@@ -115,7 +116,7 @@ export function RouterCommands({ deviceId, router, commands, stale }: { deviceId
   );
 }
 
-function SentList({ commands, silent, busy, onCancel }: { commands: Command[]; silent: boolean; busy: boolean; onCancel?: (id: string) => void }) {
+function SentList({ commands, silent, untrusted, busy, onCancel }: { commands: Command[]; silent: boolean; untrusted: boolean; busy: boolean; onCancel?: (id: string) => void }) {
   const t = useTx();
   const moment = useMoment();
   const [all, setAll] = useState(false);
@@ -132,7 +133,7 @@ function SentList({ commands, silent, busy, onCancel }: { commands: Command[]; s
       )}
       <ul>
         {commands.slice(0, all ? undefined : SHOWN).map((c) => {
-          const { steps, line } = storyOf(c, silent, t);
+          const { steps, line } = storyOf(c, silent, untrusted, t);
           return (
             <li key={c.id}>
               <div>
@@ -171,15 +172,15 @@ function SentList({ commands, silent, busy, onCancel }: { commands: Command[]; s
 /** on: passed; run: it is here now; hold: somebody has to come or answer; bad, warn, off: how it ended; "": not reached. */
 type Step = { word: ReactNode; at?: number; look: "on" | "run" | "hold" | "bad" | "warn" | "off" | "" };
 
-/** A command as three steps (sent, delivered, how it ended) and the line under them. `silent`: the router does not ask the panel now. */
-function storyOf(c: Command, silent: boolean, t: Tx): { steps: Step[]; line?: ReactNode } {
+/** A command as three steps (sent, delivered, how it ended) and the line under them. `silent`: the router does not ask the panel now; `untrusted`: the panel gives it nothing. */
+function storyOf(c: Command, silent: boolean, untrusted: boolean, t: Tx): { steps: Step[]; line?: ReactNode } {
   const sent: Step = { word: t("rtr.cmd.sent"), at: c.createdUnix, look: "on" };
   const taken: Step = c.takenUnix > 0 ? { word: t("rtr.cmd.taken"), at: c.takenUnix, look: "on" } : { word: t("rtr.cmd.taken"), look: "" };
   const ahead: Step = { word: t("rtr.cmd.done"), look: "" };
   const last = (word: ReactNode, look: Step["look"]): Step[] => [sent, taken, { word, at: c.closedUnix, look }];
   switch (c.state) {
     case "queued":
-      return { steps: [sent, { word: t("rtr.cmd.queued"), look: silent ? "hold" : "run" }, ahead], line: t(silent ? "rtr.offline" : "rtr.line.queued") };
+      return { steps: [sent, { word: t("rtr.cmd.queued"), look: silent || untrusted ? "hold" : "run" }, ahead], line: t(untrusted ? "err.router_untrusted" : silent ? "rtr.offline" : "rtr.line.queued") };
     case "given":
       return { steps: [sent, { word: t("rtr.cmd.given"), look: "run" }, ahead], line: t("rtr.line.given") };
     case "waiting":

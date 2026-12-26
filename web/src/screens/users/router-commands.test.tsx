@@ -168,6 +168,12 @@ describe("the commands of a router", () => {
     expect(sent()[0]![2]).toBe(line);
   });
 
+  it("does not trust the panel's key: a queued command waits for that, not for the next request", async () => {
+    await draw(status({ trusted: false }), [command("queued")]);
+    expect(sent()[0]![1]!.at(-1)).toBe("hold: in the queue");
+    expect(sent()[0]![2]).toBe(en["err.router_untrusted"]);
+  });
+
   it.each([true, false])("the panel stopped answering: nothing is said of the router's pace (it was online: %s)", async (online) => {
     await draw(status({ online }));
     api.getRouter.mockRejectedValue(new ConnectError("no", Code.Unavailable));

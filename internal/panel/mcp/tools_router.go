@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"slices"
 
 	"connectrpc.com/connect"
 
@@ -122,7 +123,7 @@ var routerRefresh = changeSpec[routerRefreshArgs]{
 	name: "router_refresh", min: ProfileOperator,
 	procs: procs(adminv1connect.UserServiceGetUserProcedure, adminv1connect.RouterServiceGetRouterProcedure, adminv1connect.RouterServiceSendRouterCommandProcedure),
 	desc: "Ask a person's router with Mistgate to take its subscription now. The router gets the command with its next request (minutes) or drops it after 24 hours; router_status shows what came of it. " +
-		"Refused when the router's owner lets the panel do less.",
+		"Refused when the router allows the panel less, does not know the command or has not finished the same one.",
 	plan: func(c *call, a routerRefreshArgs) (*planned, error) {
 		u, err := c.getUser(a.UserID)
 		if err != nil {
@@ -137,12 +138,18 @@ var routerRefresh = changeSpec[routerRefreshArgs]{
 				continue
 			}
 			switch router := r.GetRouter(); {
-			case router == nil:
-				return nil, errors.New("this device is not a router that takes commands")
+			case router == nil || router.GetSeenUnix() == 0:
+				return nil, errors.New("this device is not a router that has asked the panel for commands")
 			case !router.GetTrusted():
 				return nil, errors.New("the router does not trust the panel's key yet: its owner accepts it on the router")
 			case router.GetLevel() != "full" && router.GetLevel() != "consent":
-				return nil, errors.New("the router's owner does not let the panel send commands")
+				return nil, errors.New("the router does not allow the panel to send commands")
+			case len(router.GetState().GetActs()) > 0 && !slices.Contains(router.GetState().GetActs(), routerlink.ActSubsRefresh):
+				return nil, errors.New("the version of Mistgate on this router does not know this command")
+			case slices.ContainsFunc(r.GetCommands(), func(c *adminv1.RouterCommand) bool {
+				return c.GetAct() == routerlink.ActSubsRefresh && c.GetClosedUnix() == 0
+			}):
+				return nil, errors.New("this command is already on its way: router_status shows what came of it")
 			}
 			return &planned{Summary: "Ask one router to take its subscription now.", Facts: []Fact{
 				{Key: "user", Value: nm(u.GetUser().GetName()), Untrusted: true},

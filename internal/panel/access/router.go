@@ -82,7 +82,7 @@ func (s *Service) SendRouterCommand(ctx context.Context, req *connect.Request[ad
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unknown router command"))
 	}
 	r, err := s.st.Router(ctx, m.DeviceId)
-	if errors.Is(err, store.ErrNotFound) || err == nil && !r.Live {
+	if errors.Is(err, store.ErrNotFound) || err == nil && (!r.Live || r.SeenAt.IsZero()) { // before its first poll the level is not its word
 		return nil, coded(connect.CodeFailedPrecondition, "router_not_linked")
 	}
 	if err != nil {

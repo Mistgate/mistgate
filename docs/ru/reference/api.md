@@ -239,6 +239,7 @@ func main() {
 | `NodeService.ListNodes`, `NodeService.GetNode` | да | да | да |
 | `NodeService.CheckPorts` | нет | да | да |
 | `HealthService.ListAlerts`, `GetChecks`, `GetDoctor` | да | да | да |
+| `RouterService.GetRouter` | да | да | да |
 | `UserService.ListUsers`, `UserService.GetUser` | да | да | да |
 | `GroupService.ListGroups` | да | да | да |
 | `ProfileService.ListProfiles`, `ProfileService.GetProfile` (секреты скрыты) | да | да | да |
@@ -247,6 +248,7 @@ func main() {
 | `UpdateService.GetUpdates`, `GetOsUpdates` | да | да | да |
 | `UserService.CreateUser`, `UpdateUser`, `SetUsersEnabled`, `ExtendUsers`, `ResetUserTraffic`, `RevokeDevice` | нет | да | да |
 | `HealthService.MuteAlert`, `DismissAlert`, `RunChecksNow`, `RunDoctor` | нет | да | да |
+| `RouterService.SendRouterCommand` | нет | да | да |
 | `AuthService.ListAudit` | нет | нет | да |
 | `HealthService.ApplyFix` | нет | нет | только через одобренный план MCP |
 | `UpdateService.StartRollout`, `PauseRollout`, `ResumeRollout`, `CancelRollout`, `RollbackNode` | нет | нет | только через одобренный план MCP |

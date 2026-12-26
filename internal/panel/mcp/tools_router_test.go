@@ -54,7 +54,7 @@ func TestRouterStatusAndRefresh(t *testing.T) {
 	if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "not a router") {
 		t.Errorf("no router: %s", got)
 	}
-	set(&adminv1.RouterStatus{Level: "full", State: &adminv1.RouterState{Vpn: "off", KillSwitch: proto.Bool(true), NetClosed: proto.Bool(false)}})
+	set(&adminv1.RouterStatus{Level: "full", SeenUnix: 1700000000, State: &adminv1.RouterState{Vpn: "off", KillSwitch: proto.Bool(true), NetClosed: proto.Bool(false)}})
 	if out := mustOK(t, r, "router_status", map[string]any{"device_id": "dev_1"}); !strings.Contains(out, `"kill_switch":true`) || !strings.Contains(out, `"net_closed":false`) {
 		t.Errorf("the setting and what is in force: %s", out)
 	}
@@ -62,14 +62,26 @@ func TestRouterStatusAndRefresh(t *testing.T) {
 		t.Errorf("untrusted: %s", got)
 	}
 	for _, level := range []string{"subscription", "unset"} {
-		set(&adminv1.RouterStatus{Trusted: true, Level: level})
-		if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "does not let") {
+		set(&adminv1.RouterStatus{Trusted: true, Level: level, SeenUnix: 1700000000})
+		if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "does not allow") {
 			t.Errorf("%s: %s", level, got)
 		}
 	}
+	set(&adminv1.RouterStatus{Trusted: true, Level: "unset"})
+	if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "not a router") {
+		t.Errorf("no poll yet: %s", got)
+	}
+	set(&adminv1.RouterStatus{Trusted: true, Level: "full", SeenUnix: 1700000000, State: &adminv1.RouterState{Acts: []string{"login.open"}}})
+	if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "does not know") {
+		t.Errorf("an old version: %s", got)
+	}
+	set(&adminv1.RouterStatus{Trusted: true, Level: "full", SeenUnix: 1700000000}, &adminv1.RouterCommand{Id: "rcm_0", Act: "subs.refresh", State: "given"})
+	if got := mustFail(t, s, "router_refresh_plan", args); !strings.Contains(got, "already on its way") {
+		t.Errorf("the same command is open: %s", got)
+	}
 
 	set(&adminv1.RouterStatus{Trusted: true, Online: true, Level: "consent", SeenUnix: 1700000000, State: &adminv1.RouterState{Model: "KN-1012", Cpu: proto.Int32(0), Vpn: "connected"}},
-		&adminv1.RouterCommand{Id: "rcm_0", Act: "subs.refresh", State: "failed", Code: "panel_unreachable", CreatedUnix: 1700000000})
+		&adminv1.RouterCommand{Id: "rcm_0", Act: "subs.refresh", State: "failed", Code: "panel_unreachable", CreatedUnix: 1700000000, ClosedUnix: 1700000100})
 	out := mustOK(t, r, "router_status", map[string]any{"device_id": "dev_1"})
 	for _, want := range []string{`"linked":true`, `"KN-1012"`, `"cpu_percent":0`, `"consent"`, `"panel_unreachable"`} {
 		if !strings.Contains(out, want) {

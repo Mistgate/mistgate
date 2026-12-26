@@ -215,6 +215,7 @@ func main() {
 | `NodeService.ListNodes`, `NodeService.GetNode` | 是 | 是 | 是 |
 | `NodeService.CheckPorts` | 否 | 是 | 是 |
 | `HealthService.ListAlerts`, `GetChecks`, `GetDoctor` | 是 | 是 | 是 |
+| `RouterService.GetRouter` | 是 | 是 | 是 |
 | `UserService.ListUsers`, `UserService.GetUser` | 是 | 是 | 是 |
 | `GroupService.ListGroups` | 是 | 是 | 是 |
 | `ProfileService.ListProfiles`, `ProfileService.GetProfile`（密钥已遮蔽） | 是 | 是 | 是 |
@@ -223,6 +224,7 @@ func main() {
 | `UpdateService.GetUpdates`、`GetOsUpdates` | 是 | 是 | 是 |
 | `UserService.CreateUser`, `UpdateUser`, `SetUsersEnabled`, `ExtendUsers`, `ResetUserTraffic`, `RevokeDevice` | 否 | 是 | 是 |
 | `HealthService.MuteAlert`, `DismissAlert`, `RunChecksNow`, `RunDoctor` | 否 | 是 | 是 |
+| `RouterService.SendRouterCommand` | 否 | 是 | 是 |
 | `AuthService.ListAudit` | 否 | 否 | 是 |
 | `HealthService.ApplyFix` | 否 | 否 | 仅可通过已批准的 MCP 计划执行 |
 | `UpdateService.StartRollout`, `PauseRollout`, `ResumeRollout`, `CancelRollout`, `RollbackNode` | 否 | 否 | 仅可通过已批准的 MCP 计划执行 |

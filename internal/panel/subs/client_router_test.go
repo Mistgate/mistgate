@@ -382,6 +382,8 @@ func TestRouterCommandFromTheAdmin(t *testing.T) {
 	}
 	refused("before hello", "router_not_linked")
 	e.bind()
+	refused("no poll yet", "router_not_linked")
+	say(func(m map[string]any) { m["level"] = "unset" })
 	refused("nothing chosen on the router", "router_level")
 	say(func(m map[string]any) { m["level"] = "subscription" })
 	refused("subscription only", "router_level")
