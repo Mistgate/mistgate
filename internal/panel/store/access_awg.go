@@ -184,7 +184,7 @@ func (a Access) awgAllocIdxRead(ctx context.Context, profileID, userID string, m
 
 // RotateAWGDevice replaces a live AWG credential while keeping its peer index (and tunnel address). A guarded batch
 // revokes the old credential and peer before inserting the new pair. It returns the device's user. ErrNotFound when
-// there is no such live AWG device.
+// there is no such live AWG device, *AccessLimitError while it is parked: the old key stays then.
 func (a Access) RotateAWGDevice(ctx context.Context, deviceID string, now time.Time, issue AWGIssue) (string, error) {
 	var resultUserID string
 	_, err := a.s.retryGuarded(ctx, func() ([]Stmt, error) {
@@ -204,6 +204,9 @@ func (a Access) RotateAWGDevice(ctx context.Context, deviceID string, now time.T
 			return nil, accMapErr(err)
 		}
 		resultUserID = userID
+		if err := a.ParkedDevice(ctx, deviceID, now); err != nil {
+			return nil, err
+		}
 
 		var epoch int64
 		if err := a.s.R.QueryRowContext(ctx, `SELECT critical_epoch FROM profile WHERE id = ?`, profileID).Scan(&epoch); err != nil {
@@ -224,7 +227,7 @@ func (a Access) RotateAWGDevice(ctx context.Context, deviceID string, now time.T
 			SELECT 1 FROM device d
 			JOIN device_credential c ON c.device_id = d.id AND c.revoked_at IS NULL AND c.profile_id IS NOT NULL AND c.path = ''
 			JOIN awg_peer ap ON ap.credential_id = c.id AND ap.released_at = 0
-			WHERE d.id = ? AND d.user_id = ? AND d.revoked_at IS NULL AND d.kind = 'key'
+			WHERE d.id = ? AND d.user_id = ? AND d.revoked_at IS NULL AND d.parked_at = 0 AND d.kind = 'key'
 			AND c.id = ? AND c.profile_id = ? AND ap.idx = ?
 			AND NOT EXISTS (
 				SELECT 1 FROM device_credential c2

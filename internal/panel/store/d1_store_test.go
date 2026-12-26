@@ -2105,6 +2105,30 @@ func TestD1LinkAWGKeyCountAndRevoke(t *testing.T) {
 	if err != nil || len(keys) != 1 || keys[0].ID != "dev_explicit_awg" {
 		t.Fatalf("explicit AmneziaVPN keys = %+v, %v; want the original key", keys, err)
 	}
+
+	// a parked key is not replaced, a released one is
+	rotate := func() error {
+		_, err := st.Access().RotateAWGDevice(ctx, "dev_explicit_awg", now, func(int) (AccessCred, string, error) {
+			return AccessCred{ID: "crd_rotated_awg", Protocol: "awg", SecretEnc: []byte("sealed"), DataJSON: `{}`}, "pub_rotated_awg", nil
+		})
+		return err
+	}
+	if _, err := st.W.ExecContext(ctx, `UPDATE device SET parked_at = 1 WHERE id = 'dev_explicit_awg'`); err != nil {
+		t.Fatal(err)
+	}
+	var limit *AccessLimitError
+	if err := rotate(); !errors.As(err, &limit) || limit.Limit != 5 {
+		t.Fatalf("rotation of a parked key = %v", err)
+	}
+	if keys, err := st.Access().AWGDevices(ctx, user.ID); err != nil || len(keys) != 1 || keys[0].CredID != "crd_explicit_awg" {
+		t.Fatalf("after the refusal: %+v, %v", keys, err)
+	}
+	if _, err := st.W.ExecContext(ctx, `UPDATE device SET parked_at = 0 WHERE id = 'dev_explicit_awg'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := rotate(); err != nil {
+		t.Fatalf("rotation of a released key = %v", err)
+	}
 }
 
 // Sync and leave of the client API on D1: the credentials an enrolled device is missing are issued in one write batch after the

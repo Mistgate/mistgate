@@ -312,7 +312,7 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 		if eventErr := s.st.RecordDeviceLimitReached(ctx, u.ID, limit.Used, limit.Limit, limit.Mode, true, limit.WasIdle, now); eventErr != nil {
 			s.log.Warn("access: device limit event", "code", "device_limit_event_write_failed", "user", u.ID, "err", eventErr)
 		}
-		return store.AccessAWGDevice{}, nil, failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, u.ID, by == "user:"+userID))
+		return store.AccessAWGDevice{}, nil, s.deviceLimit(ctx, u.ID, limit, by == "user:"+userID)
 	case errors.Is(err, store.ErrAccessSubnetFull):
 		return store.AccessAWGDevice{}, nil, failed("subnet_full")
 	case errors.Is(err, store.ErrNotFound):
@@ -333,6 +333,34 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 	// Created at the profile's current epoch: the configs below are the current ones.
 	cfgs, err := s.renderDeviceConfigs(ctx, &deviceScope{user: u, groups: gs, dev: dev, profile: p, proto: proto, merged: merged, ins: ins}, false, true)
 	return dev, cfgs, err
+}
+
+func (s *Service) deviceLimit(ctx context.Context, userID string, limit *store.AccessLimitError, own bool) error {
+	return failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, userID, own))
+}
+
+// notParked refuses the keys of a device that is parked (store.ParkIdleDevices) as those of a new one: the nodes do not take
+// them, and the person would not know why. A place that became free since the last pass is taken here.
+func (s *Service) notParked(ctx context.Context, sc *deviceScope, own bool) error {
+	a, now := s.st.Access(), s.now()
+	err := a.ParkedDevice(ctx, sc.dev.ID, now)
+	if err == nil {
+		return nil
+	}
+	if n, perr := a.ParkIdleDevices(ctx, now); perr != nil {
+		return s.internal("park idle devices", perr)
+	} else if n > 0 {
+		s.notify.StateChanged()
+		err = a.ParkedDevice(ctx, sc.dev.ID, now)
+	}
+	var limit *store.AccessLimitError
+	switch {
+	case errors.As(err, &limit):
+		return s.deviceLimit(ctx, sc.user.ID, limit, own)
+	case err != nil:
+		return s.internal("parked device", err)
+	}
+	return nil
 }
 
 // limitDevices says which devices fill a limit, for the message of the device_limit error: ": iPhone 15, Pixel 9, shared"
@@ -357,8 +385,8 @@ func (s *Service) limitDevices(ctx context.Context, userID string, own bool) str
 	const shown = 6
 	names := make([]string, 0, shown+1)
 	for _, d := range devs {
-		if d.IsTelegramKey() || hidden[d.ID] {
-			continue // a Telegram key fills no place
+		if d.IsTelegramKey() || d.Idle || hidden[d.ID] {
+			continue // a Telegram key and an idle device fill no place
 		}
 		if len(names) == shown {
 			names = append(names, "…")
@@ -392,6 +420,9 @@ func (s *Service) DeviceConfigs(ctx context.Context, by, owner, deviceID string)
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
+	if err := s.notParked(ctx, sc, owner != ""); err != nil {
+		return store.AccessAWGDevice{}, nil, err
+	}
 	cfgs, err := s.renderDeviceConfigs(ctx, sc, true, owner != "" || wireGuardProfile(sc.profile))
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
@@ -408,9 +439,15 @@ func (s *Service) RotateDevice(ctx context.Context, by, owner, deviceID string) 
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
+	if err := s.notParked(ctx, sc, owner != ""); err != nil {
+		return store.AccessAWGDevice{}, nil, err
+	}
 	a := s.st.Access()
 	_, err = a.RotateAWGDevice(ctx, deviceID, s.now(), s.awgIssuer(sc.proto, sc.user.ID, deviceID, sc.profile.ID, sc.merged))
+	var limit *store.AccessLimitError
 	switch {
+	case errors.As(err, &limit): // parked since the look above
+		return store.AccessAWGDevice{}, nil, s.deviceLimit(ctx, sc.user.ID, limit, owner != "")
 	case errors.Is(err, store.ErrNotFound):
 		return store.AccessAWGDevice{}, nil, notFound("device")
 	case err != nil:

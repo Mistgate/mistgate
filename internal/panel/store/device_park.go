@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"time"
 )
@@ -46,6 +48,19 @@ func (a Access) ParkIdleDevices(ctx context.Context, now time.Time) (int, error)
 		return 0, err
 	}
 	return int(res[0].RowsAffected + res[1].RowsAffected), nil
+}
+
+// ParkedDevice is an *AccessLimitError while the device is parked: its keys work nowhere, so none may be handed out or replaced.
+func (a Access) ParkedDevice(ctx context.Context, deviceID string, now time.Time) error {
+	var limit AccessLimitError
+	err := a.s.R.QueryRowContext(ctx, `SELECT (`+accLimitDevices("u.id", "?2")+`), u.device_limit FROM device d JOIN user u ON u.id = d.user_id
+		WHERE d.id = ?1 AND d.parked_at <> 0`, deviceID, unix(now)).Scan(&limit.Used, &limit.Limit)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return &limit
 }
 
 // unheardServerSQL lists the servers that should give a key of the device d of the person u and whose silence proves nothing
