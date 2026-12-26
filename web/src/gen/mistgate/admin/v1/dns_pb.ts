@@ -1136,8 +1136,9 @@ export type AdblockList = Message<"mistgate.admin.v1.AdblockList"> & {
   state: AdblockListState;
 
   /**
-   * Set with FAILED: "unreachable", "http_status", "too_large", "unreadable", "too_few_names" (an empty answer too),
-   * "canary" (it blocks a name that no list may block), "shrunk" (it lost more than half of the stored copy's names),
+   * Set with FAILED: "unreachable", "http_status", "too_large" (or more than twice the stored copy's names), "unreadable",
+   * "too_few_names" (an empty answer too), "canary" (it blocks a name that no list may block),
+   * "shrunk" (it lost more than half of the stored copy's names),
    * "build_failed", "store_failed".
    *
    * @generated from field: string error_code = 6;

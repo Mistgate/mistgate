@@ -462,7 +462,7 @@ func (s *Service) store(i int, data []byte, now time.Time) error {
 }
 
 // download gets a source from its address and, failing that, from the fallback. A copy that does not parse, or that shrank
-// too much against the stored one (KeepOld), is a failure like any other; refused says that a copy came and did not pass.
+// or grew too much against the stored one (KeepOld), is a failure like any other; refused says that a copy came and did not pass.
 func (s *Service) download(ctx context.Context, i int, now time.Time) (d download, refused bool, err error) {
 	// KeepOld compares with the stored copy. After a restart its count is not known: the copy is read for it and let go.
 	var age time.Duration
@@ -483,7 +483,11 @@ func (s *Service) download(ctx context.Context, i int, now time.Time) (d downloa
 				if !KeepOld(s.src[i].blocking, l.Blocking, age) {
 					return download{data, l}, false, nil
 				}
-				err = failure{"shrunk", fmt.Errorf("adblock: %d blocked names, the stored copy has %d", l.Blocking, s.src[i].blocking)}
+				code := "shrunk"
+				if l.Blocking > s.src[i].blocking {
+					code = "too_large"
+				}
+				err = failure{code, fmt.Errorf("adblock: %d blocked names, the stored copy has %d", l.Blocking, s.src[i].blocking)}
 			}
 			refused = true
 		}
