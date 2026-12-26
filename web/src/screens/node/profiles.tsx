@@ -268,7 +268,7 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
             ) : null;
           return (
             <Fresh key={i.id} kind="inbound" id={i.id} className="flex min-w-0 flex-col rounded-card border border-line bg-surface transition-colors duration-200 ease-out hover:border-[color-mix(in_srgb,var(--text)_18%,transparent)]">
-              <div className="grid grid-cols-[28px_minmax(160px,220px)_minmax(120px,170px)_minmax(0,1fr)_minmax(112px,auto)_auto] items-center gap-4 py-4 ps-6 pe-4 max-[1200px]:grid-cols-[28px_minmax(0,1fr)_auto_auto] max-[1200px]:gap-y-3 max-[720px]:gap-3 max-[720px]:px-4 max-[720px]:py-3.5">
+              <div className="grid grid-cols-[28px_minmax(160px,220px)_minmax(120px,170px)_minmax(0,1fr)_minmax(112px,auto)_auto] items-center gap-4 py-4 ps-6 pe-4 max-[1360px]:grid-cols-[28px_minmax(0,1fr)_auto_auto] max-[1360px]:gap-y-3 max-[720px]:gap-3 max-[720px]:px-4 max-[720px]:py-3.5">
                 <ProtocolTag protocol={shownAs(i)} compact className="w-7 justify-center px-0" />
                 <div className="flex min-w-0 flex-col">
                   <span className="flex min-w-0 items-center gap-2">
@@ -283,7 +283,7 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
                   <StatusDot kind={s.kind} />
                   {t(s.word)}
                 </span>
-                <span role="img" aria-label={t("ov.tick.aria")} className={cx("nd-tk max-[1200px]:order-5 max-[1200px]:col-[1/4]", dead && "opacity-40")}>
+                <span role="img" aria-label={t("ov.tick.aria")} className={cx("nd-tk max-[1360px]:order-5 max-[1360px]:col-[1/4]", dead && "opacity-40")}>
                   {ticks.map((k, n) => (
                     <i
                       key={n}
@@ -293,8 +293,8 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
                     />
                   ))}
                 </span>
-                <span className={cx("text-end font-mono text-[13px] font-medium whitespace-nowrap tabular-nums max-[1200px]:order-6", look?.kind === "warn" && "text-warn-text", look?.kind === "bad" && "text-danger-text")}>{look && cell && look.label ? <Scramble value={look.label} once /> : ""}</span>
-                <div className="flex items-center gap-1.5 max-[1200px]:order-7 max-[1200px]:col-[1/-1] max-[720px]:[&>*]:flex-1">
+                <span className={cx("text-end font-mono text-[13px] font-medium whitespace-nowrap tabular-nums max-[1360px]:order-6", look?.kind === "warn" && "text-warn-text", look?.kind === "bad" && "text-danger-text")}>{look && cell && look.label ? <Scramble value={look.label} once /> : ""}</span>
+                <div className="flex items-center gap-1.5 max-[1360px]:order-7 max-[1360px]:col-[1/-1] max-[720px]:[&>*]:flex-1">
                   {fix}
                   {owner && (
                     <Button variant="secondary" size="md" onClick={() => setEditing({ inbound: i })}>
