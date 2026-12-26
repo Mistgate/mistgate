@@ -24,7 +24,7 @@ func TestM3ServiceRolePolicy(t *testing.T) {
 		{"GetDeviceConfigs", adminv1connect.DeviceServiceGetDeviceConfigsProcedure, write},
 		{"RotateDeviceKeys", adminv1connect.DeviceServiceRotateDeviceKeysProcedure, write},
 		{"RenameDevice", adminv1connect.DeviceServiceRenameDeviceProcedure, write},
-		{"GetRouter", adminv1connect.DeviceServiceGetRouterProcedure, read},
+		{"GetRouter", adminv1connect.RouterServiceGetRouterProcedure, read},
 		{"ListMimicryPresets", adminv1connect.AwgServiceListMimicryPresetsProcedure, read},
 		{"GenerateObfuscation", adminv1connect.AwgServiceGenerateObfuscationProcedure, read},
 		{"GetWarp", adminv1connect.WarpServiceGetWarpProcedure, owner},

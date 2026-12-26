@@ -13,7 +13,7 @@ import { RouterCards } from "./router-card";
 import { RouterScreen } from "./router-page";
 
 const api = vi.hoisted(() => ({ getUser: vi.fn(), getRouter: vi.fn() }));
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), users: { getUser: api.getUser }, devices: { getRouter: api.getRouter } }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), users: { getUser: api.getUser }, routers: { getRouter: api.getRouter } }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, params, search, className }: { children?: ReactNode; to: string; params?: object; search?: object; className?: string }) => (
     <a href={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)} className={className}>

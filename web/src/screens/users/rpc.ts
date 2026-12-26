@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { queryOptions } from "@tanstack/react-query";
 import { FieldErrorSchema, type FieldError } from "@/gen/mistgate/admin/v1/profile_pb";
-import { devices, groups, profiles, users } from "@/lib/api";
+import { groups, profiles, routers, users } from "@/lib/api";
 import { plain } from "@/lib/plain";
 import { pollMs } from "@/lib/queries";
 import { detailN } from "./model";
@@ -26,7 +26,7 @@ export const userDetailQuery = (id: string) =>
 export const routerQuery = (deviceId: string) =>
   queryOptions({
     queryKey: ["users", "router", deviceId],
-    queryFn: async ({ signal }) => plain(await devices.getRouter({ deviceId }, { signal })).router ?? null,
+    queryFn: async ({ signal }) => plain(await routers.getRouter({ deviceId }, { signal })).router ?? null,
     refetchInterval: 30_000,
   });
 

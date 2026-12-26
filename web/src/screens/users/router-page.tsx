@@ -7,7 +7,7 @@ import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/notice";
 import { Pending, QueryError } from "@/components/ui/query-error";
 import { Tip } from "@/components/ui/tooltip";
-import type { RouterStatus } from "@/gen/mistgate/admin/v1/device_pb";
+import type { RouterStatus } from "@/gen/mistgate/admin/v1/router_pb";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
 import { minutesText, nearDay, useFmt } from "@/lib/format";

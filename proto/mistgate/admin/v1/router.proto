@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package mistgate.admin.v1;
+
+// Routers with Mistgate (the device is a router and runs it). The router asks the panel itself, over a signed channel of the client
+// API; the panel keeps what it said last. Nothing here carries a key, a link or a config, which is why tokens may use it while
+// DeviceService is closed to them.
+service RouterService {
+  // What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
+  // report more often. Reading only, no key and no secret.
+  rpc GetRouter(GetRouterRequest) returns (GetRouterResponse);
+}
+
+message GetRouterRequest {
+  string device_id = 1;
+}
+
+message GetRouterResponse {
+  // Absent: this device has never talked to the panel this way (an app, an older client, or a router that got a new key).
+  RouterStatus router = 1;
+}
+
+message RouterStatus {
+  // The last time it asked the panel for a command; 0 = it only gave its key.
+  int64 seen_unix = 1 [jstype = JS_NUMBER];
+  // It asked within the last 15 minutes, which is longer than any pace it is given.
+  bool online = 2;
+  // false: the router still trusts another key of the panel (a move or a restore) and takes no commands until its owner accepts
+  // the new one at home.
+  bool trusted = 3;
+  // What the router's owner lets the panel do: "full", "consent" (it asks at home), "subscription", "unset" (nothing chosen yet, as
+  // "subscription"). Only the router can change it.
+  string level = 4;
+  // The router's own switch for remote sign-in.
+  bool remote_login = 5;
+  // When state came; 0 = none yet.
+  int64 state_unix = 6 [jstype = JS_NUMBER];
+  RouterState state = 7;
+}
+
+// The state as the router tells it: text of another machine, never to be shown as the panel's words. A field that is empty or absent
+// was not told; at the levels "subscription" and "unset" most are not.
+message RouterState {
+  string model = 1;
+  // "KeeneticOS 5.1.8".
+  string os = 2;
+  // The version of Mistgate on it.
+  string app = 3;
+  // The commands this version knows.
+  repeated string acts = 4;
+  // When it was started; 0 = not told.
+  int64 started_unix = 5 [jstype = JS_NUMBER];
+  // Percent.
+  optional int32 cpu = 6;
+  int32 mem_mb = 7;
+  int32 mem_free_mb = 8;
+  // "off", "connecting", "connected", "error", "blocked", "other_subscription" (it works by a subscription of another panel).
+  string vpn = 9;
+  // The node it is connected through; empty when it is not, or the node is not here any more.
+  string node_id = 10;
+  string protocol = 11;
+  // Without the VPN the home has no internet.
+  optional bool kill_switch = 12;
+  // How its last request came: "vpn" or "direct".
+  string via = 13;
+  // When it last took its subscription; 0 = not told.
+  int64 refreshed_unix = 14 [jstype = JS_NUMBER];
+  RouterCheck check = 15;
+}
+
+// The router's last check of its connection.
+message RouterCheck {
+  bool ok = 1;
+  // A code when it failed.
+  string code = 2;
+  int64 at_unix = 3 [jstype = JS_NUMBER];
+}

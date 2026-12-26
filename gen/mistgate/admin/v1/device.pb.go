@@ -451,425 +451,6 @@ func (x *RenameDeviceResponse) GetDevice() *Device {
 	return nil
 }
 
-type GetRouterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetRouterRequest) Reset() {
-	*x = GetRouterRequest{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetRouterRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetRouterRequest) ProtoMessage() {}
-
-func (x *GetRouterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetRouterRequest.ProtoReflect.Descriptor instead.
-func (*GetRouterRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *GetRouterRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
-type GetRouterResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Absent: this device has never talked to the panel this way (an app, an older client, or a router that got a new key).
-	Router        *RouterStatus `protobuf:"bytes,1,opt,name=router,proto3" json:"router,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetRouterResponse) Reset() {
-	*x = GetRouterResponse{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetRouterResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetRouterResponse) ProtoMessage() {}
-
-func (x *GetRouterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetRouterResponse.ProtoReflect.Descriptor instead.
-func (*GetRouterResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *GetRouterResponse) GetRouter() *RouterStatus {
-	if x != nil {
-		return x.Router
-	}
-	return nil
-}
-
-type RouterStatus struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The last time it asked the panel for a command; 0 = it only gave its key.
-	SeenUnix int64 `protobuf:"varint,1,opt,name=seen_unix,json=seenUnix,proto3" json:"seen_unix,omitempty"`
-	// It asked within the last 15 minutes, which is longer than any pace it is given.
-	Online bool `protobuf:"varint,2,opt,name=online,proto3" json:"online,omitempty"`
-	// false: the router still trusts another key of the panel (a move or a restore) and takes no commands until its owner accepts
-	// the new one at home.
-	Trusted bool `protobuf:"varint,3,opt,name=trusted,proto3" json:"trusted,omitempty"`
-	// What the router's owner lets the panel do: "full", "consent" (it asks at home), "subscription", "unset" (nothing chosen yet, as
-	// "subscription"). Only the router can change it.
-	Level string `protobuf:"bytes,4,opt,name=level,proto3" json:"level,omitempty"`
-	// The router's own switch for remote sign-in.
-	RemoteLogin bool `protobuf:"varint,5,opt,name=remote_login,json=remoteLogin,proto3" json:"remote_login,omitempty"`
-	// When state came; 0 = none yet.
-	StateUnix     int64        `protobuf:"varint,6,opt,name=state_unix,json=stateUnix,proto3" json:"state_unix,omitempty"`
-	State         *RouterState `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RouterStatus) Reset() {
-	*x = RouterStatus{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RouterStatus) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RouterStatus) ProtoMessage() {}
-
-func (x *RouterStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RouterStatus.ProtoReflect.Descriptor instead.
-func (*RouterStatus) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *RouterStatus) GetSeenUnix() int64 {
-	if x != nil {
-		return x.SeenUnix
-	}
-	return 0
-}
-
-func (x *RouterStatus) GetOnline() bool {
-	if x != nil {
-		return x.Online
-	}
-	return false
-}
-
-func (x *RouterStatus) GetTrusted() bool {
-	if x != nil {
-		return x.Trusted
-	}
-	return false
-}
-
-func (x *RouterStatus) GetLevel() string {
-	if x != nil {
-		return x.Level
-	}
-	return ""
-}
-
-func (x *RouterStatus) GetRemoteLogin() bool {
-	if x != nil {
-		return x.RemoteLogin
-	}
-	return false
-}
-
-func (x *RouterStatus) GetStateUnix() int64 {
-	if x != nil {
-		return x.StateUnix
-	}
-	return 0
-}
-
-func (x *RouterStatus) GetState() *RouterState {
-	if x != nil {
-		return x.State
-	}
-	return nil
-}
-
-// The state as the router tells it: text of another machine, never to be shown as the panel's words. A field that is empty or absent
-// was not told; at the levels "subscription" and "unset" most are not.
-type RouterState struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Model string                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
-	// "KeeneticOS 5.1.8".
-	Os string `protobuf:"bytes,2,opt,name=os,proto3" json:"os,omitempty"`
-	// The version of Mistgate on it.
-	App string `protobuf:"bytes,3,opt,name=app,proto3" json:"app,omitempty"`
-	// The commands this version knows.
-	Acts []string `protobuf:"bytes,4,rep,name=acts,proto3" json:"acts,omitempty"`
-	// When it was started; 0 = not told.
-	StartedUnix int64 `protobuf:"varint,5,opt,name=started_unix,json=startedUnix,proto3" json:"started_unix,omitempty"`
-	// Percent.
-	Cpu       *int32 `protobuf:"varint,6,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
-	MemMb     int32  `protobuf:"varint,7,opt,name=mem_mb,json=memMb,proto3" json:"mem_mb,omitempty"`
-	MemFreeMb int32  `protobuf:"varint,8,opt,name=mem_free_mb,json=memFreeMb,proto3" json:"mem_free_mb,omitempty"`
-	// "off", "connecting", "connected", "error", "blocked", "other_subscription" (it works by a subscription of another panel).
-	Vpn string `protobuf:"bytes,9,opt,name=vpn,proto3" json:"vpn,omitempty"`
-	// The node it is connected through; empty when it is not, or the node is not here any more.
-	NodeId   string `protobuf:"bytes,10,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Protocol string `protobuf:"bytes,11,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	// Without the VPN the home has no internet.
-	KillSwitch *bool `protobuf:"varint,12,opt,name=kill_switch,json=killSwitch,proto3,oneof" json:"kill_switch,omitempty"`
-	// How its last request came: "vpn" or "direct".
-	Via string `protobuf:"bytes,13,opt,name=via,proto3" json:"via,omitempty"`
-	// When it last took its subscription; 0 = not told.
-	RefreshedUnix int64        `protobuf:"varint,14,opt,name=refreshed_unix,json=refreshedUnix,proto3" json:"refreshed_unix,omitempty"`
-	Check         *RouterCheck `protobuf:"bytes,15,opt,name=check,proto3" json:"check,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RouterState) Reset() {
-	*x = RouterState{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RouterState) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RouterState) ProtoMessage() {}
-
-func (x *RouterState) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RouterState.ProtoReflect.Descriptor instead.
-func (*RouterState) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *RouterState) GetModel() string {
-	if x != nil {
-		return x.Model
-	}
-	return ""
-}
-
-func (x *RouterState) GetOs() string {
-	if x != nil {
-		return x.Os
-	}
-	return ""
-}
-
-func (x *RouterState) GetApp() string {
-	if x != nil {
-		return x.App
-	}
-	return ""
-}
-
-func (x *RouterState) GetActs() []string {
-	if x != nil {
-		return x.Acts
-	}
-	return nil
-}
-
-func (x *RouterState) GetStartedUnix() int64 {
-	if x != nil {
-		return x.StartedUnix
-	}
-	return 0
-}
-
-func (x *RouterState) GetCpu() int32 {
-	if x != nil && x.Cpu != nil {
-		return *x.Cpu
-	}
-	return 0
-}
-
-func (x *RouterState) GetMemMb() int32 {
-	if x != nil {
-		return x.MemMb
-	}
-	return 0
-}
-
-func (x *RouterState) GetMemFreeMb() int32 {
-	if x != nil {
-		return x.MemFreeMb
-	}
-	return 0
-}
-
-func (x *RouterState) GetVpn() string {
-	if x != nil {
-		return x.Vpn
-	}
-	return ""
-}
-
-func (x *RouterState) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *RouterState) GetProtocol() string {
-	if x != nil {
-		return x.Protocol
-	}
-	return ""
-}
-
-func (x *RouterState) GetKillSwitch() bool {
-	if x != nil && x.KillSwitch != nil {
-		return *x.KillSwitch
-	}
-	return false
-}
-
-func (x *RouterState) GetVia() string {
-	if x != nil {
-		return x.Via
-	}
-	return ""
-}
-
-func (x *RouterState) GetRefreshedUnix() int64 {
-	if x != nil {
-		return x.RefreshedUnix
-	}
-	return 0
-}
-
-func (x *RouterState) GetCheck() *RouterCheck {
-	if x != nil {
-		return x.Check
-	}
-	return nil
-}
-
-// The router's last check of its connection.
-type RouterCheck struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Ok    bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
-	// A code when it failed.
-	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	AtUnix        int64  `protobuf:"varint,3,opt,name=at_unix,json=atUnix,proto3" json:"at_unix,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RouterCheck) Reset() {
-	*x = RouterCheck{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RouterCheck) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RouterCheck) ProtoMessage() {}
-
-func (x *RouterCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RouterCheck.ProtoReflect.Descriptor instead.
-func (*RouterCheck) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *RouterCheck) GetOk() bool {
-	if x != nil {
-		return x.Ok
-	}
-	return false
-}
-
-func (x *RouterCheck) GetCode() string {
-	if x != nil {
-		return x.Code
-	}
-	return ""
-}
-
-func (x *RouterCheck) GetAtUnix() int64 {
-	if x != nil {
-		return x.AtUnix
-	}
-	return 0
-}
-
 // One config of a device on one node. The QR code is rendered by the SPA from `conf`.
 type DeviceConfig struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -904,7 +485,7 @@ type DeviceConfig struct {
 
 func (x *DeviceConfig) Reset() {
 	*x = DeviceConfig{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_device_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +497,7 @@ func (x *DeviceConfig) String() string {
 func (*DeviceConfig) ProtoMessage() {}
 
 func (x *DeviceConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_device_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +510,7 @@ func (x *DeviceConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceConfig.ProtoReflect.Descriptor instead.
 func (*DeviceConfig) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeviceConfig) GetInboundId() string {
@@ -1049,7 +630,7 @@ type ClientRequirement struct {
 
 func (x *ClientRequirement) Reset() {
 	*x = ClientRequirement{}
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_device_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1061,7 +642,7 @@ func (x *ClientRequirement) String() string {
 func (*ClientRequirement) ProtoMessage() {}
 
 func (x *ClientRequirement) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_device_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_device_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1074,7 +655,7 @@ func (x *ClientRequirement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientRequirement.ProtoReflect.Descriptor instead.
 func (*ClientRequirement) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_device_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ClientRequirement) GetApp() string {
@@ -1121,44 +702,7 @@ const file_mistgate_admin_v1_device_proto_rawDesc = "" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\"I\n" +
 	"\x14RenameDeviceResponse\x121\n" +
-	"\x06device\x18\x01 \x01(\v2\x19.mistgate.admin.v1.DeviceR\x06device\"/\n" +
-	"\x10GetRouterRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"L\n" +
-	"\x11GetRouterResponse\x127\n" +
-	"\x06router\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.RouterStatusR\x06router\"\xf3\x01\n" +
-	"\fRouterStatus\x12\x1f\n" +
-	"\tseen_unix\x18\x01 \x01(\x03B\x020\x02R\bseenUnix\x12\x16\n" +
-	"\x06online\x18\x02 \x01(\bR\x06online\x12\x18\n" +
-	"\atrusted\x18\x03 \x01(\bR\atrusted\x12\x14\n" +
-	"\x05level\x18\x04 \x01(\tR\x05level\x12!\n" +
-	"\fremote_login\x18\x05 \x01(\bR\vremoteLogin\x12!\n" +
-	"\n" +
-	"state_unix\x18\x06 \x01(\x03B\x020\x02R\tstateUnix\x124\n" +
-	"\x05state\x18\a \x01(\v2\x1e.mistgate.admin.v1.RouterStateR\x05state\"\xc6\x03\n" +
-	"\vRouterState\x12\x14\n" +
-	"\x05model\x18\x01 \x01(\tR\x05model\x12\x0e\n" +
-	"\x02os\x18\x02 \x01(\tR\x02os\x12\x10\n" +
-	"\x03app\x18\x03 \x01(\tR\x03app\x12\x12\n" +
-	"\x04acts\x18\x04 \x03(\tR\x04acts\x12%\n" +
-	"\fstarted_unix\x18\x05 \x01(\x03B\x020\x02R\vstartedUnix\x12\x15\n" +
-	"\x03cpu\x18\x06 \x01(\x05H\x00R\x03cpu\x88\x01\x01\x12\x15\n" +
-	"\x06mem_mb\x18\a \x01(\x05R\x05memMb\x12\x1e\n" +
-	"\vmem_free_mb\x18\b \x01(\x05R\tmemFreeMb\x12\x10\n" +
-	"\x03vpn\x18\t \x01(\tR\x03vpn\x12\x17\n" +
-	"\anode_id\x18\n" +
-	" \x01(\tR\x06nodeId\x12\x1a\n" +
-	"\bprotocol\x18\v \x01(\tR\bprotocol\x12$\n" +
-	"\vkill_switch\x18\f \x01(\bH\x01R\n" +
-	"killSwitch\x88\x01\x01\x12\x10\n" +
-	"\x03via\x18\r \x01(\tR\x03via\x12)\n" +
-	"\x0erefreshed_unix\x18\x0e \x01(\x03B\x020\x02R\rrefreshedUnix\x124\n" +
-	"\x05check\x18\x0f \x01(\v2\x1e.mistgate.admin.v1.RouterCheckR\x05checkB\x06\n" +
-	"\x04_cpuB\x0e\n" +
-	"\f_kill_switch\"N\n" +
-	"\vRouterCheck\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\x12\x1b\n" +
-	"\aat_unix\x18\x03 \x01(\x03B\x020\x02R\x06atUnix\"\xea\x03\n" +
+	"\x06device\x18\x01 \x01(\v2\x19.mistgate.admin.v1.DeviceR\x06device\"\xea\x03\n" +
 	"\fDeviceConfig\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x17\n" +
@@ -1183,13 +727,12 @@ const file_mistgate_admin_v1_device_proto_rawDesc = "" +
 	"\x11ClientRequirement\x12\x10\n" +
 	"\x03app\x18\x01 \x01(\tR\x03app\x12\x1f\n" +
 	"\vmin_version\x18\x02 \x01(\tR\n" +
-	"minVersion2\x8c\x04\n" +
+	"minVersion2\xb4\x03\n" +
 	"\rDeviceService\x12h\n" +
 	"\x0fCreateAwgDevice\x12).mistgate.admin.v1.CreateAwgDeviceRequest\x1a*.mistgate.admin.v1.CreateAwgDeviceResponse\x12k\n" +
 	"\x10GetDeviceConfigs\x12*.mistgate.admin.v1.GetDeviceConfigsRequest\x1a+.mistgate.admin.v1.GetDeviceConfigsResponse\x12k\n" +
 	"\x10RotateDeviceKeys\x12*.mistgate.admin.v1.RotateDeviceKeysRequest\x1a+.mistgate.admin.v1.RotateDeviceKeysResponse\x12_\n" +
-	"\fRenameDevice\x12&.mistgate.admin.v1.RenameDeviceRequest\x1a'.mistgate.admin.v1.RenameDeviceResponse\x12V\n" +
-	"\tGetRouter\x12#.mistgate.admin.v1.GetRouterRequest\x1a$.mistgate.admin.v1.GetRouterResponseB\xc6\x01\n" +
+	"\fRenameDevice\x12&.mistgate.admin.v1.RenameDeviceRequest\x1a'.mistgate.admin.v1.RenameDeviceResponseB\xc6\x01\n" +
 	"\x15com.mistgate.admin.v1B\vDeviceProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -1204,7 +747,7 @@ func file_mistgate_admin_v1_device_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_device_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_mistgate_admin_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_mistgate_admin_v1_device_proto_goTypes = []any{
 	(*CreateAwgDeviceRequest)(nil),   // 0: mistgate.admin.v1.CreateAwgDeviceRequest
 	(*CreateAwgDeviceResponse)(nil),  // 1: mistgate.admin.v1.CreateAwgDeviceResponse
@@ -1214,44 +757,34 @@ var file_mistgate_admin_v1_device_proto_goTypes = []any{
 	(*RotateDeviceKeysResponse)(nil), // 5: mistgate.admin.v1.RotateDeviceKeysResponse
 	(*RenameDeviceRequest)(nil),      // 6: mistgate.admin.v1.RenameDeviceRequest
 	(*RenameDeviceResponse)(nil),     // 7: mistgate.admin.v1.RenameDeviceResponse
-	(*GetRouterRequest)(nil),         // 8: mistgate.admin.v1.GetRouterRequest
-	(*GetRouterResponse)(nil),        // 9: mistgate.admin.v1.GetRouterResponse
-	(*RouterStatus)(nil),             // 10: mistgate.admin.v1.RouterStatus
-	(*RouterState)(nil),              // 11: mistgate.admin.v1.RouterState
-	(*RouterCheck)(nil),              // 12: mistgate.admin.v1.RouterCheck
-	(*DeviceConfig)(nil),             // 13: mistgate.admin.v1.DeviceConfig
-	(*ClientRequirement)(nil),        // 14: mistgate.admin.v1.ClientRequirement
-	(*Device)(nil),                   // 15: mistgate.admin.v1.Device
-	(*User)(nil),                     // 16: mistgate.admin.v1.User
+	(*DeviceConfig)(nil),             // 8: mistgate.admin.v1.DeviceConfig
+	(*ClientRequirement)(nil),        // 9: mistgate.admin.v1.ClientRequirement
+	(*Device)(nil),                   // 10: mistgate.admin.v1.Device
+	(*User)(nil),                     // 11: mistgate.admin.v1.User
 }
 var file_mistgate_admin_v1_device_proto_depIdxs = []int32{
-	15, // 0: mistgate.admin.v1.CreateAwgDeviceResponse.device:type_name -> mistgate.admin.v1.Device
-	13, // 1: mistgate.admin.v1.CreateAwgDeviceResponse.configs:type_name -> mistgate.admin.v1.DeviceConfig
-	16, // 2: mistgate.admin.v1.CreateAwgDeviceResponse.user:type_name -> mistgate.admin.v1.User
-	15, // 3: mistgate.admin.v1.GetDeviceConfigsResponse.device:type_name -> mistgate.admin.v1.Device
-	13, // 4: mistgate.admin.v1.GetDeviceConfigsResponse.configs:type_name -> mistgate.admin.v1.DeviceConfig
-	15, // 5: mistgate.admin.v1.RotateDeviceKeysResponse.device:type_name -> mistgate.admin.v1.Device
-	13, // 6: mistgate.admin.v1.RotateDeviceKeysResponse.configs:type_name -> mistgate.admin.v1.DeviceConfig
-	15, // 7: mistgate.admin.v1.RenameDeviceResponse.device:type_name -> mistgate.admin.v1.Device
-	10, // 8: mistgate.admin.v1.GetRouterResponse.router:type_name -> mistgate.admin.v1.RouterStatus
-	11, // 9: mistgate.admin.v1.RouterStatus.state:type_name -> mistgate.admin.v1.RouterState
-	12, // 10: mistgate.admin.v1.RouterState.check:type_name -> mistgate.admin.v1.RouterCheck
-	14, // 11: mistgate.admin.v1.DeviceConfig.min_clients:type_name -> mistgate.admin.v1.ClientRequirement
-	0,  // 12: mistgate.admin.v1.DeviceService.CreateAwgDevice:input_type -> mistgate.admin.v1.CreateAwgDeviceRequest
-	2,  // 13: mistgate.admin.v1.DeviceService.GetDeviceConfigs:input_type -> mistgate.admin.v1.GetDeviceConfigsRequest
-	4,  // 14: mistgate.admin.v1.DeviceService.RotateDeviceKeys:input_type -> mistgate.admin.v1.RotateDeviceKeysRequest
-	6,  // 15: mistgate.admin.v1.DeviceService.RenameDevice:input_type -> mistgate.admin.v1.RenameDeviceRequest
-	8,  // 16: mistgate.admin.v1.DeviceService.GetRouter:input_type -> mistgate.admin.v1.GetRouterRequest
-	1,  // 17: mistgate.admin.v1.DeviceService.CreateAwgDevice:output_type -> mistgate.admin.v1.CreateAwgDeviceResponse
-	3,  // 18: mistgate.admin.v1.DeviceService.GetDeviceConfigs:output_type -> mistgate.admin.v1.GetDeviceConfigsResponse
-	5,  // 19: mistgate.admin.v1.DeviceService.RotateDeviceKeys:output_type -> mistgate.admin.v1.RotateDeviceKeysResponse
-	7,  // 20: mistgate.admin.v1.DeviceService.RenameDevice:output_type -> mistgate.admin.v1.RenameDeviceResponse
-	9,  // 21: mistgate.admin.v1.DeviceService.GetRouter:output_type -> mistgate.admin.v1.GetRouterResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	10, // 0: mistgate.admin.v1.CreateAwgDeviceResponse.device:type_name -> mistgate.admin.v1.Device
+	8,  // 1: mistgate.admin.v1.CreateAwgDeviceResponse.configs:type_name -> mistgate.admin.v1.DeviceConfig
+	11, // 2: mistgate.admin.v1.CreateAwgDeviceResponse.user:type_name -> mistgate.admin.v1.User
+	10, // 3: mistgate.admin.v1.GetDeviceConfigsResponse.device:type_name -> mistgate.admin.v1.Device
+	8,  // 4: mistgate.admin.v1.GetDeviceConfigsResponse.configs:type_name -> mistgate.admin.v1.DeviceConfig
+	10, // 5: mistgate.admin.v1.RotateDeviceKeysResponse.device:type_name -> mistgate.admin.v1.Device
+	8,  // 6: mistgate.admin.v1.RotateDeviceKeysResponse.configs:type_name -> mistgate.admin.v1.DeviceConfig
+	10, // 7: mistgate.admin.v1.RenameDeviceResponse.device:type_name -> mistgate.admin.v1.Device
+	9,  // 8: mistgate.admin.v1.DeviceConfig.min_clients:type_name -> mistgate.admin.v1.ClientRequirement
+	0,  // 9: mistgate.admin.v1.DeviceService.CreateAwgDevice:input_type -> mistgate.admin.v1.CreateAwgDeviceRequest
+	2,  // 10: mistgate.admin.v1.DeviceService.GetDeviceConfigs:input_type -> mistgate.admin.v1.GetDeviceConfigsRequest
+	4,  // 11: mistgate.admin.v1.DeviceService.RotateDeviceKeys:input_type -> mistgate.admin.v1.RotateDeviceKeysRequest
+	6,  // 12: mistgate.admin.v1.DeviceService.RenameDevice:input_type -> mistgate.admin.v1.RenameDeviceRequest
+	1,  // 13: mistgate.admin.v1.DeviceService.CreateAwgDevice:output_type -> mistgate.admin.v1.CreateAwgDeviceResponse
+	3,  // 14: mistgate.admin.v1.DeviceService.GetDeviceConfigs:output_type -> mistgate.admin.v1.GetDeviceConfigsResponse
+	5,  // 15: mistgate.admin.v1.DeviceService.RotateDeviceKeys:output_type -> mistgate.admin.v1.RotateDeviceKeysResponse
+	7,  // 16: mistgate.admin.v1.DeviceService.RenameDevice:output_type -> mistgate.admin.v1.RenameDeviceResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_device_proto_init() }
@@ -1260,14 +793,13 @@ func file_mistgate_admin_v1_device_proto_init() {
 		return
 	}
 	file_mistgate_admin_v1_user_proto_init()
-	file_mistgate_admin_v1_device_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_device_proto_rawDesc), len(file_mistgate_admin_v1_device_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

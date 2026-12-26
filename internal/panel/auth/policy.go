@@ -308,12 +308,12 @@ var procedureLevels = map[string]level{
 
 	// DeviceService: devices that hold their own keys. All of it is levelWrite, like the subscription link
 	// (it is a user credential), and every call that returns a private key writes an audit row in the handler;
-	// none of it may ever be offered to a bot or MCP scope. GetRouter is the exception to all three: it reads a state without secrets.
+	// none of it may ever be offered to a bot or MCP scope.
 	adminv1connect.DeviceServiceCreateAwgDeviceProcedure:  levelWrite,
 	adminv1connect.DeviceServiceGetDeviceConfigsProcedure: levelWrite,
 	adminv1connect.DeviceServiceRotateDeviceKeysProcedure: levelWrite,
 	adminv1connect.DeviceServiceRenameDeviceProcedure:     levelWrite,
-	adminv1connect.DeviceServiceGetRouterProcedure:        levelRead,
+	adminv1connect.RouterServiceGetRouterProcedure:        levelRead,
 
 	// AwgService: stateless editor helpers, nothing is stored.
 	adminv1connect.AwgServiceListMimicryPresetsProcedure:  levelRead,

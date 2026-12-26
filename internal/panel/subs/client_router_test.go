@@ -131,8 +131,13 @@ func TestSyncOffersTheRouterTalk(t *testing.T) {
 	if plain.Code != 200 || strings.Contains(plain.Body.String(), `"router"`) {
 		t.Fatalf("an app was told of routers: %d %s", plain.Code, plain.Body.String())
 	}
-	if rec := e.request("GET", "/client/sync", e.dev.Key, "X-Mistgate-Caps", syncCaps+"; router=1"); !strings.HasSuffix(rec.Body.String(), `,"router":{"v":1}}`) {
-		t.Errorf("a router was not told: %s", rec.Body.String())
+	if rec := e.request("GET", "/client/sync", e.dev.Key, "If-None-Match", plain.Header().Get("ETag")); rec.Code != 304 {
+		t.Errorf("an app's own ETag = %d, want 304", rec.Code)
+	}
+	// A router that was an older version until now still holds the plain ETag: a 304 would hide the field from it.
+	rec := e.request("GET", "/client/sync", e.dev.Key, "X-Mistgate-Caps", syncCaps+"; router=1", "If-None-Match", plain.Header().Get("ETag"))
+	if rec.Code != 200 || !strings.HasSuffix(rec.Body.String(), `,"router":{"v":1}}`) {
+		t.Errorf("a router was not told: %d %s", rec.Code, rec.Body.String())
 	}
 	old := newSyncEnv(t, nil) // a panel without it
 	_, tok := old.person("alice", nil)
@@ -170,6 +175,10 @@ func TestRouterTakesACommand(t *testing.T) {
 		if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "done"}); a.Cmd != nil || a.Ack != 1 {
 			t.Fatalf("done: %+v", a)
 		}
+	}
+	// The router restarted before it wrote that the command ended: the first result stands, the second is only confirmed.
+	if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "failed", Code: "interrupted"}); a.Ack != 1 {
+		t.Fatalf("a second result: %+v", a)
 	}
 	list, err := e.st.RouterCommands(e.ctx, e.dev.DeviceID, 10, e.now)
 	if err != nil || len(list) != 1 || list[0].ID != id || list[0].State != "done" || list[0].Actor != "adm_1" {
@@ -248,13 +257,15 @@ func TestRouterRefusals(t *testing.T) {
 	// Through a mirror the node would read the device key: the decoy, and nothing is written.
 	before := must(e.st.Router(e.ctx, e.dev.DeviceID))
 	e.now = e.now.Add(time.Minute)
-	req := httptest.NewRequest("POST", routerPoll, bytes.NewReader(good))
-	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Authorization", bearer(e.dev.Key))
-	req = req.WithContext(auth.ContextWithMirrorClient(req.Context(), "nod_1", netip.MustParseAddr(enrolIP)))
-	rec := httptest.NewRecorder()
-	if e.h.ServeHTTP(rec, req); rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
-		t.Errorf("through a mirror = %d %s, want the decoy", rec.Code, rec.Body.String())
+	for _, route := range []string{routerHello, routerPoll} {
+		req := httptest.NewRequest("POST", route, bytes.NewReader(good))
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set("Authorization", bearer(e.dev.Key))
+		req = req.WithContext(auth.ContextWithMirrorClient(req.Context(), "nod_1", netip.MustParseAddr(enrolIP)))
+		rec := httptest.NewRecorder()
+		if e.h.ServeHTTP(rec, req); rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
+			t.Errorf("%s through a mirror = %d %s, want the decoy", route, rec.Code, rec.Body.String())
+		}
 	}
 	if after := must(e.st.Router(e.ctx, e.dev.DeviceID)); !after.SeenAt.Equal(before.SeenAt) {
 		t.Error("a poll through a mirror was taken")
@@ -281,9 +292,9 @@ func TestRouterPollsHaveTheirOwnBudget(t *testing.T) {
 			t.Fatalf("hello %d = %d", i, rec.Code)
 		}
 	}
-	for i := range 901 {
+	for i := range 1801 {
 		rec := e.send(routerPoll, e.dev.Key, nil)
-		if i < 900 && rec.Code != 409 || i == 900 && (rec.Code != 429 || rec.Header().Get("Retry-After") == "") {
+		if i < 1800 && rec.Code != 409 || i == 1800 && (rec.Code != 429 || rec.Header().Get("Retry-After") == "") {
 			t.Fatalf("poll %d = %d", i, rec.Code)
 		}
 	}
@@ -334,5 +345,18 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	e.exec(`UPDATE device SET key_hash = zeroblob(32) WHERE id = ?`, e.dev.DeviceID)
 	if r := get(); r != nil {
 		t.Errorf("after a new key: %v", r)
+	}
+}
+
+// The router forgets every result up to ack: a later command that ended first must not make it forget an earlier one.
+func TestRouterAckStaysBelowAnOpenCommand(t *testing.T) {
+	e := newRouterEnv(t)
+	e.bind()
+	done := routerlink.Result{Seq: 9, Act: "subs.refresh", State: "done"}
+	if a := e.poll(9, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "started"}, done); a.Ack != 0 {
+		t.Errorf("8 is going on, ack = %d", a.Ack)
+	}
+	if a := e.poll(9, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "done"}, done); a.Ack != 9 {
+		t.Errorf("both ended, ack = %d", a.Ack)
 	}
 }
