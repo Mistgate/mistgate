@@ -48,6 +48,8 @@
 # WARP. With --old-node the tunnel steps are replaced by a compatibility step: an awg inbound is refused as
 # agent_too_old, device and WARP calls are refused, the old node stays untouched. The retire step also checks that no
 # AWG/WARP link, table, rule or route is left.
+# --awg also runs plain WireGuard (a profile of version wg, the kernel's own client in a namespace; needs wg and the wireguard
+# module) and the parking of an idle key at a full device limit (time marks moved in the panel's database; adds some 4 minutes).
 #
 # --vless: three VLESS REALITY inbounds (XHTTP, RAW + Vision, XHTTP packet-up) behind a local TLS 1.3 target
 # (scripts/e2e/tlsdest) and three VLESS TLS inbounds with a self-signed origin behind a CDN that is the node itself
@@ -193,6 +195,9 @@ if [ -n "$M3_LIVE" ]; then
     command -v "$tool" >/dev/null || { echo "missing tool for the tunnel steps: $tool" >&2; exit 2; }
   done
   python3 -c 'import yaml' 2>/dev/null || { echo "the tunnel steps need python3-yaml" >&2; exit 2; }
+  # (the probe link lives in a namespace of its own and goes with it)
+  [ -z "$M3_AWG" ] || { command -v wg && unshare -n ip link add mg3probe type wireguard; } >/dev/null 2>&1 \
+    || { echo "--awg needs wg (wireguard-tools) and the wireguard kernel module" >&2; exit 2; }
   [ -z "$M3_WARP" ] || command -v wg >/dev/null || { echo "--warp needs wg (wireguard-tools) and the wireguard kernel module" >&2; exit 2; }
   [ -z "$M3_JSON" ] || command -v gzip >/dev/null || { echo "--json needs gzip" >&2; exit 2; }
 fi
@@ -1542,6 +1547,8 @@ if [ -n "$M3_LIVE" ]; then
     m3_awg_traffic
     m3_selfservice
     m3_awg_signatures
+    m3_wireguard
+    m3_device_park
   fi
   [ -z "$M3_MIHOMO" ] || m3_mihomo
   [ -z "$M3_VLESS" ] || m3_vless

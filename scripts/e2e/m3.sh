@@ -665,6 +665,250 @@ m3_awg_signatures() {
   stop_pid "$SIGPID"
 }
 
+# ================================================================ plain WireGuard
+# start_wg_client <ns pid> <iface> <conf> <endpoint host:port>: the kernel's WireGuard in that namespace. `wg setconf` reads the
+# file itself (minus the lines only wg-quick knows), so a setting stock WireGuard does not know fails here.
+start_wg_client() {
+  local pid=$1 ifc=$2 conf=$3 ep=$4 a addrs
+  (umask 077; sed -e '/^\(Address\|DNS\|MTU\) = /d' -e "s/^Endpoint = .*/Endpoint = $ep/" "$conf" >"$WORK/wg-setconf.conf")
+  cns "$pid" ip link add "$ifc" type wireguard && cns "$pid" wg setconf "$ifc" "$WORK/wg-setconf.conf" || return 1
+  IFS=', ' read -ra addrs <<<"$(conf_get "$conf" Address)"
+  for a in "${addrs[@]}"; do
+    case $a in
+      *:*) cns "$pid" ip addr add "$a" dev "$ifc" nodad || return 1 ;;
+      *) cns "$pid" ip addr add "$a" dev "$ifc" || return 1 ;;
+    esac
+  done
+  cns "$pid" ip link set "$ifc" mtu "$(conf_get "$conf" MTU)" up && cns "$pid" ip route add default dev "$ifc" || return 1
+  [ "${#addrs[@]}" -lt 2 ] || cns "$pid" ip -6 route add default dev "$ifc"
+}
+# panel_sql <statement> [args]: one statement on the panel's database, committed; prints the rows. For what the admin API does
+# not say (keys, parking) and for moving time marks: the parking pass reads them from the database every time.
+panel_sql() {
+  python3 - "$DATA/mistgate.db" "$@" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1], timeout=10)
+with c:
+    for row in c.execute(sys.argv[2], [int(a) if a.isdigit() else a for a in sys.argv[3:]]):
+        print(*row)
+c.close()
+PY
+}
+
+m3_wireguard() {
+  step "tunnels.3c plain WireGuard: a profile of version wg, a key from the admin, the kernel's own client, nothing of it on the person's page or link, revoke"
+  local port profile inbound group uid url pw dev ins links out f gw got src priv psk
+  mk_ns cli8 198.18.58
+  mk_ns cli9 198.18.59
+  ins=$(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq '.inbounds | length')
+  links=$(ip -o link show | grep -c ' mgawg' || true)
+  port=$(free_port udp)
+  profile=$(make_profile awg e2e-plain-wg "$(awg_settings "$port" '.version = "wg" | del(.obfuscation)')")
+  [ -n "$profile" ] && [ "$profile" != null ] || die "CreateProfile(awg, version wg) returned no id"
+  inbound=$(api ProfileService/CreateInbound "{\"profileId\":\"$profile\",\"nodeId\":\"$NODE_ID\"}" | jq -r .inbound.id)
+  wait_for 90 "the WireGuard inbound ACTIVE" inbounds_active "$((ins + 1))" || die "the WireGuard inbound did not become ACTIVE: $(inbound_of "$profile" | jq -c '{state, lastError}')"
+  [ "$(ip -o link show | grep -c ' mgawg')" = $((links + 1)) ] || die "no new mgawg link for the WireGuard inbound"
+  ss -Hlun "sport = :$port" | grep -q . || die "nothing listens on UDP $port"
+
+  group=$(make_group e2e-router "[\"$profile\",\"$PROFILE_ID\"]")
+  new_user wendy "$group"
+  uid=$U_ID url=$U_URL pw=$U_PW
+  add_device "$uid" "$profile" wg || die "CreateAwgDevice on the WireGuard profile failed"
+  dev=$D_ID f=$WORK/dev-wg.conf
+  got=$(sed -n 's/^\([A-Za-z0-9]*\) *=.*/\1/p' "$f" | LC_ALL=C sort | tr '\n' ' ')
+  [ "$got" = "Address AllowedIPs DNS Endpoint MTU PersistentKeepalive PresharedKey PrivateKey PublicKey " ] || die "the WireGuard .conf does not have exactly the keys of WireGuard: $got"
+  ! grep -qEv '^(\[Interface\]|\[Peer\]|[A-Za-z0-9]+ = .*)?$' "$f" || die "the WireGuard .conf holds a line that is neither a section nor a setting"
+  case $(cat "$WORK/dev-wg.vpn") in "" | null) ;; *) die "a WireGuard key came with a vpn:// key" ;; esac
+  [ "$(conf_get "$f" Endpoint)" = "127.0.0.1:$port" ] || die "the WireGuard .conf has an unexpected Endpoint: $(conf_get "$f" Endpoint)"
+  user_of "$uid" | jq -e --arg d "$dev" '.devices[] | select(.id == $d) | .awgVersion == "wg"' >/dev/null || die "GetUser does not show the key as wg"
+  priv=$(conf_get "$f" PrivateKey) psk=$(conf_get "$f" PresharedKey)
+  pass "version wg: inbound ACTIVE on UDP $port; the admin's .conf holds WireGuard's settings only, no vpn:// key"
+
+  start_wg_client "$cli8_PID" mg3wg8 "$f" "$cli8_GW:$port" || die "the kernel WireGuard client did not take the .conf"
+  gw=$(gw_of "$profile")
+  wait_for 40 "a ping through the WireGuard tunnel" ping_ok "$cli8_PID" "$gw" || die "the kernel WireGuard client cannot ping $gw"
+  src=$(who_from_retry "$cli8_PID" wg)
+  [ "$src" = "$DIRECT_SRC" ] || die "WireGuard: the fake internet saw '$src', expected the node's $DIRECT_SRC"
+  got=$(cns "$cli8_PID" curl -s -m 120 -o /dev/null -w '%{size_download}' "http://$WHOAMI/bytes/20000000")
+  [ "$got" = 20000000 ] || die "the transfer through WireGuard delivered $got of 20000000 bytes"
+  wg_counted() {
+    user_of "$uid" | jq -e --arg d "$dev" '((.user.usedBytes // 0) | tonumber) >= 19000000
+      and ([.nodeTraffic[]? | select(.protocol == "wg" and ((.bytes // 0) | tonumber) >= 19000000)] | length) == 1
+      and (.devices[] | select(.id == $d) | .online == true and ((.lastHandshakeUnix // "0") | tonumber) > 0)'
+  }
+  wait_for 40 "the transfer in the panel" wg_counted || die "the panel does not show the WireGuard traffic: $(user_of "$uid" | jq -c '{used: .user.usedBytes, nodeTraffic, devices: [.devices[] | {id, online, lastHandshakeUnix}]}')"
+  pass "the kernel's WireGuard client with that file: handshake, 20 MB to the fake internet, seen by it as the node; the panel books it as wg and shows the key online"
+
+  # ---- the person's page and link: the key counts in the limit, and is neither listed nor given out. Before any app fetches the link
+  # (that would add a device of its own).
+  [ -n "$pw" ] || die "CreateUser returned no page password"
+  [ "$(curl -sk -m 10 -c "$WORK/wg.jar" -o /dev/null -w '%{http_code}' -X POST "$url/unlock" -H 'Content-Type: application/json' -d "$(jq -nc --arg p "$pw" '{password:$p}')")" = 200 ] \
+    || die "the page password did not unlock the page"
+  curl -sk -m 15 -b "$WORK/wg.jar" -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' "$url" -o "$WORK/wg-page.html" || die "the user page did not answer"
+  python3 -c 'import re, sys; print(re.search(r"id=\"mg-data\">(.*?)</script>", open(sys.argv[1], encoding="utf-8").read(), re.S).group(1))' "$WORK/wg-page.html" >"$WORK/wg-page.json" \
+    || die "the user page holds no data block"
+  jq -e '.locked == false and .user.devices_used == 1 and (.devices | length) == 0 and ((.amnezia.devices // []) | length) == 0 and ((.amnezia.profiles // []) | length) == 0' "$WORK/wg-page.json" >/dev/null \
+    || die "the page: want the WireGuard key counted and not listed, no WireGuard profile: $(jq -c '{locked, used: .user.devices_used, devices: [.devices[].id], amnezia: (.amnezia | {devices: [.devices[]?.id], profiles: [.profiles[]?.id]})}' "$WORK/wg-page.json")"
+  local act body code
+  for act in configs rotate revoke rename add; do
+    body='{}'
+    [ "$act" != rename ] || body='{"label":"x"}'
+    out=$url/devices/$dev/$act
+    [ "$act" != add ] || { out=$url/devices body="{\"profile_id\":\"$profile\",\"platform\":\"linux\",\"label\":\"mine\"}"; }
+    code=$(curl -sk -m 20 -b "$WORK/wg.jar" -o "$WORK/wg-call.body" -w '%{http_code}' -X POST "$out" -H 'Content-Type: application/json' -d "$body")
+    [ "$code" = 404 ] && grep -q '"not_found"' "$WORK/wg-call.body" || die "the page call '$act' on the WireGuard key or profile: HTTP $code, want 404 not_found"
+  done
+  wg_line() { curl -sk -m 15 -A 'Happ/3.0' "$url" | base64 -d 2>/dev/null | grep -q '^hysteria2://'; }
+  wait_for 40 "wendy's hysteria2 line" wg_line || die "the subscription has no hysteria2 line: the checks of what it leaves out would prove nothing"
+  curl -sk -m 15 -A 'Happ/3.0' "$url" -o "$WORK/wg-sub.uris" || die "the subscription did not answer"
+  base64 -d "$WORK/wg-sub.uris" >"$WORK/wg-sub.uris-plain" || die "the URI list is not base64"
+  curl -sk -m 15 -A 'mihomo/1.19.33' "$url" -o "$WORK/wg-sub.yaml" && grep -q 'hysteria2' "$WORK/wg-sub.yaml" || die "the Mihomo profile did not answer with the hysteria2 server"
+  curl -sk -m 15 "$url?format=xray-json" -o "$WORK/wg-sub.xray" && jq -e . "$WORK/wg-sub.xray" >/dev/null || die "the Xray JSON did not answer"
+  curl -sk -m 15 "$url?format=sing-box" -o "$WORK/wg-sub.singbox" && jq -e . "$WORK/wg-sub.singbox" >/dev/null || die "the sing-box profile did not answer"
+  printf '%s\n' "$priv" "$psk" "$profile" "$dev" e2e-plain-wg >"$WORK/wg.needles"
+  ! grep -qF -f "$WORK/wg.needles" "$WORK"/wg-sub.* "$WORK/wg-page.html" || die "the page or a subscription format names or carries the WireGuard key"
+  ! grep -qE 'vpn://|PrivateKey|private-key|wireguard://|type: *wireguard|"(type|protocol)": *"wireguard"' "$WORK"/wg-sub.* "$WORK/wg-page.json" || die "the page data or a subscription format carries a WireGuard or vpn:// entry"
+  rm -f "$WORK/wg.needles" "$WORK/wg.jar"
+  [ "$(panel_sql 'SELECT count(*) FROM device_credential WHERE profile_id = ? AND revoked_at IS NULL' "$profile")" = 1 ] || die "a fetch or a page call issued another key on the WireGuard profile"
+  pass "the person's page counts the key but does not list it, its calls answer 404; URI list, Mihomo, Xray JSON and sing-box carry neither the key nor the profile, no vpn://"
+
+  # ---- the same file again, and it works when the first client is gone
+  out=$(api DeviceService/GetDeviceConfigs "{\"deviceId\":\"$dev\"}")
+  jq -e '(.configs | length) == 1 and (.configs[0].vpnKey // "") == ""' <<<"$out" >/dev/null || die "GetDeviceConfigs: want one config without a vpn:// key"
+  cp "$f" "$WORK/dev-wg.first.conf"
+  save_device "$out" "$WORK/dev-wg" || die "GetDeviceConfigs returned no config"
+  [ "$(conf_get "$f" PrivateKey)" = "$priv" ] && [ "$(conf_get "$f" Address)" = "$(conf_get "$WORK/dev-wg.first.conf" Address)" ] \
+    || die "the config fetched again has another private key or address"
+  cns "$cli8_PID" ip link del mg3wg8 || die "could not remove the first WireGuard client"
+  start_wg_client "$cli9_PID" mg3wg9 "$f" "$cli9_GW:$port" || die "the second WireGuard client did not take the .conf"
+  wait_for 40 "a ping from the second client" ping_ok "$cli9_PID" "$gw" || die "the file fetched again does not connect"
+  src=$(who_from_retry "$cli9_PID" wg-again)
+  [ "$src" = "$DIRECT_SRC" ] || die "WireGuard, second client: the fake internet saw '$src'"
+  pass "the file fetched again has the same private key and address, and connects from another client after the first is gone"
+
+  # ---- revoke
+  api UserService/RevokeDevice "{\"deviceId\":\"$dev\"}" >/dev/null || die "RevokeDevice failed"
+  wg_cut() { ! ping_ok "$cli9_PID" "$gw" && ! ping_ok "$cli9_PID" "$gw"; }
+  wait_for 30 "the revoked WireGuard key to stop" wg_cut || die "after RevokeDevice the WireGuard client still passes traffic"
+  [ -z "$(who_from "$cli9_PID" wg-revoked)" ] || die "after RevokeDevice the WireGuard client still reaches the fake internet"
+  pass "RevokeDevice: the WireGuard client gets nothing any more"
+
+  cns "$cli9_PID" ip link del mg3wg9 || die "could not remove the second WireGuard client"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$uid\"]}" >/dev/null || die "could not delete wendy"
+  api GroupService/DeleteGroup "{\"groupId\":\"$group\"}" >/dev/null || die "could not delete the WireGuard group"
+  api ProfileService/DeleteInbound "{\"inboundId\":\"$inbound\"}" >/dev/null || die "DeleteInbound of the WireGuard inbound failed"
+  api ProfileService/DeleteProfile "{\"profileId\":\"$profile\"}" >/dev/null || die "DeleteProfile of the WireGuard profile failed"
+  wg_gone() { [ "$(ip -o link show | grep -c ' mgawg')" = "$links" ] && [ -z "$(ss -Hlun "sport = :$port")" ]; }
+  wait_for 40 "the WireGuard link and listener gone" wg_gone || die "the mgawg link or UDP $port is left after the inbound was deleted"
+  wait_for 60 "the other inbounds ACTIVE" inbounds_active "$ins" || die "the inbounds did not settle after the WireGuard one went"
+}
+
+# ================================================================ device limit: an idle device is parked
+# The idle term is days, so the step moves the time marks in the panel's database (internal/panel/store/device_park.go has the
+# rules; the panel may keep running, the pass reads the database). What a day of history would give a node and an inbound is set by
+# hand too: no gap in the node's reports, the inbound on for long, AmneziaWG traffic seen all along.
+m3_device_park() {
+  step "tunnels.3d device limit: an idle AmneziaWG key is parked while every place is taken, one in use is not, a freed place brings the same key back"
+  local settings group uid a b c now old ta err tfree gap i
+  mk_ns cli10 198.18.62
+  mk_ns cli11 198.18.63
+  settings=$(api SubscriptionService/GetSubscriptionSettings '{}' | jq -c .settings)
+  mutate SubscriptionService/UpdateSubscriptionSettings "$(jq -nc --argjson s "$settings" '{settings: ($s | .linkDeviceLimit = "LINK_DEVICE_LIMIT_ENFORCE" | .deviceIdleAfterDays = 30)}')" >/dev/null \
+    || die "could not switch the device limit to enforce"
+  group=$(make_group e2e-park "[\"$AWG31\"]")
+  new_user grace "$group"
+  uid=$U_ID
+  mutate UserService/UpdateUser "{\"userId\":\"$uid\",\"deviceLimit\":2}" >/dev/null || die "could not set the device limit"
+  add_device "$uid" "$AWG31" parka || die "CreateAwgDevice (first) failed"
+  a=$D_ID
+  add_device "$uid" "$AWG31" parkb || die "CreateAwgDevice (second) failed"
+  b=$D_ID
+  err=$(api DeviceService/CreateAwgDevice "$(jq -nc --arg u "$uid" --arg p "$AWG31" '{userId:$u, profileId:$p, platform:"linux", label:"third"}')" 2>&1) \
+    && die "a third key was issued with a limit of 2: the places are not taken"
+  grep -q device_limit <<<"$err" || die "a third key with a limit of 2: expected device_limit, got: $err"
+  is_parked() { [ "$(panel_sql 'SELECT parked_at <> 0 FROM device WHERE id = ?' "$1")" = 1 ]; }
+  not_parked() { [ "$(panel_sql 'SELECT parked_at FROM device WHERE id = ?' "$1")" = 0 ]; }
+  park_marks() {
+    echo "devices (id parked created seen connected): $(panel_sql 'SELECT id, parked_at, created_at, last_seen_at, last_connected_at FROM device WHERE user_id = ?' "$uid" | tr '\n' ';')"
+    echo "node (stats gap blind): $(panel_sql 'SELECT stats_at, stats_gap_at, stats_blind_at FROM node WHERE id = ?' "$NODE_ID")"
+    echo "inbound (enabled used blind): $(panel_sql 'SELECT i.enabled_at, t.used_at, t.blind_at FROM inbound i LEFT JOIN inbound_traffic t ON t.inbound_id = i.id WHERE i.profile_id = ?' "$AWG31")"
+  }
+
+  # ---- the first key connects once and goes away; the second stays in use
+  start_awg_client pka cli10 "$WORK/dev-parka.conf" 3.1 "$cli10_GW:$AWG31_PORT" || die "the client of the first key did not start"
+  local pa=$LAST_PID
+  wait_for 40 "the first key to work" ping_ok "$cli10_PID" "$GW31" || die "the first key does not handshake"
+  stop_pid "$pa"
+  ta=$(date +%s)
+  start_awg_client pkb cli11 "$WORK/dev-parkb.conf" 3.1 "$cli11_GW:$AWG31_PORT" || die "the client of the second key did not start"
+  local pb=$LAST_PID
+  wait_for 40 "the second key to work" ping_ok "$cli11_PID" "$GW31" || die "the second key does not handshake"
+  : >"$WORK/park-beat.log"
+  # a time is written for every answered ping: the second key's service without a break, to the end of the step
+  spawn nsenter -t "$cli11_PID" -n -- bash -c 'while :; do ping -c1 -W1 "$0" >/dev/null 2>&1 && date +%s; sleep 1; done' "$GW31" >"$WORK/park-beat.log"
+  local beat=$LAST_PID
+  # the second key is as old as the first and was last counted 29 days ago: what keeps it from idling is what the node reports of it
+  now=$(date +%s)
+  panel_sql 'UPDATE device SET created_at = ?, last_seen_at = ?, last_connected_at = ? WHERE id = ?' $((now - 31 * 86400)) $((now - 31 * 86400)) $((now - 29 * 86400)) "$b"
+  b_fresh() { [ "$(panel_sql 'SELECT last_connected_at >= ? FROM device WHERE id = ?' "$now" "$b")" = 1 ]; }
+  wait_for 40 "the traffic of the second key to count as use" b_fresh || die "the panel did not move the last use of a device with traffic: $(park_marks)"
+  # a node counts a peer as connected for 190 s after its handshake (internal/node/awg onlineWindow), and an open connection is a use:
+  # moved back earlier, the marks of the first key would be written again by the next report
+  gap=$((ta + 205 - $(date +%s)))
+  [ "$gap" -le 0 ] || { say "waiting ${gap} s for the node to stop counting the first key as connected"; sleep "$gap"; }
+
+  # ---- the first key goes idle, a third takes its place
+  now=$(date +%s) old=$((now - 31 * 86400))
+  panel_sql 'UPDATE node SET stats_gap_at = 0, stats_blind_at = 0 WHERE id = ?' "$NODE_ID"
+  panel_sql 'UPDATE inbound SET enabled_at = 0 WHERE profile_id = ?' "$AWG31"
+  awg_seen() { [ "$(panel_sql 'SELECT count(*) FROM inbound_traffic t JOIN inbound i ON i.id = t.inbound_id WHERE i.profile_id = ? AND t.used_at >= ?' "$AWG31" "$now")" = 1 ]; }
+  wait_for 40 "traffic on the AmneziaWG inbound" awg_seen || die "no traffic is marked on the inbound: $(park_marks)"
+  panel_sql 'UPDATE inbound_traffic SET blind_at = 0 WHERE inbound_id IN (SELECT id FROM inbound WHERE profile_id = ?)' "$AWG31"
+  panel_sql 'UPDATE device SET created_at = ?, last_seen_at = ?, last_connected_at = ? WHERE id = ?' "$old" "$old" "$old" "$a"
+  user_of "$uid" | jq -e --arg a "$a" --arg b "$b" '([.devices[] | select(.id == $a and .idle == true)] | length) == 1 and ([.devices[] | select(.id == $b and (.idle // false) == false)] | length) == 1' >/dev/null \
+    || die "GetUser: want the first key idle and the second not: $(user_of "$uid" | jq -c '[.devices[] | {id, idle}]')"
+  add_device "$uid" "$AWG31" parkc || die "no third key: the idle device still fills its place"
+  c=$D_ID
+  wait_for 30 "the idle key to be parked" is_parked "$a" || die "every place is taken and the idle key is not parked: $(park_marks)"
+  not_parked "$b" && not_parked "$c" || die "a key in use or a new one was parked: $(park_marks)"
+  # the new key answers: the node has the state that was built with the first one parked
+  start_awg_client pkc cli10 "$WORK/dev-parkc.conf" 3.1 "$cli10_GW:$AWG31_PORT" || die "the client of the third key did not start"
+  local pc=$LAST_PID
+  wait_for 40 "the third key to work" ping_ok "$cli10_PID" "$GW31" || die "the third key does not handshake"
+  stop_pid "$pc"
+  start_awg_client pka2 cli10 "$WORK/dev-parka.conf" 3.1 "$cli10_GW:$AWG31_PORT" || die "the client of the parked key did not start"
+  pa=$LAST_PID
+  local sock=$AWG_SOCK
+  for ((i = 0; i < 10; i++)); do
+    ! ping_ok "$cli10_PID" "$GW31" || die "the parked key still passes traffic"
+    sleep 1
+  done
+  alive "$pa" && [ "$(hs_of "$sock")" = 0 ] || die "the client of the parked key is gone or has a handshake: the node still has the key"
+  is_parked "$a" || die "the parked key was released while every place was taken: $(park_marks)"
+  not_parked "$b" && ping_ok "$cli11_PID" "$GW31" || die "the key in use stopped working when the idle one was parked: $(park_marks)"
+  pass "limit 2: the idle key gave its place to a third, was parked and does not handshake; the key with traffic was not parked and works"
+
+  # ---- a place is free again: the same key, the same file, still running
+  tfree=$(date +%s)
+  api UserService/RevokeDevice "{\"deviceId\":\"$c\"}" >/dev/null || die "RevokeDevice failed"
+  wait_for 30 "the parked key to be released" not_parked "$a" || die "a place is free and the key stays parked: $(park_marks)"
+  wait_for 100 "the released key to work" ping_ok "$cli10_PID" "$GW31" || die "the released key does not work with its old file: $(park_marks)"
+  [ "$(hs_of "$sock")" -ge "$tfree" ] || die "the released key answers without a fresh handshake"
+  gap=$(awk -v end="$(date +%s)" 'NR > 1 && $1 - p > g {g = $1 - p} {p = $1} END {if (NR == 0) g = 999; else if (end - p > g) g = end - p; print g + 0}' "$WORK/park-beat.log")
+  [ "$gap" -le 5 ] || die "the key in use had no answer for ${gap} s while keys were parked and released"
+  not_parked "$b" || die "the key in use is parked: $(park_marks)"
+  pass "a freed place: the parked key works again with the file it had, and the key in use answered all along (longest gap ${gap} s)"
+
+  stop_pid "$beat"
+  stop_pid "$pa"
+  stop_pid "$pb"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$uid\"]}" >/dev/null || die "could not delete grace"
+  api GroupService/DeleteGroup "{\"groupId\":\"$group\"}" >/dev/null || die "could not delete the parking group"
+  mutate SubscriptionService/UpdateSubscriptionSettings "$(jq -nc --argjson s "$settings" \
+    '{settings: ($s | .linkDeviceLimit = (.linkDeviceLimit // "LINK_DEVICE_LIMIT_TRACK") | .deviceIdleAfterDays = (.deviceIdleAfterDays // 30))}')" >/dev/null \
+    || die "could not restore the device limit settings"
+}
+
 # ================================================================ Mihomo
 # mihomo_bin: the Mihomo core, built from the module source (never downloaded) and cached. `go install ...@version` is refused
 # because the go.mod of mihomo has a replace directive, so the module is fetched into the module cache and built from a copy.
