@@ -340,23 +340,26 @@ func (s *Service) deviceLimit(ctx context.Context, userID string, limit *store.A
 }
 
 // notParked refuses the keys of a device that is parked (store.ParkIdleDevices) as those of a new one: the nodes do not take
-// them, and the person would not know why. A place that became free since the last pass is taken here.
+// them, and the person would not know why. The last pass may be minutes old, so an idle device gets one here: it takes a place that
+// became free, or is parked before it gets a key that would stop at once.
 func (s *Service) notParked(ctx context.Context, sc *deviceScope, own bool) error {
 	a, now := s.st.Access(), s.now()
-	err := a.ParkedDevice(ctx, sc.dev.ID, now)
-	if err == nil {
-		return nil
-	}
-	if n, perr := a.ParkIdleDevices(ctx, now); perr != nil {
-		return s.internal("park idle devices", perr)
-	} else if n > 0 {
-		s.notify.StateChanged()
-		err = a.ParkedDevice(ctx, sc.dev.ID, now)
+	idle, err := a.ParkedDevice(ctx, sc.dev.ID, now)
+	if idle {
+		n, perr := a.ParkIdleDevices(ctx, now)
+		if perr != nil {
+			return s.internal("park idle devices", perr)
+		} else if n > 0 {
+			s.notify.StateChanged()
+		}
+		_, err = a.ParkedDevice(ctx, sc.dev.ID, now) // again also with n = 0: another pass may have been faster
 	}
 	var limit *store.AccessLimitError
 	switch {
 	case errors.As(err, &limit):
 		return s.deviceLimit(ctx, sc.user.ID, limit, own)
+	case errors.Is(err, store.ErrNotFound):
+		return notFound("device")
 	case err != nil:
 		return s.internal("parked device", err)
 	}

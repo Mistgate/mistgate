@@ -204,7 +204,7 @@ func (a Access) RotateAWGDevice(ctx context.Context, deviceID string, now time.T
 			return nil, accMapErr(err)
 		}
 		resultUserID = userID
-		if err := a.ParkedDevice(ctx, deviceID, now); err != nil {
+		if _, err := a.ParkedDevice(ctx, deviceID, now); err != nil {
 			return nil, err
 		}
 

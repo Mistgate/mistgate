@@ -63,6 +63,20 @@ func TestParkedDeviceKeysAreRefused(t *testing.T) {
 		t.Errorf("the phone's configs: %v", err)
 	}
 
+	// idle by now, but the last pass was before that: the device is parked first, and not after it got a key
+	e.sql(`UPDATE node SET stats_at = ?, stats_gap_at = 0, stats_blind_at = 0`, e.s.now().Unix())
+	e.sql(`UPDATE inbound SET enabled_at = 0`)
+	e.sql(`INSERT INTO inbound_traffic (inbound_id, used_at, blind_at) VALUES (?, ?, 0) ON CONFLICT (inbound_id) DO UPDATE SET used_at = excluded.used_at, blind_at = 0`, f.inbound, e.s.now().Unix())
+	for what, call := range calls {
+		e.sql(`UPDATE device SET parked_at = 0 WHERE id = ?`, idle.Id)
+		if err := call(); err == nil || !strings.Contains(err.Error(), "device_limit") {
+			t.Errorf("%s before the pass: %v", what, err)
+		}
+	}
+	if keys() != before {
+		t.Errorf("the keys of the idle device changed: %d, then %d", before, keys())
+	}
+
 	for what, call := range calls { // each from the parked state, with the place just freed
 		e.sql(`UPDATE user SET device_limit = 2`)
 		e.sql(`UPDATE device SET parked_at = ? WHERE id = ?`, e.s.now().Unix(), idle.Id)

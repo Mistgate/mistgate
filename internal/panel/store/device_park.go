@@ -51,16 +51,22 @@ func (a Access) ParkIdleDevices(ctx context.Context, now time.Time) (int, error)
 }
 
 // ParkedDevice is an *AccessLimitError while the device is parked: its keys work nowhere, so none may be handed out or replaced.
-func (a Access) ParkedDevice(ctx context.Context, deviceID string, now time.Time) error {
+// idle says that the device holds no place, so the next pass of ParkIdleDevices may park it.
+func (a Access) ParkedDevice(ctx context.Context, deviceID string, now time.Time) (idle bool, err error) {
 	var limit AccessLimitError
-	err := a.s.R.QueryRowContext(ctx, `SELECT (`+accLimitDevices("u.id", "?2")+`), u.device_limit FROM device d JOIN user u ON u.id = d.user_id
-		WHERE d.id = ?1 AND d.parked_at <> 0`, deviceID, unix(now)).Scan(&limit.Used, &limit.Limit)
+	var parked int64
+	var holds int
+	err = a.s.R.QueryRowContext(ctx, `SELECT (`+accLimitDevices("u.id", "?2")+`), u.device_limit, d.parked_at, CASE WHEN `+accLimitDeviceAt("d", "?2")+` THEN 1 ELSE 0 END
+		FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?1`, deviceID, unix(now)).Scan(&limit.Used, &limit.Limit, &parked, &holds)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return false, ErrNotFound
 	} else if err != nil {
-		return err
+		return false, err
 	}
-	return &limit
+	if parked != 0 {
+		return true, &limit
+	}
+	return holds == 0, nil
 }
 
 // unheardServerSQL lists the servers that should give a key of the device d of the person u and whose silence proves nothing
