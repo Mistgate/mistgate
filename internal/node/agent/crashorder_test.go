@@ -44,10 +44,10 @@ var crashEvents = []struct {
 	{"restart of the agent", func(w *crashWorld) { w.boot() }},
 	{"restart by an admin", func(w *crashWorld) { w.admin() }},
 	{"count lost", func(w *crashWorld) {
-		path := filepath.Join(w.dir, fileApplyMark)
+		path := filepath.Join(w.dir, fileCrashes)
 		_ = os.Remove(path)
 		if w.losses++; w.losses%2 == 0 { // or cut in the middle
-			w.write(path, []byte(`{"inbounds":{`))
+			w.write(path, []byte(`{"crashes":{`))
 		}
 		w.crashes = map[uint32]int{}
 		w.boot()
@@ -98,9 +98,9 @@ func (w *crashWorld) insideApply(spec plugin.InboundSpec) {
 	w.cut = false
 	w.crashes[port]++
 	w.disk = map[string][]byte{}
-	for _, name := range []string{fileState, fileApplyMark} {
+	for _, name := range []string{fileState, fileApplyMark, fileCrashes} {
 		b, err := os.ReadFile(filepath.Join(w.dir, name))
-		if err != nil {
+		if err != nil && name != fileCrashes { // there is no count before the first crash
 			w.t.Fatal(err)
 		}
 		w.disk[name] = b
@@ -114,7 +114,11 @@ func (w *crashWorld) settle() {
 			w.fail("the node goes round in crashes")
 		}
 		for name, b := range w.disk {
-			w.write(filepath.Join(w.dir, name), b)
+			if path := filepath.Join(w.dir, name); b != nil {
+				w.write(path, b)
+			} else {
+				_ = os.Remove(path)
+			}
 		}
 		w.start()
 	}
@@ -209,7 +213,7 @@ func (w *crashWorld) running() bool {
 // waits for an admin and says so.
 func (w *crashWorld) run(events []int) {
 	w.t.Helper()
-	for _, name := range []string{fileState, fileApplyMark} {
+	for _, name := range []string{fileState, fileApplyMark, fileCrashes} {
 		_ = os.Remove(filepath.Join(w.dir, name))
 	}
 	w.disk, w.cut, w.path, w.losses = nil, false, nil, 0
