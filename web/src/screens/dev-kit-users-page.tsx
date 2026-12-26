@@ -7,7 +7,7 @@ import { PageTitle } from "@/components/ui/bits";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
-import { PagePasswordAction, QuotaReset, UserFilter, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
+import { PagePasswordAction, PagePasswordState, QuotaReset, UserFilter, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { isLang, setLang, useLang } from "@/i18n";
 import { groups as groupsApi, users as usersApi } from "@/lib/api";
 import type { Job, Row } from "@/lib/batch";
@@ -201,7 +201,7 @@ function fakeCalls(state: string, count: number) {
       if (state === "send-lost" || state === "send-check") throw down();
       pwState.gen.set(n, (pwState.gen.get(n) ?? 0) + 1);
     }
-    return { url: `https://sub.example.com/s/${n}-${["7f3k9q", "x2m8vd", "p5t1hc"][links % 3]}`, pagePassword: pwOf(n) };
+    return { url: `https://sub.example.com/s/${n}-${["7f3k9q", "x2m8vd", "p5t1hc"][links % 3]}`, pagePassword: pwOf(n), pagePasswordState: pwState.off ? PagePasswordState.OFF : pwState.open.has(n) ? PagePasswordState.REMOVED : PagePasswordState.SET };
   };
   api.updateUser = async ({ userId, pagePasswordAction }: { userId: string; pagePasswordAction: PagePasswordAction }) => {
     const n = userId.replace("usr_", "");

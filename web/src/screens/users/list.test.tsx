@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
-import { PagePasswordAction, UserFilter, UserSort, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
+import { PagePasswordAction, PagePasswordState, UserFilter, UserSort, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { setLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
 import { UsersScreen } from "./list";
@@ -826,6 +826,15 @@ describe("the send window over the list", () => {
     getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "" });
     await again([bob(true)]);
     expect(row()).toBe("removed");
+  });
+
+  it("the open row says the setting is off when the panel says so, though the password of this person was removed too", async () => {
+    getSubscriptionLink.mockResolvedValue({ url: "https://sub.example.com/s/bob-7f3k9q", pagePassword: "", pagePasswordState: PagePasswordState.OFF });
+    listUsers.mockResolvedValue(answer([bob(true)]));
+    await mount();
+    await click(document.querySelector("[aria-expanded=false][aria-controls], [aria-expanded=false]"));
+    await settle();
+    expect(document.querySelector("[data-pw]")?.getAttribute("data-pw")).toBe("off");
   });
 
   it("the open row says that the link may have changed when a replacement failed and it cannot be read", async () => {

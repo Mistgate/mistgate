@@ -108,7 +108,7 @@ function LinkBlock({ u, onLink }: { u: User; onLink: () => void }) {
         </Button>
       </div>
       <small className={cx("text-xs leading-5", error && unsure ? "text-danger-text" : "text-muted")}>{t(error && unsure ? "users.linkMaybe" : "ul.link.hint")}</small>
-      <PagePasswordBlock pw={pw} open={u.pageOpen || removed} password={password} ready={ready} className="mt-2.5" />
+      <PagePasswordBlock pw={pw} open={removed} password={password} ready={ready} className="mt-2.5" />
     </div>
   );
 }

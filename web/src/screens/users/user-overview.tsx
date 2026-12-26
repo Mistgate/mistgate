@@ -241,7 +241,7 @@ export function LinkCard({ user, onQr }: { user: User; onQr: () => void }) {
             </div>
             {link.error && link.unsure ? <small className="up-crit">{t("users.linkMaybe")}</small> : <small>{t("up.linkHint")}</small>}
             <MirrorLink url={link.url} />
-            <PagePasswordBlock pw={pw} open={user.pageOpen || link.removed} password={link.password} ready={link.ready} readonly={link.readonly} className="mt-1" />
+            <PagePasswordBlock pw={pw} open={link.removed} password={link.password} ready={link.ready} readonly={link.readonly} className="mt-1" />
           </>
         )}
       </div>

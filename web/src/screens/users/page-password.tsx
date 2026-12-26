@@ -11,7 +11,7 @@ import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { useTx } from "./t";
-import { hadPassword, linkChange, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
+import { hadPassword, linkChange, linkOf, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
 import "./send.css";
 
@@ -44,7 +44,7 @@ export function usePagePasswordAction(userId: string, onFail?: (message: string)
     mutationFn: async (action: PwAction): Promise<{ action: PwAction; link?: SubLink }> => {
       await users.updateUser({ userId, pagePasswordAction: wire[action] });
       const l = await users.getSubscriptionLink({ userId }).catch(() => null);
-      return { action, link: l ? { url: l.url, password: l.pagePassword } : undefined };
+      return { action, link: l ? linkOf(l) : undefined };
     },
     onSuccess: async (r) => {
       await putLink(qc, userId, r.link, { gone: r.action === "remove" });
@@ -92,7 +92,7 @@ export function usePagePassword(userId: string, { revealed = false, onStart, onD
  *  - just changed (or brought back): the new password shown and copyable, with "the old one no longer works";
  *  - removed: "not set, anyone with the link can open the page" and "Bring the password back";
  *  - the instance asks for none (the setting is off for every page): said so, with the way to the setting.
- * `open` is the person's own state (their password was removed); `password` is what the panel gives for their link ("" when the instance
+ * `open`: there is no password because it was removed from this person; `password` is what the panel gives for their link ("" when the instance
  * asks for none or the password was removed); `ready` is false while it is being read or changed.
  */
 export function PagePasswordBlock({

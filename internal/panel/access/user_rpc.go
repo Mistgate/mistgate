@@ -377,7 +377,7 @@ func (s *Service) CreateUser(ctx context.Context, req *connect.Request[adminv1.C
 	if auth.PrincipalFrom(ctx).Token {
 		return connect.NewResponse(resp), nil
 	}
-	if resp.PagePassword, err = s.pagePassword(ctx, token, 0, false); err != nil {
+	if resp.PagePassword, _, err = s.pagePassword(ctx, token, 0, false); err != nil {
 		return nil, err
 	}
 	resp.SubscriptionUrl = url
@@ -1403,22 +1403,25 @@ func (s *Service) GetSubscriptionLink(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, err
 	}
-	pw, err := s.pagePassword(ctx, token, gen, open)
+	pw, state, err := s.pagePassword(ctx, token, gen, open)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&adminv1.GetSubscriptionLinkResponse{Url: url, PagePassword: pw}), nil
+	return connect.NewResponse(&adminv1.GetSubscriptionLinkResponse{Url: url, PagePassword: pw, PagePasswordState: state}), nil
 }
 
 // pagePassword is the password of the page of a token in a generation, "" when the instance does not ask for one or the person's
-// password was removed (open). It is computed (package pagepass), so a new link or a change of the password is a new one.
-func (s *Service) pagePassword(ctx context.Context, token string, gen int, open bool) (string, error) {
+// password was removed (open); the state says which, the instance first. It is computed (package pagepass), so a new link or a change of the password is a new one.
+func (s *Service) pagePassword(ctx context.Context, token string, gen int, open bool) (string, adminv1.PagePasswordState, error) {
 	set, err := subsettings.Load(ctx, s.st)
 	if err != nil {
-		return "", s.internal("load subscription settings", err)
+		return "", 0, s.internal("load subscription settings", err)
 	}
-	if !subsettings.PagePassword(set) || open {
-		return "", nil
+	switch {
+	case !subsettings.PagePassword(set):
+		return "", adminv1.PagePasswordState_PAGE_PASSWORD_STATE_OFF, nil
+	case open:
+		return "", adminv1.PagePasswordState_PAGE_PASSWORD_STATE_REMOVED, nil
 	}
-	return pagepass.Password(s.vault.Derive(pagepass.KeyLabel), token, gen), nil
+	return pagepass.Password(s.vault.Derive(pagepass.KeyLabel), token, gen), adminv1.PagePasswordState_PAGE_PASSWORD_STATE_SET, nil
 }

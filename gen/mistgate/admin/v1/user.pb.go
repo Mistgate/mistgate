@@ -440,6 +440,62 @@ func (PagePasswordAction) EnumDescriptor() ([]byte, []int) {
 	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{6}
 }
 
+// Whether the page of a person asks for a password, and if not, why.
+type PagePasswordState int32
+
+const (
+	PagePasswordState_PAGE_PASSWORD_STATE_UNSPECIFIED PagePasswordState = 0 // a panel older than the field
+	// It asks: page_password is the password.
+	PagePasswordState_PAGE_PASSWORD_STATE_SET PagePasswordState = 1
+	// The password of this person was removed (User.page_open): their page opens on the link alone.
+	PagePasswordState_PAGE_PASSWORD_STATE_REMOVED PagePasswordState = 2
+	// The instance asks nobody (SubscriptionSettings.user_page.require_page_password is off), whatever User.page_open says.
+	PagePasswordState_PAGE_PASSWORD_STATE_OFF PagePasswordState = 3
+)
+
+// Enum value maps for PagePasswordState.
+var (
+	PagePasswordState_name = map[int32]string{
+		0: "PAGE_PASSWORD_STATE_UNSPECIFIED",
+		1: "PAGE_PASSWORD_STATE_SET",
+		2: "PAGE_PASSWORD_STATE_REMOVED",
+		3: "PAGE_PASSWORD_STATE_OFF",
+	}
+	PagePasswordState_value = map[string]int32{
+		"PAGE_PASSWORD_STATE_UNSPECIFIED": 0,
+		"PAGE_PASSWORD_STATE_SET":         1,
+		"PAGE_PASSWORD_STATE_REMOVED":     2,
+		"PAGE_PASSWORD_STATE_OFF":         3,
+	}
+)
+
+func (x PagePasswordState) Enum() *PagePasswordState {
+	p := new(PagePasswordState)
+	*p = x
+	return p
+}
+
+func (x PagePasswordState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PagePasswordState) Descriptor() protoreflect.EnumDescriptor {
+	return file_mistgate_admin_v1_user_proto_enumTypes[7].Descriptor()
+}
+
+func (PagePasswordState) Type() protoreflect.EnumType {
+	return &file_mistgate_admin_v1_user_proto_enumTypes[7]
+}
+
+func (x PagePasswordState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PagePasswordState.Descriptor instead.
+func (PagePasswordState) EnumDescriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_user_proto_rawDescGZIP(), []int{7}
+}
+
 type GetUserConnectionRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	UserId string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -3863,10 +3919,12 @@ type GetSubscriptionLinkResponse struct {
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	// The password of the user's page for this link (xxxx-xxxx), derived from the token and the password's number: a new link is a
 	// new password, and so is a change of the password (UpdateUser page_password_action). Empty when the instance does not ask for one
-	// or this person's password was removed (User.page_open). Like the link, never shown to agents.
-	PagePassword  string `protobuf:"bytes,2,opt,name=page_password,json=pagePassword,proto3" json:"page_password,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// or this person's password was removed (User.page_open): page_password_state says which. Like the link, never shown to agents.
+	PagePassword string `protobuf:"bytes,2,opt,name=page_password,json=pagePassword,proto3" json:"page_password,omitempty"`
+	// Read together with page_password, so the two always agree.
+	PagePasswordState PagePasswordState `protobuf:"varint,3,opt,name=page_password_state,json=pagePasswordState,proto3,enum=mistgate.admin.v1.PagePasswordState" json:"page_password_state,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetSubscriptionLinkResponse) Reset() {
@@ -3911,6 +3969,13 @@ func (x *GetSubscriptionLinkResponse) GetPagePassword() string {
 		return x.PagePassword
 	}
 	return ""
+}
+
+func (x *GetSubscriptionLinkResponse) GetPagePasswordState() PagePasswordState {
+	if x != nil {
+		return x.PagePasswordState
+	}
+	return PagePasswordState_PAGE_PASSWORD_STATE_UNSPECIFIED
 }
 
 type GetTelegramLinksRequest struct {
@@ -4723,10 +4788,11 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x13DeleteUsersResponse\"M\n" +
 	"\x1aGetSubscriptionLinkRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
-	"\x06rotate\x18\x02 \x01(\bR\x06rotate\"T\n" +
+	"\x06rotate\x18\x02 \x01(\bR\x06rotate\"\xaa\x01\n" +
 	"\x1bGetSubscriptionLinkResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12#\n" +
-	"\rpage_password\x18\x02 \x01(\tR\fpagePassword\"2\n" +
+	"\rpage_password\x18\x02 \x01(\tR\fpagePassword\x12T\n" +
+	"\x13page_password_state\x18\x03 \x01(\x0e2$.mistgate.admin.v1.PagePasswordStateR\x11pagePasswordState\"2\n" +
 	"\x17GetTelegramLinksRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xd9\x01\n" +
 	"\x11TelegramProxyLink\x12\x17\n" +
@@ -4804,7 +4870,12 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	" PAGE_PASSWORD_ACTION_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPAGE_PASSWORD_ACTION_CHANGE\x10\x01\x12\x1f\n" +
 	"\x1bPAGE_PASSWORD_ACTION_REMOVE\x10\x02\x12 \n" +
-	"\x1cPAGE_PASSWORD_ACTION_RESTORE\x10\x032\xc9\r\n" +
+	"\x1cPAGE_PASSWORD_ACTION_RESTORE\x10\x03*\x93\x01\n" +
+	"\x11PagePasswordState\x12#\n" +
+	"\x1fPAGE_PASSWORD_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17PAGE_PASSWORD_STATE_SET\x10\x01\x12\x1f\n" +
+	"\x1bPAGE_PASSWORD_STATE_REMOVED\x10\x02\x12\x1b\n" +
+	"\x17PAGE_PASSWORD_STATE_OFF\x10\x032\xc9\r\n" +
 	"\vUserService\x12V\n" +
 	"\tListUsers\x12#.mistgate.admin.v1.ListUsersRequest\x1a$.mistgate.admin.v1.ListUsersResponse\x12P\n" +
 	"\aGetUser\x12!.mistgate.admin.v1.GetUserRequest\x1a\".mistgate.admin.v1.GetUserResponse\x12Y\n" +
@@ -4839,7 +4910,7 @@ func file_mistgate_admin_v1_user_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_user_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_mistgate_admin_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
 var file_mistgate_admin_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_mistgate_admin_v1_user_proto_goTypes = []any{
 	(UserStatus)(0),                     // 0: mistgate.admin.v1.UserStatus
@@ -4849,145 +4920,147 @@ var file_mistgate_admin_v1_user_proto_goTypes = []any{
 	(DnsSource)(0),                      // 4: mistgate.admin.v1.DnsSource
 	(DeviceKind)(0),                     // 5: mistgate.admin.v1.DeviceKind
 	(PagePasswordAction)(0),             // 6: mistgate.admin.v1.PagePasswordAction
-	(*GetUserConnectionRequest)(nil),    // 7: mistgate.admin.v1.GetUserConnectionRequest
-	(*DeviceConnection)(nil),            // 8: mistgate.admin.v1.DeviceConnection
-	(*GetUserConnectionResponse)(nil),   // 9: mistgate.admin.v1.GetUserConnectionResponse
-	(*AppToggles)(nil),                  // 10: mistgate.admin.v1.AppToggles
-	(*NodeSelection)(nil),               // 11: mistgate.admin.v1.NodeSelection
-	(*User)(nil),                        // 12: mistgate.admin.v1.User
-	(*ListUsersRequest)(nil),            // 13: mistgate.admin.v1.ListUsersRequest
-	(*UserCounts)(nil),                  // 14: mistgate.admin.v1.UserCounts
-	(*ListUsersResponse)(nil),           // 15: mistgate.admin.v1.ListUsersResponse
-	(*GetUserRequest)(nil),              // 16: mistgate.admin.v1.GetUserRequest
-	(*Device)(nil),                      // 17: mistgate.admin.v1.Device
-	(*DayTraffic)(nil),                  // 18: mistgate.admin.v1.DayTraffic
-	(*NodeTraffic)(nil),                 // 19: mistgate.admin.v1.NodeTraffic
-	(*NodeAccess)(nil),                  // 20: mistgate.admin.v1.NodeAccess
-	(*ProfileRef)(nil),                  // 21: mistgate.admin.v1.ProfileRef
-	(*GetUserResponse)(nil),             // 22: mistgate.admin.v1.GetUserResponse
-	(*BlockedDevice)(nil),               // 23: mistgate.admin.v1.BlockedDevice
-	(*CreateUserRequest)(nil),           // 24: mistgate.admin.v1.CreateUserRequest
-	(*CreateUserResponse)(nil),          // 25: mistgate.admin.v1.CreateUserResponse
-	(*UpdateUserRequest)(nil),           // 26: mistgate.admin.v1.UpdateUserRequest
-	(*UpdateUserResponse)(nil),          // 27: mistgate.admin.v1.UpdateUserResponse
-	(*AccessImpact)(nil),                // 28: mistgate.admin.v1.AccessImpact
-	(*ImpactProfile)(nil),               // 29: mistgate.admin.v1.ImpactProfile
-	(*SetUsersEnabledRequest)(nil),      // 30: mistgate.admin.v1.SetUsersEnabledRequest
-	(*SetUsersEnabledResponse)(nil),     // 31: mistgate.admin.v1.SetUsersEnabledResponse
-	(*ExtendUsersRequest)(nil),          // 32: mistgate.admin.v1.ExtendUsersRequest
-	(*ExtendUsersResponse)(nil),         // 33: mistgate.admin.v1.ExtendUsersResponse
-	(*SetUsersNodesRequest)(nil),        // 34: mistgate.admin.v1.SetUsersNodesRequest
-	(*SetUsersNodesSkipped)(nil),        // 35: mistgate.admin.v1.SetUsersNodesSkipped
-	(*SetUsersNodesResponse)(nil),       // 36: mistgate.admin.v1.SetUsersNodesResponse
-	(*ResetUserTrafficRequest)(nil),     // 37: mistgate.admin.v1.ResetUserTrafficRequest
-	(*ResetUserTrafficResponse)(nil),    // 38: mistgate.admin.v1.ResetUserTrafficResponse
-	(*RevokeDeviceRequest)(nil),         // 39: mistgate.admin.v1.RevokeDeviceRequest
-	(*RevokeDeviceResponse)(nil),        // 40: mistgate.admin.v1.RevokeDeviceResponse
-	(*UnblockDeviceRequest)(nil),        // 41: mistgate.admin.v1.UnblockDeviceRequest
-	(*UnblockDeviceResponse)(nil),       // 42: mistgate.admin.v1.UnblockDeviceResponse
-	(*DeleteUsersRequest)(nil),          // 43: mistgate.admin.v1.DeleteUsersRequest
-	(*DeleteUsersResponse)(nil),         // 44: mistgate.admin.v1.DeleteUsersResponse
-	(*GetSubscriptionLinkRequest)(nil),  // 45: mistgate.admin.v1.GetSubscriptionLinkRequest
-	(*GetSubscriptionLinkResponse)(nil), // 46: mistgate.admin.v1.GetSubscriptionLinkResponse
-	(*GetTelegramLinksRequest)(nil),     // 47: mistgate.admin.v1.GetTelegramLinksRequest
-	(*TelegramProxyLink)(nil),           // 48: mistgate.admin.v1.TelegramProxyLink
-	(*GetTelegramLinksResponse)(nil),    // 49: mistgate.admin.v1.GetTelegramLinksResponse
-	(*IssueTelegramKeyRequest)(nil),     // 50: mistgate.admin.v1.IssueTelegramKeyRequest
-	(*IssueTelegramKeyResponse)(nil),    // 51: mistgate.admin.v1.IssueTelegramKeyResponse
-	(*RotateTelegramKeyRequest)(nil),    // 52: mistgate.admin.v1.RotateTelegramKeyRequest
-	(*RotateTelegramKeyResponse)(nil),   // 53: mistgate.admin.v1.RotateTelegramKeyResponse
-	(*RevokeTelegramKeyRequest)(nil),    // 54: mistgate.admin.v1.RevokeTelegramKeyRequest
-	(*RevokeTelegramKeyResponse)(nil),   // 55: mistgate.admin.v1.RevokeTelegramKeyResponse
-	(*LinkHour)(nil),                    // 56: mistgate.admin.v1.LinkHour
-	(*HelloKexDevice)(nil),              // 57: mistgate.admin.v1.HelloKexDevice
-	(App)(0),                            // 58: mistgate.admin.v1.App
-	(*ProfileFormat)(nil),               // 59: mistgate.admin.v1.ProfileFormat
+	(PagePasswordState)(0),              // 7: mistgate.admin.v1.PagePasswordState
+	(*GetUserConnectionRequest)(nil),    // 8: mistgate.admin.v1.GetUserConnectionRequest
+	(*DeviceConnection)(nil),            // 9: mistgate.admin.v1.DeviceConnection
+	(*GetUserConnectionResponse)(nil),   // 10: mistgate.admin.v1.GetUserConnectionResponse
+	(*AppToggles)(nil),                  // 11: mistgate.admin.v1.AppToggles
+	(*NodeSelection)(nil),               // 12: mistgate.admin.v1.NodeSelection
+	(*User)(nil),                        // 13: mistgate.admin.v1.User
+	(*ListUsersRequest)(nil),            // 14: mistgate.admin.v1.ListUsersRequest
+	(*UserCounts)(nil),                  // 15: mistgate.admin.v1.UserCounts
+	(*ListUsersResponse)(nil),           // 16: mistgate.admin.v1.ListUsersResponse
+	(*GetUserRequest)(nil),              // 17: mistgate.admin.v1.GetUserRequest
+	(*Device)(nil),                      // 18: mistgate.admin.v1.Device
+	(*DayTraffic)(nil),                  // 19: mistgate.admin.v1.DayTraffic
+	(*NodeTraffic)(nil),                 // 20: mistgate.admin.v1.NodeTraffic
+	(*NodeAccess)(nil),                  // 21: mistgate.admin.v1.NodeAccess
+	(*ProfileRef)(nil),                  // 22: mistgate.admin.v1.ProfileRef
+	(*GetUserResponse)(nil),             // 23: mistgate.admin.v1.GetUserResponse
+	(*BlockedDevice)(nil),               // 24: mistgate.admin.v1.BlockedDevice
+	(*CreateUserRequest)(nil),           // 25: mistgate.admin.v1.CreateUserRequest
+	(*CreateUserResponse)(nil),          // 26: mistgate.admin.v1.CreateUserResponse
+	(*UpdateUserRequest)(nil),           // 27: mistgate.admin.v1.UpdateUserRequest
+	(*UpdateUserResponse)(nil),          // 28: mistgate.admin.v1.UpdateUserResponse
+	(*AccessImpact)(nil),                // 29: mistgate.admin.v1.AccessImpact
+	(*ImpactProfile)(nil),               // 30: mistgate.admin.v1.ImpactProfile
+	(*SetUsersEnabledRequest)(nil),      // 31: mistgate.admin.v1.SetUsersEnabledRequest
+	(*SetUsersEnabledResponse)(nil),     // 32: mistgate.admin.v1.SetUsersEnabledResponse
+	(*ExtendUsersRequest)(nil),          // 33: mistgate.admin.v1.ExtendUsersRequest
+	(*ExtendUsersResponse)(nil),         // 34: mistgate.admin.v1.ExtendUsersResponse
+	(*SetUsersNodesRequest)(nil),        // 35: mistgate.admin.v1.SetUsersNodesRequest
+	(*SetUsersNodesSkipped)(nil),        // 36: mistgate.admin.v1.SetUsersNodesSkipped
+	(*SetUsersNodesResponse)(nil),       // 37: mistgate.admin.v1.SetUsersNodesResponse
+	(*ResetUserTrafficRequest)(nil),     // 38: mistgate.admin.v1.ResetUserTrafficRequest
+	(*ResetUserTrafficResponse)(nil),    // 39: mistgate.admin.v1.ResetUserTrafficResponse
+	(*RevokeDeviceRequest)(nil),         // 40: mistgate.admin.v1.RevokeDeviceRequest
+	(*RevokeDeviceResponse)(nil),        // 41: mistgate.admin.v1.RevokeDeviceResponse
+	(*UnblockDeviceRequest)(nil),        // 42: mistgate.admin.v1.UnblockDeviceRequest
+	(*UnblockDeviceResponse)(nil),       // 43: mistgate.admin.v1.UnblockDeviceResponse
+	(*DeleteUsersRequest)(nil),          // 44: mistgate.admin.v1.DeleteUsersRequest
+	(*DeleteUsersResponse)(nil),         // 45: mistgate.admin.v1.DeleteUsersResponse
+	(*GetSubscriptionLinkRequest)(nil),  // 46: mistgate.admin.v1.GetSubscriptionLinkRequest
+	(*GetSubscriptionLinkResponse)(nil), // 47: mistgate.admin.v1.GetSubscriptionLinkResponse
+	(*GetTelegramLinksRequest)(nil),     // 48: mistgate.admin.v1.GetTelegramLinksRequest
+	(*TelegramProxyLink)(nil),           // 49: mistgate.admin.v1.TelegramProxyLink
+	(*GetTelegramLinksResponse)(nil),    // 50: mistgate.admin.v1.GetTelegramLinksResponse
+	(*IssueTelegramKeyRequest)(nil),     // 51: mistgate.admin.v1.IssueTelegramKeyRequest
+	(*IssueTelegramKeyResponse)(nil),    // 52: mistgate.admin.v1.IssueTelegramKeyResponse
+	(*RotateTelegramKeyRequest)(nil),    // 53: mistgate.admin.v1.RotateTelegramKeyRequest
+	(*RotateTelegramKeyResponse)(nil),   // 54: mistgate.admin.v1.RotateTelegramKeyResponse
+	(*RevokeTelegramKeyRequest)(nil),    // 55: mistgate.admin.v1.RevokeTelegramKeyRequest
+	(*RevokeTelegramKeyResponse)(nil),   // 56: mistgate.admin.v1.RevokeTelegramKeyResponse
+	(*LinkHour)(nil),                    // 57: mistgate.admin.v1.LinkHour
+	(*HelloKexDevice)(nil),              // 58: mistgate.admin.v1.HelloKexDevice
+	(App)(0),                            // 59: mistgate.admin.v1.App
+	(*ProfileFormat)(nil),               // 60: mistgate.admin.v1.ProfileFormat
 }
 var file_mistgate_admin_v1_user_proto_depIdxs = []int32{
-	56, // 0: mistgate.admin.v1.DeviceConnection.hours:type_name -> mistgate.admin.v1.LinkHour
-	8,  // 1: mistgate.admin.v1.GetUserConnectionResponse.rows:type_name -> mistgate.admin.v1.DeviceConnection
-	57, // 2: mistgate.admin.v1.GetUserConnectionResponse.hello_kex:type_name -> mistgate.admin.v1.HelloKexDevice
+	57, // 0: mistgate.admin.v1.DeviceConnection.hours:type_name -> mistgate.admin.v1.LinkHour
+	9,  // 1: mistgate.admin.v1.GetUserConnectionResponse.rows:type_name -> mistgate.admin.v1.DeviceConnection
+	58, // 2: mistgate.admin.v1.GetUserConnectionResponse.hello_kex:type_name -> mistgate.admin.v1.HelloKexDevice
 	0,  // 3: mistgate.admin.v1.User.status:type_name -> mistgate.admin.v1.UserStatus
-	10, // 4: mistgate.admin.v1.User.apps:type_name -> mistgate.admin.v1.AppToggles
-	58, // 5: mistgate.admin.v1.User.via:type_name -> mistgate.admin.v1.App
+	11, // 4: mistgate.admin.v1.User.apps:type_name -> mistgate.admin.v1.AppToggles
+	59, // 5: mistgate.admin.v1.User.via:type_name -> mistgate.admin.v1.App
 	1,  // 6: mistgate.admin.v1.User.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
-	11, // 7: mistgate.admin.v1.User.nodes:type_name -> mistgate.admin.v1.NodeSelection
+	12, // 7: mistgate.admin.v1.User.nodes:type_name -> mistgate.admin.v1.NodeSelection
 	4,  // 8: mistgate.admin.v1.User.dns_source:type_name -> mistgate.admin.v1.DnsSource
 	2,  // 9: mistgate.admin.v1.ListUsersRequest.filter:type_name -> mistgate.admin.v1.UserFilter
 	3,  // 10: mistgate.admin.v1.ListUsersRequest.sort:type_name -> mistgate.admin.v1.UserSort
-	12, // 11: mistgate.admin.v1.ListUsersResponse.users:type_name -> mistgate.admin.v1.User
-	14, // 12: mistgate.admin.v1.ListUsersResponse.counts:type_name -> mistgate.admin.v1.UserCounts
+	13, // 11: mistgate.admin.v1.ListUsersResponse.users:type_name -> mistgate.admin.v1.User
+	15, // 12: mistgate.admin.v1.ListUsersResponse.counts:type_name -> mistgate.admin.v1.UserCounts
 	5,  // 13: mistgate.admin.v1.Device.kind:type_name -> mistgate.admin.v1.DeviceKind
-	59, // 14: mistgate.admin.v1.ProfileRef.formats:type_name -> mistgate.admin.v1.ProfileFormat
-	12, // 15: mistgate.admin.v1.GetUserResponse.user:type_name -> mistgate.admin.v1.User
-	17, // 16: mistgate.admin.v1.GetUserResponse.devices:type_name -> mistgate.admin.v1.Device
-	18, // 17: mistgate.admin.v1.GetUserResponse.daily_traffic:type_name -> mistgate.admin.v1.DayTraffic
-	19, // 18: mistgate.admin.v1.GetUserResponse.node_traffic:type_name -> mistgate.admin.v1.NodeTraffic
-	21, // 19: mistgate.admin.v1.GetUserResponse.profiles:type_name -> mistgate.admin.v1.ProfileRef
-	20, // 20: mistgate.admin.v1.GetUserResponse.node_access:type_name -> mistgate.admin.v1.NodeAccess
-	23, // 21: mistgate.admin.v1.GetUserResponse.blocked_devices:type_name -> mistgate.admin.v1.BlockedDevice
+	60, // 14: mistgate.admin.v1.ProfileRef.formats:type_name -> mistgate.admin.v1.ProfileFormat
+	13, // 15: mistgate.admin.v1.GetUserResponse.user:type_name -> mistgate.admin.v1.User
+	18, // 16: mistgate.admin.v1.GetUserResponse.devices:type_name -> mistgate.admin.v1.Device
+	19, // 17: mistgate.admin.v1.GetUserResponse.daily_traffic:type_name -> mistgate.admin.v1.DayTraffic
+	20, // 18: mistgate.admin.v1.GetUserResponse.node_traffic:type_name -> mistgate.admin.v1.NodeTraffic
+	22, // 19: mistgate.admin.v1.GetUserResponse.profiles:type_name -> mistgate.admin.v1.ProfileRef
+	21, // 20: mistgate.admin.v1.GetUserResponse.node_access:type_name -> mistgate.admin.v1.NodeAccess
+	24, // 21: mistgate.admin.v1.GetUserResponse.blocked_devices:type_name -> mistgate.admin.v1.BlockedDevice
 	1,  // 22: mistgate.admin.v1.CreateUserRequest.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
-	10, // 23: mistgate.admin.v1.CreateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
-	11, // 24: mistgate.admin.v1.CreateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
-	12, // 25: mistgate.admin.v1.CreateUserResponse.user:type_name -> mistgate.admin.v1.User
+	11, // 23: mistgate.admin.v1.CreateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
+	12, // 24: mistgate.admin.v1.CreateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
+	13, // 25: mistgate.admin.v1.CreateUserResponse.user:type_name -> mistgate.admin.v1.User
 	1,  // 26: mistgate.admin.v1.UpdateUserRequest.quota_reset:type_name -> mistgate.admin.v1.QuotaReset
-	10, // 27: mistgate.admin.v1.UpdateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
-	11, // 28: mistgate.admin.v1.UpdateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
+	11, // 27: mistgate.admin.v1.UpdateUserRequest.apps:type_name -> mistgate.admin.v1.AppToggles
+	12, // 28: mistgate.admin.v1.UpdateUserRequest.nodes:type_name -> mistgate.admin.v1.NodeSelection
 	6,  // 29: mistgate.admin.v1.UpdateUserRequest.page_password_action:type_name -> mistgate.admin.v1.PagePasswordAction
-	12, // 30: mistgate.admin.v1.UpdateUserResponse.user:type_name -> mistgate.admin.v1.User
-	28, // 31: mistgate.admin.v1.UpdateUserResponse.impact:type_name -> mistgate.admin.v1.AccessImpact
-	29, // 32: mistgate.admin.v1.AccessImpact.lost:type_name -> mistgate.admin.v1.ImpactProfile
-	29, // 33: mistgate.admin.v1.AccessImpact.gained:type_name -> mistgate.admin.v1.ImpactProfile
-	12, // 34: mistgate.admin.v1.SetUsersEnabledResponse.users:type_name -> mistgate.admin.v1.User
-	12, // 35: mistgate.admin.v1.ExtendUsersResponse.users:type_name -> mistgate.admin.v1.User
-	12, // 36: mistgate.admin.v1.SetUsersNodesResponse.users:type_name -> mistgate.admin.v1.User
-	35, // 37: mistgate.admin.v1.SetUsersNodesResponse.skipped:type_name -> mistgate.admin.v1.SetUsersNodesSkipped
-	12, // 38: mistgate.admin.v1.ResetUserTrafficResponse.users:type_name -> mistgate.admin.v1.User
-	12, // 39: mistgate.admin.v1.RevokeDeviceResponse.user:type_name -> mistgate.admin.v1.User
-	12, // 40: mistgate.admin.v1.UnblockDeviceResponse.user:type_name -> mistgate.admin.v1.User
-	48, // 41: mistgate.admin.v1.GetTelegramLinksResponse.links:type_name -> mistgate.admin.v1.TelegramProxyLink
-	49, // 42: mistgate.admin.v1.IssueTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
-	49, // 43: mistgate.admin.v1.RotateTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
-	49, // 44: mistgate.admin.v1.RevokeTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
-	13, // 45: mistgate.admin.v1.UserService.ListUsers:input_type -> mistgate.admin.v1.ListUsersRequest
-	16, // 46: mistgate.admin.v1.UserService.GetUser:input_type -> mistgate.admin.v1.GetUserRequest
-	24, // 47: mistgate.admin.v1.UserService.CreateUser:input_type -> mistgate.admin.v1.CreateUserRequest
-	26, // 48: mistgate.admin.v1.UserService.UpdateUser:input_type -> mistgate.admin.v1.UpdateUserRequest
-	30, // 49: mistgate.admin.v1.UserService.SetUsersEnabled:input_type -> mistgate.admin.v1.SetUsersEnabledRequest
-	32, // 50: mistgate.admin.v1.UserService.ExtendUsers:input_type -> mistgate.admin.v1.ExtendUsersRequest
-	34, // 51: mistgate.admin.v1.UserService.SetUsersNodes:input_type -> mistgate.admin.v1.SetUsersNodesRequest
-	37, // 52: mistgate.admin.v1.UserService.ResetUserTraffic:input_type -> mistgate.admin.v1.ResetUserTrafficRequest
-	39, // 53: mistgate.admin.v1.UserService.RevokeDevice:input_type -> mistgate.admin.v1.RevokeDeviceRequest
-	41, // 54: mistgate.admin.v1.UserService.UnblockDevice:input_type -> mistgate.admin.v1.UnblockDeviceRequest
-	43, // 55: mistgate.admin.v1.UserService.DeleteUsers:input_type -> mistgate.admin.v1.DeleteUsersRequest
-	45, // 56: mistgate.admin.v1.UserService.GetSubscriptionLink:input_type -> mistgate.admin.v1.GetSubscriptionLinkRequest
-	47, // 57: mistgate.admin.v1.UserService.GetTelegramLinks:input_type -> mistgate.admin.v1.GetTelegramLinksRequest
-	50, // 58: mistgate.admin.v1.UserService.IssueTelegramKey:input_type -> mistgate.admin.v1.IssueTelegramKeyRequest
-	52, // 59: mistgate.admin.v1.UserService.RotateTelegramKey:input_type -> mistgate.admin.v1.RotateTelegramKeyRequest
-	54, // 60: mistgate.admin.v1.UserService.RevokeTelegramKey:input_type -> mistgate.admin.v1.RevokeTelegramKeyRequest
-	7,  // 61: mistgate.admin.v1.UserService.GetUserConnection:input_type -> mistgate.admin.v1.GetUserConnectionRequest
-	15, // 62: mistgate.admin.v1.UserService.ListUsers:output_type -> mistgate.admin.v1.ListUsersResponse
-	22, // 63: mistgate.admin.v1.UserService.GetUser:output_type -> mistgate.admin.v1.GetUserResponse
-	25, // 64: mistgate.admin.v1.UserService.CreateUser:output_type -> mistgate.admin.v1.CreateUserResponse
-	27, // 65: mistgate.admin.v1.UserService.UpdateUser:output_type -> mistgate.admin.v1.UpdateUserResponse
-	31, // 66: mistgate.admin.v1.UserService.SetUsersEnabled:output_type -> mistgate.admin.v1.SetUsersEnabledResponse
-	33, // 67: mistgate.admin.v1.UserService.ExtendUsers:output_type -> mistgate.admin.v1.ExtendUsersResponse
-	36, // 68: mistgate.admin.v1.UserService.SetUsersNodes:output_type -> mistgate.admin.v1.SetUsersNodesResponse
-	38, // 69: mistgate.admin.v1.UserService.ResetUserTraffic:output_type -> mistgate.admin.v1.ResetUserTrafficResponse
-	40, // 70: mistgate.admin.v1.UserService.RevokeDevice:output_type -> mistgate.admin.v1.RevokeDeviceResponse
-	42, // 71: mistgate.admin.v1.UserService.UnblockDevice:output_type -> mistgate.admin.v1.UnblockDeviceResponse
-	44, // 72: mistgate.admin.v1.UserService.DeleteUsers:output_type -> mistgate.admin.v1.DeleteUsersResponse
-	46, // 73: mistgate.admin.v1.UserService.GetSubscriptionLink:output_type -> mistgate.admin.v1.GetSubscriptionLinkResponse
-	49, // 74: mistgate.admin.v1.UserService.GetTelegramLinks:output_type -> mistgate.admin.v1.GetTelegramLinksResponse
-	51, // 75: mistgate.admin.v1.UserService.IssueTelegramKey:output_type -> mistgate.admin.v1.IssueTelegramKeyResponse
-	53, // 76: mistgate.admin.v1.UserService.RotateTelegramKey:output_type -> mistgate.admin.v1.RotateTelegramKeyResponse
-	55, // 77: mistgate.admin.v1.UserService.RevokeTelegramKey:output_type -> mistgate.admin.v1.RevokeTelegramKeyResponse
-	9,  // 78: mistgate.admin.v1.UserService.GetUserConnection:output_type -> mistgate.admin.v1.GetUserConnectionResponse
-	62, // [62:79] is the sub-list for method output_type
-	45, // [45:62] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	13, // 30: mistgate.admin.v1.UpdateUserResponse.user:type_name -> mistgate.admin.v1.User
+	29, // 31: mistgate.admin.v1.UpdateUserResponse.impact:type_name -> mistgate.admin.v1.AccessImpact
+	30, // 32: mistgate.admin.v1.AccessImpact.lost:type_name -> mistgate.admin.v1.ImpactProfile
+	30, // 33: mistgate.admin.v1.AccessImpact.gained:type_name -> mistgate.admin.v1.ImpactProfile
+	13, // 34: mistgate.admin.v1.SetUsersEnabledResponse.users:type_name -> mistgate.admin.v1.User
+	13, // 35: mistgate.admin.v1.ExtendUsersResponse.users:type_name -> mistgate.admin.v1.User
+	13, // 36: mistgate.admin.v1.SetUsersNodesResponse.users:type_name -> mistgate.admin.v1.User
+	36, // 37: mistgate.admin.v1.SetUsersNodesResponse.skipped:type_name -> mistgate.admin.v1.SetUsersNodesSkipped
+	13, // 38: mistgate.admin.v1.ResetUserTrafficResponse.users:type_name -> mistgate.admin.v1.User
+	13, // 39: mistgate.admin.v1.RevokeDeviceResponse.user:type_name -> mistgate.admin.v1.User
+	13, // 40: mistgate.admin.v1.UnblockDeviceResponse.user:type_name -> mistgate.admin.v1.User
+	7,  // 41: mistgate.admin.v1.GetSubscriptionLinkResponse.page_password_state:type_name -> mistgate.admin.v1.PagePasswordState
+	49, // 42: mistgate.admin.v1.GetTelegramLinksResponse.links:type_name -> mistgate.admin.v1.TelegramProxyLink
+	50, // 43: mistgate.admin.v1.IssueTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
+	50, // 44: mistgate.admin.v1.RotateTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
+	50, // 45: mistgate.admin.v1.RevokeTelegramKeyResponse.proxy:type_name -> mistgate.admin.v1.GetTelegramLinksResponse
+	14, // 46: mistgate.admin.v1.UserService.ListUsers:input_type -> mistgate.admin.v1.ListUsersRequest
+	17, // 47: mistgate.admin.v1.UserService.GetUser:input_type -> mistgate.admin.v1.GetUserRequest
+	25, // 48: mistgate.admin.v1.UserService.CreateUser:input_type -> mistgate.admin.v1.CreateUserRequest
+	27, // 49: mistgate.admin.v1.UserService.UpdateUser:input_type -> mistgate.admin.v1.UpdateUserRequest
+	31, // 50: mistgate.admin.v1.UserService.SetUsersEnabled:input_type -> mistgate.admin.v1.SetUsersEnabledRequest
+	33, // 51: mistgate.admin.v1.UserService.ExtendUsers:input_type -> mistgate.admin.v1.ExtendUsersRequest
+	35, // 52: mistgate.admin.v1.UserService.SetUsersNodes:input_type -> mistgate.admin.v1.SetUsersNodesRequest
+	38, // 53: mistgate.admin.v1.UserService.ResetUserTraffic:input_type -> mistgate.admin.v1.ResetUserTrafficRequest
+	40, // 54: mistgate.admin.v1.UserService.RevokeDevice:input_type -> mistgate.admin.v1.RevokeDeviceRequest
+	42, // 55: mistgate.admin.v1.UserService.UnblockDevice:input_type -> mistgate.admin.v1.UnblockDeviceRequest
+	44, // 56: mistgate.admin.v1.UserService.DeleteUsers:input_type -> mistgate.admin.v1.DeleteUsersRequest
+	46, // 57: mistgate.admin.v1.UserService.GetSubscriptionLink:input_type -> mistgate.admin.v1.GetSubscriptionLinkRequest
+	48, // 58: mistgate.admin.v1.UserService.GetTelegramLinks:input_type -> mistgate.admin.v1.GetTelegramLinksRequest
+	51, // 59: mistgate.admin.v1.UserService.IssueTelegramKey:input_type -> mistgate.admin.v1.IssueTelegramKeyRequest
+	53, // 60: mistgate.admin.v1.UserService.RotateTelegramKey:input_type -> mistgate.admin.v1.RotateTelegramKeyRequest
+	55, // 61: mistgate.admin.v1.UserService.RevokeTelegramKey:input_type -> mistgate.admin.v1.RevokeTelegramKeyRequest
+	8,  // 62: mistgate.admin.v1.UserService.GetUserConnection:input_type -> mistgate.admin.v1.GetUserConnectionRequest
+	16, // 63: mistgate.admin.v1.UserService.ListUsers:output_type -> mistgate.admin.v1.ListUsersResponse
+	23, // 64: mistgate.admin.v1.UserService.GetUser:output_type -> mistgate.admin.v1.GetUserResponse
+	26, // 65: mistgate.admin.v1.UserService.CreateUser:output_type -> mistgate.admin.v1.CreateUserResponse
+	28, // 66: mistgate.admin.v1.UserService.UpdateUser:output_type -> mistgate.admin.v1.UpdateUserResponse
+	32, // 67: mistgate.admin.v1.UserService.SetUsersEnabled:output_type -> mistgate.admin.v1.SetUsersEnabledResponse
+	34, // 68: mistgate.admin.v1.UserService.ExtendUsers:output_type -> mistgate.admin.v1.ExtendUsersResponse
+	37, // 69: mistgate.admin.v1.UserService.SetUsersNodes:output_type -> mistgate.admin.v1.SetUsersNodesResponse
+	39, // 70: mistgate.admin.v1.UserService.ResetUserTraffic:output_type -> mistgate.admin.v1.ResetUserTrafficResponse
+	41, // 71: mistgate.admin.v1.UserService.RevokeDevice:output_type -> mistgate.admin.v1.RevokeDeviceResponse
+	43, // 72: mistgate.admin.v1.UserService.UnblockDevice:output_type -> mistgate.admin.v1.UnblockDeviceResponse
+	45, // 73: mistgate.admin.v1.UserService.DeleteUsers:output_type -> mistgate.admin.v1.DeleteUsersResponse
+	47, // 74: mistgate.admin.v1.UserService.GetSubscriptionLink:output_type -> mistgate.admin.v1.GetSubscriptionLinkResponse
+	50, // 75: mistgate.admin.v1.UserService.GetTelegramLinks:output_type -> mistgate.admin.v1.GetTelegramLinksResponse
+	52, // 76: mistgate.admin.v1.UserService.IssueTelegramKey:output_type -> mistgate.admin.v1.IssueTelegramKeyResponse
+	54, // 77: mistgate.admin.v1.UserService.RotateTelegramKey:output_type -> mistgate.admin.v1.RotateTelegramKeyResponse
+	56, // 78: mistgate.admin.v1.UserService.RevokeTelegramKey:output_type -> mistgate.admin.v1.RevokeTelegramKeyResponse
+	10, // 79: mistgate.admin.v1.UserService.GetUserConnection:output_type -> mistgate.admin.v1.GetUserConnectionResponse
+	63, // [63:80] is the sub-list for method output_type
+	46, // [46:63] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_user_proto_init() }
@@ -5004,7 +5077,7 @@ func file_mistgate_admin_v1_user_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_user_proto_rawDesc), len(file_mistgate_admin_v1_user_proto_rawDesc)),
-			NumEnums:      7,
+			NumEnums:      8,
 			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,

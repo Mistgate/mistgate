@@ -9,7 +9,7 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
 import { LinkDeviceLimit, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
-import { DeviceKind, PagePasswordAction, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
+import { DeviceKind, PagePasswordAction, PagePasswordState, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { users as usersApi } from "@/lib/api";
 import { isLang, setLang, useLang } from "@/i18n";
 import { clientApiQuery } from "@/lib/clientapi";
@@ -260,7 +260,7 @@ function fakePasswordCalls(s: Scene) {
     }
     return { user: { ...detailOf(s.state).user, pageOpen: open } };
   };
-  api.getSubscriptionLink = async () => ({ url: "https://sub.example.com/s/alice-7f3k9q", pagePassword: open || s.state === "pw-off" ? "" : words[n % words.length] });
+  api.getSubscriptionLink = async () => ({ url: "https://sub.example.com/s/alice-7f3k9q", pagePassword: open || s.state === "pw-off" ? "" : words[n % words.length], pagePasswordState: s.state === "pw-off" ? PagePasswordState.OFF : open ? PagePasswordState.REMOVED : PagePasswordState.SET });
 }
 
 /** The private query cache of a scene: the shell of the Nodes scene (the same fleet) and everything the person's page reads. */

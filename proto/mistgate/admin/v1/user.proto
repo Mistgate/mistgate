@@ -683,8 +683,21 @@ message GetSubscriptionLinkResponse {
   string url = 1;
   // The password of the user's page for this link (xxxx-xxxx), derived from the token and the password's number: a new link is a
   // new password, and so is a change of the password (UpdateUser page_password_action). Empty when the instance does not ask for one
-  // or this person's password was removed (User.page_open). Like the link, never shown to agents.
+  // or this person's password was removed (User.page_open): page_password_state says which. Like the link, never shown to agents.
   string page_password = 2;
+  // Read together with page_password, so the two always agree.
+  PagePasswordState page_password_state = 3;
+}
+
+// Whether the page of a person asks for a password, and if not, why.
+enum PagePasswordState {
+  PAGE_PASSWORD_STATE_UNSPECIFIED = 0; // a panel older than the field
+  // It asks: page_password is the password.
+  PAGE_PASSWORD_STATE_SET = 1;
+  // The password of this person was removed (User.page_open): their page opens on the link alone.
+  PAGE_PASSWORD_STATE_REMOVED = 2;
+  // The instance asks nobody (SubscriptionSettings.user_page.require_page_password is off), whatever User.page_open says.
+  PAGE_PASSWORD_STATE_OFF = 3;
 }
 
 message GetTelegramLinksRequest {

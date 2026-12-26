@@ -22,7 +22,7 @@ import { settingsQuery, useLinkAppNames } from "@/screens/subscriptions/queries"
 import type { UserN } from "./model";
 import { PagePasswordBlock, PwQuestion, Question, usePagePassword } from "./page-password";
 import { mapDots } from "./send-map";
-import { linkChange, linkScope, putLink, secretGc, usePersonLink, type SubLink } from "./sub-link";
+import { linkChange, linkOf, linkScope, newLink, putLink, secretGc, usePersonLink, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
 import { plainText } from "@/i18n";
 import { useTx } from "./t";
@@ -101,7 +101,7 @@ export function LinkModal({ target, initialUrl, initialPassword, onClose }: { ta
 function LinkWindow({ open, target, initialUrl, initialPassword, onClose, onClosed }: { open: boolean; target: LinkTarget; initialUrl?: string; initialPassword?: string; onClose: () => void; onClosed: () => void }) {
   return (
     <Modal bare open={open} onOpenChange={(o) => !o && onClose()} onClosed={onClosed} className={sendSize} shot="link-modal">
-      <SendWindow open={open} target={target} known={initialUrl ? { url: initialUrl, password: initialPassword ?? "" } : undefined} />
+      <SendWindow open={open} target={target} known={initialUrl ? newLink(initialUrl, initialPassword ?? "") : undefined} />
     </Modal>
   );
 }
@@ -157,7 +157,7 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
     gcTime: secretGc,
     mutationFn: async () => {
       const r = await users.getSubscriptionLink({ userId: target.id, rotate: true });
-      return { url: r.url, password: r.pagePassword };
+      return linkOf(r);
     },
     onSuccess: async (r) => {
       await putLink(qc, target.id, r); // the new link has its own password (and the person's removed state stays as it was)
@@ -357,7 +357,7 @@ export function SendWindow({ open, target, known, created }: { open: boolean; ta
                   )}
                 </div>
               </div>
-              {(!done || hasPassword) && <PagePasswordBlock row lite={done} pw={pw} open={target.pageOpen || removed} password={password} ready={ready} />}
+              {(!done || hasPassword) && <PagePasswordBlock row lite={done} pw={pw} open={removed} password={password} ready={ready} />}
               <div className="snd-a">
                 {/* another message is not "Copied" yet */}
                 <CopyButton key={message} variant={nothing || !message ? "secondary" : "primary"} size="lg" label={t("users.copyShare")} value={message} disabled={!message} onCopied={() => setCopies((n) => n + 1)} />

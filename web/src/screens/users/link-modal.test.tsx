@@ -4,7 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
-import { PagePasswordAction } from "@/gen/mistgate/admin/v1/user_pb";
+import { PagePasswordAction, PagePasswordState } from "@/gen/mistgate/admin/v1/user_pb";
 import { ToastProvider } from "@/components/ui/toast";
 import { demoQr } from "@/lib/qr-demo";
 import { LinkModal, type LinkTarget } from "./link-modal";
@@ -456,6 +456,84 @@ describe("the page password in the window", () => {
     getSubscriptionLink.mockResolvedValue({ url, pagePassword: "back-7788-oak" });
     await rerender({ pageOpen: false });
     expect(text()).toContain("back-7788-oak");
+  });
+
+  // the row of the person comes on its own and may be older than the link: the answer with the link says why there is no password
+  const removed = "not set, anyone with the link can open the page";
+  const off = "Page passwords are switched off for everyone";
+  it("says why there is no password as the panel says it, whatever the row of the person says", async () => {
+    for (const pageOpen of [false, true]) {
+      for (const [state, says, not] of [[PagePasswordState.REMOVED, removed, off], [PagePasswordState.OFF, off, removed]] as const) {
+        getSubscriptionLink.mockResolvedValue({ url, pagePassword: "", pagePasswordState: state });
+        await mount({ target: { pageOpen } });
+        expect(text(), `${pageOpen} ${state}`).toContain(says);
+        expect(text(), `${pageOpen} ${state}`).not.toContain(not);
+        expect(!!button("Bring the password back")).toBe(state === PagePasswordState.REMOVED);
+        act(() => root?.unmount());
+        host?.remove();
+      }
+    }
+  });
+
+  it("a panel that does not say why: the row of the person does, as before", async () => {
+    for (const [pageOpen, says] of [[false, off], [true, removed]] as const) {
+      getSubscriptionLink.mockResolvedValue({ url, pagePassword: "", pagePasswordState: PagePasswordState.UNSPECIFIED });
+      await mount({ target: { pageOpen } });
+      expect(text()).toContain(says);
+      act(() => root?.unmount());
+      host?.remove();
+    }
+  });
+
+  // after each change the next reading does not come: what the window shows is the answer to the change itself
+  const answer = (n: number, pagePassword: string, pagePasswordState: PagePasswordState) => ({ url: `${url}${n}`, pagePassword, pagePasswordState });
+  const onlyOnce = (a: ReturnType<typeof answer>) => getSubscriptionLink.mockResolvedValueOnce(a).mockReturnValue(new Promise(() => {}));
+
+  it("a new link brings the reason with it: another admin had removed the password, or it is off for everyone by then", async () => {
+    for (const [state, says, not] of [[PagePasswordState.REMOVED, removed, off], [PagePasswordState.OFF, off, removed]] as const) {
+      getSubscriptionLink.mockReset().mockResolvedValue(answer(1, "lake-2718-moss", PagePasswordState.SET));
+      await mount({ target: { pageOpen: state === PagePasswordState.OFF } }); // the row says the opposite
+      onlyOnce(answer(2, "", state));
+      await click(button("New link"));
+      await click(inQuestion("Replace"));
+      await settle();
+      expect(text()).toContain(says);
+      expect(text()).not.toContain(not);
+      act(() => root?.unmount());
+      host?.remove();
+    }
+  });
+
+  it("a password removed here: the reason is the panel's, off for everyone by then", async () => {
+    updateUser.mockResolvedValue({});
+    getSubscriptionLink.mockResolvedValue(answer(1, "lake-2718-moss", PagePasswordState.SET));
+    await mount({ target: { pageOpen: false } });
+    onlyOnce(answer(1, "", PagePasswordState.OFF));
+    await pwMenu("Remove password");
+    await click(inQuestion("Remove"));
+    await settle();
+    expect(text()).toContain(off);
+    expect(text()).not.toContain(removed);
+  });
+
+  it("a password brought back takes the place of the reason", async () => {
+    updateUser.mockResolvedValue({});
+    getSubscriptionLink.mockResolvedValue(answer(1, "", PagePasswordState.REMOVED));
+    await mount({ target: { pageOpen: true } });
+    expect(text()).toContain(removed);
+    onlyOnce(answer(1, "back-7788-oak", PagePasswordState.SET));
+    await click(button("Bring the password back"));
+    await settle();
+    expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", pagePasswordAction: PagePasswordAction.RESTORE });
+    expect(text()).toContain("back-7788-oak");
+    expect(text()).not.toContain(removed);
+    expect(button("Bring the password back")).toBeUndefined();
+  });
+
+  it("a new person without a password: nobody is asked for one", async () => {
+    await mount({ initialUrl: url, initialPassword: "", target: { pageOpen: true } });
+    expect(text()).toContain(off);
+    expect(getSubscriptionLink).not.toHaveBeenCalled();
   });
 
   it("a password another admin changed, and a link they replaced, take the place of the old ones", async () => {

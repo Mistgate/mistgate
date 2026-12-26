@@ -1,13 +1,20 @@
 import { queryOptions, useIsMutating, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { PagePasswordState } from "@/gen/mistgate/admin/v1/user_pb";
 import { users } from "@/lib/api";
 
 /**
- * The subscription link of a person and the password of their page. `gone`: there was a password before its last change here and there is
- * none now, so it was removed (the row of the person says that later, or not at all when the answer was lost). Without it "" may also mean
- * that the panel asks nobody for a password.
+ * The subscription link of a person and the password of their page. `state` comes in the same answer and says why there is no password:
+ * removed from this person, or asked of nobody. A panel older than the field leaves it out, and then `gone` helps the row of the person:
+ * there was a password before its last change here and there is none now, so it was removed.
  */
-export type SubLink = { url: string; password: string; gone?: boolean };
+export type SubLink = { url: string; password: string; state?: PagePasswordState; gone?: boolean };
+
+/** What the panel answers about a person's link, as the screens keep it. */
+export const linkOf = (r: { url: string; pagePassword: string; pagePasswordState: PagePasswordState }): SubLink => ({ url: r.url, password: r.pagePassword, state: r.pagePasswordState });
+
+/** The link of a person made a moment ago: nobody has removed their password, so without one the panel asks nobody. */
+export const newLink = (url: string, password: string): SubLink => ({ url, password, state: password ? PagePasswordState.SET : PagePasswordState.OFF });
 
 const linkKey = (userId: string) => ["users", "link", userId];
 
@@ -34,7 +41,7 @@ const linkQuery = (userId: string, known?: SubLink) =>
       const r = await users.getSubscriptionLink({ userId }, { signal });
       signal.throwIfAborted(); // begun before a replacement: it knows nothing of it
       unsureOf(client).delete(userId);
-      return { url: r.url, password: r.pagePassword, gone: !r.pagePassword && isGone(client, userId) };
+      return { ...linkOf(r), gone: !r.pagePassword && isGone(client, userId) };
     },
     gcTime: 0,
     staleTime: 0,
@@ -57,7 +64,7 @@ export const secretGc = 1000;
  * they are being read. `replacing`: a new link is on its way; `error`: why there is no link to show; `unsure`: the link sent before
  * may not work (see above). When `pageOpen`
  * (their password was removed) turns, another admin may have removed or brought back the password: what is shown is taken off and read
- * again. `hasPassword` keeps its value, so the words around it do not jump.
+ * again. `hasPassword` keeps its value, so the words around it do not jump. `removed`: there is no password because it was removed from this person.
  */
 export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { known?: SubLink; pageOpen?: boolean; enabled?: boolean; retry?: false } = {}) {
   const q = useQuery({ ...linkQuery(userId, known), ...opts });
@@ -71,7 +78,7 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
     const known = qc.getQueryData<SubLink>(linkKey(userId));
     if (!known || pageOpen === !!known.password) void putLink(qc, userId); // after a change made here the two agree
   }, [qc, userId, pageOpen]);
-  const now = q.data ?? { url: "", password: "" };
+  const now: SubLink = q.data ?? { url: "", password: "" };
   // the next reading (one every 10 s) clears the error of a query with no data: the reason stays until there is a link or "Try again".
   // Both are of one person: the same screen may get another one
   const [failed, setFailed] = useState<{ userId: string; error: Error | null }>({ userId, error: null });
@@ -82,7 +89,7 @@ export function usePersonLink(userId: string, { known, pageOpen, ...opts }: { kn
     url: replacing ? "" : now.url,
     password: changing ? "" : now.password,
     hasPassword: !!now.password,
-    removed: !!now.gone,
+    removed: now.state ? now.state === PagePasswordState.REMOVED : !!pageOpen || !!now.gone,
     replacing,
     unsure: unsureOf(qc).has(userId),
     ready: !changing && !!now.url,

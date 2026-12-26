@@ -7,7 +7,7 @@ import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { LinkDeviceLimit, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
-import { DeviceKind, PagePasswordAction, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
+import { DeviceKind, PagePasswordAction, PagePasswordState, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { UserScreen } from "./user-detail";
 
 const getUser = vi.fn();
@@ -1288,6 +1288,12 @@ describe("the tabs and the head of the page", () => {
     await act(async () => void (await client.invalidateQueries({ predicate: (q) => q.queryKey[1] !== "link" })));
     await settle();
     expect(card().getAttribute("data-pw")).toBe("removed");
+  });
+
+  it("the card says the setting is off when the panel says so, though the password of this person was removed too", async () => {
+    getSubscriptionLink.mockResolvedValue({ url: link.url, pagePassword: "", pagePasswordState: PagePasswordState.OFF });
+    await mount(1, [], [], { ...detail, user: { ...user, pageOpen: true } });
+    expect(card().getAttribute("data-pw")).toBe("off");
   });
 
   it("says on the card that the link may have changed when a replacement failed and it cannot be read", async () => {
