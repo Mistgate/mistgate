@@ -13,7 +13,9 @@ B=[
 ("no minute for no traffic","health",H+"eval.go","stopped || unheard, stopped && f.Down(now)","stopped || unheard, stopped"),
 ("one down is enough","health",H+"eval.go","noTraffic = !slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return !down[p.t.in.ID] })","noTraffic = slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return down[p.t.in.ID] })"),
 ("no hold of no traffic","health",H+"eval.go","if !noTraffic && !slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return !quiet[p.t.in.ID] }) {","if false {"),
-("a check from before the start counts","health",H+"eval.go",", c.streak >= failStreakMin && f.Up > c.last.At.Unix():",":"),
+("a check from before the start counts","health",H+"eval.go","startedSince[t.in.ID] = f.Up > c.last.At.Unix()","startedSince[t.in.ID] = false"),
+("an old failure holds against a pass","health",H+"eval.go","\t\t\tif noTraffic && slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return startedSince","\t\t\tif slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return startedSince"),
+("an old failure is not held","health",H+"eval.go","its next check decides\n\t\t\t\td.holdKeys[key{kNoTraffic, n.ID, \"\"}] = true","its next check decides"),
 ("the list is never parsed","store",S+"node_live.go","instr(l.live_json, '\"failing\":') > 0","instr(l.live_json, '\"failing\":') > 9999999"),
 ]
 def run(g):
