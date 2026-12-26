@@ -2168,6 +2168,27 @@ func TestFailedCheckFromBeforeTheStartIsOld(t *testing.T) {
 	}
 }
 
+// Two servers were down and run again: the first one that passes its check ends the alert, the other need not be asked.
+func TestOnePassingServerEndsNoTrafficBeforeTheOtherIsAsked(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	for range 2 {
+		e.fail(a, "tls_handshake")
+		e.fail(b, "tls_handshake")
+	}
+	now := e.clock.Now().Unix()
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 90, Up: now + 1}, {ID: b, Since: now - 90, Up: now + 1}}})
+	if _, ok := e.active()["no_traffic/de1/"]; !ok {
+		t.Fatal("no server has been asked since it started: the alert is held")
+	}
+	e.clock.Advance(2 * time.Second)
+	e.pass(a)
+	if _, ok := e.active()["no_traffic/de1/"]; ok {
+		t.Fatal("a passes its check: the node has traffic")
+	}
+}
+
 func TestInboundThatRunsAgainOpensNothing(t *testing.T) {
 	e := newEnv(t)
 	e.node("de1", "hetzner", true)
