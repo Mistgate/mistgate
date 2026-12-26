@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"golang.org/x/net/http2"
 
 	"github.com/mistgate/mistgate/internal/node/front"
+	"github.com/mistgate/mistgate/internal/reqlimit"
 )
 
 // What the router sends to be let in.
@@ -34,6 +36,11 @@ const (
 	linkWindow   = 256 << 10
 
 	maxBrowsers = 16 // of one router at once; the router announces a lower limit of its own
+	// Of one address (an IPv6 one by its /64), so that one stranger does not take all the streams of a router: at once with
+	// one router, and new ones a second with the burst. A browser that speaks HTTP/2 needs one or two at once.
+	browsersEach              = 3
+	browserRate, browserBurst = 0.5, 12
+	browserSources            = 4096
 	// Both ways, for one browser connection: a page needs a few MB, and the gate is no tunnel. Not for a login: anybody can
 	// open a router's name, and would use up what its owner needs.
 	maxBytes = 128 << 20
@@ -48,7 +55,7 @@ type timing struct {
 	lastBytes time.Duration // the browser's rest after the router ended
 }
 
-var defaultTiming = timing{ping: 15 * time.Second, write: 30 * time.Second, open: 10 * time.Second, idle: 2 * time.Minute, lastBytes: time.Second}
+var defaultTiming = timing{ping: 15 * time.Second, write: 30 * time.Second, open: 10 * time.Second, idle: 2 * time.Minute, lastBytes: 5 * time.Second}
 
 // Login lets one router in.
 type Login struct {
@@ -69,6 +76,8 @@ type Gate struct {
 	timing timing
 	// maxBytes, for tests to lower.
 	maxBytes int64
+	rate     *reqlimit.Limiter     // of new browser connections
+	source   func(net.Addr) string // source, for tests to replace: a machine has one loopback address everywhere
 
 	mu     sync.Mutex
 	path   string
@@ -88,7 +97,7 @@ type login struct {
 
 // New makes a gate that lets nobody in until Set.
 func New(now func() time.Time) *Gate {
-	return &Gate{now: now, timing: defaultTiming, maxBytes: maxBytes, logins: map[string]*login{}}
+	return &Gate{now: now, timing: defaultTiming, maxBytes: maxBytes, rate: reqlimit.New(browserRate, browserBurst, browserSources), source: source, logins: map[string]*login{}}
 }
 
 // Set replaces the path and the open logins. A login that stays keeps its connection; one that is gone, expired or has
@@ -228,7 +237,7 @@ func (g *Gate) admit(r *http.Request) *login {
 
 // connect makes conn the router's connection of l, in place of an earlier one.
 func (g *Gate) connect(l *login, conn net.Conn, buffered io.Reader) {
-	k := &link{conn: conn, r: buffered}
+	k := &link{conn: conn, r: buffered, from: map[string]int{}}
 	k.ctx, k.cancel = context.WithCancel(context.Background())
 	k.gone = func() {
 		g.mu.Lock()
@@ -276,6 +285,8 @@ type link struct {
 	open   atomic.Int32    // browser connections, also those the router has not answered yet
 	ctx    context.Context // done when the connection is closed
 	cancel context.CancelFunc
+	mu     sync.Mutex
+	from   map[string]int // open by the browser's address
 	closed atomic.Bool
 	gone   func() // takes the link off its login; never called with Gate.mu held
 }
@@ -307,6 +318,39 @@ func (k *link) close() {
 		}
 		_ = k.conn.Close()
 	}()
+}
+
+// enter counts a browser connection from an address, unless it has its share already.
+func (k *link) enter(from string) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.from[from] >= browsersEach {
+		return false
+	}
+	k.from[from]++
+	return true
+}
+
+func (k *link) leave(from string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.from[from]--; k.from[from] == 0 {
+		delete(k.from, from)
+	}
+}
+
+// source is what a browser is told from another by: its address, an IPv6 one by its /64.
+func source(addr net.Addr) string {
+	ap, err := netip.ParseAddrPort(addr.String())
+	if err != nil {
+		return addr.String()
+	}
+	a := ap.Addr().Unmap().WithZone("")
+	if a.Is6() {
+		p, _ := a.Prefix(64)
+		return p.String()
+	}
+	return a.String()
 }
 
 // Serve hands the browsers' connections of ln, a route of a front, to the routers they name, until ln is closed. One whose
@@ -341,8 +385,16 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 	defer cancel()
 	up, body := io.Pipe()
 	req, err := http.NewRequestWithContext(ctx, http.MethodConnect, "https://"+name+":443", up)
+	from := g.source(conn.RemoteAddr())
+	if err != nil || !k.enter(from) {
+		return false
+	}
+	defer k.leave(from)
+	if ok, _ := g.rate.Allow(from); !ok {
+		return false
+	}
 	defer k.open.Add(-1)
-	if k.open.Add(1) > maxBrowsers || err != nil || !k.cc.ReserveNewRequest() {
+	if k.open.Add(1) > maxBrowsers || !k.cc.ReserveNewRequest() {
 		return false
 	}
 	late := time.AfterFunc(g.timing.open, func() { cancel(); _ = body.CloseWithError(context.DeadlineExceeded) })
@@ -367,8 +419,9 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 	}
 	idle := time.AfterFunc(g.timing.idle, func() { abort(errIdle) })
 	defer idle.Stop()
-	// A browser that does not read holds the copy to it, which would not see the stream end.
-	defer context.AfterFunc(k.ctx, func() { abort(errGone) })()
+	// The transport ends the streams of a router that is gone, but a browser that does not read holds the copy to it. One
+	// that reads still gets the end of an answer the router had finished.
+	defer context.AfterFunc(k.ctx, func() { _ = conn.SetWriteDeadline(time.Now().Add(g.timing.lastBytes)) })()
 	var bytes atomic.Int64
 	count := func(n int) error {
 		idle.Reset(g.timing.idle)
@@ -407,7 +460,6 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 
 var (
 	errRefused = errors.New("routergate: the router took no more")
-	errGone    = errors.New("routergate: the router is gone")
 	errIdle    = errors.New("routergate: idle")
 	errTooMuch = errors.New("routergate: the connection carried too much")
 )

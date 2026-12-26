@@ -61,6 +61,16 @@ type rig struct {
 	f    *front.Front
 	// what a router announces as its limit of browsers
 	streams uint32
+	// the browsers' address, nil = each has its own
+	visitor atomic.Pointer[string]
+	seen    atomic.Uint32
+}
+
+func (r *rig) source(net.Addr) string {
+	if v := r.visitor.Load(); v != nil {
+		return *v
+	}
+	return fmt.Sprint(r.seen.Add(1))
 }
 
 func site(name string) http.Handler {
@@ -91,6 +101,7 @@ func newRig(t *testing.T, tune func(*timing)) *rig {
 	}
 	serve("site", "site.example.test", site("the site"))
 	serve("gate", gateName, r.g.Handler(site("the site")))
+	r.g.source = r.source
 	go r.g.Serve(f.Listener("routers"), f.Divert)
 	t.Cleanup(func() { r.g.Close(); f.Close() })
 	r.open(time.Hour)
@@ -164,6 +175,12 @@ func (r *rig) router(name, token string, h http.HandlerFunc) (net.Conn, <-chan s
 		return l != nil && l.link != nil && l.link.r != nil && l.link.conn.RemoteAddr().String() == c.LocalAddr().String()
 	})
 	return c, ended
+}
+
+func (r *rig) link(name string) *link {
+	r.g.mu.Lock()
+	defer r.g.mu.Unlock()
+	return r.g.logins[name].link
 }
 
 // page is a router that ends the browser's TLS itself and echoes.
@@ -345,6 +362,28 @@ func TestCertificateCheckReachesTheRouter(t *testing.T) {
 	defer c.Close()
 	if st := c.ConnectionState(); st.NegotiatedProtocol != "acme-tls/1" || st.PeerCertificates[0].DNSNames[0] != "the-challenge.example.test" {
 		t.Errorf("%q from %v", st.NegotiatedProtocol, st.PeerCertificates[0].DNSNames)
+	}
+}
+
+// The router ends its answer and leaves at once: a browser that is slow to read still gets all of it. A pipe has no buffer that
+// would hide a loss.
+func TestLastAnswerOutlivesTheRouter(t *testing.T) {
+	r := newRig(t, nil)
+	c, end := r.router(r1, tok1, raw(func(w http.ResponseWriter, _ *http.Request) { w.Write(make([]byte, 30<<10)) }))
+	k := r.link(r1)
+	here, there := net.Pipe()
+	go r.g.carry(there, r1)
+	buf := make([]byte, 1)
+	if _, err := io.ReadFull(here, buf); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("the stream ended", func() bool { return k.cc.State().StreamsActive == 0 })
+	c.Close()
+	r.ended("the router", end)
+	<-k.ctx.Done()
+	time.Sleep(100 * time.Millisecond)
+	if n, err := io.Copy(io.Discard, here); err != nil || n != 30<<10-1 {
+		t.Errorf("%d of %d bytes, %v", n+1, 30<<10, err)
 	}
 }
 
@@ -569,6 +608,7 @@ func TestRouterThatStoppedReadingIsDropped(t *testing.T) {
 	fr := http2.NewFramer(link, br)
 	_ = fr.WriteSettings(http2.Setting{ID: http2.SettingInitialWindowSize, Val: 1 << 30})
 	_ = fr.WriteWindowUpdate(0, 1<<30)
+	r.wait("the router is connected", func() bool { return r.g.Stats().Routers == 1 })
 	c, _ := r.hello(r1)
 	for {
 		f, err := fr.ReadFrame()
@@ -650,9 +690,81 @@ func TestBrowsersOfOneRouterAreLimited(t *testing.T) {
 	for range 3 { // one that ends makes room
 		open[0].Close()
 		open = open[1:]
-		r.wait("one less", func() bool { return r.g.Stats().Browsers < maxBrowsers })
+		r.wait("one less", func() bool { return r.link(r1).open.Load() < maxBrowsers })
 		c, _ := r.hello(r1)
 		open = append(open, c)
 		r.wait("as many again", func() bool { return r.g.Stats().Browsers == maxBrowsers })
+	}
+}
+
+func TestSource(t *testing.T) {
+	for addr, want := range map[string]string{
+		"203.0.113.5:80": "203.0.113.5", "[::ffff:203.0.113.5]:80": "203.0.113.5", "[2001:db8::1]:1": "2001:db8::/64", "[2001:db8::2]:9": "2001:db8::/64",
+	} {
+		a, err := net.ResolveTCPAddr("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := source(a); got != want {
+			t.Errorf("%s is %s, want %s", addr, got, want)
+		}
+	}
+}
+
+// One address gets its share of a router and no more; another one still gets in.
+func TestOneAddressGetsItsShare(t *testing.T) {
+	r := newRig(t, nil)
+	r.router(r1, tok1, page(t, r1))
+	r.router(r2, tok2, page(t, r2))
+	as := func(v string) { r.visitor.Store(&v) }
+	as("a visitor")
+	var last *tls.Conn
+	for range browsersEach {
+		c, who := r.browser(r1)
+		if who != r1 {
+			t.Fatalf("answered by %s", who)
+		}
+		last = c
+	}
+	r.wantSite(r1)
+	if _, who := r.browser(r2); who != r2 {
+		t.Errorf("the other router: answered by %s", who)
+	}
+	as("another")
+	if _, who := r.browser(r1); who != r1 {
+		t.Errorf("another address: answered by %s", who)
+	}
+	as("a visitor")
+	last.Close()
+	r.wait("room again", func() bool {
+		k := r.link(r1)
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		return k.from["a visitor"] < browsersEach
+	})
+	if _, who := r.browser(r1); who != r1 {
+		t.Errorf("after one ended: answered by %s", who)
+	}
+}
+
+// One address that opens and closes without end is stopped too.
+func TestOneAddressOpensOnlySoOften(t *testing.T) {
+	r := newRig(t, nil)
+	r.g.rate.Now = func() time.Time { return time.Unix(1, 0) }
+	r.router(r1, tok1, page(t, r1))
+	v := "a visitor"
+	r.visitor.Store(&v)
+	for i := range browserBurst {
+		c, who := r.browser(r1)
+		if who != r1 {
+			t.Fatalf("connection %d answered by %s", i, who)
+		}
+		c.Close()
+		r.wait("it ended", func() bool { return r.g.Stats().Browsers == 0 })
+	}
+	r.wantSite(r1)
+	r.g.rate.Now = func() time.Time { return time.Unix(3, 0) }
+	if _, who := r.browser(r1); who != r1 {
+		t.Errorf("later: answered by %s", who)
 	}
 }
