@@ -47,6 +47,12 @@ const (
 	DeviceServiceRenameDeviceProcedure = "/mistgate.admin.v1.DeviceService/RenameDevice"
 	// DeviceServiceGetRouterProcedure is the fully-qualified name of the DeviceService's GetRouter RPC.
 	DeviceServiceGetRouterProcedure = "/mistgate.admin.v1.DeviceService/GetRouter"
+	// DeviceServiceSendRouterCommandProcedure is the fully-qualified name of the DeviceService's
+	// SendRouterCommand RPC.
+	DeviceServiceSendRouterCommandProcedure = "/mistgate.admin.v1.DeviceService/SendRouterCommand"
+	// DeviceServiceCancelRouterCommandProcedure is the fully-qualified name of the DeviceService's
+	// CancelRouterCommand RPC.
+	DeviceServiceCancelRouterCommandProcedure = "/mistgate.admin.v1.DeviceService/CancelRouterCommand"
 )
 
 // DeviceServiceClient is a client for the mistgate.admin.v1.DeviceService service.
@@ -63,6 +69,13 @@ type DeviceServiceClient interface {
 	// What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
 	// report more often. Reading only, no key and no secret.
 	GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error)
+	// Queues a command for a router; it gets it with its next request (minutes) and says what came of it. The router checks its own
+	// level again. FAILED_PRECONDITION: router_not_linked, router_untrusted (it does not trust the panel's key), router_level (its
+	// owner does not let the panel do this), router_unsupported (its version does not know the command), router_command_open (the
+	// same command is not finished). INVALID_ARGUMENT: an act that is not in the list of RouterCommand.act.
+	SendRouterCommand(context.Context, *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error)
+	// Takes back a command the router has not been given yet; FAILED_PRECONDITION router_command_given when it has.
+	CancelRouterCommand(context.Context, *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error)
 }
 
 // NewDeviceServiceClient constructs a client for the mistgate.admin.v1.DeviceService service. By
@@ -106,16 +119,30 @@ func NewDeviceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(deviceServiceMethods.ByName("GetRouter")),
 			connect.WithClientOptions(opts...),
 		),
+		sendRouterCommand: connect.NewClient[v1.SendRouterCommandRequest, v1.SendRouterCommandResponse](
+			httpClient,
+			baseURL+DeviceServiceSendRouterCommandProcedure,
+			connect.WithSchema(deviceServiceMethods.ByName("SendRouterCommand")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelRouterCommand: connect.NewClient[v1.CancelRouterCommandRequest, v1.CancelRouterCommandResponse](
+			httpClient,
+			baseURL+DeviceServiceCancelRouterCommandProcedure,
+			connect.WithSchema(deviceServiceMethods.ByName("CancelRouterCommand")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // deviceServiceClient implements DeviceServiceClient.
 type deviceServiceClient struct {
-	createAwgDevice  *connect.Client[v1.CreateAwgDeviceRequest, v1.CreateAwgDeviceResponse]
-	getDeviceConfigs *connect.Client[v1.GetDeviceConfigsRequest, v1.GetDeviceConfigsResponse]
-	rotateDeviceKeys *connect.Client[v1.RotateDeviceKeysRequest, v1.RotateDeviceKeysResponse]
-	renameDevice     *connect.Client[v1.RenameDeviceRequest, v1.RenameDeviceResponse]
-	getRouter        *connect.Client[v1.GetRouterRequest, v1.GetRouterResponse]
+	createAwgDevice     *connect.Client[v1.CreateAwgDeviceRequest, v1.CreateAwgDeviceResponse]
+	getDeviceConfigs    *connect.Client[v1.GetDeviceConfigsRequest, v1.GetDeviceConfigsResponse]
+	rotateDeviceKeys    *connect.Client[v1.RotateDeviceKeysRequest, v1.RotateDeviceKeysResponse]
+	renameDevice        *connect.Client[v1.RenameDeviceRequest, v1.RenameDeviceResponse]
+	getRouter           *connect.Client[v1.GetRouterRequest, v1.GetRouterResponse]
+	sendRouterCommand   *connect.Client[v1.SendRouterCommandRequest, v1.SendRouterCommandResponse]
+	cancelRouterCommand *connect.Client[v1.CancelRouterCommandRequest, v1.CancelRouterCommandResponse]
 }
 
 // CreateAwgDevice calls mistgate.admin.v1.DeviceService.CreateAwgDevice.
@@ -143,6 +170,16 @@ func (c *deviceServiceClient) GetRouter(ctx context.Context, req *connect.Reques
 	return c.getRouter.CallUnary(ctx, req)
 }
 
+// SendRouterCommand calls mistgate.admin.v1.DeviceService.SendRouterCommand.
+func (c *deviceServiceClient) SendRouterCommand(ctx context.Context, req *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error) {
+	return c.sendRouterCommand.CallUnary(ctx, req)
+}
+
+// CancelRouterCommand calls mistgate.admin.v1.DeviceService.CancelRouterCommand.
+func (c *deviceServiceClient) CancelRouterCommand(ctx context.Context, req *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error) {
+	return c.cancelRouterCommand.CallUnary(ctx, req)
+}
+
 // DeviceServiceHandler is an implementation of the mistgate.admin.v1.DeviceService service.
 type DeviceServiceHandler interface {
 	// Creates the device, its key pair and its tunnel address, and returns the configs for every usable node.
@@ -157,6 +194,13 @@ type DeviceServiceHandler interface {
 	// What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
 	// report more often. Reading only, no key and no secret.
 	GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error)
+	// Queues a command for a router; it gets it with its next request (minutes) and says what came of it. The router checks its own
+	// level again. FAILED_PRECONDITION: router_not_linked, router_untrusted (it does not trust the panel's key), router_level (its
+	// owner does not let the panel do this), router_unsupported (its version does not know the command), router_command_open (the
+	// same command is not finished). INVALID_ARGUMENT: an act that is not in the list of RouterCommand.act.
+	SendRouterCommand(context.Context, *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error)
+	// Takes back a command the router has not been given yet; FAILED_PRECONDITION router_command_given when it has.
+	CancelRouterCommand(context.Context, *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error)
 }
 
 // NewDeviceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -196,6 +240,18 @@ func NewDeviceServiceHandler(svc DeviceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(deviceServiceMethods.ByName("GetRouter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	deviceServiceSendRouterCommandHandler := connect.NewUnaryHandler(
+		DeviceServiceSendRouterCommandProcedure,
+		svc.SendRouterCommand,
+		connect.WithSchema(deviceServiceMethods.ByName("SendRouterCommand")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deviceServiceCancelRouterCommandHandler := connect.NewUnaryHandler(
+		DeviceServiceCancelRouterCommandProcedure,
+		svc.CancelRouterCommand,
+		connect.WithSchema(deviceServiceMethods.ByName("CancelRouterCommand")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.DeviceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DeviceServiceCreateAwgDeviceProcedure:
@@ -208,6 +264,10 @@ func NewDeviceServiceHandler(svc DeviceServiceHandler, opts ...connect.HandlerOp
 			deviceServiceRenameDeviceHandler.ServeHTTP(w, r)
 		case DeviceServiceGetRouterProcedure:
 			deviceServiceGetRouterHandler.ServeHTTP(w, r)
+		case DeviceServiceSendRouterCommandProcedure:
+			deviceServiceSendRouterCommandHandler.ServeHTTP(w, r)
+		case DeviceServiceCancelRouterCommandProcedure:
+			deviceServiceCancelRouterCommandHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -235,4 +295,12 @@ func (UnimplementedDeviceServiceHandler) RenameDevice(context.Context, *connect.
 
 func (UnimplementedDeviceServiceHandler) GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DeviceService.GetRouter is not implemented"))
+}
+
+func (UnimplementedDeviceServiceHandler) SendRouterCommand(context.Context, *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DeviceService.SendRouterCommand is not implemented"))
+}
+
+func (UnimplementedDeviceServiceHandler) CancelRouterCommand(context.Context, *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DeviceService.CancelRouterCommand is not implemented"))
 }

@@ -38,6 +38,9 @@ var (
 	ErrSignature = errors.New("routerlink: the signature does not match")
 )
 
+// ActSubsRefresh asks the router to take its subscription now. It is allowed at the levels full and consent.
+const ActSubsRefresh = "subs.refresh"
+
 // Hello gives the panel the router's key.
 type Hello struct {
 	V        int    `json:"v"`

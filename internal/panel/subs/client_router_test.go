@@ -29,7 +29,6 @@ const (
 // routerEnv is a panel that talks to routers, and one router of alice's with its own key.
 type routerEnv struct {
 	*syncEnv
-	svc *routers.Service
 	pub ed25519.PublicKey // the panel's
 	key ed25519.PrivateKey
 	dev enrolled
@@ -43,8 +42,7 @@ func newRouterEnv(t *testing.T) *routerEnv {
 	e := &routerEnv{key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{6}, 32)), now: time.Now()}
 	e.pub = ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
 	e.syncEnv = newSyncEnvWith(t, func(c *subs.Config, st *store.Store) {
-		e.svc = routers.New(st, seed, routers.PaceVPS, func() time.Time { return e.now })
-		c.Router = e.svc
+		c.Router = routers.New(st, seed, routers.PaceVPS, func() time.Time { return e.now })
 	})
 	_, e.tok = e.person("alice", nil)
 	e.dev = e.enrolOK(e.tok, hwidB2)
@@ -116,6 +114,16 @@ func (e *routerEnv) bind() {
 	}
 }
 
+// queue gives the router the command to take its subscription.
+func (e *routerEnv) queue() string {
+	e.t.Helper()
+	id := store.NewID("rcm_")
+	if err := e.st.AddRouterCommand(e.ctx, store.RouterCommand{ID: id, DeviceID: e.dev.DeviceID, Act: routerlink.ActSubsRefresh, Args: "{}", Actor: "adm_1"}, e.now); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
 func (e *routerEnv) refused(what string, rec *httptest.ResponseRecorder, status int, code string) {
 	e.t.Helper()
 	var b struct{ Error string }
@@ -154,10 +162,7 @@ func TestRouterTakesACommand(t *testing.T) {
 	if a := e.poll(0); a.Cmd != nil || a.EveryS != 180 || !a.Watch || a.Ack != 0 {
 		t.Fatalf("nothing to do: %+v", a)
 	}
-	id, err := e.svc.Refresh(e.ctx, e.dev.DeviceID, "adm_1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := e.queue()
 	for range 2 { // the answer with the command was lost
 		if a := e.poll(0); a.Cmd == nil || a.Cmd.Seq != 1 || a.Cmd.Act != "subs.refresh" || string(a.Cmd.Args) != "{}" || a.EveryS != 5 {
 			t.Fatalf("the command: %+v", a)
@@ -202,9 +207,7 @@ func TestRouterTakesACommand(t *testing.T) {
 func TestRouterThatTrustsAnotherPanelGetsNoCommand(t *testing.T) {
 	e := newRouterEnv(t)
 	e.bind()
-	if _, err := e.svc.Refresh(e.ctx, e.dev.DeviceID, "adm_1"); err != nil {
-		t.Fatal(err)
-	}
+	e.queue()
 	var a routerlink.Answer
 	e.opened(e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) { m["panel_key"] = "other" })), routerlink.LabelAnswer, &a)
 	if a.Cmd != nil || a.EveryS != 600 {
@@ -297,7 +300,7 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	e := newRouterEnv(t)
 	get := func() *adminv1.RouterStatus {
 		t.Helper()
-		return must(e.syncEnv.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Router
+		return must(e.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Router
 	}
 	if r := get(); r != nil {
 		t.Fatalf("a device that never talked this way: %v", r)
@@ -334,5 +337,82 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	e.exec(`UPDATE device SET key_hash = zeroblob(32) WHERE id = ?`, e.dev.DeviceID)
 	if r := get(); r != nil {
 		t.Errorf("after a new key: %v", r)
+	}
+}
+
+// A command from the admin's button to the router and back, and every reason to refuse one before it waits.
+func TestRouterCommandFromTheAdmin(t *testing.T) {
+	e := newRouterEnv(t)
+	e.now = e.clock
+	send := func(act string) (*adminv1.RouterCommand, error) {
+		r, err := e.svc.SendRouterCommand(e.ctx, connect.NewRequest(&adminv1.SendRouterCommandRequest{DeviceId: e.dev.DeviceID, Act: act}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg.Command, nil
+	}
+	refused := func(what, code string) {
+		t.Helper()
+		if _, err := send("subs.refresh"); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.HasSuffix(err.Error(), code) {
+			t.Errorf("%s: %v, want %s", what, err, code)
+		}
+	}
+	say := func(mut func(map[string]any)) {
+		t.Helper()
+		if rec := e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, mut)); rec.Code != 200 {
+			t.Fatalf("poll = %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	refused("before hello", "router_not_linked")
+	e.bind()
+	refused("nothing chosen on the router", "router_level")
+	say(func(m map[string]any) { m["level"] = "subscription" })
+	refused("subscription only", "router_level")
+	say(func(m map[string]any) { m["panel_key"] = "other" })
+	refused("another panel key", "router_untrusted")
+	say(func(m map[string]any) { m["state"] = map[string]any{"acts": []string{"login.open"}} })
+	refused("an old version", "router_unsupported")
+	say(func(m map[string]any) {
+		m["level"], m["state"] = "consent", map[string]any{"acts": []string{"login.open", "subs.refresh"}}
+	})
+	if _, err := send("router.reboot"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a command the panel does not give: %v", err)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM router_command`); n != 0 {
+		t.Fatalf("%d refused commands wait", n)
+	}
+
+	first := must(send("subs.refresh"))
+	if first.State != "queued" || first.CreatedUnix != e.now.Unix() || first.TakenUnix != 0 || first.ClosedUnix != 0 {
+		t.Fatalf("command = %v", first)
+	}
+	refused("twice", "router_command_open")
+	cancel := func(id string) error {
+		_, err := e.svc.CancelRouterCommand(e.ctx, connect.NewRequest(&adminv1.CancelRouterCommandRequest{DeviceId: e.dev.DeviceID, CommandId: id}))
+		return err
+	}
+	if err := cancel(first.Id); err != nil {
+		t.Fatal(err)
+	}
+	second := must(send("subs.refresh"))
+	if a := e.poll(0); a.Cmd == nil || a.Cmd.Seq != 1 {
+		t.Fatalf("the router got %+v", a)
+	}
+	if err := cancel(second.Id); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.HasSuffix(err.Error(), "router_command_given") {
+		t.Errorf("cancelling a given command: %v", err)
+	}
+	e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "failed", Code: "panel_unreachable"})
+	at := e.now.Unix()
+	got := must(e.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Commands
+	byID := map[string]*adminv1.RouterCommand{}
+	for _, c := range got {
+		byID[c.Id] = c
+	}
+	if want := (&adminv1.RouterCommand{Id: second.Id, Act: "subs.refresh", State: "failed", Code: "panel_unreachable", CreatedUnix: at, TakenUnix: at, ClosedUnix: at}); len(got) != 2 ||
+		!proto.Equal(byID[second.Id], want) || byID[first.Id].State != "cancelled" {
+		t.Errorf("commands = %v", got)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM audit WHERE action IN ('router_command_sent', 'router_command_cancelled')`); n != 3 {
+		t.Errorf("%d audit rows, want 3", n)
 	}
 }

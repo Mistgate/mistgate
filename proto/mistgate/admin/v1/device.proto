@@ -32,6 +32,13 @@ service DeviceService {
   // What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
   // report more often. Reading only, no key and no secret.
   rpc GetRouter(GetRouterRequest) returns (GetRouterResponse);
+  // Queues a command for a router; it gets it with its next request (minutes) and says what came of it. The router checks its own
+  // level again. FAILED_PRECONDITION: router_not_linked, router_untrusted (it does not trust the panel's key), router_level (its
+  // owner does not let the panel do this), router_unsupported (its version does not know the command), router_command_open (the
+  // same command is not finished). INVALID_ARGUMENT: an act that is not in the list of RouterCommand.act.
+  rpc SendRouterCommand(SendRouterCommandRequest) returns (SendRouterCommandResponse);
+  // Takes back a command the router has not been given yet; FAILED_PRECONDITION router_command_given when it has.
+  rpc CancelRouterCommand(CancelRouterCommandRequest) returns (CancelRouterCommandResponse);
 }
 
 message CreateAwgDeviceRequest {
@@ -88,6 +95,40 @@ message GetRouterRequest {
 message GetRouterResponse {
   // Absent: this device has never talked to the panel this way (an app, an older client, or a router that got a new key).
   RouterStatus router = 1;
+  // The newest 20 commands, newest first; they are kept for 30 days.
+  repeated RouterCommand commands = 2;
+}
+
+message SendRouterCommandRequest {
+  string device_id = 1;
+  string act = 2;
+}
+
+message SendRouterCommandResponse {
+  RouterCommand command = 1;
+}
+
+message CancelRouterCommandRequest {
+  string device_id = 1;
+  string command_id = 2;
+}
+
+message CancelRouterCommandResponse {}
+
+message RouterCommand {
+  string id = 1;
+  // "subs.refresh": take the subscription now.
+  string act = 2;
+  // "queued", "given" (sent, the router has not said it has it), "waiting" (somebody is asked at home), "started", "done", "failed",
+  // "expired" (never given in 24 hours), "cancelled", "unknown" (it may have been carried out).
+  string state = 3;
+  // Why it failed: a code of the router, a word of another machine.
+  string code = 4;
+  int64 created_unix = 5 [jstype = JS_NUMBER];
+  // When the panel heard that the router has it; 0 = not yet.
+  int64 taken_unix = 6 [jstype = JS_NUMBER];
+  // When it ended; 0 = it has not.
+  int64 closed_unix = 7 [jstype = JS_NUMBER];
 }
 
 message RouterStatus {
