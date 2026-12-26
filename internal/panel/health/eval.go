@@ -539,7 +539,8 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 				}
 			}
 		}
-		panelPath := func(p probed) bool { return panelUDPPath(p, n.ID, portChecks) }
+		// a clean port check says nothing of the server: the node counts the packets before any program reads them
+		panelPath := func(p probed) bool { return !quiet[p.t.in.ID] && panelUDPPath(p, n.ID, portChecks) }
 		if !d.guard && len(judgedFailing) > 0 {
 			if slices.ContainsFunc(judgedFailing, func(p probed) bool { return udpTimedOut(p) && !panelPath(p) }) {
 				d.recheck = append(d.recheck, n.ID)

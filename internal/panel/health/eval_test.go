@@ -2104,6 +2104,20 @@ func TestStoppedInboundCountsForNoTraffic(t *testing.T) {
 	want(t, e.active())
 }
 
+// Another node reaches the UDP port of a server that is down: its packets are counted before any program reads them.
+func TestCleanPortCheckDoesNotExcuseAStoppedInbound(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	e.node("nl1", "ovh", true)
+	a := e.inbound("de1", 443)
+	e.pass(a)
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: e.clock.Now().Unix(), Detail: "bind"}}})
+	e.fail(a, "timeout")
+	e.putPortCheck("de1", 443, "ok", "nl1")
+	e.fail(a, "timeout")
+	want(t, e.active(), "no_traffic/de1/")
+}
+
 func TestInboundThatRunsAgainOpensNothing(t *testing.T) {
 	e := newEnv(t)
 	e.node("de1", "hetzner", true)
