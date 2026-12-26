@@ -56,6 +56,8 @@ type Config struct {
 	Edge bool
 	// RestorePanelData hands a prepared stage to the update service's privileged helper.
 	RestorePanelData func(context.Context, RestoreRequest, func() error) error
+	// CheckRestore says whether this server can swap the data directory at all; nil: not asked.
+	CheckRestore func() error
 	// DeleteKeptData delegates deletion beside the data directory to the privileged panel-update helper.
 	DeleteKeptData func(context.Context, string) error
 	// RestoreHelperRunning reports the shared panel-update helper's in-progress state.

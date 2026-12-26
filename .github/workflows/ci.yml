@@ -60,7 +60,26 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
-      - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/
+      # One event after each start in the order check of a person's access: two take over twenty minutes here, and run in `go`.
+      - env:
+          MISTGATE_ORDER_DEPTH: "1"
+        run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/ ./internal/node/dnstunnel/
+      # The restore: the maintenance pass, the root helper and the page meet at the same locks and files. The two packages whole
+      # made the job three and a half minutes longer, so it is every test whose code says "restore", under any name; a package
+      # without one fails the step. The order check plays one event after each start here, two in the job `go`.
+      - shell: bash # pipefail
+        env:
+          MISTGATE_ORDER_DEPTH: "1"
+        run: |
+          tests=
+          for package in backup update; do
+            found=$(awk '/^func / { name = "" } /^func Test/ { name = $2; sub(/\(.*/, "", name) } name && tolower($0) ~ /restor/ { print name }' \
+              internal/panel/$package/*_test.go | sort -u | paste -sd '|')
+            if [ -z "$found" ]; then echo "::error::no test of the restore in internal/panel/$package"; exit 1; fi
+            tests="$tests${tests:+|}$found"
+          done
+          echo "$tests"
+          go test -race -count=1 -timeout 10m -run "^($tests)\$" ./internal/panel/backup/ ./internal/panel/update/
       # Only the tests that call the service of the ad block lists while it runs: their names end in WhileRunning, and a new
       # one has to end so too. The others have one goroutine, and their lists of 50,000 names and more took 215 s here; the
       # job `go` runs them all. go test is content with a name that nothing has, this step is not.

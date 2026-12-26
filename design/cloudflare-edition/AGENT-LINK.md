@@ -626,10 +626,11 @@ open questions are in §7.10.
 10. Other per-isolate in-memory paths never drained on the edge: the `health.evaluateSoon` kick; Telegram `enqueue`
     (bounded, never sent); the evaluator grace (`startedAt` = the isolate's start). `Fleet.Run`, `closeAll`,
     `recomputeAll` and `snapshotSessions` stay VPS-only.
-11. Two adjacent stale-read races remain after 6e. `UpdateUser` writes back the `period_start` and derived `status` it
-    read earlier, so a concurrent sweep or period change can be overwritten; the next sweep recomputes them.
-12. `SetUserStatus` in the status sweep updates by user ID without checking the status it read. A stale `expired` result
-    can overwrite a just-made `ExtendUsers`; the next sweep recomputes the status. Neither race is fixed in 6e.
+11. Two adjacent stale-read races remained after 6e: `UpdateUser` wrote back the `period_start` and derived `status` it
+    had read earlier, over a concurrent sweep or period change. Closed later: the edit is refused when the period moved, and the
+    status is recomputed from the stored row after the edit.
+12. `SetUserStatus` in the status sweep wrote a status worked out from an earlier read, so a stale `expired` could overwrite a
+    just-made `ExtendUsers`. Closed later: the write works the status out from the row itself.
 
 ### 7.1 The `"step"` op (TypeScript ↔ Go)
 

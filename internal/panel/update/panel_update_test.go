@@ -20,7 +20,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -1525,12 +1524,6 @@ func TestRestoreJournalRollbackRecoversAnInterruptedFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	previousExchange, previousHook := restoreRenameExchange, restoreJournalHook
-	restoreRenameExchange = func(string, string) error {
-		if runtime.GOOS == "linux" {
-			return syscall.EINVAL
-		}
-		return errors.ErrUnsupported
-	}
 	restoreJournalHook = func(phase string) error {
 		if phase == "rolling-back" {
 			return errors.New("simulated process death during rollback")
@@ -1554,7 +1547,7 @@ func TestRestoreJournalRollbackRecoversAnInterruptedFallback(t *testing.T) {
 	if !errors.Is(err, errRestoreJournalInterruption) {
 		t.Fatalf("restore rollback interruption = %v", err)
 	}
-	restoreRenameExchange, restoreJournalHook = previousExchange, nil
+	restoreRenameExchange, restoreJournalHook = unsupportedExchange, nil
 	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, panelDown())); err != nil {
 		t.Fatal(err)
 	}

@@ -15,11 +15,7 @@ import (
 	"time"
 )
 
-const (
-	PanelRestoreResultFileName    = "panel-restore.result"
-	PanelKeptDeleteResultFileName = "panel-kept-delete.result"
-	PanelRestoreStagePrefix       = ".mistgate-backup-restore-"
-)
+const PanelRestoreStagePrefix = ".mistgate-backup-restore-"
 
 // PanelKeptDeleteRequest names exactly one prior data directory for the root helper to remove.
 type PanelKeptDeleteRequest struct {
@@ -83,6 +79,10 @@ func takePanelRestoreRequest(dataDir string) (PanelRestoreRequest, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return PanelRestoreRequest{}, fmt.Errorf("no confirmed panel restore request: %w", err)
+	}
+	// an unread result is of an earlier restore; without a request beside it the panel takes a result for this one's
+	if err := os.Remove(filepath.Join(dataDir, PanelRestoreResultFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return PanelRestoreRequest{}, fmt.Errorf("remove the previous restore result: %w", err)
 	}
 	defer os.Remove(path)
 	if !info.Mode().IsRegular() || info.Size() > 4<<10 {

@@ -548,9 +548,10 @@ func accLike(s string) string {
 // The grouped CTE counts each live device once: the join with the credentials is grouped by device. Online, AmneziaWG
 // key devices follow their latest handshake; subscription devices follow their sessions (the nodes say which credential a
 // session uses, so a person with four HWID apps and one in use has one device online). The user scope keeps the aggregate
-// bounded by the same query and group_id as the people counts.
-func accUserDeviceCountsCTE(base string, now time.Time) string {
-	idle, _ := deviceIdleSQL("d", now)
+// bounded by the same query and group_id as the people counts. Its arguments, in order: the current time, those of base, the
+// time after which an AmneziaWG device is online, the ids of the online devices.
+func accUserDeviceCountsCTE(base string) string {
+	idle, _ := deviceIdleSQL("d", "?")
 	return `live_devices AS (
 		SELECT d.id, d.user_id, d.last_seen_at,
 		   ` + idle + ` AS is_idle,
@@ -618,8 +619,8 @@ func accUserListQuery(q AccessUserQuery, base string, baseArgs []any, lconds str
 		queryArgs = append(queryArgs, online)
 	}
 	if needsDeviceCounts {
-		query = `WITH ` + accUserDeviceCountsCTE(base, q.Now) + ` ` + query
-		cteArgs := append([]any{}, baseArgs...)
+		query = `WITH ` + accUserDeviceCountsCTE(base) + ` ` + query
+		cteArgs := append([]any{unix(q.Now)}, baseArgs...)
 		cteArgs = append(cteArgs, unix(q.DeviceOnlineAfter), accJSON(q.OnlineDeviceIDs))
 		queryArgs = append(cteArgs, queryArgs...)
 	}
@@ -652,9 +653,9 @@ func (a Access) ListUsers(ctx context.Context, q AccessUserQuery) ([]AccessUser,
 	now, soon := unix(q.Now), unix(q.Now.Add(accExpiringWindow))
 	online := accJSON(q.OnlineIDs)
 
-	deviceCTE := accUserDeviceCountsCTE(base, q.Now)
+	deviceCTE := accUserDeviceCountsCTE(base)
 	var counts AccessUserCounts
-	countArgs := append([]any{}, args...)
+	countArgs := append([]any{now}, args...)
 	countArgs = append(countArgs, unix(q.DeviceOnlineAfter), accJSON(q.OnlineDeviceIDs), online, now, soon)
 	countArgs = append(countArgs, args...)
 	err := a.s.R.QueryRowContext(ctx,
@@ -741,11 +742,11 @@ func accExtraGroupStmts(userID string, change AccessGroupChange) []Stmt {
 	return stmts
 }
 
-// UpdateUser writes every admin-editable column of u (matched by ID) and its status, provided the row still holds the
+// UpdateUser writes every admin-editable column of u (matched by ID), provided the row still holds the
 // columns of was, the row u was made from: another admin's switch-off, extension or new period between the read and the write
 // must not be written back with the old value. The usage counters, the last-seen fields, the subscription token and the
-// page password are not written here (the fleet and the page-password calls own them), and status is written but not
-// compared: the minute sweep recomputes it all the time. setNodes also replaces the explicit node list with u.NodeIDs, and
+// page password are not written here (the fleet and the page-password calls own them), nor is the status: it follows from the
+// row as it is after this write, so the caller recomputes it (SetUserStatus). setNodes also replaces the explicit node list with u.NodeIDs, and
 // then the stored list must be the one of was too. The main group is u.GroupID; the extra groups change by change only
 // (u.ExtraGroupIDs is not written; they are deltas on the stored rows), and the group that becomes the main one leaves them
 // in the same batch.
@@ -778,8 +779,9 @@ func (a Access) UpdateUser(ctx context.Context, u, was AccessUser, setNodes bool
 		{"device_speed_limit_bps", "device_speed_limit_bps", int64(u.DeviceSpeedLimitBps), int64(was.DeviceSpeedLimitBps)},
 		{"dns_preset_id", "coalesce(dns_preset_id, '')", accNullStr(u.DNSPresetID), was.DNSPresetID},
 	}
-	set, same := []string{"status = ?"}, []string{"id = ?"}
-	setArgs, sameArgs := []any{u.Status}, []any{u.ID}
+	var set []string
+	var setArgs []any
+	same, sameArgs := []string{"id = ?"}, []any{u.ID}
 	for _, e := range edits {
 		set, setArgs = append(set, e.col+" = ?"), append(setArgs, e.now)
 		same, sameArgs = append(same, e.stored+" = ?"), append(sameArgs, e.was)
@@ -854,18 +856,38 @@ func (a Access) SetUsersNodes(ctx context.Context, userIDs []string, all bool, a
 	return err
 }
 
-// SetUserStatus stores a recomputed status.
-func (a Access) SetUserStatus(ctx context.Context, id, status string) error {
-	_, err := a.s.W.ExecContext(ctx, `UPDATE user SET status = CASE WHEN disabled = 1 THEN 'disabled' ELSE ? END WHERE id = ?`, status, id)
-	return err
+// accStatusStmt sets the status that the stored row gives at now, and touches the row only when that is another status. The
+// write reads the row itself: a status worked out from an earlier read would undo what traffic, a reset or an admin changed
+// meanwhile. The rule is ComputeStatus of the access module.
+func accStatusStmt(id string, now time.Time) Stmt {
+	const status = `CASE WHEN disabled = 1 THEN 'disabled' WHEN expires_at > 0 AND expires_at <= ?2 THEN 'expired'
+		WHEN quota_bytes > 0 AND used_bytes >= quota_bytes THEN 'limited' ELSE 'active' END`
+	return Stmt{Query: `UPDATE user SET status = ` + status + ` WHERE id = ?1 AND status <> ` + status, Args: []any{id, unix(now)}}
 }
 
-// ResetUserPeriod starts a new quota period only if it is still the period the caller read. Usage added after a
-// concurrent reset is left intact.
-func (a Access) ResetUserPeriod(ctx context.Context, id string, oldPeriodStart, periodStart time.Time, status string) error {
-	_, err := a.s.W.ExecContext(ctx, `UPDATE user SET period_start = ?, used_bytes = 0, status = ? WHERE id = ? AND period_start = ?`,
-		unix(periodStart), status, id, unix(oldPeriodStart))
-	return err
+// SetUserStatus brings the stored status in line with the row and says whether this write changed it: the one that changed
+// it tells the nodes.
+func (a Access) SetUserStatus(ctx context.Context, id string, now time.Time) (bool, error) {
+	stmt := accStatusStmt(id, now)
+	res, err := a.s.W.ExecContext(ctx, stmt.Query, stmt.Args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ResetUserPeriod starts a new quota period only if it is still the period the caller read, and then does what SetUserStatus
+// does. Usage added after a concurrent reset is left intact.
+func (a Access) ResetUserPeriod(ctx context.Context, id string, oldPeriodStart, periodStart, now time.Time) (bool, error) {
+	res, err := a.s.batch(ctx,
+		Stmt{Query: `UPDATE user SET period_start = ?, used_bytes = 0 WHERE id = ? AND period_start = ?`,
+			Args: []any{unix(periodStart), id, unix(oldPeriodStart)}},
+		accStatusStmt(id, now))
+	if err != nil {
+		return false, err
+	}
+	return res[1].RowsAffected > 0, nil
 }
 
 // ResetUserTraffic clears current usage and stores a recomputed status without changing period_start.
@@ -1073,11 +1095,11 @@ func scanAccessDevice(r rowScanner) (AccessDevice, error) {
 	return d, nil
 }
 
-// linkDeviceCredsSQLAt reads one live link device of a user and all its live credentials: ?1 is the user, ?2 the device's
-// hwid_hash, NULL for the shared device (IS compares NULL too, so one statement serves both). Its aliases are unique so
+// linkDeviceCredsSQL reads one live link device of a user and all its live credentials: ?1 is the user, ?2 the device's
+// hwid_hash, NULL for the shared device (IS compares NULL too, so one statement serves both), ?3 the current time. Its aliases are unique so
 // the query can also be the trailing SELECT of a Returning batch. Callers distinguish keys by their path.
-func linkDeviceCredsSQLAt(now time.Time) string {
-	idle, since := deviceIdleSQL("d", now)
+var linkDeviceCredsSQL = func() string {
+	idle, since := deviceIdleSQL("d", "?3")
 	return `
 	SELECT d.id AS device_id, d.user_id AS user_id, coalesce(d.platform, '') AS platform, coalesce(d.model, '') AS model,
 		coalesce(d.os_version, '') AS os_version, coalesce(d.client, '') AS client, d.hwid_hash IS NULL AS shared,
@@ -1091,7 +1113,7 @@ func linkDeviceCredsSQLAt(now time.Time) string {
 	FROM device d LEFT JOIN device_credential c ON c.device_id = d.id AND c.revoked_at IS NULL
 	WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND d.hwid_hash IS ?2 AND d.kind = 'link'
 	ORDER BY c.protocol, c.profile_id, c.path, c.id`
-}
+}()
 
 // hwidArg is the ?2 of linkDeviceCredsSQL: NULL, not an empty blob, for the shared device.
 func hwidArg(hash []byte) any {
@@ -1191,8 +1213,8 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	r.add(oneRow(&traffic, scanSubscriptionTraffic), `SELECT coalesce(sum(bytes_up), 0) AS bytes_up, coalesce(sum(bytes_down), 0) AS bytes_down FROM traffic_bucket WHERE user_id = ? AND hour_start >= ?`, userID, unix(since))
 	r.add(appendRows(&devices, scanAccessDevice), `SELECT d.id, d.user_id, CASE WHEN d.hwid_hash IS NULL THEN 1 ELSE 0 END AS implicit, d.kind, d.platform, d.model, d.os_version, d.client,
 			coalesce(d.first_seen_at, 0) AS first_seen_at, coalesce(d.last_seen_at, 0) AS last_seen_at, d.created_at,
-			coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '') AS protocols`+accDeviceTail(now)+`
-			FROM device d WHERE d.user_id = ? AND d.revoked_at IS NULL AND `+accDeviceLive+` ORDER BY d.created_at, d.id`, userID)
+			coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '') AS protocols`+accDeviceTail("?2")+`
+			FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND `+accDeviceLive+` ORDER BY d.created_at, d.id`, userID, unix(now))
 	r.add(appendRows(&awgDevices, scanAWGDevice), `SELECT d.id, d.user_id, d.platform, d.model, d.os_version, coalesce(d.first_seen_at, 0) AS first_seen_at, coalesce(d.last_seen_at, 0) AS last_seen_at, d.created_at,
 			p.id AS profile_id, p.name AS profile_name, p.settings_json AS profile_settings_json, c.id AS credential_id, c.data_json, c.secret_enc, ap.public_key, ap.idx, c.config_epoch, p.critical_epoch, coalesce(c.dns_sig, '') AS dns_sig, d.awg_route AS awg_route
 			FROM device d
@@ -1201,7 +1223,7 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 			JOIN profile p ON p.id = c.profile_id
 			WHERE d.revoked_at IS NULL AND d.kind = 'key' AND d.user_id = ? ORDER BY d.created_at, d.id`, userID)
 	// Read without access too: a denied fetch still touches the device (access.subView).
-	r.add(appendRows(&deviceRows, scanLinkDeviceCredRow), linkDeviceCredsSQLAt(now), userID, hwidArg(hwidHash))
+	r.add(appendRows(&deviceRows, scanLinkDeviceCredRow), linkDeviceCredsSQL, userID, hwidArg(hwidHash), unix(now))
 	r.add(appendRows(&specialKeys, scanSpecialKeyCred), `SELECT c.protocol, c.id AS credential_id, c.device_id AS device_id, c.user_id AS user_id, c.secret_enc AS secret_enc, c.data_json AS data_json, c.created_at AS credential_created_at
 			FROM device_credential c JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
 			WHERE c.user_id = ? AND c.protocol IN ('mtproto', 'trusttunnel') AND c.revoked_at IS NULL`, userID)
@@ -1297,10 +1319,10 @@ func (a Access) UsersProtocolsSince(ctx context.Context, ids []string, since tim
 // user of the Amnezia app only, created by an older version).
 
 func (a Access) DeviceCounts(ctx context.Context, ids []string, now time.Time) (map[string]AccessDeviceCounts, error) {
-	idle, _ := deviceIdleSQL("d", now)
+	idle, _ := deviceIdleSQL("d", "?2")
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.user_id, sum(CASE WHEN `+idle+` THEN 0 ELSE 1 END), sum(CASE WHEN `+idle+` THEN 1 ELSE 0 END) FROM device d
-		 WHERE d.revoked_at IS NULL AND `+accLimitDevice+` AND d.user_id IN (SELECT value FROM json_each(?)) GROUP BY d.user_id`, accJSON(ids))
+		 WHERE d.revoked_at IS NULL AND `+accLimitDevice+` AND d.user_id IN (SELECT value FROM json_each(?1)) GROUP BY d.user_id`, accJSON(ids), unix(now))
 	if err != nil {
 		return nil, err
 	}
@@ -1369,7 +1391,8 @@ func (a Access) NodeTraffic(ctx context.Context, userID string, since time.Time)
 // ---- devices and credentials ----
 
 // accDeviceTail is what scanAccessDevice reads after the protocols: the device's traffic and its fingerprint.
-func accDeviceTail(now time.Time) string {
+// now is the placeholder of the current time.
+func accDeviceTail(now string) string {
 	idle, since := deviceIdleSQL("d", now)
 	return `, d.used_bytes, CASE WHEN d.kind = 'link' THEN lower(hex(substr(d.hwid_hash, 1, 3))) ELSE '' END,
 		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since + `, d.app_notify`
@@ -1387,9 +1410,9 @@ func (a Access) Devices(ctx context.Context, userID string, now time.Time) ([]Ac
 func (a Access) devices(ctx context.Context, userID string, withCredsOnly bool, now time.Time) ([]AccessDevice, error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.id, d.user_id, CASE WHEN d.hwid_hash IS NULL THEN 1 ELSE 0 END AS implicit, d.kind, d.platform, d.model, d.os_version, d.client, d.first_seen_at, d.last_seen_at, d.created_at,
-		   coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '')`+accDeviceTail(now)+`
-		 FROM device d WHERE d.user_id = ? AND d.revoked_at IS NULL AND (? = 0 OR `+accDeviceLive+`) ORDER BY d.created_at, d.id`,
-		userID, accBool(withCredsOnly))
+		   coalesce((SELECT group_concat(DISTINCT c.protocol) FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL), '')`+accDeviceTail("?3")+`
+		 FROM device d WHERE d.user_id = ?1 AND d.revoked_at IS NULL AND (?2 = 0 OR `+accDeviceLive+`) ORDER BY d.created_at, d.id`,
+		userID, accBool(withCredsOnly), unix(now))
 	if err != nil {
 		return nil, err
 	}
@@ -1405,10 +1428,10 @@ func (a Access) devices(ctx context.Context, userID string, withCredsOnly bool, 
 	return out, rows.Err()
 }
 
-// DeviceLastOnline is, per device of a user, when the nodes last counted a connection of it: the newer of the last session a
-// node saw (device.last_connected_at) and the newest hour of the connection counters with connects or online time (the hour's
-// start, so at most an hour older than the truth). A device with neither is not in the map. last_seen_at is not this: for a link
-// device it is the last subscription fetch.
+// DeviceLastOnline is, per device of a user, when the nodes last counted a connection of it: the newer of the last use a
+// node saw (device.last_connected_at, up to an hour old while a session is open without traffic) and the newest hour of the
+// connection counters with connects or online time (the hour's start, so at most an hour older than the truth). A device with
+// neither is not in the map. last_seen_at is not this: for a link device it is the last subscription fetch.
 func (a Access) DeviceLastOnline(ctx context.Context, userID string) (map[string]time.Time, error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT d.id, max(d.last_connected_at, coalesce((SELECT max(l.hour_start) FROM link_hour l
@@ -1441,6 +1464,12 @@ func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, 
 		return err
 	}
 	_, err = a.s.W.ExecContext(ctx, stmt.Query, stmt.Args...)
+	return err
+}
+
+// TryDevice records a fetch that is not a use of the device, at most once an hour: it is idle and every place of its person is taken.
+func (a Access) TryDevice(ctx context.Context, id string, now time.Time) error {
+	_, err := a.s.W.ExecContext(ctx, `UPDATE device SET last_try_at = ?1 WHERE id = ?2 AND last_try_at <= ?1 - 3600`, unix(now), id)
 	return err
 }
 
@@ -1510,7 +1539,7 @@ const accGroupGetsNode = `NOT EXISTS (SELECT 1 FROM user_group_disabled_node gd 
 
 // accDesiredCredsSQL lists the candidate credentials of every enabled inbound of the node (?1). granted holds the pairs (inbound,
 // person) that a group of the person gives, each pair once whatever the number of groups that give it, so that a credential
-// is never listed twice for one inbound.
+// is never listed twice for one inbound. A parked device (device_park.go) has its keys and no node gets them.
 const accDesiredCredsSQL = `WITH granted(inbound_id, user_id) AS MATERIALIZED (
 			SELECT i.id, u.id FROM inbound i
 			JOIN user_group_profile gp ON gp.profile_id = i.profile_id
@@ -1530,7 +1559,7 @@ const accDesiredCredsSQL = `WITH granted(inbound_id, user_id) AS MATERIALIZED (
 		      AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = i.node_id))
 		 JOIN device_credential c ON c.user_id = u.id AND c.protocol = p.protocol AND c.revoked_at IS NULL
 		      AND (c.profile_id IS NULL OR c.profile_id = i.profile_id)
-		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL
+		 JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.parked_at = 0
 		 WHERE ` + accMistgateAppOn + `
 		 ORDER BY i.id, c.id`
 

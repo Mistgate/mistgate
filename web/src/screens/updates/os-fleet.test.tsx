@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -348,6 +349,13 @@ describe("the queue of a run", () => {
     expect(card().querySelector("[role=status]")).toBeNull();
     await click(button("Continue", card()));
     expect(updates.resumeOsRollout).toHaveBeenCalledWith({ rolloutId: "osr_1", skipFailed: false });
+  });
+
+  it("says in its own words that a cancelled update waits for a node, when Continue is refused for it", async () => {
+    updates.resumeOsRollout.mockRejectedValueOnce(new ConnectError("rollout cancellation is waiting for a job on a node to finish", Code.FailedPrecondition));
+    await mount(<OsSection />, all(rollout([passed("nl1"), step("de1", OsStepState.PENDING, 1)], { status: OsRolloutStatus.PAUSED, pauseKey: "owner" })));
+    await click(button("Continue", card()));
+    expect(document.body.textContent).toContain("The rollout is being cancelled: waiting for a node to finish.");
   });
 
   const stopped = (retryCount = 0) =>

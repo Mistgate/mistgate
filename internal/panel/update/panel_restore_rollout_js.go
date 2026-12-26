@@ -13,3 +13,5 @@ func (s *Service) DeleteKeptData(context.Context, string) error {
 }
 
 func (s *Service) PanelUpdateRunning() bool { return false }
+
+func ProbeRestoreExchange(string) error { return nil }

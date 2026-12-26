@@ -84,6 +84,7 @@ func RunPanelUpdateHelper(args []string) error {
 		return fmt.Errorf("panel-update-helper: %w", err)
 	}
 	defer lock.release()
+	removeRestoreProbe(absDataDir) // left by a helper that died
 	if err := recoverPanelRestoreJournal(absDataDir, *service, systemctl); err != nil {
 		return err
 	}
@@ -160,6 +161,9 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		}
 		return cause
 	}
+	if err := probeBesideData(absoluteData); err != nil { // nothing was touched, and the panel runs on
+		return recordFailure(fmt.Errorf("panel-update-helper: restore refused: %w", err))
+	}
 	if err := runSystemctl("stop", service); err != nil {
 		return recordFailure(fmt.Errorf("panel-update-helper: stop panel before restore: %w", err))
 	}
@@ -190,7 +194,12 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		_ = os.RemoveAll(stagePath)
 		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: prepare restored data ownership: %w", err)))
 	}
-	markerName := ".mistgate-restore-marker-" + strings.TrimPrefix(request.StageDir, PanelRestoreStagePrefix)
+	// a request in the restored data must be one the panel made there: newerRequestWaits (restore_journal.go) relies on it
+	if err := RemovePanelHelperFiles(stagePath); err != nil {
+		_ = os.RemoveAll(stagePath)
+		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: clean restored data: %w", err)))
+	}
+	markerName := restoreMarkerName(request.StageDir)
 	if err := createRestoreStageMarker(stagePath, markerName, request.StageDir); err != nil {
 		_ = os.RemoveAll(stagePath)
 		return restartPanel(recordFailure(fmt.Errorf("panel-update-helper: mark staged restore: %w", err)))

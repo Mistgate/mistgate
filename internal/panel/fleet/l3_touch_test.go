@@ -128,14 +128,44 @@ func TestAnySessionMovesTheDevicesLastConnectedNotItsLastFetch(t *testing.T) {
 	}
 	c, _, _ := connectFull(a, "inst1")
 	now := time.Now().Unix()
-	c.send(1, statsBatch(now-10, now, nil, []*agentv1.Session{{CredId: "crd_erin_hy", InboundId: ids.i1, ConnectedAtUnix: now - 30}}))
+	c.send(1, statsBatch(now-10, now, nil, []*agentv1.Session{{CredId: "crd_erin_hy", InboundId: ids.i1, ConnectedAtUnix: now - 40*86400}}))
 	c.ack()
 	var seen, connected int64
 	e.st.R.QueryRow(`SELECT last_seen_at, last_connected_at FROM device WHERE id = ?`, hyDevice).Scan(&seen, &connected)
-	if seen != old || connected != now-30 {
-		t.Errorf("after a hysteria2 session last_seen_at = %d (want the old fetch %d), last_connected_at = %d (want %d)", seen, old, connected, now-30)
+	if seen != old || connected != now {
+		t.Errorf("after a hysteria2 session last_seen_at = %d (want the old fetch %d), last_connected_at = %d (want %d)", seen, old, connected, now)
 	}
 	if idle() {
-		t.Error("a device with a session a moment ago is still idle")
+		t.Error("a device whose session is open for 40 days is still idle")
+	}
+}
+
+// A node with a wrong clock does not make a working device look silent, nor used in the future; a batch that waited in the
+// agent's queue is a use at the time it was made.
+func TestTheUseOfADeviceIsNotTakenFromAWrongNodeClock(t *testing.T) {
+	const day = 24 * 3600
+	for name, c := range map[string]struct{ end, want int64 }{
+		"right":                   {0, 0},
+		"queued for three hours":  {-3 * 3600, -3 * 3600},
+		"40 days behind":          {-40 * day, 0},
+		"a little ahead":          {120, 0},
+		"40 days ahead":           {40 * day, 0},
+		"a node without any time": {-time.Now().Unix(), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			a := e.enroll("nodea")
+			ids := e.fixture(a.nodeID)
+			s, _, _ := connectFull(a, "inst1")
+			before := time.Now().Unix()
+			end := before + c.end
+			s.send(1, statsBatch(end-10, end, nil, []*agentv1.Session{{CredId: "crd_erin_hy", InboundId: ids.i1, ConnectedAtUnix: end - 30}}))
+			s.ack()
+			var used int64
+			e.st.R.QueryRow(`SELECT last_connected_at FROM device WHERE id = (SELECT device_id FROM device_credential WHERE id = 'crd_erin_hy')`).Scan(&used)
+			if used < before+c.want || used > time.Now().Unix()+c.want {
+				t.Errorf("last_connected_at = %d, want %d", used, before+c.want)
+			}
+		})
 	}
 }

@@ -30,6 +30,7 @@ const states: Record<string, RestoreDemo> = {
   confirm: { step: "confirm", source: "r2", summary },
   "confirm-typed": { step: "confirm", source: "r2", summary, typed: "Mistgate" },
   "wrong-key": { source: "r2", error: "set.backups.rs.err.open" },
+  "no-swap": { source: "r2", error: "set.backups.rs.err.swap" },
   restarting: { step: "restarting" },
   back: { step: "back" },
 };
