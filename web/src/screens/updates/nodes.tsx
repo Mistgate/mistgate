@@ -26,6 +26,7 @@ import {
   type Step,
   type Updates,
 } from "@/lib/updates";
+import { useNow } from "@/lib/time";
 import type { StatusKind } from "@/components/ui/status";
 import { CardHead, D, NodeName, Pill, gk, useFlags } from "./bits";
 
@@ -84,11 +85,15 @@ function Last({ node, fmt }: { node: NodeUpdate; fmt: Fmt }) {
   const t = useT();
   const v = lastUpdateView(t, node.lastUpdate);
   const at = node.lastUpdate?.atUnix;
+  const now = useNow();
+  // Off before its two hours are over (scheduleMissAfter of the panel): the panel was restored from a backup, and nothing
+  // that waited in it starts by itself.
+  const held = node.scheduledMissed && node.scheduledUnix + 2 * 3600 > now / 1000;
   return (
     <>
       {node.scheduledUnix > 0 && (
         <span className={cx("uq-lw", node.scheduledMissed && "miss")}>
-          {t(node.scheduledMissed ? "up.schedule.missedRow" : "up.schedule.row", {
+          {t(held ? "up.schedule.heldRow" : node.scheduledMissed ? "up.schedule.missedRow" : "up.schedule.row", {
             version: node.scheduledVersion,
             at: updateDateTimeAtOffset(node.scheduledUnix, node.scheduledTimezoneOffsetMinutes),
             timezone: updateTimezoneName(node.scheduledTimezoneOffsetMinutes),

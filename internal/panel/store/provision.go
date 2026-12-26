@@ -189,6 +189,10 @@ func (s *Store) NodeProvisionJobs(ctx context.Context, limit int) ([]NodeProvisi
 // the MaxProvisionAttempts-th time fails with job_interrupted instead of being requeued; a retry starts the count again.
 const MaxProvisionAttempts = 3
 
+// endedCancel is what a cancelled job ends with whose worker is gone: it may have changed the server, unless a restore stopped it
+// in the queue (HoldRestoredWork).
+const endedCancel = `CASE error_code WHEN 'cancelled_before_start' THEN error_code ELSE 'remote_outcome_unknown' END`
+
 // RequeueNodeProvisionJobs restores interrupted work after a panel restart: a running job goes back to the queue, unless
 // it has already been claimed MaxProvisionAttempts times, in which case it fails with job_interrupted and its secret is
 // erased like on any other failure.
@@ -204,9 +208,9 @@ func (s *Store) RequeueNodeProvisionJobs(ctx context.Context, now time.Time, kee
 			SELECT id, 'queued', 'resumed_after_restart', ? FROM node_provision_job WHERE state = 'running'`, Args: []any{unix(now)}},
 		Stmt{Query: `UPDATE node_provision_job SET state = 'queued', phase = 'queued', updated_at = ? WHERE state = 'running'`, Args: []any{unix(now)}},
 		Stmt{Query: `INSERT INTO node_provision_event (job_id, phase, code, created_at)
-			SELECT id, 'cancelled', 'remote_outcome_unknown', ? FROM node_provision_job WHERE state = 'cancel_requested'`, Args: []any{unix(now)}},
+			SELECT id, 'cancelled', ` + endedCancel + `, ? FROM node_provision_job WHERE state = 'cancel_requested'`, Args: []any{unix(now)}},
 		Stmt{Query: `UPDATE node_provision_job
-			SET state = 'cancelled', phase = 'cancelled', error_code = 'remote_outcome_unknown', secret = X'', updated_at = ?
+			SET state = 'cancelled', phase = 'cancelled', error_code = ` + endedCancel + `, secret = X'', updated_at = ?
 			WHERE state = 'cancel_requested'`, Args: []any{unix(now)}},
 	}
 	// What a job failed or cancelled here must keep for a retry (a subscription host install's role, no login), in the same
@@ -218,7 +222,7 @@ func (s *Store) RequeueNodeProvisionJobs(ctx context.Context, now time.Time, kee
 	sort.Strings(ids)
 	for _, id := range ids {
 		stmts = append(stmts, Stmt{Query: `UPDATE node_provision_job SET secret = ?
-			WHERE id = ? AND ((state = 'failed' AND error_code = 'job_interrupted') OR (state = 'cancelled' AND error_code = 'remote_outcome_unknown'))`,
+			WHERE id = ? AND ((state = 'failed' AND error_code = 'job_interrupted') OR (state = 'cancelled' AND error_code IN ('remote_outcome_unknown', 'cancelled_before_start')))`,
 			Args: []any{keep[id], id}})
 	}
 	_, err := s.batch(ctx, stmts...)

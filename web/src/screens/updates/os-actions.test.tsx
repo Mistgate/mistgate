@@ -14,7 +14,7 @@ import { OsNodeActions } from "./os-actions";
 // The OS update of one node: the buttons and why they are off, the window before it starts (what happens, the choice, the
 // step-up), the run as it goes, and a stopped run with its Close.
 
-const updates = vi.hoisted(() => ({ getOsUpdates: vi.fn(), startOsRollout: vi.fn(), cancelOsRollout: vi.fn(), refreshOsUpdates: vi.fn() }));
+const updates = vi.hoisted(() => ({ getOsUpdates: vi.fn(), startOsRollout: vi.fn(), resumeOsRollout: vi.fn(), cancelOsRollout: vi.fn(), refreshOsUpdates: vi.fn() }));
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), updates }));
 const guard = vi.hoisted(() => vi.fn((call: () => Promise<unknown>) => call()));
 vi.mock("@/components/step-up", () => ({ useStepUp: () => guard, isStepUpCancelled: () => false }));
@@ -481,6 +481,26 @@ describe("a stopped run", () => {
     await mount(actions(failed()));
     expect(document.querySelector("[role=alert]")!.textContent).toContain("de1: обновления установлены, но сервер не перезагрузили.");
     expect(button("Закрыть")).toBeTruthy();
+  });
+});
+
+describe("a run that was going when the backup of a restored panel was made", () => {
+  const held = data([node({ updateBlock: "rollout_active", rebootBlock: "rollout_active" })], rollout([step({ state: OsStepState.PENDING, jobId: "", sentUnix: 0 })], { status: OsRolloutStatus.PAUSED, pauseKey: "restored" }));
+
+  it("waits for the owner on the node's own row, with the way on and the way out", async () => {
+    updates.resumeOsRollout.mockResolvedValue({});
+    await mount(actions(held, true));
+    expect(text()).toContain("The panel was restored from a backup made during this update.");
+    await click(button("Continue"));
+    expect(updates.resumeOsRollout).toHaveBeenCalledWith({ rolloutId: "osr_1", skipFailed: false });
+    await click(button("Cancel the update"));
+    expect(updates.cancelOsRollout).toHaveBeenCalledWith({ rolloutId: "osr_1" });
+  });
+
+  it("tells the others why, without the buttons", async () => {
+    await mount(actions(held), { owner: false });
+    expect(text()).toContain("The panel was restored from a backup made during this update.");
+    expect(buttons()).toHaveLength(0);
   });
 });
 

@@ -254,6 +254,7 @@ export function OsFleetRun({ run, owner, actions, nowSec, askingCancel }: { run:
         )}
       </div>
       <Bar run={run} nowSec={nowSec} />
+      {phase === "paused" && keyTail(run.pauseKey) === "restored" && <Notice>{pauseText(t, run.pauseKey, "")}</Notice>}
       {phase === "cancelling" && <Notice tone="quiet">{t("updates.pause.cancel_wait")}</Notice>}
       {culprit && <StoppedBanner run={run} step={culprit} owner={owner} actions={actions} />}
       {open && (
