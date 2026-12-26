@@ -181,7 +181,9 @@ If the last line of the output says that the host did not answer HTTP 200 yet, t
 
 #### "The panel does not start"
 
-The command ends with an error when the host answers but the panel does not run (HTTP 503 or 500). Most often a migration of the D1 database failed. Open the live logs of the Worker `<name>-admin` on the Cloudflare dashboard (the Workers store no logs), then open the Admin URL and find the line `panel init failed`: it names the migration and the reason. After an update, `mistgate edge deploy --host panel.example.com --rollback` puts the Workers of the version before back; they still run on this database.
+The command ends with an error when the host answers but the panel does not start (HTTP 503). Most often a migration of the D1 database failed. Open the live logs of the Worker `<name>-admin` on the Cloudflare dashboard (the Workers store no logs), then open the Admin URL and find the line `panel init failed`: it names the migration and the reason. After an update, `mistgate edge deploy --host panel.example.com --rollback` puts the Workers of the version before back; see "Roll back" below. Do that before you try another version: a rollback goes back one update only.
+
+With HTTP 500 the panel starts but fails to answer. Look for the line `panel request failed` in the live logs of the Workers `<name>-public` and `<name>-admin`.
 
 #### Locked out
 

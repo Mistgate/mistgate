@@ -150,6 +150,9 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.RequestURI())
 	if r.URL.Path == "/" {
+		if f.decoyStatus == 0 {
+			panic(http.ErrAbortHandler) // the connection breaks
+		}
 		w.WriteHeader(f.decoyStatus)
 		_, _ = io.WriteString(w, "decoy")
 		return
@@ -2227,7 +2230,14 @@ func TestDeployFailsWhenThePanelDoesNotStart(t *testing.T) {
 		if err == nil {
 			t.Fatalf("HTTP %d: the deploy succeeded: %s", status, out.String())
 		}
-		for _, want := range []string{"migration", fmt.Sprintf("HTTP %d", status), "mistgate-edge-admin", "--rollback"} {
+		reason := "panel init failed"
+		if status == http.StatusInternalServerError {
+			reason = "panel request failed"
+		}
+		if strings.Contains(err.Error(), "migration") != (status == http.StatusServiceUnavailable) {
+			t.Errorf("HTTP %d: only a panel that does not start points at a migration: %v", status, err)
+		}
+		for _, want := range []string{reason, fmt.Sprintf("HTTP %d", status), "mistgate-edge-admin", "--rollback"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("HTTP %d: the error does not say %q: %v", status, want, err)
 			}
@@ -2252,6 +2262,22 @@ func TestDeployFailsWhenThePanelDoesNotStart(t *testing.T) {
 		return nil
 	}
 	mustDeploy(t, opts)
+
+	// The last try is cut off: what the host said before still counts.
+	fake, opts, _ = setupDeploy(t, "v1.2.3")
+	fake.decoyStatus = http.StatusServiceUnavailable
+	opts.PollAttempts = 2
+	opts.Sleep = func(_ context.Context, d time.Duration) error {
+		if d != domainReachabilityWarmup {
+			fake.mu.Lock()
+			fake.decoyStatus = 0
+			fake.mu.Unlock()
+		}
+		return nil
+	}
+	if err := Deploy(context.Background(), opts, io.Discard); err == nil || !strings.Contains(err.Error(), "HTTP 503") {
+		t.Errorf("503, then a lost connection: %v", err)
+	}
 }
 
 func TestSetupLinkReadsOnlyTheLocalFile(t *testing.T) {

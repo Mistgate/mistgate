@@ -409,7 +409,7 @@ func Deploy(ctx context.Context, opts Options, out io.Writer) (retErr error) {
 	if decoyURL == "" {
 		decoyURL = state.PublicURL + "/"
 	}
-	ready, answer := false, 0 // answer: the last HTTP status, 0 = the host did not answer
+	ready, answer := false, 0 // answer: the last HTTP status, 0 = the host has not answered
 	for attempt := 0; attempt < opts.PollAttempts && !ready; attempt++ {
 		if attempt > 0 {
 			if err := opts.Sleep(ctx, opts.PollInterval); err != nil {
@@ -417,13 +417,19 @@ func Deploy(ctx context.Context, opts Options, out io.Writer) (retErr error) {
 			}
 		}
 		status, err := publicGet(ctx, reachabilityClient, decoyURL)
-		ready, answer = err == nil && status == http.StatusOK, status
+		ready = err == nil && status == http.StatusOK
+		if err == nil {
+			answer = status // one lost connection does not take back what the host said
+		}
 	}
 	fmt.Fprintf(out, "Admin URL: %s%s\n", state.PublicURL, state.AdminPrefix)
 	fmt.Fprintf(out, "Setup link (one-time; the token is valid for 30 minutes from the panel's first start): %s\n", setupLink(state))
 	// The certificate is fine when an answer comes, and these two are the Workers' own: the panel did not start (503) or broke on
-	// the request (500). The first new Worker that starts runs the migrations of D1, so that is where a failed one shows.
-	if answer == http.StatusServiceUnavailable || answer == http.StatusInternalServerError {
+	// the request after it had started (500). The first new Worker that starts runs the migrations of D1, so a failed one is a 503.
+	if answer == http.StatusInternalServerError {
+		return fmt.Errorf("the Workers are uploaded and the panel starts, but it fails to answer: %s answers HTTP 500. To see the reason, open the live logs of the Workers %s and %s on the Cloudflare dashboard, then the Admin URL, and look for \"panel request failed\". If a version before this one worked, --rollback puts its Workers back", state.PublicURL, state.Scripts["public"].Name, state.Scripts["admin"].Name)
+	}
+	if answer == http.StatusServiceUnavailable {
 		return fmt.Errorf("the Workers are uploaded, but the panel does not start: %s answers HTTP %d. Most often a migration of the D1 database failed. To see the reason, open the live logs of the Worker %s on the Cloudflare dashboard, then the Admin URL, and look for \"panel init failed\". If a version before this one worked, --rollback puts its Workers back", state.PublicURL, answer, state.Scripts["admin"].Name)
 	}
 	if !ready {

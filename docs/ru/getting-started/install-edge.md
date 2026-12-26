@@ -180,7 +180,9 @@ Setup link (one-time; the token is valid for 30 minutes from the panel's first s
 
 #### Панель не запускается («the panel does not start»)
 
-Команда завершается ошибкой, если хост отвечает, но панель не работает (HTTP 503 или 500). Чаще всего не прошла миграция базы D1. Откройте в панели управления Cloudflare живые логи Worker `<name>-admin` (Workers не хранят логи), затем откройте Admin URL и найдите строку `panel init failed`: в ней названы миграция и причина. После обновления команда `mistgate edge deploy --host panel.example.com --rollback` вернёт Workers прежней версии: на этой базе они продолжают работать.
+Команда завершается ошибкой, если хост отвечает, но панель не запускается (HTTP 503). Чаще всего не прошла миграция базы D1. Откройте в панели управления Cloudflare живые логи Worker `<name>-admin` (Workers не хранят логи), затем откройте Admin URL и найдите строку `panel init failed`: в ней названы миграция и причина. После обновления команда `mistgate edge deploy --host panel.example.com --rollback` вернёт Workers прежней версии, см. «Откат» ниже. Сделайте это до установки другой версии: откат возвращает только на одно обновление назад.
+
+При HTTP 500 панель запускается, но не может ответить. Ищите строку `panel request failed` в живых логах Workers `<name>-public` и `<name>-admin`.
 
 #### Если не удаётся войти
 

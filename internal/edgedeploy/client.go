@@ -509,9 +509,10 @@ func (c *cfClient) putDomain(ctx context.Context, accountID, zoneID, host, servi
 	return nil
 }
 
-// publicGet fetches the public decoy page once; a stalled server is cut off after 15 seconds.
+// publicGet fetches the public decoy page once; a stalled server is cut off after 25 seconds: a Worker that gives up
+// starting the panel says so after up to 20.
 func publicGet(ctx context.Context, client *http.Client, rawURL string) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
