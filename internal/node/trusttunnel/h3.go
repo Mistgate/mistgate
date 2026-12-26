@@ -12,7 +12,6 @@ import (
 	"github.com/apernet/quic-go"
 	"github.com/apernet/quic-go/http3"
 	"github.com/mistgate/mistgate/internal/node/sitehttp"
-	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // H3 limits. Receive flow-control credit is capped at 1 MiB per stream and 8 MiB per QUIC connection (4 MiB to start), at
@@ -160,12 +159,6 @@ func (in *inbound) tryH3(addr string) (*http3.Server, *quic.EarlyListener) {
 	defer e.mu.Unlock()
 	if e.closed || e.inbounds[in.spec.ID] != in {
 		return nil, nil
-	}
-	in.mu.Lock()
-	running := in.state == plugin.RunRunning
-	in.mu.Unlock()
-	if !running {
-		return nil, nil // TCP is down too: the next Apply says what is rebuilt
 	}
 	// The old listener, its transport and its socket go first: the port is theirs until then.
 	in.stopH3()

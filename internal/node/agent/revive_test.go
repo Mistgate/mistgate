@@ -330,12 +330,14 @@ func TestHealthyTimeStartsAnewAfterAFailureInAPause(t *testing.T) {
 func TestFailureAfterARecoveryIsTold(t *testing.T) {
 	s := newReviveStand(t)
 	s.apply(fullState(1, inb("inb_a", 0, 0)))
-	s.e.unhealthy["inb_a"] = true
+	s.e.unhealthy["inb_a"], s.e.applyErr["inb_a"] = true, errors.New("port is busy")
+	s.sweep()
+	delete(s.e.applyErr, "inb_a")
 	s.sweep()
 	s.a.engines["fake"] = s.eng // its Apply heals nothing
 	s.eng.unhealthy["inb_a"] = true
 	s.triesDuring(time.Hour, nil)
-	if got, want := s.events(), []string{"engine_started profile_added", "engine_started recovered", "engine_failed"}; !slices.Equal(got, want) {
+	if got, want := s.events(), []string{"engine_started profile_added", "engine_failed", "engine_started recovered", "engine_failed"}; !slices.Equal(got, want) {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
