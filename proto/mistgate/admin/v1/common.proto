@@ -122,6 +122,8 @@ message Inbound {
   EngineVersion engine = 25;
   // As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
   string awg_version = 26;
+  // Protocol "trusttunnel" only: why HTTP/3 does not listen while TCP serves; "" = it listens, or nothing is known.
+  string http3_error = 27;
 }
 
 // What a node runs one protocol with, read from the line its agent sends (agent.v1.EngineInfo).

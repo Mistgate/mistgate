@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -55,7 +56,7 @@ func insightTools() []toolDef {
 		"per device and node the connection verdict from the nodes' link counters (ok, rejected, unanswered, answers_lost, stalled, throttled, frozen, lossy, slow, no_attempts or no_counters, with signals and the counts: connects, rejects, stalls, freezes, rtt, loss, and with links/3 agents tcp_stalls, tcp_stalls_16k, initiations, responses, responses_unmatched; not_known names those of them this node cannot tell, so their zero means nothing), " +
 		"the alerts and events about the person in the window, the state of the nodes they use (status, country verdict, check failures), and findings: a short machine-readable list " +
 		"(device_limit_reached, expired, disabled, over_quota, never_connected, no_attempts_in_window, rejects_auth, handshake_unanswered (AmneziaWG: the node does not answer: our side), handshake_answers_lost (the node answers and the answers do not arrive: the way back is cut), stalls, tcp_freeze_16k (VLESS: connections stop after the first 8 to 32 KiB: TCP throttling), freezes, high_loss, high_rtt, node_down, node_blocked_in_country, no_node_access, no_profiles, device_blocked, no_counters), " +
-		"each with severity, evidence refs (user:..., conn:<device>:<node>, alert:<id>, event:<id>, check:<node>) and detail. verdict is the most severe finding, or no_issue_found. " +
+		"each with severity, evidence refs (user:..., conn:<device>:<node>, alert:<id>, event:<id>, check:<node>) and detail. verdict is the first finding, or no_issue_found: the most severe, and of equals the one that cuts the person off everywhere (disabled, expired, over_quota, no_profiles, no_node_access). " +
 		"Counts only: never a key, a link, a page password or a client address. Counters mean what user_connection says they mean."
 	return []toolDef{
 		readTool("timeline", ProfileReadonly,
@@ -1262,6 +1263,25 @@ type findingV struct {
 	Detail   map[string]string `json:"detail,omitempty"`
 }
 
+// diagnoseOrder is the order of findings of equal severity in user_diagnose; the first of them is the verdict. It ranks and
+// nothing more: it does not say that one finding causes another, and none is dropped.
+var diagnoseOrder = []string{
+	// The person cannot connect at all, on any node, whatever the nodes and the paths do.
+	"disabled", "expired", "over_quota", "no_profiles", "no_node_access",
+	// What the counters of the person's own devices say.
+	"rejects_auth", "handshake_unanswered", "handshake_answers_lost", "stalls", "tcp_freeze_16k", "freezes", "high_loss", "high_rtt",
+	// One of the person's nodes, maybe not the one they use.
+	"node_down", "node_problem", "node_blocked_in_country",
+	// Some devices, or no sign at all.
+	"device_blocked", "device_limit_reached", "never_connected", "no_attempts_in_window", "no_counters",
+}
+
+func sortFindings(fs []findingV) {
+	slices.SortStableFunc(fs, func(a, b findingV) int {
+		return cmp.Or(sevRank(b.Severity)-sevRank(a.Severity), slices.Index(diagnoseOrder, a.Code)-slices.Index(diagnoseOrder, b.Code))
+	})
+}
+
 // DiagnoseV is the user_diagnose result.
 type DiagnoseV struct {
 	NowUnix        int64            `json:"now_unix"`
@@ -1617,7 +1637,7 @@ func (c *call) userDiagnose(in diagnoseArg) (any, error) {
 		add("no_counters", "info", nil, "user:nodes")
 	}
 
-	slices.SortStableFunc(v.Findings, func(a, b findingV) int { return sevRank(b.Severity) - sevRank(a.Severity) })
+	sortFindings(v.Findings)
 	v.Verdict = "no_issue_found"
 	if len(v.Findings) > 0 && sevRank(v.Findings[0].Severity) >= 2 {
 		v.Verdict = v.Findings[0].Code

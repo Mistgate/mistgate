@@ -135,7 +135,7 @@ func (e *eng) Apply(ctx context.Context, s plugin.InboundSpec, creds []plugin.Us
 			in.stop()
 		}
 		s.Settings = bytes.Clone(s.Settings)
-		in = &inbound{e: e, spec: s, hash: hash, since: e.env.Now(), restarts: count}
+		in = &inbound{e: e, spec: s, hash: hash, since: time.Now(), restarts: count}
 		e.inbounds[s.ID] = in
 	}
 	report.Warnings = in.update(creds)

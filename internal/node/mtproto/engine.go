@@ -291,7 +291,7 @@ type inbound struct {
 
 func (in *inbound) setState(state plugin.RunState, detail string) {
 	in.mu.Lock()
-	in.state, in.detail, in.since = state, detail, in.e.now()
+	in.state, in.detail, in.since = state, detail, time.Now()
 	if state == plugin.RunRunning {
 		in.ever = true
 	}
@@ -346,7 +346,7 @@ func (e *Engine) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plu
 		}
 		in := &inbound{
 			e: e, spec: spec, specHash: sh, creds: cloneCreds(creds), cfg: cfg,
-			state: plugin.RunStopped, detail: "disabled", since: e.now(), restarts: restarts,
+			state: plugin.RunStopped, detail: "disabled", since: time.Now(), restarts: restarts,
 		}
 		in.idx.Store(&credIndex{current: map[string]*credState{}})
 		e.inbounds[spec.ID] = in
@@ -377,7 +377,7 @@ func (e *Engine) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plu
 
 	in := &inbound{
 		e: e, spec: spec, specHash: sh, creds: cloneCreds(creds), cfg: cfg,
-		state: plugin.RunStarting, since: e.now(), restarts: restarts,
+		state: plugin.RunStarting, since: time.Now(), restarts: restarts,
 	}
 	in.idx.Store(buildFreshIndex(spec.ID, parsed))
 	e.inbounds[spec.ID] = in

@@ -45,6 +45,15 @@ type liveState struct {
 	caps     []string
 	drift    bool
 	lastSeen time.Time
+	failing  []store.InboundFailing
+	unheard  bool // connected, no statistics yet
+}
+
+func (l liveState) sampleAt() int64 {
+	if l.unheard {
+		return 0
+	}
+	return 1
 }
 
 type fixCall struct {
@@ -95,7 +104,7 @@ func (f *fakeFleet) Live(context.Context) ([]store.NodeLiveRow, error) {
 	rows := make([]store.NodeLiveRow, 0, len(f.live))
 	for node, live := range f.live {
 		rows = append(rows, store.NodeLiveRow{NodeID: node, State: "active", Exists: true, Connected: live.up,
-			LastSeenAt: live.lastSeen, AgentCaps: live.caps, Drift: live.drift})
+			LastSeenAt: live.lastSeen, AgentCaps: live.caps, Drift: live.drift, Failing: live.failing, SampleAt: live.sampleAt()})
 	}
 	return rows, nil
 }
@@ -111,7 +120,7 @@ func (f *fakeFleet) NodeLive(_ context.Context, nodeID string) (store.NodeLiveRo
 		return store.NodeLiveRow{NodeID: nodeID}, nil
 	}
 	return store.NodeLiveRow{NodeID: nodeID, State: "active", Exists: true, Connected: live.up,
-		LastSeenAt: live.lastSeen, AgentCaps: live.caps, Drift: live.drift}, nil
+		LastSeenAt: live.lastSeen, AgentCaps: live.caps, Drift: live.drift, Failing: live.failing, SampleAt: live.sampleAt()}, nil
 }
 
 func (f *fakeFleet) NodeStatusWithLive(_ context.Context, n store.NodeRow, live store.NodeLiveRow, _ map[string]store.NodeHealthSummary) adminv1.NodeStatus {

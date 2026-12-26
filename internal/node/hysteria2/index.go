@@ -277,7 +277,7 @@ func (in *inbound) Connect(addr net.Addr, id string, _ uint64) {
 		}
 		in.e.env.Nets.Add(in.spec.ID, asn, nets.Connect, cs.id, userID)
 	}
-	s := &session{cs: cs, asn: asn, since: in.e.now(), startBytes: cs.bytesMoved()}
+	s := &session{cs: cs, asn: asn, since: time.Now(), startBytes: cs.bytesMoved()}
 	cs.conns.Add(1)
 	cs.connects.Add(1)
 	in.smu.Lock()
@@ -322,7 +322,7 @@ func (in *inbound) ConnConnect(conn *quic.Conn, id string, _ uint64) {
 	}
 	stats := connStats(conn)
 	s := &session{
-		cs: cs, asn: asn, since: in.e.now(), conn: conn, startBytes: stats.BytesSent + stats.BytesReceived,
+		cs: cs, asn: asn, since: time.Now(), conn: conn, startBytes: stats.BytesSent + stats.BytesReceived,
 		last: stats, silencePacketsRecv: stats.PacketsReceived, silencePacketsSent: stats.PacketsSent,
 	}
 	// the handshake and the authentication are this key's too: their packets, and the ones lost on the way
@@ -408,7 +408,7 @@ func (in *inbound) endSession(s *session, err error) {
 		if s.conn != nil {
 			moved = stats.BytesSent + stats.BytesReceived
 		}
-		if moved < s.startBytes || moved-s.startBytes < 64<<10 || in.e.now().Sub(s.since) < 60*time.Second {
+		if moved < s.startBytes || moved-s.startBytes < 64<<10 || time.Since(s.since) < 60*time.Second {
 			cs.drops.Add(1)
 			broken = true
 		}

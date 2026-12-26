@@ -88,6 +88,10 @@ tt_reap() {
   [ -z "$TTD" ] || rm -rf "$TTD"
 }
 
+# tt_node_back: the agent is connected again. The guard also cuts what the panel's own checks fetch through the node, so after two
+# rounds of them the node of this stand is NO_TRAFFIC, which only a connected node can be.
+tt_node_back() { case $(node_status) in NODE_STATUS_ONLINE | NODE_STATUS_NO_TRAFFIC) ;; *) return 1 ;; esac; }
+
 # tt_guard: nothing leaves the lab. The run's namespace has the internet (the build needs it); from here on the node, the panel and
 # everything else in it may only talk to loopback, the lab's private ranges and documentation space. A name of ours that went
 # to a real ACME server or a real resolver would be a leak, so it is refused (and fails at once, instead of timing out).
@@ -313,10 +317,12 @@ tt_main() {
   tt_probes_without_client
   if [ -z "$TT_CLIENT_OK" ]; then
     tt_skip E1 "no official client in the cache (scripts/e2e/tt-fetch.sh)"
+    tt_revive
     tt_summary
     return 0
   fi
   tt_client_checks
+  tt_revive
   tt_summary
 }
 
@@ -613,7 +619,7 @@ tt_e9_e11() {
   NODE_PID=$LAST_PID
   local t0=$SECONDS
   if tt_wait_works tta 60 e11; then tt_ok E11 "after the agent restart the client reached whoami again in $((SECONDS - t0)) s (limit 30)"; [ $((SECONDS - t0)) -le 30 ] || { TT_TABLE[${#TT_TABLE[@]}-1]="E11|FAIL|came back after $((SECONDS - t0)) s, limit 30"; TT_FAILS=$((TT_FAILS + 1)); }; else tt_no E11 "the client did not come back within 60 s of the agent restart"; fi
-  wait_for 90 "node ONLINE" node_online || { tail -n 6 "$WORK/node.log" | cut -c1-240; die "the node did not come back (status $(node_status))"; }
+  wait_for 90 "node connected" tt_node_back || { tail -n 6 "$WORK/node.log" | cut -c1-240; die "the node did not come back (status $(node_status))"; }
 }
 
 # E14: our tt:// through their setup_wizard
@@ -772,7 +778,7 @@ tt_fresh_agent() {
   stop_pid "$NODE_PID"
   start_node
   NODE_PID=$LAST_PID
-  wait_for 90 "node ONLINE" node_online
+  wait_for 90 "node connected" tt_node_back
   tt_inbound_up() { inbound_of "$TT_PROFILE" | jq -e '.state == "INBOUND_STATE_ACTIVE"' >/dev/null; }
   wait_for 60 "the TrustTunnel inbound" tt_inbound_up
   sleep 8
@@ -947,6 +953,140 @@ PY
     tt_no E22 "the client did not get through while 24 anonymous connections were open from its address"
   fi
   wait "$aj" 2>/dev/null
+}
+
+# ---------------------------------------------------------------- one side of the inbound dies under the server
+
+# R1, R2: the UDP socket of HTTP/3, then the TCP listener. Needs no official client: `ttprobe hold` keeps one tunnel open and
+# exchanges through it every second. The UDP socket is closed by the build of $FAULT_NODE (step 0, the file h3-kill-<id>; the
+# WSL kernel has no INET_DIAG_DESTROY for `ss -K`, and a shutdown of an unconnected socket is not reliable). The TCP listener is
+# shut down through a copy of the agent's descriptor (pidfd_getfd). Where the death does not happen, the check is SKIP (not
+# verified), neither a pass nor a failure.
+tt_sock() { ss -Hlen"$1" "sport = :$TT_PORT" | grep -o 'ino:[0-9]*' | cut -d: -f2 | sort | tr '\n' ' '; } # u|t: the inodes
+tt_new_sock() { local s; s=$(tt_sock "$1"); [ -n "$s" ] && [ "$s" != "$2" ]; }                              # <u|t> <old inodes>
+tt_logged() { [ "$(grep -ac "$1" "$WORK/node.log")" -gt "$2" ]; }                                           # <code> <count before>
+tt_hold_start() { # <name> [-h3]: LAST_PID; its lines in $WORK/client-tt-hold-<name>.log
+  local log=$WORK/client-tt-hold-$1.log
+  shift
+  : >"$log"
+  spawn "$BIN/ttprobe" hold -addr "127.0.0.1:$TT_PORT" -sni "$TT_SNI" -creds "$WORK/tt-hold.creds" "$@" >>"$log" 2>&1
+}
+tt_beats() { [ "$(grep -c '^ok ' "$WORK/client-tt-hold-$1.log")" -ge "${2:-2}" ]; } # <name> [count]
+# tt_gap <name> <since>: the longest time without an exchange from <since> to now
+tt_gap() { awk -v s="$2" -v end="$(date +%s)" 'BEGIN {p = s} $1 == "ok" && $2 >= s {if ($2 - p > g) g = $2 - p; p = $2} END {if (end - p > g) g = end - p; print g + 0}' "$WORK/client-tt-hold-$1.log"; }
+tt_held() { alive "$2" && [ "$(tt_gap "$1" "$3")" -le 3 ]; } # <name> <pid> <since>: the same tunnel, without a break
+
+tt_revive() {
+  local saved iid path h2="" h3="" u0 t0 n before g
+  if [ -z "$FAULT_NODE" ]; then
+    tt_skip R1 "step 0 built no agent with the socket switch"
+    tt_skip R2 "step 0 built no agent with the socket switch"
+    return 0
+  fi
+  step "tt.22 R1 the UDP socket of HTTP/3 dies under the server, R2 the TCP listener does: the other side goes on, the dead one comes back"
+  iid=$(inbound_of "$TT_PROFILE" | jq -r .id)
+  TT_BASE=$TT_A_BASE
+  path=$(tt_path "$(tt_sync "$TT_A_KEY")")
+  [ -n "$iid" ] && [ -n "$path" ] || { tt_no R1 "no inbound or no TrustTunnel path for ttalice"; return 0; }
+  SECRETS+=("$(jq -r .settings.password <<<"$path")")
+  (umask 077; jq -r '.settings | .username + ":" + .password' <<<"$path" >"$WORK/tt-hold.creds")
+  saved=$NODE_BIN
+  NODE_BIN=$FAULT_NODE
+  tt_fresh_agent
+
+  tt_hold_start h2
+  h2=$LAST_PID
+  tt_hold_start h3 -h3
+  h3=$LAST_PID
+  if wait_for 20 "a tunnel over HTTP/2" tt_beats h2 && wait_for 20 "a tunnel over HTTP/3" tt_beats h3; then
+    # ---- UDP
+    u0=$(tt_sock u) t0=$(tt_sock t) before=$(grep -ac trusttunnel_h3_serve_failed "$WORK/node.log")
+    n=$(date +%s)
+    : >"$NODE_STATE/h3-kill-$iid"
+    if ! wait_for 10 "the server to lose its UDP socket" tt_logged trusttunnel_h3_serve_failed "$before"; then
+      tt_no R1 "not verified: the UDP socket did not die (no trusttunnel_h3_serve_failed in the node log)"
+      rm -f "$NODE_STATE/h3-kill-$iid"
+    elif ! wait_for 90 "HTTP/3 on a new UDP socket" tt_new_sock u "$u0"; then
+      tt_no R1 "the UDP socket died and HTTP/3 did not listen again in 90 s"
+    else
+      g=$(($(date +%s) - n))
+      sleep 2
+      stop_pid "$h3"
+      tt_hold_start h3 -h3
+      h3=$LAST_PID
+      if ! tt_held h2 "$h2" "$n"; then
+        tt_no R1 "HTTP/3 came back, but the open HTTP/2 tunnel broke (gap $(tt_gap h2 "$n") s): $(tail -n 1 "$WORK/client-tt-hold-h2.log" | cut -c1-200)"
+      elif [ "$(tt_sock t)" != "$t0" ]; then
+        tt_no R1 "HTTP/3 came back, but the TCP listener was replaced too"
+      elif ! wait_for 20 "a new HTTP/3 tunnel" tt_beats h3; then
+        tt_no R1 "a new UDP socket and no new HTTP/3 tunnel: $(tail -n 1 "$WORK/client-tt-hold-h3.log" | cut -c1-200)"
+      else
+        tt_ok R1 "the UDP socket closed under the server: the open HTTP/2 tunnel never broke, HTTP/3 listened again by itself in $g s and takes a new tunnel"
+      fi
+    fi
+
+    # ---- TCP
+    if ! wait_for 20 "an HTTP/3 tunnel before the TCP side dies" tt_beats h3; then
+      tt_no R2 "no HTTP/3 tunnel to watch: $(tail -n 1 "$WORK/client-tt-hold-h3.log" | cut -c1-200)"
+    else
+      cat >"$WORK/tt-killtcp.py" <<'PY'
+# shut down the listening sockets (by inode) of another process through copies of its descriptors: accept() there gets EINVAL
+import ctypes, os, socket, sys
+
+pid, inodes = int(sys.argv[1]), {"socket:[%s]" % i for i in sys.argv[2:]}
+libc = ctypes.CDLL(None, use_errno=True)
+pidfd = os.pidfd_open(pid)
+done = 0
+for name in os.listdir("/proc/%d/fd" % pid):
+    try:
+        if os.readlink("/proc/%d/fd/%s" % (pid, name)) not in inodes:
+            continue
+    except OSError:
+        continue
+    fd = libc.syscall(438, pidfd, int(name), 0)  # pidfd_getfd
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "pidfd_getfd")
+    with socket.socket(fileno=fd) as s:
+        s.shutdown(socket.SHUT_RDWR)
+    done += 1
+sys.exit(0 if done else "no such socket in the process")
+PY
+      u0=$(tt_sock u) t0=$(tt_sock t) before=$(grep -ac trusttunnel_serve_failed "$WORK/node.log")
+      n=$(date +%s)
+      # shellcheck disable=SC2086 # one argument per inode
+      if ! python3 "$WORK/tt-killtcp.py" "$NODE_PID" $t0 >"$WORK/tt-killtcp.log" 2>&1; then
+        tt_no R2 "not verified: the TCP listener could not be shut down ($(tail -n 1 "$WORK/tt-killtcp.log" | cut -c1-160))"
+      elif ! wait_for 10 "the server to lose its TCP listener" tt_logged trusttunnel_serve_failed "$before"; then
+        tt_no R2 "not verified: the TCP listener did not die (no trusttunnel_serve_failed in the node log)"
+      elif ! wait_for 90 "a new TCP listener (the agent looks every 30 s)" tt_new_sock t "$t0"; then
+        tt_no R2 "the TCP listener died and did not come back in 90 s"
+      else
+        g=$(($(date +%s) - n))
+        sleep 5 # longer than the gap tt_held allows: TCP can be back at once, and a hung HTTP/3 tunnel must show
+        alive "$h2" && say "the HTTP/2 tunnel that was open when the listener died is still there" || say "the HTTP/2 tunnel that was open when the listener died is gone"
+        stop_pid "$h2"
+        tt_hold_start h2
+        h2=$LAST_PID
+        if ! tt_held h3 "$h3" "$n"; then
+          tt_no R2 "TCP came back, but the open HTTP/3 tunnel broke (gap $(tt_gap h3 "$n") s): $(tail -n 1 "$WORK/client-tt-hold-h3.log" | cut -c1-200)"
+        elif [ "$(tt_sock u)" != "$u0" ]; then
+          tt_no R2 "TCP came back, but the UDP socket was replaced too"
+        elif ! wait_for 20 "a new HTTP/2 tunnel" tt_beats h2; then
+          tt_no R2 "a new TCP listener and no new HTTP/2 tunnel: $(tail -n 1 "$WORK/client-tt-hold-h2.log" | cut -c1-200)"
+        else
+          tt_ok R2 "the TCP listener shut down under the server: the open HTTP/3 tunnel never broke, TCP listened again in $g s and takes a new tunnel"
+        fi
+      fi
+    fi
+  else
+    tt_no R1 "no tunnel to watch: h2 $(tail -n 1 "$WORK/client-tt-hold-h2.log" | cut -c1-160); h3 $(tail -n 1 "$WORK/client-tt-hold-h3.log" | cut -c1-160)"
+  fi
+
+  stop_pid "$h2"
+  stop_pid "$h3"
+  rm -f "$WORK/tt-hold.creds" "$NODE_STATE/h3-kill-$iid"
+  NODE_BIN=$saved
+  tt_fresh_agent
 }
 
 tt_summary() {

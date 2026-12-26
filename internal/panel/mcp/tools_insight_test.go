@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -726,6 +728,72 @@ func TestUserDiagnoseFindings(t *testing.T) {
 				tc.check(t, d)
 			}
 		})
+	}
+}
+
+// What cuts a person off everywhere is the verdict, whatever else is wrong, and the other findings stay in the list.
+func TestUserDiagnoseVerdictIsWhatCutsThePersonOff(t *testing.T) {
+	broken := func(w *insightWorld) { // nl1 is down, de1 is blocked, a key was refused and connections froze (a warning)
+		w.users["usr_alice"].NodeAccess = append(w.users["usr_alice"].NodeAccess, &adminv1.NodeAccess{NodeId: nodeB, NodeName: "nl1", Selected: true, Protocols: []string{"vless"}})
+		w.checks = &adminv1.GetChecksResponse{NowUnix: insNow, CountryChecks: []*adminv1.CountryCheck{{NodeId: nodeA, Verdict: adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED, Country: "RU"}}}
+		w.conn = &adminv1.GetUserConnectionResponse{Rows: []*adminv1.DeviceConnection{{DeviceId: "dev_link", NodeId: nodeA, NodeName: "de1", Protocol: "hysteria2", Rejects: 7, Freezes: 3}}}
+	}
+	disabled := func(w *insightWorld) { w.users["usr_alice"].User.Status = adminv1.UserStatus_USER_STATUS_DISABLED }
+	expired := func(w *insightWorld) { w.users["usr_alice"].User.ExpiresUnix = insNow - hour }
+	quota := func(w *insightWorld) { w.users["usr_alice"].User.UsedBytes = 10 << 30 }
+	noProfiles := func(w *insightWorld) { w.users["usr_alice"].Profiles = nil }
+	noNodes := func(w *insightWorld) { w.users["usr_alice"].NodeAccess = nil }
+	nodes := []string{"rejects_auth", "node_down", "node_blocked_in_country"}
+	for _, tc := range []struct {
+		name  string
+		setup []func(*insightWorld)
+		want  []string // the errors in their order
+	}{
+		{"nothing of the kind", nil, nodes},
+		{"disabled", []func(*insightWorld){disabled}, append([]string{"disabled"}, nodes...)},
+		{"expired", []func(*insightWorld){expired}, append([]string{"expired"}, nodes...)},
+		{"over quota", []func(*insightWorld){quota}, append([]string{"over_quota"}, nodes...)},
+		{"no profiles", []func(*insightWorld){noProfiles}, append([]string{"no_profiles"}, nodes...)},
+		{"no nodes", []func(*insightWorld){noNodes}, []string{"no_node_access", "rejects_auth"}},
+		{"several", []func(*insightWorld){noProfiles, quota, disabled}, append([]string{"disabled", "over_quota", "no_profiles"}, nodes...)},
+		{"all", []func(*insightWorld){noNodes, noProfiles, quota, expired}, []string{"expired", "over_quota", "no_profiles", "no_node_access", "rejects_auth"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, iw := newInsightEnv(t)
+			broken(iw)
+			for _, f := range tc.setup {
+				f(iw)
+			}
+			d, _ := diagnose(t, e, "usr_alice")
+			var got []string
+			for _, f := range d.Findings {
+				if f.Severity == "error" {
+					got = append(got, f.Code)
+				}
+			}
+			if finding(d, "freezes") == nil || !slices.IsSortedFunc(d.Findings, func(a, b findingV) int { return sevRank(b.Severity) - sevRank(a.Severity) }) {
+				t.Errorf("not by severity first: %+v", d.Findings)
+			}
+			if !slices.Equal(got, tc.want) || d.Verdict != tc.want[0] {
+				t.Errorf("verdict %q, errors %v, want %v", d.Verdict, got, tc.want)
+			}
+		})
+	}
+}
+
+// Every finding user_diagnose can make has its place in diagnoseOrder, once.
+func TestDiagnoseOrderHasEveryFinding(t *testing.T) {
+	src, err := os.ReadFile("tools_insight.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for _, m := range regexp.MustCompile(`\badd\("([a-z0-9_]+)"`).FindAllStringSubmatch(string(src), -1) {
+		made = append(made, m[1])
+	}
+	slices.Sort(made)
+	if want := slices.Sorted(slices.Values(diagnoseOrder)); !slices.Equal(slices.Compact(made), want) {
+		t.Errorf("the findings of user_diagnose are %v, diagnoseOrder has %v", made, want)
 	}
 }
 

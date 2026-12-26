@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
 
@@ -68,13 +69,16 @@ func trialFormats(proto protocols.Protocol, merged json.RawMessage, node store.A
 	for _, f := range profileFormatOrder {
 		frag, ok := trialRender(proto, merged, node, in, spec, f.render, pin)
 		note := frag.Note
-		if !ok && note == "" {
-			note = "unsupported"
+		if !ok {
+			note = dropNote(frag)
 		}
 		out = append(out, &adminv1.ProfileFormat{Format: f.api, Ok: ok, Note: note})
 	}
 	return out
 }
+
+// dropNote is why a format does not carry a server.
+func dropNote(frag plugin.Fragment) string { return cmp.Or(frag.Note, "unsupported") }
 
 // profileFormats is trialFormats for a stored profile on the placeholder node. A profile that cannot be built (it would
 // not deploy either) has no answer: nil.

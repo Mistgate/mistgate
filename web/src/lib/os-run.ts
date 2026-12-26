@@ -34,6 +34,8 @@ export type OsNodeRun =
   | { kind: "idle" }
   /** A step is waiting or under way (the progress bar). */
   | { kind: "running"; step: OsStepRow; rollout: OsRun }
+  /** The only node of a paused run still waits: the owner goes on or cancels here (a run of several has its card for that). */
+  | { kind: "held"; step: OsStepRow; rollout: OsRun }
   /** A step ended; `stopped` = the run waits for the owner's Close (a banner and the button). */
   | { kind: "result"; step: OsStepRow; rollout: OsRun; stopped: boolean };
 
@@ -41,7 +43,11 @@ export type OsNodeRun =
 export function osRunOf(row: Pick<OsRow, "step" | "rollout">, nowSec = Date.now() / 1000): OsNodeRun {
   const { step, rollout } = row;
   if (!step || !rollout || step.state === OsStepState.UNSPECIFIED) return { kind: "idle" };
-  if (stepOpen(step)) return rollout.status === OsRolloutStatus.RUNNING ? { kind: "running", step, rollout } : { kind: "idle" };
+  if (stepOpen(step)) {
+    if (rollout.status === OsRolloutStatus.RUNNING) return { kind: "running", step, rollout };
+    const held = rollout.status === OsRolloutStatus.PAUSED && rollout.steps.length === 1 && !isCancelWait(rollout.pauseKey, rollout.pauseParams);
+    return held ? { kind: "held", step, rollout } : { kind: "idle" };
+  }
   const stopped = rollout.status === OsRolloutStatus.PAUSED;
   const ended = step.finishedUnix || rollout.finishedUnix || rollout.createdUnix;
   return stopped || nowSec - ended <= resultHorizonS ? { kind: "result", step, rollout, stopped } : { kind: "idle" };

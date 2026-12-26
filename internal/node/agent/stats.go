@@ -144,7 +144,7 @@ func (a *Agent) buildBatch(ctx context.Context, start, end time.Time) *pb.StatsB
 		}
 		for _, s := range c.Sessions {
 			b.Sessions = append(b.Sessions, &pb.Session{
-				CredId: s.CredID, InboundId: s.InboundID, ConnectedAtUnix: s.Since.Add(off).Unix(),
+				CredId: s.CredID, InboundId: s.InboundID, ConnectedAtUnix: a.panelTime(s.Since).Unix(),
 			})
 		}
 		for _, h := range e.Health() {
@@ -152,7 +152,7 @@ func (a *Agent) buildBatch(ctx context.Context, start, end time.Time) *pb.StatsB
 				InboundId: h.InboundID, State: pb.InboundRunState(h.State), Detail: h.Detail, RestartCount: h.Restarts,
 			}
 			if !h.Since.IsZero() {
-				ih.StartedAtUnix = h.Since.Add(off).Unix()
+				ih.StartedAtUnix = a.panelTime(h.Since).Unix()
 			}
 			ih.CertPinSha256 = h.CertPinSHA256
 			ih.ServerPublicKey = h.ServerPublicKey

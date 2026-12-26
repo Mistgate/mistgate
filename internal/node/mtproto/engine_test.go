@@ -29,6 +29,7 @@ import (
 	mp "github.com/mistgate/mistgate/internal/mtproto"
 	"github.com/mistgate/mistgate/internal/mtproto/mtprototest"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/node/nets"
 	"github.com/mistgate/mistgate/internal/node/netstest"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -580,6 +581,13 @@ func TestCollectRacesObserver(t *testing.T) {
 			t.Fatalf("%s counts %d sessions", id, n)
 		}
 	}
+}
+
+func TestSinceIsOnTheHostClock(t *testing.T) {
+	certs := &fakeCerts{acme: testCert(t, ownDomain), self: testCert(t, ownDomain)}
+	f := newFixture(t, engine.Env{Certs: certs, Now: enginetest.PanelClock}, `{"domains":["de1.example.com"]}`, credential("c1", key(1)))
+	f.client(key(1), ownDomain)
+	enginetest.HostClock(t, f.e)
 }
 
 // TestSessionKeepsItsCredState: a session opened under a key that is then replaced is counted on the state it opened

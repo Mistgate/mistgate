@@ -28,7 +28,8 @@ func TestCollectCountsLoopbackEndpointEvents(t *testing.T) {
 			} else {
 				fb.name = "kernel"
 			}
-			e := newEngine(engine.Env{Now: clk.Now, Nets: agg}, backendImpl, BackendStatus{Mode: "auto", Name: backend, Version: fb.Version(), Available: true})
+			e := newEngine(engine.Env{Nets: agg}, backendImpl, BackendStatus{Mode: "auto", Name: backend, Version: fb.Version(), Available: true})
+			e.now = clk.Now
 			e.portListening = func(uint16) bool { return true }
 			t.Cleanup(func() { _ = e.Close(context.Background()) })
 

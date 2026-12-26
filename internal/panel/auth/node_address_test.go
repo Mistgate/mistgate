@@ -68,9 +68,10 @@ func TestHideNodeAndInbound(t *testing.T) {
 	}
 	HideNode(ctx, &adminv1.Node{}) // a node without an IPv6 document
 
-	in := &adminv1.Inbound{CertPinSha256: "PINPINPIN", TlsServerName: "DE1.Example.org", LastError: "listen 203.0.113.5:443: bind failed", Port: 443}
+	in := &adminv1.Inbound{CertPinSha256: "PINPINPIN", TlsServerName: "DE1.Example.org", LastError: "listen 203.0.113.5:443: bind failed", Port: 443,
+		Http3Error: "listen udp 203.0.113.5:443: bind failed"}
 	HideInbound(ctx, in, "de1.example.org")
-	if in.CertPinSha256 != "" || in.TlsServerName != "" || !in.AddressHidden || in.Port != 443 || strings.Contains(in.LastError, "203.0.113.5") {
+	if in.CertPinSha256 != "" || in.TlsServerName != "" || !in.AddressHidden || in.Port != 443 || strings.Contains(in.LastError+in.Http3Error, "203.0.113.5") {
 		t.Errorf("inbound after HideInbound: %+v", in)
 	}
 	other := &adminv1.Inbound{CertPinSha256: "PIN", TlsServerName: "www.microsoft.com"}

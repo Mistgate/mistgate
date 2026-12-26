@@ -27,7 +27,7 @@ func (f *Fleet) shareOf(ctx context.Context, nodeID string) store.NodeShare {
 
 // shareMsg is Node.sharing. enabled is the node's enabled inbounds: a node with a server that runs, handed to nobody for more than
 // a day, is idle (a label for the list, never an alert).
-func shareMsg(n store.NodeRow, enabled map[string]string, share store.NodeShare, now time.Time) *adminv1.NodeShareSummary {
+func shareMsg(n store.NodeRow, enabled map[string]store.EnabledInbound, share store.NodeShare, now time.Time) *adminv1.NodeShareSummary {
 	mode := share.Mode()
 	return &adminv1.NodeShareSummary{
 		Mode: nodeshare.Mode(mode), GroupsReceiving: uint32(share.Receiving), GroupsTotal: uint32(share.Groups),

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# The upgrade lab: what a person on the previous stable release meets when they move to this tree. Runs as root inside WSL
+# The upgrade lab: what a person on the previous release meets when they move to this tree. Runs as root inside WSL
 # or any Linux box, in a private network namespace and mount namespace (`unshare -n -m`, loopback only: nothing leaves the
 # machine, nothing of the host is touched), and removes its work directory when it ends.
 #
 #   MSYS_NO_PATHCONV=1 wsl -d Ubuntu -u root -- bash scripts/e2e/upgrade.sh --old DIR --new DIR [--key FILE] [--signbundle FILE] [--only a,b] [--keep] [--work DIR]
 #
-# --old DIR   holds `mistgate` and `mistgate-node` of the previous stable release (built from its tag, linux/amd64)
+# --old DIR   holds `mistgate` and `mistgate-node` of the previous release (built from its tag, linux/amd64). The checks ask the
+#             old programs what they can do (version, the agent's capabilities) and skip with a note what they cannot
 # --new DIR   the same two from this tree. Both pairs are stamped with ONE throwaway release public key (-X
 #             github.com/mistgate/mistgate/internal/buildinfo.ReleaseKey=...), --key is its private half (made by
 #             `mistgate release keygen`); --signbundle is scripts/e2e/signbundle built for this machine. Without them the
@@ -19,19 +20,25 @@
 #
 # The stages (the letters are those of the upgrade check list):
 #   seed       the old panel (set up, one admin with a password and an authenticator code), an old agent on one node, two more nodes
-#              that never connect, groups, profiles of every protocol the old release had, people with limits and terms, devices,
-#              a WARP account, DNS presets, subscription settings, an own decoy site, a scheduled task, a NODE_DOWN alert, a backup file.
+#              that never connect, groups, profiles of the protocols of the old release, people with limits and terms, devices,
+#              a WARP account, DNS presets, subscription settings, an own decoy site, a scheduled task, a NODE_DOWN alert, a backup file,
+#              the node resolver on in Russia (an agent that has it), a device silent for 40 days of a person with no free place.
 #              Then everything the old panel shows is captured (admin API, subscription links in every format, the tables of the
 #              database) and the data directory is kept as data-old/.
-#   upgrade    A: the new panel on the old data directory: migrations, start, the same captures, the difference.
+#   upgrade    A: the new panel on the old data directory: migrations, start, the same captures, the difference; the rows of
+#              people, devices, nodes and traffic are still there, release 187 (device parking) parks nothing,
+#              release 188 keeps the subscription format of a device once its app comes.
 #   oldnode    D: the old agent against the new panel: session, state, what the panel says about it.
+#   parking    A: the old agent reports to the new panel, a day is simulated: the silent device is still not parked (about 3 min).
+#   resolver   D: the node resolver on a node with the old agent: in Russia it cannot be switched on, what was on stays.
 #   rollback   B: the old binary on a migrated database (a copy), as an owner would start it after a failed update.
 #   restore    C: the backup the old panel made, restored by the new binary (command line) and checked by the new panel.
 #   prefix     A: a default install (the admin under a secret path): does the owner's session survive?
 #   volume     A: the new panel on a copy of the data with millions of event and audit rows: how long the migrations take.
 #   nodeupdate E: a signed bundle of the new agent is rolled out to the old agent. A lab without internet cannot pass the panel's
-#              gate (a client through every profile to the internet): the agent's side is what this checks.
-#   rollback2  B: the same as rollback, after the new panel's features were used (a TrustTunnel profile, new settings).
+#              gate (a client through every profile to the internet): the agent's side is what this checks. Then the new agent
+#              (started by hand, with or without a rollout) gets the node resolver switched on in Russia.
+#   rollback2  B: the same as rollback, after the new panel's features were used (TrustTunnel, plain WireGuard, new settings).
 #
 # Everything the lab writes is under the work directory; names and addresses are invented (example.com, 192.0.2.0/24, 2001:db8::/32).
 # Secrets (admin password, authenticator secret, session cookie, enrollment token) are never printed.
@@ -87,6 +94,7 @@ mkdir -p "$BIN/old" "$BIN/new"
 cp "$OLD/mistgate" "$OLD/mistgate-node" "$BIN/old/"
 cp "$NEW/mistgate" "$NEW/mistgate-node" "$BIN/new/"
 chmod +x "$BIN"/old/* "$BIN"/new/*
+OLD_VER=$("$BIN/old/mistgate" version | awk 'NR == 1 {print $2}')
 T0=$(date +%s)
 PUB=18443 ADM=18444 # a private namespace: nothing else listens here
 ADMIN=http://localhost:$ADM
@@ -94,6 +102,7 @@ PANEL_URL=https://localhost:$PUB
 NODE_NAME=de1
 RESULTS=() PIDS=() CURL_INSECURE="" COOKIE="" LAST_PID="" PANEL_PID="" NODE_PID="" TOTP_LAST=0 STEPUP_UNTIL=0
 STATE=$WORK/state.env
+RU_SEEDED="" PARK_DEV="" # set by the seed when the old programs allow it
 VOLUME_EVENTS=${VOLUME_EVENTS:-3000000} VOLUME_AUDIT=${VOLUME_AUDIT:-500000}
 
 say() { printf '[%3ds] %s\n' $(($(date +%s) - T0)) "$*"; }
@@ -114,7 +123,7 @@ stop_pid() {
   wait "$pid" 2>/dev/null || true
 }
 cleanup() {
-  local rc=$? p
+  local rc=$? p n
   trap - ERR
   set +e
   for ((p = ${#PIDS[@]} - 1; p >= 0; p--)); do stop_pid "${PIDS[$p]}"; done
@@ -124,9 +133,9 @@ cleanup() {
   printf '%s\n' "${RESULTS[@]}"
   # exit 0 before the last stage ran (a stray signal, an exit inside a stage) is not a pass
   if [ "$rc" = 0 ] && [ -z "${FINISHED:-}" ]; then rc=1; echo "UPGRADE LAB INTERRUPTED: the script exited before its last stage"; fi
-  printf 'findings: %s
-' "$(printf '%s
-' "${RESULTS[@]}" | grep -c '^FIND')"
+  n=$(printf '%s\n' "${RESULTS[@]}" | grep -c '^FIND')
+  echo "findings: $n"
+  [ "$rc" != 0 ] || [ "$n" = 0 ] || rc=1
   [ "$rc" = 0 ] && echo "UPGRADE LAB DONE in $(($(date +%s) - T0)) s" || echo "UPGRADE LAB FAILED (exit $rc)"
   exit "$rc"
 }
@@ -216,6 +225,26 @@ load_state() { [ ! -f "$STATE" ] || . "$STATE"; }
 DATA=$WORK/data NODE_STATE=$WORK/node-state
 mkdir -p "$WORK/cap"
 
+# ---------------------------------------------------------------- the database and the agent's state, for what the API does not say
+
+# db <sql> [params...]: the panel's database (also while the panel runs); rows as col|col
+db() {
+  python3 - "$DATA/mistgate.db" "$@" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1], timeout=30)
+for r in con.execute(sys.argv[2], sys.argv[3:]).fetchall():
+    print("|".join("" if v is None else str(v) for v in r))
+con.commit()
+PY
+}
+node_db() { db "select $1 from node where id = ?" "$DE1"; } # <columns> of de1
+# has_cap <capability>: the connected or last seen agent of de1 lists it
+has_cap() { local caps; caps=$(node_db agent_caps) || return 1; [[ " $caps " == *" $1 "* ]]; }
+has_column() { [ "$(db 'select count(*) from pragma_table_info(?) where name = ?' "$1" "$2")" = 1 ]; }
+# agent_resolver_is <true|false> and agent_country_is <code>: the node settings in the desired state the agent holds on disk
+agent_resolver_is() { [ "$(jq -r '.settings.nodeResolverEnabled // false' "$NODE_STATE/state.json" 2>/dev/null)" = "$1" ]; }
+agent_country_is() { [ "$(jq -r '.settings.countryCode // ""' "$NODE_STATE/state.json" 2>/dev/null)" = "$1" ]; }
+
 # ---------------------------------------------------------------- captures: what the panel shows, before and after
 
 # the compare tool: flattens two JSON documents to path = value and prints what is only in one and what differs. Keys that
@@ -245,9 +274,13 @@ def leaf(p): return re.sub(r"\[[^\]]*\]", "", p).split(".")[-1]
 added = sorted(k for k in b if k not in a)
 removed = sorted(k for k in a if k not in b)
 changed = sorted(k for k in a if k in b and a[k] != b[k] and not VOLATILE.search(leaf(k)))
-for k in added: print("  + %s = %s" % (k, json.dumps(b[k])[:90]))
 for k in removed: print("  - %s = %s" % (k, json.dumps(a[k])[:90]))
 for k in changed: print("  ~ %s: %s -> %s" % (k, json.dumps(a[k])[:60], json.dumps(b[k])[:60]))
+# a newer panel has fields the old one did not send, on every element of a list: one line per field, after what is gone or differs
+new = {}
+for k in added: new.setdefault(re.sub(r"\[[^\]]*\]", "[*]", k), []).append(k)
+for ks in new.values():
+    print("  + %s = %s%s" % (ks[0], json.dumps(b[ks[0]])[:90], " (and %d more like it)" % (len(ks) - 1) if len(ks) > 1 else ""))
 PY
 
 # cap <label>: the admin API as one JSON file per call under $WORK/cap/<label>/, ids and names as they are
@@ -290,7 +323,7 @@ cap() {
 }
 
 # subs <label>: every person's subscription link fetched as the apps do. One file per person and client: the headers (sorted,
-# without the clock) and the body.
+# without the clock) and the body. The panel takes a device id of 10 to 64 characters; with a shorter one the app gets the shared place.
 SUB_CLIENTS=("browser|Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36|"
   "curl|curl/8.5.0|" "happ|Happ/2.7.0/ios|" "mihomo|mihomo/1.19.31|" "xrayjson|v2rayNG/1.9.0|?format=xray-json" "singbox|sing-box/1.12.0|?format=sing-box")
 subs() {
@@ -302,8 +335,9 @@ subs() {
     for c in "${SUB_CLIENTS[@]}"; do
       IFS='|' read -r name ua q <<<"$c"
       f=$d/$user-$name
+      sleep 0.1 # the public listener takes 60 requests at once from one address, then 10 a second
       # the link points at the public listener (TLS, the lab's own certificate)
-      curl -sS -m 30 -k -D "$f.hdr" -o "$f.body" -A "$ua" -H "X-HWID: lab-$user" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" \
+      curl -sS -m 30 -k -D "$f.hdr" -o "$f.body" -A "$ua" -H "X-HWID: lab-hwid-$user" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" \
         "$url$q" 2>"$f.err" || echo "curl failed: $(cat "$f.err")" >"$f.hdr"
       # the headers without the date, sorted: they are part of what an app sees
       sed -i 's/\r$//; /^[Dd]ate:/d; /^[Cc]ontent-[Ll]ength:/d' "$f.hdr"
@@ -457,7 +491,60 @@ PYZ
   inbounds_settled() { api NodeService/GetNode "{\"nodeId\":\"$DE1\"}" | jq -e '[.inbounds[] | select(.state == "INBOUND_STATE_PENDING" or .state == "INBOUND_STATE_APPLYING")] | length == 0'; }
   wait_for 90 "the inbounds of de1 to settle" inbounds_settled || note "inbounds of de1 still not settled"
   api NodeService/GetNode "{\"nodeId\":\"$DE1\"}" | jq -r '.inbounds[] | "    inbound \(.protocol) \(.state) \(.lastError // "")"' | cut -c1-160
+
+  # ---- a release with the node resolver: it is on, on a node in Russia, before the upgrade
+  RU_SEEDED=""
+  if has_cap node-resolver/2; then
+    stepup
+    if api NodeService/UpdateNode "$(jq -nc --arg n "$DE1" '{nodeId:$n, countryCode:"RU", nodeResolverEnabled:true, nodeResolverCountryConfirmed:true}')" >"$WORK/resolver-ru.json" 2>&1; then
+      wait_for 60 "the old agent to get the resolver switch" agent_resolver_is true || die "the old agent never got the resolver switch of the old panel"
+      RU_SEEDED=1
+      ok "the node resolver switched on at de1, now in Russia, by the old panel"
+    else
+      note "the old panel does not switch the node resolver on in Russia: $(mask <"$WORK/resolver-ru.json" | cut -c1-200)"
+    fi
+  else
+    note "no node resolver in this old release (no node-resolver/2): nothing of it is seeded"
+  fi
+
+  # ---- a person whose server is only de1, for the device parking of release 187 (idle_device below)
+  local g4
+  g4=$(api GroupService/CreateGroup "$(jq -nc --arg a "$HY2B" '{name:"Lab idle", profileIds:[$a]}')" | jq -r .group.id)
+  FRANK=$(mk_user "$(jq -nc --arg g "$g4" '{name:"frank", groupId:$g}')")
+  save_state RU_SEEDED FRANK
   ok "seed data in place"
+}
+
+# frank's second device, silent for 40 days, and his one place taken by the first, which the captures keep fetching. "Silent for
+# 40 days" and hours of traffic cannot be made through the API: they are written into the database (as the volume stage does).
+idle_device() {
+  local url dev mode set then_s hour code
+  url=$(jq -r '.url // empty' "$WORK/cap/prime/sublink-frank.json" 2>/dev/null) || url=""
+  [ -n "$url" ] || { note "parking: no subscription link of frank: not seeded"; return 0; }
+  code=$(curl -sS -m 30 -k --retry 5 -o /dev/null -w '%{http_code}' -A "Happ/2.7.0/ios" -H "X-HWID: lab-frank-idle" -H "X-Device-OS: Linux" -H "X-Device-Model: lab-idle" "$url") || true
+  dev=$(api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -r 'first(.devices[]? | select(.model == "lab-idle") | .id) // empty')
+  [ -n "$dev" ] || { note "parking: the second device of frank did not appear (HTTP $code): not seeded: $(api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -c '[.devices[]? | {model, platform, idle}]')"; return 0; }
+  then_s=$(($(date +%s) - 40 * 86400))
+  db "update device set created_at = ?, last_seen_at = ? where id = ?" "$then_s" "$then_s" "$dev"
+  ! has_column device last_connected_at || db "update device set last_connected_at = 0 where id = ?" "$dev"
+  mutate_ok UserService/UpdateUser "$(jq -nc --arg u "$FRANK" '{userId:$u, deviceLimit:1}')"
+  # parking happens only where the limit refuses
+  mode=$(db "select v from setting where k = 'link_device_limit'")
+  if [ "$mode" != enforce ] && [ "$mode" != strict ]; then
+    set=$(api SubscriptionService/GetSubscriptionSettings '{}' | jq -c '.settings | .linkDeviceLimit = "LINK_DEVICE_LIMIT_ENFORCE"')
+    mutate_ok SubscriptionService/UpdateSubscriptionSettings "$(jq -nc --argjson s "$set" '{settings:$s}')"
+    mode=$(db "select v from setting where k = 'link_device_limit'")
+  fi
+  hour=$((($(date +%s) / 3600 - 2) * 3600))
+  db "insert or replace into traffic_bucket (user_id, node_id, protocol, hour_start, bytes_up, bytes_down) values (?, ?, 'hysteria2', ?, 1111, 2222)" "$ALICE" "$DE1" "$hour"
+  db "insert or replace into node_traffic_hour (node_id, protocol, hour_start, bytes_up, bytes_down) values (?, 'hysteria2', ?, 3333, 4444)" "$NL1" "$hour"
+  if api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -e --arg d "$dev" 'any(.devices[]; .id == $d and .idle == true)' >/dev/null; then
+    PARK_DEV=$dev
+    ok "frank: one place, taken by one device, and another silent for 40 days (the limit mode is $mode); two hours of traffic written"
+  else
+    note "parking: the old panel does not call the silent device idle: not seeded"
+  fi
+  save_state PARK_DEV
 }
 
 # capture_all <label> <data dir>: the admin API, the subscription links in every format, the tables of the database
@@ -481,6 +568,7 @@ stage_seed_finish() {
   local f
   # the apps fetch the links twice: the first fetch of a new device is not the one that settles its credentials
   cap prime; subs prime; subs prime
+  idle_device
   # the apps fetch the links: devices of Happ and the others are made by this (one HWID each)
   api UserService/ListUsers '{}' | jq -r '.users[].name' >"$WORK/names.txt"
   # a backup of the panel as it is, made by the old panel
@@ -553,6 +641,70 @@ PY
 
 # ---------------------------------------------------------------- stage upgrade (A)
 
+# data_kept: right after the start of the new panel, every row of the old database is still there; what it changed is named
+data_kept() {
+  local out lost changed
+  out=$(python3 - "$WORK/data-old/mistgate.db" "$DATA/mistgate.db" <<'PY'
+import sqlite3, sys
+old, new = (sqlite3.connect("file:%s?mode=ro" % p, uri=True) for p in sys.argv[1:3])
+lost, changed, counts = [], [], []
+for t in ("user", "device", "device_credential", "node", "inbound", "inbound_traffic", "traffic_bucket", "node_traffic_hour"):
+    info = old.execute('pragma table_info("%s")' % t).fetchall()
+    if not info: continue # an older release without this table
+    cols = [c[1] for c in info]
+    key = [cols.index(c[1]) for c in info if c[5]]
+    def rows(con):
+        q = 'select %s from "%s"' % (",".join('"%s"' % c for c in cols), t)
+        return {tuple(r[i] for i in key): r for r in con.execute(q)}
+    a, b = rows(old), rows(new)
+    counts.append("%s %d" % (t, len(a)))
+    if a.keys() - b.keys(): lost.append("%s: %d of %d" % (t, len(a.keys() - b.keys()), len(a)))
+    diff = sorted({cols[i] for k in a.keys() & b.keys() for i in range(len(cols)) if a[k][i] != b[k][i]})
+    if diff: changed.append("%s(%s)" % (t, ",".join(diff)))
+print("ROWS " + ", ".join(counts))
+print("LOST " + "; ".join(lost))
+print("CHANGED " + " ".join(changed))
+PY
+)
+  lost=$(sed -n 's/^LOST //p' <<<"$out") changed=$(sed -n 's/^CHANGED //p' <<<"$out")
+  if [ -z "$lost" ]; then ok "A: every row of the old database is still there ($(sed -n 's/^ROWS //p' <<<"$out"))"; else finding "A: rows are gone after the upgrade: $lost"; fi
+  [ -z "$changed" ] || note "A: columns of the old database changed by the start of the new panel: $changed"
+}
+
+# parked_nothing <time before the start of the new panel>: migration 00187 marked every node blind, and no device was parked
+parked_nothing() {
+  if ! has_column device parked_at; then note "A: parking: skipped, this new release does not park devices"; return 0; fi
+  if [ -n "$(python3 - "$WORK/data-old/mistgate.db" <<'PY'
+import sqlite3, sys
+print("".join(c[1] for c in sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True).execute("pragma table_info(node)") if c[1] == "stats_blind_at"))
+PY
+)" ]; then note "A: parking: skipped, the old release already parks devices"; return 0; fi
+  local unmarked nodes parked
+  nodes=$(db "select count(*) from node")
+  unmarked=$(db "select count(*) from node where stats_blind_at < cast(? as integer)" "$1")
+  if [ "$unmarked" = 0 ] && [ "$nodes" -gt 0 ]; then ok "A: stats_blind_at of all $nodes existing nodes is the time of the upgrade"; else finding "A: $unmarked of $nodes nodes have no stats_blind_at from the upgrade"; fi
+  parked=$(db "select count(*) from device where parked_at <> 0")
+  if [ "$parked" = 0 ]; then ok "A: no device was parked by the start of the new panel${PARK_DEV:+ (frank has one silent for 40 days and no free place)}"; else finding "A: $parked device(s) parked right after the upgrade"; fi
+}
+
+# formats: the devices whose subscription format the panel knows (migration 00188), "id=format" each
+formats() { db "select id || '=' || sub_format from device where sub_format <> '' order by id"; }
+# formats_kept: a device of the old release gets the format its app fetches, and the next one when the app changes
+formats_kept() {
+  if ! has_column device sub_format; then note "A: formats: skipped, this new release does not keep the format of a device"; return 0; fi
+  local url dev c want ua q
+  url=$(jq -r .url "$WORK/cap/post/sublink-alice.json")
+  dev=$(db "select id from device where user_id = ? and kind = 'link' and hwid_hash is not null and model = 'lab'" "$ALICE")
+  [ -n "$dev" ] || { finding "A: formats: alice has no device of her own from the old release"; return 0; }
+  sleep 11 # a fetch repeated within 10 s is answered from memory and leaves nothing on the device: the captures have just made these
+  for c in "mihomo-yaml|mihomo/1.19.31|" "singbox|sing-box/1.12.0|?format=sing-box"; do
+    IFS='|' read -r want ua q <<<"$c"
+    curl -sS -m 30 -k -o /dev/null -A "$ua" -H "X-HWID: lab-hwid-alice" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" "$url$q" || true
+    format_is() { [ "$(db "select sub_format from device where id = ?" "$dev")" = "$want" ]; }
+    if wait_for 20 "alice's device in $want" format_is; then ok "A: a device of the old release is kept with the format its app took: $want"; else finding "A: alice's app took $want and her device has '$(db "select sub_format from device where id = ?" "$dev")'"; fi
+  done
+}
+
 stage_upgrade() {
   step "A. the new panel ($("$BIN/new/mistgate" version | head -1)) on the data directory of the old one"
   rm -rf "$DATA"
@@ -567,6 +719,7 @@ PY
   t0=$(date +%s.%N)
   start_panel new
   t1=$(date +%s.%N)
+  data_kept
   ok "the new panel answers $(python3 -c "print(round($t1 - $t0, 1))") s after its start (database at migration $db_before before)"
   grep -iE 'level=(WARN|ERROR)' "$WORK/panel-new.log" | grep -v 'api.github.com\|GitHub' | mask | cut -c1-260 | sed 's/^/    log: /' | head -20 || true
   grep -iE 'migrat' "$WORK/panel-new.log" | cut -c1-200 | head -5 | sed 's/^/    log: /' || true
@@ -579,6 +732,8 @@ PY
   capture_all post "$DATA"
   echo "--- differences between what the old panel showed and what the new one shows"
   compare_caps old post | tee "$WORK/report-A.txt"
+  parked_nothing "${t0%.*}"
+  formats_kept
   # the scheduled task of the old panel runs on the new one
   local tid out
   tid=$(api TasksService/ListTasks '{}' | jq -r '.tasks[0].id // empty')
@@ -635,6 +790,142 @@ stage_oldnode() {
   api NodeService/GetNodeJournal "{\"nodeId\":\"$DE1\",\"hours\":1}" | jq -S . >"$WORK/obs/journal-de1.json" 2>/dev/null || true
 }
 
+# ---------------------------------------------------------------- stage parking (A, a day after the upgrade)
+
+# Right after the upgrade a node has not reported for a day, which alone holds parking back. That day is simulated (stats_gap_at
+# written back): what still holds it is stats_blind_at of the migration. The control takes that away and the device is parked,
+# so the check is not empty. The panel looks every minute.
+stage_parking() {
+  step "A. a simulated day after the upgrade: the silent device of frank and the node's reports"
+  ensure_new_panel
+  if ! has_column device parked_at; then note "parking: skipped, this new release does not park devices"; return 0; fi
+  if [ -z "$PARK_DEV" ]; then finding "A: parking is NOT proven: the seed made no silent device"; return 0; fi
+  stop_node
+  start_node old
+  wait_for 90 "the old agent connected" node_connected || die "the old agent does not connect"
+  heard() { [ $(($(date +%s) - $(node_db stats_at))) -le 30 ]; }
+  wait_for 90 "a report of the old agent" heard || { finding "A: parking: no statistics from the old agent reach the new panel"; return 0; }
+  local blind gap
+  blind=$(node_db stats_blind_at) gap=$(node_db stats_gap_at)
+  parked() { [ "$(db 'select parked_at <> 0 from device where id = ?' "$PARK_DEV")" = 1 ]; }
+  db "update node set stats_gap_at = 0 where id = ?" "$DE1"
+  sleep 75
+  if parked; then finding "A: a day of reports after the upgrade is enough to park a device that was silent before it"; else ok "A: a day after the upgrade (simulated) the silent device is still not parked"; fi
+  db "update node set stats_blind_at = 0 where id = ?" "$DE1"
+  if wait_for 90 "the control: the device parked" parked; then ok "A: control: without stats_blind_at the same device is parked"; else finding "A: parking is NOT proven: the control (no stats_blind_at) parked nothing either"; fi
+  db "update node set stats_blind_at = ?, stats_gap_at = ? where id = ?" "$blind" "$gap" "$DE1"
+  db "update device set parked_at = 0 where id = ?" "$PARK_DEV"
+  stop_node
+}
+
+# ---------------------------------------------------------------- stage resolver (D)
+
+# What UpdateNode says (internal/panel/fleet/admin_node.go): the switch needs an agent with node-resolver/2, in Russia (the
+# country after the request) node-resolver/3 ("agent too old") and the owner's confirmation; switching off is always allowed.
+node_row() { node_db "country_code, node_resolver, notes, location"; }
+up_node() { api NodeService/UpdateNode "$(jq -nc --arg n "$DE1" --argjson f "$1" '{nodeId:$n} + $f')"; } # <fields as JSON>
+prep() { stepup; up_node "$1" >/dev/null || die "UpdateNode $1 failed"; }
+takes() { # <label> <fields>
+  local out
+  stepup
+  if out=$(up_node "$2" 2>&1); then ok "$1"; else finding "$1: refused: $(mask <<<"$out" | cut -c1-200)"; fi
+}
+refuses() { # <label> <message> <fields>: FAILED_PRECONDITION with this message, and the database as before
+  local out before
+  before=$(node_row)
+  stepup
+  if out=$(up_node "$3" 2>&1); then finding "$1: accepted"
+  elif ! grep -qF '"code":"failed_precondition"' <<<"$out" || ! grep -qF "\"message\":\"$2\"" <<<"$out"; then finding "$1: another answer: $(mask <<<"$out" | cut -c1-200)"
+  elif [ "$(node_row)" != "$before" ]; then finding "$1: refused, but the node changed in the database: $before -> $(node_row)"
+  else ok "$1: refused (failed_precondition, $2), nothing written"; fi
+}
+agent_holds() { # <label> <true|false>
+  if wait_for 60 "the agent's resolver switch = $2" agent_resolver_is "$2"; then ok "$1"; else finding "$1: the agent's desired state says otherwise"; fi
+}
+
+stage_resolver() {
+  step "D. the node resolver on a node with the old agent ($OLD_VER), new panel"
+  ensure_new_panel
+  stop_node
+  start_node old
+  wait_for 90 "the old agent connected" node_connected || die "the old agent does not connect"
+  if ! has_cap node-resolver/2; then note "D: resolver: skipped, the old agent has no node resolver (no node-resolver/2)"; stop_node; return 0; fi
+  local cc on notes loc third="" want
+  cc=$(node_db country_code) on=$(node_db node_resolver) notes=$(node_db notes) loc=$(node_db location)
+  ! has_cap node-resolver/3 || { third=1; note "D: resolver: the old agent lists node-resolver/3, so nothing is refused to it for its age"; }
+
+  if [ -n "$RU_SEEDED" ]; then
+    if [ "$cc|$on" = "RU|1" ] && [ "$(node_json "$NODE_NAME" | jq -r '.nodeResolverEnabled // false')" = true ]; then
+      ok "D: the resolver the old panel switched on in Russia is still on after the upgrade"
+    else
+      finding "D: the resolver switched on in Russia by the old panel: the node is now country $cc, switch $on"
+    fi
+    agent_holds "D: the old agent still holds the switch on" true
+    takes "D: notes and location of that node change" '{"notes":"edited with the resolver on","location":"Elsewhere"}'
+    takes "D: it moves out of Russia" '{"countryCode":"DE"}'
+    # the switch is judged on the settings that came with the new country, not on what the agent had on disk from before
+    wait_for 60 "the agent to get the country DE" agent_country_is DE || finding "D: the old agent did not get the new country"
+    agent_holds "D: abroad the old agent is still told the switch is on" true
+    refuses "D: it does not move back without the confirmation" node_resolver_country_unconfirmed '{"countryCode":"RU"}'
+    takes "D: it moves back into Russia, confirmed" '{"countryCode":"RU","nodeResolverCountryConfirmed":true}'
+    [ "$(node_db node_resolver)" = 1 ] || finding "D: the resolver went off through these changes"
+    wait_for 60 "the agent to get the country RU" agent_country_is RU || finding "D: the old agent did not get the country back"
+    agent_holds "D: back in Russia the old agent is still told the switch is on" true
+    takes "D: it is switched off in Russia" '{"nodeResolverEnabled":false}'
+    agent_holds "D: the old agent is told the switch is off" false
+  fi
+
+  prep '{"nodeResolverEnabled":false}'
+  prep '{"countryCode":"RU"}'
+  [ -n "$third" ] || refuses "D: switching it on in Russia, old agent" "agent too old" '{"nodeResolverEnabled":true,"nodeResolverCountryConfirmed":true,"notes":"must not be written"}'
+  prep '{"nodeResolverEnabled":false}'
+  prep '{"countryCode":"DE"}'
+  [ -n "$third" ] || refuses "D: the same with the country set by the request itself" "agent too old" '{"countryCode":"RU","nodeResolverEnabled":true,"nodeResolverCountryConfirmed":true}'
+  prep '{"nodeResolverEnabled":false}'
+  prep '{"countryCode":"DE"}'
+  takes "D: switching it on outside Russia, old agent" '{"nodeResolverEnabled":true}'
+  agent_holds "D: the old agent is told the switch is on" true
+  takes "D: switching it off again" '{"nodeResolverEnabled":false}'
+  agent_holds "D: the old agent is told it is off" false
+
+  # back as it was. An old agent cannot be switched on in Russia: on outside it first, then the node moves back
+  [ "$on" != 1 ] || prep '{"nodeResolverEnabled":true}'
+  prep "$(jq -nc --arg c "$cc" --arg n "$notes" --arg l "$loc" '{countryCode:$c, notes:$n, location:$l, nodeResolverCountryConfirmed:true}')"
+  want=false
+  [ "$on" != 1 ] || want=true
+  wait_for 60 "the agent back to the switch it had" agent_resolver_is "$want" || finding "D: the old agent did not get the switch it had back ($want)"
+  stop_node
+}
+
+# the new build of the agent (by hand: the rollout of the nodeupdate stage may have rolled it back) takes the switch in Russia
+resolver_after_update() {
+  step "E. the new agent: the node resolver in Russia"
+  ensure_new_panel
+  stop_node
+  mkdir -p "$BIN/upd"
+  rm -f "$BIN/upd/mistgate-node.prev"
+  cp "$BIN/new/mistgate-node" "$BIN/upd/mistgate-node"
+  start_node upd
+  local ver
+  ver=$("$BIN/new/mistgate-node" version | awk 'NR == 1 {print $2}')
+  new_here() { node_connected && [ "$(upd_node | jq -r .version)" = "$ver" ]; }
+  wait_for 120 "the new agent ($ver) connected" new_here || { finding "E: the new agent, started by hand, does not connect as $ver"; stop_node; return 0; }
+  if ! has_cap node-resolver/3; then note "E: resolver: skipped, the new agent does not list node-resolver/3"; stop_node; return 0; fi
+  local cc on
+  cc=$(node_db country_code) on=$(node_db node_resolver)
+  prep '{"nodeResolverEnabled":false}'
+  prep '{"countryCode":"RU"}'
+  # off on the agent first: a switch left on its disk from before would pass the check below
+  wait_for 60 "the new agent to get the switch off" agent_resolver_is false || finding "E: the new agent did not get the switch off"
+  refuses "E: in Russia it still needs the owner's confirmation" node_resolver_country_unconfirmed '{"nodeResolverEnabled":true}'
+  takes "E: the new agent ($ver): the resolver is switched on in Russia" '{"nodeResolverEnabled":true,"nodeResolverCountryConfirmed":true}'
+  agent_holds "E: the new agent is told the switch is on" true
+  prep '{"nodeResolverEnabled":false}'
+  prep "$(jq -nc --arg c "$cc" '{countryCode:$c}')"
+  [ "$on" != 1 ] || prep '{"nodeResolverEnabled":true,"nodeResolverCountryConfirmed":true}'
+  stop_node
+}
+
 # ---------------------------------------------------------------- stage rollback (B)
 
 # rollback_try <label> <data dir to copy>: the OLD binary on a copy of an already migrated database
@@ -642,20 +933,21 @@ rollback_try() {
   local label=$1 src=$2 d=$WORK/data-$1 t0 t1 v
   rm -rf "$d"
   cp -a "$src" "$d"
-  local saved=$DATA
+  local saved=$DATA had=""
   DATA=$d
+  ! has_column device sub_format || had=$(formats)
   : >"$WORK/panel-old-$label.log"
   t0=$(date +%s.%N)
   spawn env MISTGATE_HEALTH_BLIP_WINDOW=3s "$BIN/old/mistgate" serve --data-dir "$DATA" --listen "127.0.0.1:$PUB" \
     --tls-cert "$WORK/pub.crt" --tls-key "$WORK/pub.key" --agent-addr "127.0.0.1:$PUB" >>"$WORK/panel-old-$label.log" 2>&1
   PANEL_PID=$LAST_PID
   if ! wait_for 40 "the old panel on the migrated database" panel_up; then
-    finding "$label: the v0.1.89 binary does not start on the migrated database: $(grep -iE 'level=(ERROR|WARN)|panic|error' "$WORK/panel-old-$label.log" | grep -v github | head -3 | mask | cut -c1-300 | tr '\n' ' ')"
+    finding "$label: the $OLD_VER binary does not start on the migrated database: $(grep -iE 'level=(ERROR|WARN)|panic|error' "$WORK/panel-old-$label.log" | grep -v github | head -3 | mask | cut -c1-300 | tr '\n' ' ')"
     stop_pid "$PANEL_PID"; PANEL_PID=""; DATA=$saved
     return 0
   fi
   t1=$(date +%s.%N)
-  ok "$label: the v0.1.89 binary starts on the migrated database ($(python3 -c "print(round($t1 - $t0, 1))") s); schema at migration $(python3 - "$DATA/mistgate.db" <<'PY'
+  ok "$label: the $OLD_VER binary starts on the migrated database ($(python3 -c "print(round($t1 - $t0, 1))") s); schema at migration $(python3 - "$DATA/mistgate.db" <<'PY'
 import sqlite3, sys
 print(sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True).execute("select max(version_id) from goose_db_version").fetchone()[0])
 PY
@@ -683,6 +975,10 @@ PY
   # the old agent is still told what to do
   start_node old
   wait_for 90 "the old agent ONLINE on the old panel" node_online && ok "$label: the old agent connects to the old binary on the migrated database" || finding "$label: the old agent does not come ONLINE on the old binary"
+  local idle_in
+  sleep 20
+  idle_in=$(api NodeService/GetNode "{\"nodeId\":\"$DE1\"}" | jq -c '[.inbounds[] | select(.state != "INBOUND_STATE_ACTIVE") | {protocol, state, lastError}]') || idle_in="GetNode failed"
+  [ "$idle_in" = "[]" ] || note "$label: inbounds of de1 not ACTIVE on the old binary: $(mask <<<"$idle_in" | cut -c1-300)"
   python3 - "$DATA/mistgate.db" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True)
@@ -697,6 +993,10 @@ PY
   PANEL_PID=$LAST_PID
   if wait_for 60 "the new panel again" panel_up && login && api UserService/ListUsers '{}' | jq -e '[.users[].name] | index("zed") != null' >/dev/null; then
     ok "$label: the new panel starts again on the database the old binary wrote to, and shows what the old binary added"
+    if has_column device sub_format; then
+      if [ -n "$had" ] && [ "$(formats)" = "$had" ]; then ok "$label: every device has the format it had before the old binary ($(wc -l <<<"$had") devices)"
+      else finding "$label: the formats of the devices: before the old binary '$(tr '\n' ' ' <<<"$had")', after '$(formats | tr '\n' ' ')'"; fi
+    fi
   else
     finding "$label: the new panel does not come back on the database the old binary wrote to"
   fi
@@ -719,23 +1019,46 @@ use_new_features() {
   ensure_new_panel
   start_node old
   wait_for 90 "the old agent connected to the new panel" node_connected || die "the old agent does not connect to the new panel"
-  local tt set out
+  local tt set out need wg
   tt=$(default_settings trusttunnel | jq -c '.tls_mode = "self_signed" | .port = 18706')
+  need=trusttunnel/1
+  [ "$(jq -r '.h3 // false' <<<"$tt")" != true ] || need=trusttunnel-h3/1
   TT=$(make_profile trusttunnel lab-tt "$tt") || die "cannot create a TrustTunnel profile on the new panel"
   make_inbound "$TT" "$NL1" || true
   make_inbound "$TT" "$DE1" || die "cannot add a TrustTunnel inbound to a node with an old agent"
-  # a TCP port shared by two services (new): refused for an agent that cannot share it
+  # a TCP port shared by two services: refused for an agent that cannot share it
   V443=$(make_profile vless lab-v443 "$(default_settings vless | jq -c '.port = 443 | .reality.target_kind = "site" | .reality.target = "www.example.com:443" | .reality.server_names = ["www.example.com"] | .reality.short_ids = ["a1b2c3d4"]')") || true
   M443=$(make_profile mtproto lab-m443 "$(default_settings mtproto | jq -c '.port = 443 | .fake_tls = {kind: "site", domain: "www.example.org"}')") || true
   make_inbound "$V443" "$DE1" || true
-  out=$(api ProfileService/CreateInbound "$(jq -nc --arg p "$M443" --arg n "$DE1" '{profileId:$p, nodeId:$n}')" 2>&1) && finding "D: a second service on TCP 443 was accepted for a node with an old agent"     || ok "D: a second service on a TCP port is refused for the old agent: $(grep -o '"message":"[^"]*"' <<<"$out" | cut -c1-80)"
-  sleep 20
-  out=$(api NodeService/GetNode "{\"nodeId\":\"$DE1\"}" | jq -r --arg p "$TT" '.inbounds[] | select(.profileId == $p) | "\(.state) \(.lastError // "")"')
-  case $out in
-    INBOUND_STATE_FAILED*agent_too_old*) ok "D: a TrustTunnel inbound on the old agent is FAILED with a plain reason: $(cut -c1-120 <<<"$out")..." ;;
-    *) finding "D: a TrustTunnel inbound on the old agent is: $out" ;;
-  esac
-  mutate_ok GroupService/UpdateGroup "$(jq -nc --arg g "$GRP1" --arg p "$TT" --arg a "$HY2" --arg b "$VLESS" --arg c "$AWG31" --arg d "$MTP" '{groupId:$g, profileIds:{ids:[$a,$b,$c,$d,$p]}}')"
+  if out=$(api ProfileService/CreateInbound "$(jq -nc --arg p "$M443" --arg n "$DE1" '{profileId:$p, nodeId:$n}')" 2>&1); then
+    if has_cap tcp-share/1; then ok "D: a second service on TCP 443 is accepted: the old agent lists tcp-share/1"; else finding "D: a second service on TCP 443 was accepted for an agent without tcp-share/1"; fi
+  else
+    if ! has_cap tcp-share/1; then ok "D: a second service on a TCP port is refused for the old agent: $(grep -o '"message":"[^"]*"' <<<"$out" | cut -c1-80)"
+    elif grep -q share_agent_old <<<"$out"; then finding "D: the old agent lists tcp-share/1 and is refused a shared port for its age"
+    else note "D: the old agent lists tcp-share/1; a second service on TCP 443 is refused for another reason: $(grep -o '"message":"[^"]*"' <<<"$out" | cut -c1-120)"; fi
+  fi
+  tt_state() { api NodeService/GetNode "{\"nodeId\":\"$DE1\"}" | jq -r --arg p "$TT" '.inbounds[] | select(.profileId == $p) | "\(.state) \(.lastError // "")"'; }
+  tt_active() { [[ "$(tt_state)" == INBOUND_STATE_ACTIVE* ]]; }
+  if has_cap "$need"; then
+    if wait_for 60 "the TrustTunnel inbound ACTIVE" tt_active; then ok "D: the old agent lists $need and runs the TrustTunnel inbound of the new panel"; else finding "D: the old agent lists $need, but the TrustTunnel inbound is: $(tt_state | cut -c1-200)"; fi
+  else
+    sleep 20
+    out=$(tt_state)
+    case $out in
+      INBOUND_STATE_FAILED*agent_too_old*) ok "D: a TrustTunnel inbound on the old agent (no $need) is FAILED with a plain reason: $(cut -c1-120 <<<"$out")..." ;;
+      *) finding "D: a TrustTunnel inbound on the old agent (no $need) is: $out" ;;
+    esac
+  fi
+  # plain WireGuard: an awg profile of version wg, which a release without it cannot know after a rollback
+  wg=$(default_settings awg | jq -c 'del(.subnet4, .subnet6, .obfuscation) | .version = "wg" | .port = 18707')
+  if WG=$(make_profile awg lab-wg "$wg" 2>"$WORK/wg.err") && [ -n "$WG" ] && [ "$WG" != null ]; then
+    make_inbound "$WG" "$NL1" || true
+    make_inbound "$WG" "$DE1" || note "B2: no plain WireGuard inbound on de1"
+  else
+    WG=""
+    note "B2: no plain WireGuard profile: $(mask <"$WORK/wg.err" | cut -c1-200)"
+  fi
+  mutate_ok GroupService/UpdateGroup "$(jq -nc --arg g "$GRP1" --arg p "$TT" --arg w "$WG" --arg a "$HY2" --arg b "$VLESS" --arg c "$AWG31" --arg d "$MTP" '{groupId:$g, profileIds:{values:([$a,$b,$c,$d,$p,$w]|map(select(length>0)))}}')"
   mutate_ok UserService/UpdateUser "$(jq -nc --arg u "$ALICE" '{userId:$u, deviceLimit:6, apps:{happ:true, amnezia:true, telegram:true, trustTunnel:true}}')"
   set=$(api SubscriptionService/GetSubscriptionSettings '{}' | jq -c --arg g "$GRP1" '.settings
     | .responseHeaders = [{name:"x-lab-name", value:"Lab", formats:[]}]
@@ -747,7 +1070,7 @@ rules:
   mutate_ok SubscriptionService/UpdateSubscriptionSettings "$(jq -nc --argjson s "$set" '{settings:$s}')"
   mutate_ok NodeService/UpdateNode "$(jq -nc --arg n "$NL1" '{nodeId:$n, notes:"edited on the new panel"}')"
   stop_node
-  ok "new features used on the new panel: TrustTunnel profile and inbounds in a group, the app switched on for a person, response headers, a Mihomo template"
+  ok "new features used on the new panel: TrustTunnel${WG:+ and plain WireGuard} profiles and inbounds in a group, the app switched on for a person, response headers, a Mihomo template"
 }
 
 stage_rollback2() {
@@ -881,7 +1204,13 @@ stage_nodeupdate() {
   cp "$KEY" "$WORK/release.key"; chmod 600 "$WORK/release.key"; KEY=$WORK/release.key
   cp "$SIGNBUNDLE" "$BIN/signbundle"; chmod +x "$BIN/signbundle"; SIGNBUNDLE=$BIN/signbundle
   ensure_new_panel
-  start_node old
+  stop_node
+  # the agent replaces its own file: a copy, so that the later stages still have the old build
+  mkdir -p "$BIN/upd"
+  rm -f "$BIN/upd/mistgate-node.prev"
+  cp "$BIN/old/mistgate-node" "$BIN/upd/mistgate-node"
+  : >"$WORK/node-upd.log"
+  start_node upd
   wait_for 90 "the old agent connected" node_connected || die "the old agent does not connect"
   local built ver
   built=$("$BIN/new/mistgate-node" version | awk '/^built/ {print $2}')
@@ -911,11 +1240,11 @@ stage_nodeupdate() {
   [ -n "${id:-}" ] || { finding "E: StartRollout never accepted"; return 0; }
   say "rollout started"
   # the agent's side: it takes the bundle, replaces itself, starts as the new build and commits
-  agent_committed() { grep -q "update committed.*to=$ver" "$WORK/node-old.log"; }
+  agent_committed() { grep -q "update committed.*to=$ver" "$WORK/node-upd.log"; }
   if wait_for 180 "the old agent to replace itself and commit" agent_committed; then
-    ok "E: the old agent (v0.1.89) downloaded, verified and installed the signed bundle of $ver, ran it and committed ($(grep -m1 'binary replaced' "$WORK/node-old.log" | grep -o 'from=[^ ]* to=[^ ]*'))"
+    ok "E: the old agent ($OLD_VER) downloaded, verified and installed the signed bundle of $ver, ran it and committed ($(grep -m1 'binary replaced' "$WORK/node-upd.log" | grep -o 'from=[^ ]* to=[^ ]*'))"
   else
-    finding "E: the old agent did not commit the update to $ver: $(grep -iE 'update|bundle|refus' "$WORK/node-old.log" | tail -n 4 | mask | cut -c1-250 | tr '
+    finding "E: the old agent did not commit the update to $ver: $(grep -iE 'update|bundle|refus' "$WORK/node-upd.log" | tail -n 4 | mask | cut -c1-250 | tr '
 ' ' ')"
     return 0
   fi
@@ -982,10 +1311,12 @@ load_state
 if want seed; then stage_seed; stage_seed_finish; fi
 if want upgrade; then stage_upgrade; fi
 if want oldnode; then stage_oldnode; fi
+if want parking; then stage_parking; fi
+if want resolver; then stage_resolver; fi
 if want rollback; then stage_rollback; fi
 if want restore; then stage_restore; fi
 if want prefix; then stage_prefix; fi
 if want volume; then stage_volume; fi
-if want nodeupdate; then stage_nodeupdate; fi
+if want nodeupdate; then stage_nodeupdate; resolver_after_update; fi
 if want rollback2; then stage_rollback2; fi
 FINISHED=1

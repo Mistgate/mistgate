@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fill, type T } from "@/i18n";
 import { ru } from "@/i18n/ru";
-import { inboundErrorKind, inboundErrorPort, inboundErrorText } from "./inbound-error";
+import { http3ErrorText, inboundErrorKind, inboundErrorPort, inboundErrorText } from "./inbound-error";
 
 const t = Object.assign((key: keyof typeof ru, vars?: Record<string, string | number>) => fill(ru[key], vars), { n: () => "" }) as unknown as T;
 
@@ -28,6 +28,22 @@ describe("why a profile did not start, in words", () => {
     const e = "awgnl: the amneziawg kernel module is not loaded";
     expect(inboundErrorText(t, e, { protocol: "awg", awgVersion: "wg" })).toBe("WireGuard не запустился на ноде: посмотри «Бэкенд AmneziaWG» на вкладке «Сервер»");
     expect(inboundErrorText(t, e, { protocol: "awg", awgVersion: "2.0" })).toBe(ru["node.inbound.err.awg"]);
+  });
+
+  it("says that the agent crashed on the profile, by the code in front of its text, and what comes next", () => {
+    const stopped = "crash_stopped: the agent crashed twice while applying it; change the profile or restart it";
+    const held = "crash_held: skipped after a crash while applying it";
+    expect(inboundErrorKind(stopped)).toBe("crash_stopped");
+    expect(inboundErrorKind(held)).toBe("crash_held");
+    expect(inboundErrorKind(`engine: ${held}`)).toBe("other");
+    expect(inboundErrorText(t, stopped, { port: 443, protocol: "vless" })).toBe("Агент дважды аварийно завершился при запуске этого профиля и больше не запускает его сам. Перезапусти профиль. Не поможет — измени его настройки.");
+    expect(inboundErrorText(t, held, { port: 443, protocol: "vless" })).toBe("Агент аварийно завершился при запуске этого профиля. Попробует снова через несколько минут.");
+  });
+
+  it("puts why HTTP/3 is down inside a sentence: a taken port over UDP, in lower case, and any other text as it came", () => {
+    expect(http3ErrorText(t, "listen udp :443: bind: address already in use", 443)).toBe("порт udp/443 занят другой программой");
+    expect(http3ErrorText(t, "bind: address already in use", 443)).toBe("порт udp/443 занят другой программой");
+    expect(http3ErrorText(t, "quic: TLS config has no certificate.", 443)).toBe("quic: TLS config has no certificate"); // the sentence has its own dot
   });
 
   it("finds the port in the text when the row does not give one", () => {

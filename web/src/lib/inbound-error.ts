@@ -10,7 +10,9 @@ import { networkOf } from "./ways-graph";
 // not start it because another profile of the port holds its name (sni_shadowed)
 // "target": the node refused the REALITY target set on it, which leads to the node itself or a private network (reality_target: local)
 // "old": the panel held the profile back because the node's agent lacks the capability its protocol needs (agent_too_old: Mist's mist/1)
-export type InboundErrorKind = "port" | "cert" | "warp" | "permission" | "awg" | "share" | "shadowed" | "target" | "old" | "other";
+// "crash_stopped": the agent crashed twice applying the profile and starts it again only after a change or a restart; "crash_held": it
+// crashed once and waits a few minutes before the next try
+export type InboundErrorKind = "port" | "cert" | "warp" | "permission" | "awg" | "share" | "shadowed" | "target" | "old" | "crash_stopped" | "crash_held" | "other";
 
 // order matters: "cannot build inbound: a host name is required for a Let's Encrypt certificate" is about the certificate
 const kinds: [InboundErrorKind, RegExp][] = [
@@ -18,6 +20,8 @@ const kinds: [InboundErrorKind, RegExp][] = [
   ["share", /^share_agent_old\b/i],
   ["shadowed", /^sni_shadowed\b/i],
   ["target", /^reality_target: local\b/i],
+  ["crash_stopped", /^crash_stopped\b/i],
+  ["crash_held", /^crash_held\b/i],
   ["port", /address already in use/i],
   ["cert", /acme|certificate|let'?s encrypt|needs a dns name|host name is required|x509/i],
   ["permission", /permission denied|operation not permitted/i],
@@ -49,6 +53,8 @@ const sentence: Record<InboundErrorKind, MessageKey> = {
   shadowed: "node.inbound.err.shadowed",
   target: "node.inbound.err.targetLocal",
   old: "err.agent_too_old",
+  crash_stopped: "node.inbound.err.crashStopped",
+  crash_held: "node.inbound.err.crashHeld",
   other: "node.inbound.err.other",
 };
 
@@ -66,4 +72,14 @@ export function inboundErrorText(t: T, error: string, ctx: { port?: number; proc
     return t(ctx.process ? "node.inbound.err.portProcess" : "node.inbound.err.port", vars);
   }
   return t(kind === "awg" && ctx.awgVersion === "wg" ? "node.inbound.err.wg" : sentence[kind]);
+}
+
+/**
+ * Why TrustTunnel's HTTP/3 is down, for the middle of a sentence: a taken port in words, any other text as it came. The port is
+ * UDP's: the protocol's own network is TCP.
+ */
+export function http3ErrorText(t: T, error: string, port?: number): string {
+  if (inboundErrorKind(error) !== "port") return error.replace(/[.\s]+$/, "");
+  const text = inboundErrorText(t, error, { port });
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }

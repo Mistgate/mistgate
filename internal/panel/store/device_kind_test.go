@@ -81,7 +81,7 @@ func TestLinkDeviceWithAWGCredentialsIsNotAKey(t *testing.T) {
 	if _, err := s.Access().AWGDevice(ctx, "dev_link"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("AWGDevice(link) = %v, want ErrNotFound", err)
 	}
-	if _, err := s.Access().AWGDeviceScope(ctx, "dev_link"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Access().AWGDeviceScope(ctx, "dev_link", time.Unix(1000, 0)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("AWGDeviceScope(link) = %v, want ErrNotFound", err)
 	}
 	// Not the AWG operations; naming is for any device with a name of its own (RenameDevice), the key and the link device alike.

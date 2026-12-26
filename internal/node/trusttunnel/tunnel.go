@@ -146,7 +146,7 @@ func (in *inbound) beginStreamOnConn(r *http.Request, w http.ResponseWriter, key
 				}
 				continue
 			}
-			cs.connections[connection] = in.e.now()
+			cs.connections[connection] = time.Now()
 			cs.connects.Add(1)
 		}
 		connection.credentials[cs] = cs.connections[connection]

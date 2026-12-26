@@ -475,9 +475,17 @@ describe("the Updates screen", () => {
   });
 
   it("marks a schedule that missed its window", async () => {
-    await mount(page({ nodes: [node({ state: NodeUpdateState.OFFLINE, scheduledUnix: 1_800_000_000, scheduledVersion: "0.2.0-bbb", scheduledBuilt: 200, scheduledMissed: true })] }));
-    expect(text()).toContain("Missed 0.2.0-bbb · 2027-01-15 08:00 UTC+00:00");
+    await mount(page({ nodes: [node({ state: NodeUpdateState.OFFLINE, scheduledUnix: 1_700_000_000, scheduledVersion: "0.2.0-bbb", scheduledBuilt: 200, scheduledMissed: true })] }));
+    expect(text()).toContain("Missed 0.2.0-bbb · 2023-11-14 22:13 UTC+00:00");
     expect(text()).toContain("will not start by itself");
+  });
+
+  it.each([["before its time has come", 86_400], ["an hour after it", -3_600]])("says that a schedule of a restored panel will not start, %s", async (_, offset) => {
+    const at = Math.floor(Date.now() / 1000) + offset;
+    await mount(page({ nodes: [node({ scheduledUnix: at, scheduledVersion: "0.2.0-bbb", scheduledBuilt: 200, scheduledMissed: true })] }));
+    expect(text()).toContain("Will not start by itself: the panel was restored");
+    expect(text()).toContain("restored from a backup");
+    expect(text()).not.toContain("within 2 hours");
   });
 
   it("adds a different node after the active rollout stage instead of blocking it", async () => {

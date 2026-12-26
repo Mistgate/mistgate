@@ -454,40 +454,43 @@ func loadState(dir string, known func(string) bool) (*model, error) {
 	return m, nil
 }
 
-func loadApplyMarkers(dir string) (map[string]string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, fileApplyMark))
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]string{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var file struct {
-		Inbounds map[string]string `json:"inbounds"`
-	}
-	if err := json.Unmarshal(b, &file); err != nil {
-		return nil, err
-	}
-	if file.Inbounds == nil {
-		file.Inbounds = map[string]string{}
-	}
-	return file.Inbounds, nil
+// applyMarks is what the agent of Version keeps about Apply, in two files. fileApplyMark holds Inbounds: those inside Apply now,
+// so one found at start took the process down. fileCrashes holds Crashes: how many times in a row, by inbound and spec hash.
+// Two files, because a mark can be removed on a full disk, where a shared file could not be written without it. Try ties them:
+// every mark has its own, and fileCrashes names the last one it took in, so a stop between the two writes counts nothing twice.
+// An older agent knows the first file only, without a version.
+type applyMarks struct {
+	Version  string                    `json:"version,omitempty"`
+	Try      uint64                    `json:"try,omitempty"`
+	Inbounds map[string]string         `json:"inbounds,omitempty"`
+	Crashes  map[string]map[string]int `json:"crashes,omitempty"`
 }
 
-func saveApplyMarkers(dir string, markers map[string]string) error {
-	path := filepath.Join(dir, fileApplyMark)
-	if len(markers) == 0 {
-		err := os.Remove(path)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
+func loadApplyMarks(dir, name string) (m applyMarks, err error) {
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err == nil {
+		err = json.Unmarshal(b, &m)
 	}
-	b, err := json.Marshal(struct {
-		Inbounds map[string]string `json:"inbounds"`
-	}{Inbounds: markers})
+	return m, err
+}
+
+// saveApplyMarks removes the file when there is nothing to keep.
+func saveApplyMarks(dir, name string, m applyMarks) error {
+	path := filepath.Join(dir, name)
+	if len(m.Inbounds) == 0 && len(m.Crashes) == 0 && m.Try == 0 {
+		if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	b, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600)
+	// Renamed, so that a crash in the middle does not lose the count. Not synced: this runs in every Apply, and what a power cut
+	// can lose is one count.
+	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
 }

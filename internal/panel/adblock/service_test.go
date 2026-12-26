@@ -345,6 +345,23 @@ func TestServiceShrunkSourceWaitsAWeek(t *testing.T) {
 	}
 }
 
+func TestServiceGrownSourceWaitsAWeek(t *testing.T) {
+	f := newFixture(t)
+	small := blockList("a", minBlocking, "")
+	f.web.set(0, small)
+	f.check()
+	f.web.set(0, blockList("a", 3*minBlocking, "||grown.example^\n"))
+	f.asked(f.later(25*time.Hour), urlA, altA, urlB)
+	if len(f.published) != 1 || f.copyOf(0) != small {
+		t.Fatal("a copy three times as large replaced the stored one")
+	}
+	f.failed(0, "too_large", minBlocking, time.Hour)
+	f.later(7 * 24 * time.Hour)
+	if !f.has("grown.example") || f.copyOf(0) == small {
+		t.Fatal("the larger copy is not taken after 7 days")
+	}
+}
+
 // spoil puts a page where the copy of source i was, with the time of now: it looks new and cannot be read.
 func (f *fixture) spoil(i int) {
 	f.t.Helper()

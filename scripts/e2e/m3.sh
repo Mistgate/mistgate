@@ -665,6 +665,451 @@ m3_awg_signatures() {
   stop_pid "$SIGPID"
 }
 
+# ================================================================ plain WireGuard
+# start_wg_client <ns pid> <iface> <conf> <endpoint host:port>: the kernel's WireGuard in that namespace. `wg setconf` reads the
+# file itself (minus the lines only wg-quick knows), so a setting stock WireGuard does not know fails here.
+start_wg_client() {
+  local pid=$1 ifc=$2 conf=$3 ep=$4 a addrs
+  (umask 077; sed -e '/^\(Address\|DNS\|MTU\) = /d' -e "s/^Endpoint = .*/Endpoint = $ep/" "$conf" >"$WORK/wg-setconf.conf")
+  cns "$pid" ip link add "$ifc" type wireguard && cns "$pid" wg setconf "$ifc" "$WORK/wg-setconf.conf" || return 1
+  IFS=', ' read -ra addrs <<<"$(conf_get "$conf" Address)"
+  for a in "${addrs[@]}"; do
+    case $a in
+      *:*) cns "$pid" ip addr add "$a" dev "$ifc" nodad || return 1 ;;
+      *) cns "$pid" ip addr add "$a" dev "$ifc" || return 1 ;;
+    esac
+  done
+  cns "$pid" ip link set "$ifc" mtu "$(conf_get "$conf" MTU)" up && cns "$pid" ip route add default dev "$ifc" || return 1
+  [ "${#addrs[@]}" -lt 2 ] || cns "$pid" ip -6 route add default dev "$ifc"
+}
+# panel_sql <statement> [args]: one statement on the panel's database, committed; prints the rows. For what the admin API does
+# not say (keys, parking) and for moving time marks: the parking pass reads them from the database every time.
+panel_sql() {
+  python3 - "$DATA/mistgate.db" "$@" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1], timeout=10)
+with c:
+    for row in c.execute(sys.argv[2], [int(a) if a.isdigit() else a for a in sys.argv[3:]]):
+        print(*row)
+c.close()
+PY
+}
+
+m3_wireguard() {
+  step "tunnels.3c plain WireGuard: a profile of version wg, a key from the admin, the kernel's own client, nothing of it on the person's page or link, revoke"
+  local port profile inbound group uid url pw dev ins links out f gw got src priv psk
+  mk_ns cli8 198.18.58
+  mk_ns cli9 198.18.59
+  ins=$(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq '.inbounds | length')
+  links=$(ip -o link show | grep -c ' mgawg' || true)
+  port=$(free_port udp)
+  profile=$(make_profile awg e2e-plain-wg "$(awg_settings "$port" '.version = "wg" | del(.obfuscation)')")
+  [ -n "$profile" ] && [ "$profile" != null ] || die "CreateProfile(awg, version wg) returned no id"
+  inbound=$(api ProfileService/CreateInbound "{\"profileId\":\"$profile\",\"nodeId\":\"$NODE_ID\"}" | jq -r .inbound.id)
+  wait_for 90 "the WireGuard inbound ACTIVE" inbounds_active "$((ins + 1))" || die "the WireGuard inbound did not become ACTIVE: $(inbound_of "$profile" | jq -c '{state, lastError}')"
+  [ "$(ip -o link show | grep -c ' mgawg')" = $((links + 1)) ] || die "no new mgawg link for the WireGuard inbound"
+  ss -Hlun "sport = :$port" | grep -q . || die "nothing listens on UDP $port"
+
+  group=$(make_group e2e-router "[\"$profile\",\"$PROFILE_ID\"]")
+  new_user wendy "$group"
+  uid=$U_ID url=$U_URL pw=$U_PW
+  add_device "$uid" "$profile" wg || die "CreateAwgDevice on the WireGuard profile failed"
+  dev=$D_ID f=$WORK/dev-wg.conf
+  got=$(sed -n 's/^\([A-Za-z0-9]*\) *=.*/\1/p' "$f" | LC_ALL=C sort | tr '\n' ' ')
+  [ "$got" = "Address AllowedIPs DNS Endpoint MTU PersistentKeepalive PresharedKey PrivateKey PublicKey " ] || die "the WireGuard .conf does not have exactly the keys of WireGuard: $got"
+  ! grep -qEv '^(\[Interface\]|\[Peer\]|[A-Za-z0-9]+ = .*)?$' "$f" || die "the WireGuard .conf holds a line that is neither a section nor a setting"
+  case $(cat "$WORK/dev-wg.vpn") in "" | null) ;; *) die "a WireGuard key came with a vpn:// key" ;; esac
+  [ "$(conf_get "$f" Endpoint)" = "127.0.0.1:$port" ] || die "the WireGuard .conf has an unexpected Endpoint: $(conf_get "$f" Endpoint)"
+  user_of "$uid" | jq -e --arg d "$dev" '.devices[] | select(.id == $d) | .awgVersion == "wg"' >/dev/null || die "GetUser does not show the key as wg"
+  priv=$(conf_get "$f" PrivateKey) psk=$(conf_get "$f" PresharedKey)
+  pass "version wg: inbound ACTIVE on UDP $port; the admin's .conf holds WireGuard's settings only, no vpn:// key"
+
+  start_wg_client "$cli8_PID" mg3wg8 "$f" "$cli8_GW:$port" || die "the kernel WireGuard client did not take the .conf"
+  gw=$(gw_of "$profile")
+  wait_for 40 "a ping through the WireGuard tunnel" ping_ok "$cli8_PID" "$gw" || die "the kernel WireGuard client cannot ping $gw"
+  src=$(who_from_retry "$cli8_PID" wg)
+  [ "$src" = "$DIRECT_SRC" ] || die "WireGuard: the fake internet saw '$src', expected the node's $DIRECT_SRC"
+  got=$(cns "$cli8_PID" curl -s -m 120 -o /dev/null -w '%{size_download}' "http://$WHOAMI/bytes/20000000")
+  [ "$got" = 20000000 ] || die "the transfer through WireGuard delivered $got of 20000000 bytes"
+  wg_counted() {
+    user_of "$uid" | jq -e --arg d "$dev" '((.user.usedBytes // 0) | tonumber) >= 19000000
+      and ([.nodeTraffic[]? | select(.protocol == "wg" and ((.bytes // 0) | tonumber) >= 19000000)] | length) == 1
+      and (.devices[] | select(.id == $d) | .online == true and ((.lastHandshakeUnix // "0") | tonumber) > 0)'
+  }
+  wait_for 40 "the transfer in the panel" wg_counted || die "the panel does not show the WireGuard traffic: $(user_of "$uid" | jq -c '{used: .user.usedBytes, nodeTraffic, devices: [.devices[] | {id, online, lastHandshakeUnix}]}')"
+  pass "the kernel's WireGuard client with that file: handshake, 20 MB to the fake internet, seen by it as the node; the panel books it as wg and shows the key online"
+
+  # ---- the person's page and link: the key counts in the limit, and is neither listed nor given out. Before any app fetches the link
+  # (that would add a device of its own).
+  [ -n "$pw" ] || die "CreateUser returned no page password"
+  [ "$(curl -sk -m 10 -c "$WORK/wg.jar" -o /dev/null -w '%{http_code}' -X POST "$url/unlock" -H 'Content-Type: application/json' -d "$(jq -nc --arg p "$pw" '{password:$p}')")" = 200 ] \
+    || die "the page password did not unlock the page"
+  curl -sk -m 15 -b "$WORK/wg.jar" -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' "$url" -o "$WORK/wg-page.html" || die "the user page did not answer"
+  python3 -c 'import re, sys; print(re.search(r"id=\"mg-data\">(.*?)</script>", open(sys.argv[1], encoding="utf-8").read(), re.S).group(1))' "$WORK/wg-page.html" >"$WORK/wg-page.json" \
+    || die "the user page holds no data block"
+  jq -e '.locked == false and .user.devices_used == 1 and (.devices | length) == 0 and ((.amnezia.devices // []) | length) == 0 and ((.amnezia.profiles // []) | length) == 0' "$WORK/wg-page.json" >/dev/null \
+    || die "the page: want the WireGuard key counted and not listed, no WireGuard profile: $(jq -c '{locked, used: .user.devices_used, devices: [.devices[].id], amnezia: (.amnezia | {devices: [.devices[]?.id], profiles: [.profiles[]?.id]})}' "$WORK/wg-page.json")"
+  local act body code
+  for act in configs rotate revoke rename add; do
+    body='{}'
+    [ "$act" != rename ] || body='{"label":"x"}'
+    out=$url/devices/$dev/$act
+    [ "$act" != add ] || { out=$url/devices body="{\"profile_id\":\"$profile\",\"platform\":\"linux\",\"label\":\"mine\"}"; }
+    # the public site gives every 404 the decoy's page (swapErrors), so the code is all there is to read
+    code=$(curl -sk -m 20 -b "$WORK/wg.jar" -o /dev/null -w '%{http_code}' -X POST "$out" -H 'Content-Type: application/json' -d "$body")
+    [ "$code" = 404 ] || die "the page call '$act' on the WireGuard key or profile: HTTP $code, want 404"
+  done
+  wg_line() { curl -sk -m 15 -A 'Happ/3.0' "$url" | base64 -d 2>/dev/null | grep -q '^hysteria2://'; }
+  wait_for 40 "wendy's hysteria2 line" wg_line || die "the subscription has no hysteria2 line: the checks of what it leaves out would prove nothing"
+  curl -sk -m 15 -A 'Happ/3.0' "$url" -o "$WORK/wg-sub.uris" || die "the subscription did not answer"
+  base64 -d "$WORK/wg-sub.uris" >"$WORK/wg-sub.uris-plain" || die "the URI list is not base64"
+  curl -sk -m 15 -A 'mihomo/1.19.33' "$url" -o "$WORK/wg-sub.yaml" && grep -q 'hysteria2' "$WORK/wg-sub.yaml" || die "the Mihomo profile did not answer with the hysteria2 server"
+  curl -sk -m 15 "$url?format=xray-json" -o "$WORK/wg-sub.xray" && jq -e . "$WORK/wg-sub.xray" >/dev/null || die "the Xray JSON did not answer"
+  curl -sk -m 15 "$url?format=sing-box" -o "$WORK/wg-sub.singbox" && jq -e . "$WORK/wg-sub.singbox" >/dev/null || die "the sing-box profile did not answer"
+  printf '%s\n' "$priv" "$psk" "$profile" "$dev" e2e-plain-wg >"$WORK/wg.needles"
+  ! grep -qF -f "$WORK/wg.needles" "$WORK"/wg-sub.* "$WORK/wg-page.html" || die "the page or a subscription format names or carries the WireGuard key"
+  ! grep -qE 'vpn://|PrivateKey|private-key|wireguard://|type: *wireguard|"(type|protocol)": *"wireguard"' "$WORK"/wg-sub.* "$WORK/wg-page.json" || die "the page data or a subscription format carries a WireGuard or vpn:// entry"
+  rm -f "$WORK/wg.needles" "$WORK/wg.jar"
+  [ "$(panel_sql 'SELECT count(*) FROM device_credential WHERE profile_id = ? AND revoked_at IS NULL' "$profile")" = 1 ] || die "a fetch or a page call issued another key on the WireGuard profile"
+  pass "the person's page counts the key but does not list it, its calls answer 404; URI list, Mihomo, Xray JSON and sing-box carry neither the key nor the profile, no vpn://"
+
+  # ---- the same file again, and it works when the first client is gone
+  out=$(api DeviceService/GetDeviceConfigs "{\"deviceId\":\"$dev\"}")
+  jq -e '(.configs | length) == 1 and (.configs[0].vpnKey // "") == ""' <<<"$out" >/dev/null || die "GetDeviceConfigs: want one config without a vpn:// key"
+  cp "$f" "$WORK/dev-wg.first.conf"
+  save_device "$out" "$WORK/dev-wg" || die "GetDeviceConfigs returned no config"
+  [ "$(conf_get "$f" PrivateKey)" = "$priv" ] && [ "$(conf_get "$f" Address)" = "$(conf_get "$WORK/dev-wg.first.conf" Address)" ] \
+    || die "the config fetched again has another private key or address"
+  cns "$cli8_PID" ip link del mg3wg8 || die "could not remove the first WireGuard client"
+  start_wg_client "$cli9_PID" mg3wg9 "$f" "$cli9_GW:$port" || die "the second WireGuard client did not take the .conf"
+  wait_for 40 "a ping from the second client" ping_ok "$cli9_PID" "$gw" || die "the file fetched again does not connect"
+  src=$(who_from_retry "$cli9_PID" wg-again)
+  [ "$src" = "$DIRECT_SRC" ] || die "WireGuard, second client: the fake internet saw '$src'"
+  pass "the file fetched again has the same private key and address, and connects from another client after the first is gone"
+
+  # ---- revoke
+  api UserService/RevokeDevice "{\"deviceId\":\"$dev\"}" >/dev/null || die "RevokeDevice failed"
+  wg_cut() { ! ping_ok "$cli9_PID" "$gw" && ! ping_ok "$cli9_PID" "$gw"; }
+  wait_for 30 "the revoked WireGuard key to stop" wg_cut || die "after RevokeDevice the WireGuard client still passes traffic"
+  [ -z "$(who_from "$cli9_PID" wg-revoked)" ] || die "after RevokeDevice the WireGuard client still reaches the fake internet"
+  pass "RevokeDevice: the WireGuard client gets nothing any more"
+
+  cns "$cli9_PID" ip link del mg3wg9 || die "could not remove the second WireGuard client"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$uid\"]}" >/dev/null || die "could not delete wendy"
+  api GroupService/DeleteGroup "{\"groupId\":\"$group\"}" >/dev/null || die "could not delete the WireGuard group"
+  api ProfileService/DeleteInbound "{\"inboundId\":\"$inbound\"}" >/dev/null || die "DeleteInbound of the WireGuard inbound failed"
+  api ProfileService/DeleteProfile "{\"profileId\":\"$profile\"}" >/dev/null || die "DeleteProfile of the WireGuard profile failed"
+  wg_gone() { [ "$(ip -o link show | grep -c ' mgawg')" = "$links" ] && [ -z "$(ss -Hlun "sport = :$port")" ]; }
+  wait_for 40 "the WireGuard link and listener gone" wg_gone || die "the mgawg link or UDP $port is left after the inbound was deleted"
+  wait_for 60 "the other inbounds ACTIVE" inbounds_active "$ins" || die "the inbounds did not settle after the WireGuard one went"
+}
+
+# ================================================================ device limit: an idle device is parked
+# The idle term is days, so the step moves the time marks in the panel's database (internal/panel/store/device_park.go has the
+# rules; the panel may keep running, the pass reads the database). What a day of history would give a node and an inbound is set by
+# hand too: no gap in the node's reports, the inbound on for long, AmneziaWG traffic seen all along.
+m3_device_park() {
+  step "tunnels.3d device limit: an idle AmneziaWG key is parked while every place is taken, one in use is not, a freed place brings the same key back"
+  local settings group uid a b c now old ta err tfree gap i
+  mk_ns cli10 198.18.62
+  mk_ns cli11 198.18.63
+  settings=$(api SubscriptionService/GetSubscriptionSettings '{}' | jq -c .settings)
+  mutate SubscriptionService/UpdateSubscriptionSettings "$(jq -nc --argjson s "$settings" '{settings: ($s | .linkDeviceLimit = "LINK_DEVICE_LIMIT_ENFORCE" | .deviceIdleAfterDays = 30)}')" >/dev/null \
+    || die "could not switch the device limit to enforce"
+  group=$(make_group e2e-park "[\"$AWG31\"]")
+  new_user grace "$group"
+  uid=$U_ID
+  mutate UserService/UpdateUser "{\"userId\":\"$uid\",\"deviceLimit\":2}" >/dev/null || die "could not set the device limit"
+  add_device "$uid" "$AWG31" parka || die "CreateAwgDevice (first) failed"
+  a=$D_ID
+  add_device "$uid" "$AWG31" parkb || die "CreateAwgDevice (second) failed"
+  b=$D_ID
+  err=$(api DeviceService/CreateAwgDevice "$(jq -nc --arg u "$uid" --arg p "$AWG31" '{userId:$u, profileId:$p, platform:"linux", label:"third"}')" 2>&1) \
+    && die "a third key was issued with a limit of 2: the places are not taken"
+  grep -q device_limit <<<"$err" || die "a third key with a limit of 2: expected device_limit, got: $err"
+  is_parked() { [ "$(panel_sql 'SELECT parked_at <> 0 FROM device WHERE id = ?' "$1")" = 1 ]; }
+  not_parked() { [ "$(panel_sql 'SELECT parked_at FROM device WHERE id = ?' "$1")" = 0 ]; }
+  park_marks() {
+    echo "devices (id parked created seen connected): $(panel_sql 'SELECT id, parked_at, created_at, last_seen_at, last_connected_at FROM device WHERE user_id = ?' "$uid" | tr '\n' ';')"
+    echo "node (stats gap blind): $(panel_sql 'SELECT stats_at, stats_gap_at, stats_blind_at FROM node WHERE id = ?' "$NODE_ID")"
+    echo "inbound (enabled used blind): $(panel_sql 'SELECT i.enabled_at, t.used_at, t.blind_at FROM inbound i LEFT JOIN inbound_traffic t ON t.inbound_id = i.id WHERE i.profile_id = ?' "$AWG31")"
+  }
+
+  # ---- the first key connects once and goes away; the second stays in use
+  start_awg_client pka cli10 "$WORK/dev-parka.conf" 3.1 "$cli10_GW:$AWG31_PORT" || die "the client of the first key did not start"
+  local pa=$LAST_PID
+  wait_for 40 "the first key to work" ping_ok "$cli10_PID" "$GW31" || die "the first key does not handshake"
+  stop_pid "$pa"
+  ta=$(date +%s)
+  start_awg_client pkb cli11 "$WORK/dev-parkb.conf" 3.1 "$cli11_GW:$AWG31_PORT" || die "the client of the second key did not start"
+  local pb=$LAST_PID
+  wait_for 40 "the second key to work" ping_ok "$cli11_PID" "$GW31" || die "the second key does not handshake"
+  : >"$WORK/park-beat.log"
+  # a time is written for every answered ping: the second key's service without a break, to the end of the step
+  spawn nsenter -t "$cli11_PID" -n -- bash -c 'while :; do ping -c1 -W1 "$0" >/dev/null 2>&1 && date +%s; sleep 1; done' "$GW31" >"$WORK/park-beat.log"
+  local beat=$LAST_PID
+  # the second key is as old as the first and was last counted 29 days ago: what keeps it from idling is what the node reports of it
+  now=$(date +%s)
+  panel_sql 'UPDATE device SET created_at = ?, last_seen_at = ?, last_connected_at = ? WHERE id = ?' $((now - 31 * 86400)) $((now - 31 * 86400)) $((now - 29 * 86400)) "$b"
+  b_fresh() { [ "$(panel_sql 'SELECT last_connected_at >= ? FROM device WHERE id = ?' "$now" "$b")" = 1 ]; }
+  wait_for 40 "the traffic of the second key to count as use" b_fresh || die "the panel did not move the last use of a device with traffic: $(park_marks)"
+  # a node counts a peer as connected for 190 s after its handshake (internal/node/awg onlineWindow), and an open connection is a use:
+  # moved back earlier, the marks of the first key would be written again by the next report
+  gap=$((ta + 205 - $(date +%s)))
+  [ "$gap" -le 0 ] || { say "waiting ${gap} s for the node to stop counting the first key as connected"; sleep "$gap"; }
+
+  # ---- the first key goes idle, a third takes its place
+  now=$(date +%s) old=$((now - 31 * 86400))
+  panel_sql 'UPDATE node SET stats_gap_at = 0, stats_blind_at = 0 WHERE id = ?' "$NODE_ID"
+  panel_sql 'UPDATE inbound SET enabled_at = 0 WHERE profile_id = ?' "$AWG31"
+  awg_seen() { [ "$(panel_sql 'SELECT count(*) FROM inbound_traffic t JOIN inbound i ON i.id = t.inbound_id WHERE i.profile_id = ? AND t.used_at >= ?' "$AWG31" "$now")" = 1 ]; }
+  wait_for 40 "traffic on the AmneziaWG inbound" awg_seen || die "no traffic is marked on the inbound: $(park_marks)"
+  panel_sql 'UPDATE inbound_traffic SET blind_at = 0 WHERE inbound_id IN (SELECT id FROM inbound WHERE profile_id = ?)' "$AWG31"
+  panel_sql 'UPDATE device SET created_at = ?, last_seen_at = ?, last_connected_at = ? WHERE id = ?' "$old" "$old" "$old" "$a"
+  user_of "$uid" | jq -e --arg a "$a" --arg b "$b" '([.devices[] | select(.id == $a and .idle == true)] | length) == 1 and ([.devices[] | select(.id == $b and (.idle // false) == false)] | length) == 1' >/dev/null \
+    || die "GetUser: want the first key idle and the second not: $(user_of "$uid" | jq -c '[.devices[] | {id, idle}]')"
+  add_device "$uid" "$AWG31" parkc || die "no third key: the idle device still fills its place"
+  c=$D_ID
+  wait_for 30 "the idle key to be parked" is_parked "$a" || die "every place is taken and the idle key is not parked: $(park_marks)"
+  not_parked "$b" && not_parked "$c" || die "a key in use or a new one was parked: $(park_marks)"
+  # the new key answers: the node has the state that was built with the first one parked
+  start_awg_client pkc cli10 "$WORK/dev-parkc.conf" 3.1 "$cli10_GW:$AWG31_PORT" || die "the client of the third key did not start"
+  local pc=$LAST_PID
+  wait_for 40 "the third key to work" ping_ok "$cli10_PID" "$GW31" || die "the third key does not handshake"
+  stop_pid "$pc"
+  start_awg_client pka2 cli10 "$WORK/dev-parka.conf" 3.1 "$cli10_GW:$AWG31_PORT" || die "the client of the parked key did not start"
+  pa=$LAST_PID
+  local sock=$AWG_SOCK
+  for ((i = 0; i < 10; i++)); do
+    ! ping_ok "$cli10_PID" "$GW31" || die "the parked key still passes traffic"
+    sleep 1
+  done
+  alive "$pa" && [ "$(hs_of "$sock")" = 0 ] || die "the client of the parked key is gone or has a handshake: the node still has the key"
+  is_parked "$a" || die "the parked key was released while every place was taken: $(park_marks)"
+  not_parked "$b" && ping_ok "$cli11_PID" "$GW31" || die "the key in use stopped working when the idle one was parked: $(park_marks)"
+  pass "limit 2: the idle key gave its place to a third, was parked and does not handshake; the key with traffic was not parked and works"
+
+  # ---- a place is free again: the same key, the same file, still running
+  tfree=$(date +%s)
+  api UserService/RevokeDevice "{\"deviceId\":\"$c\"}" >/dev/null || die "RevokeDevice failed"
+  wait_for 30 "the parked key to be released" not_parked "$a" || die "a place is free and the key stays parked: $(park_marks)"
+  wait_for 100 "the released key to work" ping_ok "$cli10_PID" "$GW31" || die "the released key does not work with its old file: $(park_marks)"
+  [ "$(hs_of "$sock")" -ge "$tfree" ] || die "the released key answers without a fresh handshake"
+  gap=$(awk -v end="$(date +%s)" 'NR > 1 && $1 - p > g {g = $1 - p} {p = $1} END {if (NR == 0) g = 999; else if (end - p > g) g = end - p; print g + 0}' "$WORK/park-beat.log")
+  [ "$gap" -le 5 ] || die "the key in use had no answer for ${gap} s while keys were parked and released"
+  not_parked "$b" || die "the key in use is parked: $(park_marks)"
+  pass "a freed place: the parked key works again with the file it had, and the key in use answered all along (longest gap ${gap} s)"
+
+  stop_pid "$beat"
+  stop_pid "$pa"
+  stop_pid "$pb"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$uid\"]}" >/dev/null || die "could not delete grace"
+  api GroupService/DeleteGroup "{\"groupId\":\"$group\"}" >/dev/null || die "could not delete the parking group"
+  mutate SubscriptionService/UpdateSubscriptionSettings "$(jq -nc --argjson s "$settings" \
+    '{settings: ($s | .linkDeviceLimit = (.linkDeviceLimit // "LINK_DEVICE_LIMIT_TRACK") | .deviceIdleAfterDays = (.deviceIdleAfterDays // 30))}')" >/dev/null \
+    || die "could not restore the device limit settings"
+}
+
+# ================================================================ a failed inbound is started again by the agent
+# Three ways an inbound fails: its interface is deleted under it, another process holds its port, the agent dies inside its
+# Apply. The last one needs the build of $FAULT_NODE (step 0): while the file crash-<inbound id> is in the state directory, the
+# process exits with code 3 inside Apply of that inbound. There is no systemd here: the stand starts the agent again.
+# What the node does NOW is read from GetNodeRuntime live_state and from a client's traffic; the panel's Inbound.state follows
+# with the statistics and is only noted.
+revive_live() { api NodeService/GetNodeRuntime "{\"nodeId\":\"$NODE_ID\"}" | jq -r --arg i "$1" '.nodes[0].inbounds[] | select(.inboundId == $i) | .liveState // ""'; }
+revive_live_is() { [ "$(revive_live "$1")" = "$2" ]; }
+revive_row() { api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c --arg i "$1" '.inbounds[] | select(.id == $i) | {state, lastError}'; }
+revive_state_is() { [ "$(revive_row "$1" | jq -r .state)" = "$2" ]; }
+revive_err() { [[ $(revive_row "$1" | jq -r '.lastError // ""') == *"$2"* ]]; } # <inbound id> <text in its last error>
+# node_partly <failed> <text> [inbound id]: the node page and the node list both say "works partly": so many of its servers are down,
+# with this reason. The first statistics after a connection bring it, hence the wait.
+node_partly() {
+  node_partly_now() {
+    api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | tee "$WORK/node.json" | jq -c .node >"$WORK/node-said.json" || return 1
+    api NodeService/ListNodes '{}' | jq -c --arg n "$NODE_ID" '.nodes[] | select(.id == $n)' >>"$WORK/node-said.json" || return 1
+    jq -se --arg f "$1" --arg e "$2" --arg i "${3:-}" 'length == 2 and all(.[]; .status == "NODE_STATUS_ONLINE" and .reason.code == "inbound_failed"
+      and (.reason.params | .failed == $f and (.total | tonumber) > ($f | tonumber) and (.profile // "") != "" and (.error | contains($e)) and ($i == "" or .inbound == $i)))' "$WORK/node-said.json"
+  }
+  wait_for 60 "the node to say that $1 of its servers is down" node_partly_now "$@" || die "the node does not say that $1 of its servers is down ($2): $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
+}
+# node_well: neither the node page nor the node list says that a server of it is down
+node_well() {
+  node_well_now() {
+    { api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c .node && api NodeService/ListNodes '{}' | jq -c --arg n "$NODE_ID" '.nodes[] | select(.id == $n)'; } >"$WORK/node-said.json" || return 1
+    jq -se 'length == 2 and all(.[]; .status == "NODE_STATUS_ONLINE" and .reason.code != "inbound_failed")' "$WORK/node-said.json"
+  }
+  wait_for 60 "the node to be well again" node_well_now || die "every server of the node runs and it still says: $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
+  sleep 15 # the next statistics (every 10 s) say the same
+  node_well_now >/dev/null || die "the node was well for a moment only: $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
+  note "the node after the repair: $(jq -c '{status, reason: .reason.code}' "$WORK/node-said.json" | head -1)"
+}
+revive_start() { start_node; NODE_PID=$LAST_PID; }
+# revive_crashed <seconds>: the agent dies within the time, and by the stand's file (exit 3), not by something of its own
+revive_crashed() {
+  local rc=0
+  wait_for "$1" "the agent to die inside Apply" not_alive "$NODE_PID" || return 1
+  wait "$NODE_PID" || rc=$?
+  [ "$rc" = 3 ] || { say "the agent exited with code $rc, not the 3 of the stand's file"; return 1; }
+}
+
+m3_revive() {
+  step "tunnels.3e a failed inbound is started again by the agent itself: a deleted interface, a port held by another process, crashes inside Apply"
+  local group uid id31 id20 vid saved held el left ifc idx beat t0 gap src port profile inbound holder wgroup wuid gw out c31 c20
+  [ -n "$FAULT_NODE" ] || die "step 0 built no agent with the crash switch"
+  mk_ns cli12 198.18.67
+  mk_ns cli13 198.18.68
+  mk_ns cli14 198.18.69
+  group=$(make_group e2e-revive "[\"$AWG31\",\"$AWG20\"]")
+  new_user rhea "$group"
+  uid=$U_ID
+  add_device "$uid" "$AWG31" rev31 || die "CreateAwgDevice(3.1) failed"
+  add_device "$uid" "$AWG20" rev20 || die "CreateAwgDevice(2.0) failed"
+  start_awg_client rv31 cli12 "$WORK/dev-rev31.conf" 3.1 "$cli12_GW:$AWG31_PORT" || die "the 3.1 client did not start"
+  c31=$LAST_PID
+  start_awg_client rv20 cli13 "$WORK/dev-rev20.conf" 2.0 "$cli13_GW:$AWG20_PORT" || die "the 2.0 client did not start"
+  c20=$LAST_PID
+  revive_both() { ping_ok "$cli12_PID" "$GW31" && ping_ok "$cli13_PID" "$GW20"; }
+  wait_for 40 "both tunnels" revive_both || die "the 3.1 and 2.0 clients do not both reach the node"
+
+  saved=$NODE_BIN
+  NODE_BIN=$FAULT_NODE
+  restart_node
+  wait_for 60 "both tunnels again" revive_both || die "the tunnels did not come back after the agent restarted on the build with the crash switch"
+  id31=$(inbound_of "$AWG31" | jq -r .id) id20=$(inbound_of "$AWG20" | jq -r .id)
+  vid=$(inbound_of "$PLAIN_ID" | jq -r .id) # the victim of the crashes: the plain Hysteria2 inbound, no neighbor of the checks below
+  "$BIN/h3get" "https://127.0.0.1:$HY2_PLAIN/" >/dev/null 2>&1 || die "precondition: the plain Hysteria2 inbound does not answer on UDP $HY2_PLAIN"
+
+  # ---- the first crash. The other checks run inside the 5 minute hold that follows: a restart of the agent would start it anew.
+  stop_pid "$NODE_PID"
+  : >"$NODE_STATE/crash-$vid"
+  revive_start
+  revive_crashed 60 || die "the agent did not go down inside Apply of the inbound with the crash file"
+  jq -e --arg i "$vid" '.inbounds[$i]' "$NODE_STATE/applying-inbounds.json" >/dev/null || die "the agent left no apply mark of the inbound it died in"
+  held=$(date +%s)
+  revive_start
+  wait_for 90 "crash_held at the panel" revive_err "$vid" crash_held: || die "after one crash the inbound is not held: $(revive_row "$vid")"
+  node_partly 1 crash_held: "$vid"
+  wait_for 60 "the neighbors after the crash" revive_both || die "the neighbors of the held inbound do not work"
+  el=$(($(date +%s) - held))
+  alive "$NODE_PID" && [ -z "$(ss -Hlun "sport = :$HY2_PLAIN")" ] || die "the held inbound listens on UDP $HY2_PLAIN, or the agent is gone"
+  pass "one crash inside Apply: after the restart that inbound is held (crash_held, nothing on UDP $HY2_PLAIN) and both AWG neighbors pass traffic again $el s after the start"
+
+  # ---- a) the interface of the 3.1 inbound is deleted under it; the 2.0 neighbor is pinged all the time
+  ifc=mgawg$AWG31_PORT
+  [ "$(inbound_of "$AWG31" | jq -r .port)" = "$AWG31_PORT" ] || die "the 3.1 inbound is not on UDP $AWG31_PORT: its interface would not be $ifc"
+  idx=$(ip -o link show dev "$ifc" | cut -d: -f1)
+  [ -n "$idx" ] || die "no interface $ifc for the 3.1 inbound"
+  : >"$WORK/revive-beat.log"
+  spawn nsenter -t "$cli13_PID" -n -- bash -c 'while :; do ping -c1 -W1 "$0" >/dev/null 2>&1 && date +%s; sleep 1; done' "$GW20" >"$WORK/revive-beat.log"
+  beat=$LAST_PID
+  wait_for 10 "the first answer to the 2.0 client" test -s "$WORK/revive-beat.log" || die "the 2.0 neighbor does not answer"
+  t0=$(date +%s)
+  ip link del "$ifc" || die "could not delete $ifc"
+  revive_link() {
+    local i
+    i=$(ip -o link show dev "$ifc" 2>/dev/null | cut -d: -f1)
+    [ -n "$i" ] && [ "$i" != "$idx" ] && [ -n "$(ss -Hlun "sport = :$AWG31_PORT")" ]
+  }
+  wait_for 90 "a new $ifc (the agent looks every 30 s)" revive_link || die "the deleted $ifc did not come back by itself: live_state $(revive_live "$id31"), $(grep -a "$id31" "$WORK/node.log" | tail -n 4 | cut -c1-240)"
+  el=$(($(date +%s) - t0))
+  wait_for 60 "the 3.1 client to get through again" ping_ok "$cli12_PID" "$GW31" || die "$ifc is back and the 3.1 client does not reach the node"
+  src=$(who_from_retry "$cli12_PID" revive31)
+  [ "$src" = "$DIRECT_SRC" ] || die "3.1 after the revival: the fake internet saw '$src', expected $DIRECT_SRC"
+  wait_for 30 "live_state active" revive_live_is "$id31" active || die "3.1 works and its live_state is '$(revive_live "$id31")'"
+  gap=$(awk -v end="$(date +%s)" 'NR > 1 && $1 - p > g {g = $1 - p} {p = $1} END {if (NR == 0) g = 999; else if (end - p > g) g = end - p; print g + 0}' "$WORK/revive-beat.log")
+  [ "$gap" -le 5 ] || die "the 2.0 neighbor had no answer for ${gap} s while the 3.1 inbound was down"
+  stop_pid "$beat"
+  grep -aq "inbound_revive.*$id31" "$WORK/node.log" || die "the node log does not say that the agent started $id31 again"
+  alive "$NODE_PID" || die "the agent is gone $(($(date +%s) - held)) s into the 5 minute hold"
+  pass "ip link del $ifc: the agent made it again in $el s, the 3.1 client passes traffic (no panel action), the 2.0 neighbor answered all along (longest gap ${gap} s)"
+  note "panel Inbound.state of the revived 3.1 inbound: $(revive_row "$id31")"
+
+  # ---- b) another process holds the port of a plain WireGuard inbound. The key is made while the inbound works (a failed one
+  # takes no new device); the inbound is then switched off, the port taken, and it is switched on.
+  port=$(free_port udp)
+  profile=$(make_profile awg e2e-revive-wg "$(awg_settings "$port" '.version = "wg" | del(.obfuscation)')")
+  inbound=$(api ProfileService/CreateInbound "{\"profileId\":\"$profile\",\"nodeId\":\"$NODE_ID\"}" | jq -r .inbound.id)
+  wait_for 90 "the WireGuard inbound ACTIVE" revive_state_is "$inbound" INBOUND_STATE_ACTIVE || die "the WireGuard inbound did not start: $(revive_row "$inbound")"
+  wgroup=$(make_group e2e-revive-wg "[\"$profile\"]")
+  new_user ramon "$wgroup"
+  wuid=$U_ID
+  add_device "$wuid" "$profile" revwg || die "CreateAwgDevice on the WireGuard profile failed"
+  start_wg_client "$cli14_PID" mg3wg14 "$WORK/dev-revwg.conf" "$cli14_GW:$port" || die "the kernel WireGuard client did not take the .conf"
+  gw=$(gw_of "$profile")
+  wait_for 40 "a ping through the WireGuard tunnel" ping_ok "$cli14_PID" "$gw" || die "the WireGuard client cannot ping $gw"
+  mutate ProfileService/UpdateInbound "{\"inboundId\":\"$inbound\",\"enabled\":false}" >/dev/null || die "could not switch the WireGuard inbound off"
+  revive_free() { [ -z "$(ss -Hlun "sport = :$port")" ]; }
+  wait_for 40 "UDP $port free" revive_free || die "the switched off inbound still holds UDP $port"
+  spawn python3 -c 'import socket, sys, time; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("0.0.0.0", int(sys.argv[1]))); time.sleep(900)' "$port"
+  holder=$LAST_PID
+  revive_held() { ss -Hlun "sport = :$port" | grep -q .; }
+  wait_for 10 "the holder bound UDP $port" revive_held || die "the holder never bound UDP $port"
+  mutate ProfileService/UpdateInbound "{\"inboundId\":\"$inbound\",\"enabled\":true}" >/dev/null || die "could not switch the WireGuard inbound on"
+  wait_for 60 "'address already in use' at the panel" revive_err "$inbound" "address already in use" || die "the inbound on the held port: $(revive_row "$inbound")"
+  wait_for 30 "live_state failed" revive_live_is "$inbound" failed || die "the inbound on the held port has live_state '$(revive_live "$inbound")'"
+  sleep 35 # a try of the agent against the held port
+  revive_live_is "$inbound" failed && alive "$holder" && alive "$NODE_PID" || die "with the port still held: live_state '$(revive_live "$inbound")', holder or agent gone"
+  revive_both || die "a neighbor stopped working while the agent retried the held port"
+  stop_pid "$holder"
+  t0=$(date +%s) # the first tries are 30 s apart for two minutes, then 1, 2, 4 and 5 minutes: this release is inside the first two
+  wait_for 100 "the inbound to start by itself" revive_live_is "$inbound" active || die "the port is free and the inbound did not start by itself: live_state '$(revive_live "$inbound")', $(grep -a "$inbound" "$WORK/node.log" | tail -n 4 | cut -c1-240)"
+  el=$(($(date +%s) - t0))
+  wait_for 60 "the WireGuard client to get through again" ping_ok "$cli14_PID" "$gw" || die "live_state is active and the WireGuard client gets nothing"
+  src=$(who_from_retry "$cli14_PID" revivewg)
+  [ "$src" = "$DIRECT_SRC" ] || die "WireGuard after the revival: the fake internet saw '$src'"
+  alive "$NODE_PID" || die "the agent is gone $(($(date +%s) - held)) s into the 5 minute hold"
+  pass "port held by another process: the inbound failed with 'address already in use', the neighbors worked; $el s after the port was freed it ran again and the client passed traffic, with nothing done on the panel"
+  note "panel Inbound.state of the inbound that started by itself: $(revive_row "$inbound")"
+  cns "$cli14_PID" ip link del mg3wg14 || die "could not remove the WireGuard client"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$wuid\"]}" >/dev/null || die "could not delete ramon"
+  api GroupService/DeleteGroup "{\"groupId\":\"$wgroup\"}" >/dev/null || die "could not delete the WireGuard group of this step"
+  api ProfileService/DeleteInbound "{\"inboundId\":\"$inbound\"}" >/dev/null || die "DeleteInbound of the WireGuard inbound failed"
+  api ProfileService/DeleteProfile "{\"profileId\":\"$profile\"}" >/dev/null || die "DeleteProfile of the WireGuard profile failed"
+  revive_gone() { ! ip link show dev "mgawg$port" >/dev/null 2>&1 && revive_free; }
+  wait_for 40 "the WireGuard inbound gone" revive_gone || die "mgawg$port or UDP $port is left after the inbound was deleted"
+
+  # ---- c) the second half: when the hold ends the agent tries the inbound again, dies again, and then leaves it alone
+  alive "$NODE_PID" || die "the agent is gone $(($(date +%s) - held)) s into the 5 minute hold"
+  left=$((held + 360 - $(date +%s)))
+  [ "$left" -gt 0 ] || left=1
+  say "waiting up to $left s for the 5 minute hold to end and the agent to try again"
+  revive_crashed "$left" || die "the agent did not try the held inbound again after the hold: $(revive_row "$vid")"
+  el=$(($(date +%s) - held))
+  [ "$el" -ge 299 ] || die "the agent tried the inbound again after $el s: the hold is 5 minutes"
+  revive_start
+  wait_for 90 "crash_stopped at the panel" revive_err "$vid" crash_stopped: || die "after two crashes: $(revive_row "$vid")"
+  [ "$(jq -r --arg i "$vid" '[.crashes[$i][]] | max' "$NODE_STATE/inbound-crashes.json")" = 2 ] || die "the count file does not hold two crashes: $(cat "$NODE_STATE/inbound-crashes.json")"
+  node_partly 1 crash_stopped: "$vid"
+  wait_for 60 "the neighbors after the second crash" revive_both || die "the neighbors of the stopped inbound do not work"
+  stop_pid "$NODE_PID" # one more start, the file still there: an Apply of the inbound would take the agent down
+  revive_start
+  wait_for 60 "the neighbors after the third start" revive_both || die "the neighbors do not work after one more restart"
+  sleep 40 # a pass of the agent's own
+  alive "$NODE_PID" && [ -z "$(ss -Hlun "sport = :$HY2_PLAIN")" ] && revive_err "$vid" crash_stopped: \
+    || die "after one more restart the stopped inbound was tried again: $(revive_row "$vid")"
+  pass "a second crash $el s after the first restart: crash_stopped; one more restart and a pass later the agent runs, the neighbors work and nothing listens on UDP $HY2_PLAIN"
+
+  # ---- the restart command starts it again and ends the count
+  rm -f "$NODE_STATE/crash-$vid"
+  mutate_to out NodeService/RestartInbounds "{\"nodeId\":\"$NODE_ID\",\"inboundId\":\"$vid\"}" || die "RestartInbounds failed: $out"
+  jq -e '.restarted == 1' <<<"$out" >/dev/null || die "RestartInbounds restarted: $out"
+  wait_for 30 "the inbound to answer" "$BIN/h3get" "https://127.0.0.1:$HY2_PLAIN/" || die "after the restart command nothing answers on UDP $HY2_PLAIN"
+  wait_for 30 "live_state active" revive_live_is "$vid" active || die "it answers and its live_state is '$(revive_live "$vid")'"
+  ! grep -qF "$vid" "$NODE_STATE/inbound-crashes.json" 2>/dev/null || die "the count of the crashes is still there: $(cat "$NODE_STATE/inbound-crashes.json")"
+  node_well
+  pass "RestartInbounds: the stopped inbound runs and answers on UDP $HY2_PLAIN, its count of crashes is gone, the node says no more that it works partly"
+  note "panel Inbound.state after the restart command: $(revive_row "$vid")"
+
+  # ---- as before: the node on its own build, nothing of this step left
+  stop_pid "$c31"
+  stop_pid "$c20"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$uid\"]}" >/dev/null || die "could not delete rhea"
+  api GroupService/DeleteGroup "{\"groupId\":\"$group\"}" >/dev/null || die "could not delete the group of this step"
+  wait_for 90 "every inbound ACTIVE" inbounds_active_all || die "inbounds after the step: $(revive_row "$vid") $(revive_row "$id31") $(revive_row "$id20")"
+  NODE_BIN=$saved
+  restart_node
+}
+
 # ================================================================ Mihomo
 # mihomo_bin: the Mihomo core, built from the module source (never downloaded) and cached. `go install ...@version` is refused
 # because the go.mod of mihomo has a replace directive, so the module is fetched into the module cache and built from a copy.
@@ -809,7 +1254,8 @@ NFT
   refused() { inbound_of "$1" | jq -e '.state == "INBOUND_STATE_FAILED" and (.lastError | test("warp"))'; }
   wait_for 60 "the hysteria2 egress=warp inbound to fail without an account" refused "$hp" || die "without a WARP account the hy2 inbound is: $(inbound_of "$hp" | jq -c '{state, lastError}')"
   wait_for 60 "the awg egress=warp inbound to fail without an account" refused "$ap" || die "without a WARP account the awg inbound is: $(inbound_of "$ap" | jq -c '{state, lastError}')"
-  pass "egress=warp without an account: both inbounds FAILED ($(inbound_of "$hp" | jq -r .lastError | head -c 60)), nothing falls back to a direct exit"
+  node_partly 2 warp
+  pass "egress=warp without an account: both inbounds FAILED ($(inbound_of "$hp" | jq -r .lastError | head -c 60)), nothing falls back to a direct exit; the node works partly, on its page and in the list"
 
   # the account: an imported wgcf profile pointing at the fake peer
   local conf
@@ -826,6 +1272,8 @@ NFT
   api NodeService/ListNodes '{}' | jq -e --arg n "$NODE_NAME" '.nodes[] | select(.name == $n) | .warp.state == "WARP_STATE_UP"' >/dev/null || die "the node list does not show WARP UP"
   pass "ImportWarp (private key not echoed): WARP UP, probe A warp=on and probe B ok, mgwarp, ip rule and nft table in place, the node list shows it"
   wait_for 90 "the WARP inbounds to start" inbounds_active_all || die "inbounds after the account: $(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c '.inbounds[] | select(.state != "INBOUND_STATE_ACTIVE") | {protocol, state, lastError}')"
+  node_well
+  pass "with the account both refused inbounds run and the node says no more that it works partly"
 
   # users: bob leaves through WARP, dave directly (control), erin through AWG into WARP
   local g

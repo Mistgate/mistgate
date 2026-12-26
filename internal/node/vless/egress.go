@@ -214,7 +214,7 @@ func (cs *credState) addLink(parent context.Context, link *transport.Link, inbou
 		return nil, false
 	}
 	if len(cs.links) == 0 {
-		cs.since = cs.now()
+		cs.since = time.Now()
 	}
 	cs.links[link] = h
 	cs.armExpiryLocked()

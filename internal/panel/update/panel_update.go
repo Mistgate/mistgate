@@ -54,6 +54,9 @@ var (
 // panelWatchInterval is how often an accepted update looks at its helper unit (a test seam).
 var panelWatchInterval = 5 * time.Second
 
+// panelAliveAfter is longer than the helper's own health check: a panel that ran this long would have passed it.
+var panelAliveAfter = time.Minute
+
 var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var unitPattern = regexp.MustCompile(`^[A-Za-z0-9_.@-]+\.service$`)
 
@@ -319,12 +322,33 @@ func (u *GitHubPanelUpdater) keepKnownRelease(errorKey string) bool {
 	u.status.ErrorKey, u.status.CheckedUnix = errorKey, u.now().Unix()
 	return true
 }
+
+// markAlive says in the data that this panel runs, once it has for panelAliveAfter. It looks again every time: a helper that took
+// the mark away and then could not stop this panel has left it in use, and the next boot must not undo it.
+func (u *GitHubPanelUpdater) markAlive(stop <-chan struct{}) {
+	tick := time.NewTicker(panelAliveAfter)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
+		if err := markPanelAlive(u.cfg.DataDir); err != nil {
+			u.log.Warn("panel update: mark the running panel", "code", "panel_update_alive_failed", "err", err)
+		}
+	}
+}
+
 func (u *GitHubPanelUpdater) Run(ctx context.Context) {
 	check := func() { _ = u.Check(ctx) }
 	if !u.supported {
 		// no self-update here, but the node card still shows "What's new" for the bundle
 		check = func() { u.refreshNotes(ctx) }
 	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() { defer close(stopped); u.markAlive(stop) }()
+	defer func() { close(stop); <-stopped }()
 	check()
 	tick := time.NewTicker(panelUpdateInterval)
 	defer tick.Stop()

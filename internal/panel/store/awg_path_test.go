@@ -109,7 +109,7 @@ func TestAWGPathCredentialsDoNotChangeDeviceViews(t *testing.T) {
 			t.Fatal(err)
 		}
 		got.HealthAWG = health.AWGDevices
-		got.DeviceScope, err = s.Access().AWGDeviceScope(ctx, "dev_alice")
+		got.DeviceScope, err = s.Access().AWGDeviceScope(ctx, "dev_alice", time.Unix(1000, 0))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestAWGPathCredentialsDoNotChangeDeviceViews(t *testing.T) {
 	insertAWGPathCred(t, s, "crd_alice_path", "dev_alice", "usr_alice", profileID, "relay:nod_msk1", directIdx+2, linkNow)
 	insertAWGPathCred(t, s, "crd_bob_path", link.Device.ID, "usr_alice", profileID, "relay:nod_msk1", linkIdx+2, linkNow)
 	after := readViews()
-	if scope, err := s.Access().AWGDeviceScope(ctx, "dev_alice"); err != nil || len(scope.PathCreds) != 1 || scope.PathCreds[0].ID != "crd_alice_path" || scope.PathCreds[0].Path != "relay:nod_msk1" {
+	if scope, err := s.Access().AWGDeviceScope(ctx, "dev_alice", time.Unix(1000, 0)); err != nil || len(scope.PathCreds) != 1 || scope.PathCreds[0].ID != "crd_alice_path" || scope.PathCreds[0].Path != "relay:nod_msk1" {
 		t.Fatalf("the device scope must carry the device's own relay key: %+v, %v", scope.PathCreds, err)
 	}
 	if !reflect.DeepEqual(before, after) {

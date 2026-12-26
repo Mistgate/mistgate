@@ -44,6 +44,7 @@ const (
 	fileMeta       = "agent.json"             // panel address, agent SNI, node id
 	fileState      = "state.json"             // last applied desired state
 	fileApplyMark  = "applying-inbounds.json" // inbounds whose apply did not return before the last process exit
+	fileCrashes    = "inbound-crashes.json"   // how often an apply took the process down
 	// fileResolverGiven is there once the node is marked as one whose resolver address a subscription may carry
 	// (NodeSettings.node_resolver_standby). A file of
 	// its own: an older agent drops the field when it rewrites state.json, and leaves this alone.
