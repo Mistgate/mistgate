@@ -1,0 +1,149 @@
+{
+  "node": {
+    "id": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+    "name": "stand",
+    "status": "NODE_STATUS_ONLINE",
+    "reason": {
+      "code": "inbound_failed",
+      "params": {
+        "error": "crash_stopped: the agent crashed twice while applying it; change the profile or restart it",
+        "failed": "1",
+        "inbound": "inb_szd2wqstfxv24knagttgvyvz64",
+        "profile": "e2e-plain",
+        "total": "6"
+      }
+    }
+  },
+  "inbounds": [
+    {
+      "id": "inb_22lrxkeilw677mydnonoi77imq",
+      "profileId": "prf_hcoj5grl7v6knc5zltfsnxakqi",
+      "profileName": "e2e-awg-dns",
+      "protocol": "awg",
+      "nodeId": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+      "nodeName": "stand",
+      "port": 39831,
+      "state": "INBOUND_STATE_ACTIVE",
+      "awg": {
+        "backend": "userspace",
+        "backendVersion": "amneziawg-go v3.1.20261116",
+        "ifaceUp": true,
+        "peers": 2,
+        "peersHandshaken": 1,
+        "peersOnline": 1,
+        "newestHandshakeUnix": "1798300855",
+        "udpRxPackets": "67",
+        "reportedUnix": "1798300863"
+      },
+      "egress": "direct",
+      "enabled": true,
+      "directInSubscriptions": true,
+      "awgVersion": "3.1"
+    },
+    {
+      "id": "inb_3ps3f5kfw5zfsoxheps47ppovy",
+      "profileId": "prf_dvxnvhxbrurit5w3aqglgnu3da",
+      "profileName": "e2e-hy2",
+      "protocol": "hysteria2",
+      "nodeId": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+      "nodeName": "stand",
+      "port": 47221,
+      "tlsServerName": "127.0.0.1",
+      "state": "INBOUND_STATE_ACTIVE",
+      "certNotAfterUnix": "2113660164",
+      "egress": "direct",
+      "enabled": true,
+      "directInSubscriptions": true
+    },
+    {
+      "id": "inb_fyrqteqfqn45lejjzmuu7yttrq",
+      "profileId": "prf_q7vs2ymxuqi7pi5qbao2ogknsu",
+      "profileName": "e2e-awg20",
+      "protocol": "awg",
+      "nodeId": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+      "nodeName": "stand",
+      "port": 57692,
+      "state": "INBOUND_STATE_ACTIVE",
+      "awg": {
+        "backend": "userspace",
+        "backendVersion": "amneziawg-go v3.1.20261116",
+        "ifaceUp": true,
+        "peers": 3,
+        "peersHandshaken": 3,
+        "peersOnline": 3,
+        "newestHandshakeUnix": "1798300833",
+        "udpRxPackets": "180",
+        "reportedUnix": "1798300863"
+      },
+      "egress": "direct",
+      "enabled": true,
+      "directInSubscriptions": true,
+      "awgVersion": "2.0"
+    },
+    {
+      "id": "inb_lmtbzzif6nwxsxicu6iyiecu2m",
+      "profileId": "prf_hbamtwjn2mau4znliamfv4ozy4",
+      "profileName": "e2e-awg31",
+      "protocol": "awg",
+      "nodeId": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+      "nodeName": "stand",
+      "port": 48578,
+      "state": "INBOUND_STATE_ACTIVE",
+      "awg": {
+        "backend": "userspace",
+        "backendVersion": "amneziawg-go v3.1.20261116",
+        "ifaceUp": true,
+        "peers": 2,
+        "peersHandshaken": 2,
+        "peersOnline": 2,
+        "newestHandshakeUnix": "1798300807",
+        "udpRxPackets": "571",
+        "unknownPeerEvents": 1,
+        "reportedUnix": "1798300863"
+      },
+      "egress": "direct",
+      "enabled": true,
+      "directInSubscriptions": true,
+      "awgVersion": "3.1"
+    },
+    {
+      "id": "inb_szd2wqstfxv24knagttgvyvz64",
+      "profileId": "prf_zsx7abb4y3orbfksaylapdwckm",
+      "profileName": "e2e-plain",
+      "protocol": "hysteria2",
+      "nodeId": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+      "nodeName": "stand",
+      "port": 53657,
+      "tlsServerName": "127.0.0.1",
+      "state": "INBOUND_STATE_FAILED",
+      "lastError": "crash_stopped: the agent crashed twice while applying it; change the profile or restart it",
+      "egress": "direct",
+      "enabled": true,
+      "directInSubscriptions": true
+    },
+    {
+      "id": "inb_xs53pmqxm24ygkadnwn7xhcad4",
+      "profileId": "prf_fi2idgadkh7q4e64p4u2p2woma",
+      "profileName": "e2e-awg-quic",
+      "protocol": "awg",
+      "nodeId": "nod_xtbq6rguumgckyzxqpiboaqcmi",
+      "nodeName": "stand",
+      "port": 57829,
+      "state": "INBOUND_STATE_ACTIVE",
+      "awg": {
+        "backend": "userspace",
+        "backendVersion": "amneziawg-go v3.1.20261116",
+        "ifaceUp": true,
+        "peers": 3,
+        "peersHandshaken": 1,
+        "newestHandshakeUnix": "1798300637",
+        "udpRxPackets": "66",
+        "reportedUnix": "1798300833"
+      },
+      "egress": "direct",
+      "enabled": true,
+      "directInSubscriptions": true,
+      "awgVersion": "3.1"
+    }
+  ]
+}
