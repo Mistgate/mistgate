@@ -367,9 +367,10 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 	byNode := map[string][]probed{}
 	var connected []store.NodeRow
 	var downs []cond
-	quiet := map[string]bool{}   // inbounds whose own alert the statistics decide: the checks count for the node's NO_TRAFFIC alone
-	down := map[string]bool{}    // of these, the ones that have been down for the minute
-	staleOn := map[string]bool{} // nodes with an inbound whose last result is older than the probe cadence allows
+	quiet := map[string]bool{}        // inbounds whose own alert the statistics decide: the checks count for the node's NO_TRAFFIC alone
+	down := map[string]bool{}         // of these, the ones that have been down for the minute
+	startedSince := map[string]bool{} // inbounds that started again after their last check
+	staleOn := map[string]bool{}      // nodes with an inbound whose last result is older than the probe cadence allows
 	downProviders := map[string]bool{}
 	activeNodes := 0
 
@@ -434,12 +435,13 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 			c := s.cellOf(ctx, t.in.ID)
 			switch {
 			case c.last == nil: // never probed: nothing to judge
-			case now.Sub(c.last.At) > staleAfter, c.streak >= failStreakMin && f.Up > c.last.At.Unix():
-				// an old result, or a failure from before the server started again, is not the answer of now: it holds its own alert, and the node's NO_TRAFFIC cannot be decided
+			case now.Sub(c.last.At) > staleAfter:
+				// an old result is not the answer of now: it holds its own alert, and the node's NO_TRAFFIC cannot be decided
 				d.holdKeys[key{kCheckFailed, n.ID, t.in.ID}] = true
 				d.holdKeys[key{kNoTraffic, n.ID, ""}] = true
 				staleOn[n.ID] = true
 			default:
+				startedSince[t.in.ID] = f.Up > c.last.At.Unix()
 				byNode[n.ID] = append(byNode[n.ID], probed{t, c})
 			}
 		}
@@ -548,7 +550,10 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 			// every profile timing out while other nodes reach its UDP port is the panel's path, not a node without traffic. The
 			// node counts the packets of that check before any program reads them, so it does not speak for servers that are down.
 			noTraffic := len(nodeProbed) > 0 && len(nodeJudgedFailing) == len(nodeProbed) && !staleOn[n.ID]
-			if noTraffic && !slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return !panelPath(p) }) {
+			if noTraffic && slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return startedSince[p.t.in.ID] }) {
+				noTraffic = false // a failure from before the server started again says nothing: its next check decides
+				d.holdKeys[key{kNoTraffic, n.ID, ""}] = true
+			} else if noTraffic && !slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return !panelPath(p) }) {
 				noTraffic = !slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return !down[p.t.in.ID] })
 				if !noTraffic && !slices.ContainsFunc(nodeJudgedFailing, func(p probed) bool { return !quiet[p.t.in.ID] }) {
 					// no server is known to run, nor all of them to be down: it neither opens nor ends
