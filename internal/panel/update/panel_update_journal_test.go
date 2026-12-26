@@ -346,7 +346,7 @@ func TestRecoveryWithoutABinaryKeepsTheData(t *testing.T) {
 	if err := os.Remove(h.target); err != nil {
 		t.Fatal(err)
 	}
-	panelUpdateStep = func(string) {} // the host's own step expects a binary at all times
+	panelUpdateStep = func(string) {}                 // the host's own step expects a binary at all times
 	if err := markPanelAlive(h.dataDir); err != nil { // of the panel before the update
 		t.Fatal(err)
 	}

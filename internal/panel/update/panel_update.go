@@ -346,9 +346,9 @@ func (u *GitHubPanelUpdater) Run(ctx context.Context) {
 		// no self-update here, but the node card still shows "What's new" for the bundle
 		check = func() { u.refreshNotes(ctx) }
 	}
-	stop := make(chan struct{})
-	defer close(stop)
-	go u.markAlive(stop)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() { defer close(stopped); u.markAlive(stop) }()
+	defer func() { close(stop); <-stopped }()
 	check()
 	tick := time.NewTicker(panelUpdateInterval)
 	defer tick.Stop()
