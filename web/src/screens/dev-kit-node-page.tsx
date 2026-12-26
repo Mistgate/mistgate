@@ -1,5 +1,9 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { fromJson } from "@bufbuild/protobuf";
+import { GetNodeResponseSchema } from "@/gen/mistgate/admin/v1/node_pb";
+import realHeld from "./real-held.json";
+import realStopped from "./real-stopped.json";
 import { AddNodeProvider } from "@/components/add-node";
 import { ChatButton } from "@/components/assistant/chat";
 import { LangToggle, ThemeToggle } from "@/components/prefs";
@@ -381,6 +385,11 @@ export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | 
     tcpChecks: [],
   };
 
+  if (extra.crash) {
+    const real = fromJson(GetNodeResponseSchema, (location.search.includes("real=held") ? realHeld : realStopped) as never, { ignoreUnknownFields: true });
+    Object.assign(data, { inbounds: real.inbounds });
+    Object.assign(node, { name: "stand", status: real.node!.status, reason: real.node!.reason, protocols: ["hysteria2", "awg"] });
+  }
   const qc = seeded("calm");
   const hostHours = (n: number) =>
     Array.from({ length: n }, (_, i) => {
