@@ -165,10 +165,10 @@ func TestInboundThatStoppedWhileItRanShowsOnTheNode(t *testing.T) {
 	state = stepHello(t, core, ctx, state, now, hello("instance-failing", 0, "").GetHello()).State
 
 	const why, h3 = "bind: address already in use", "listen udp :443: bind: address already in use"
-	send := func(seq uint64) (failedRow, h3Row *adminv1.Inbound) {
+	send := func(seq uint64, i1 agentv1.InboundRunState) (failedRow, h3Row *adminv1.Inbound) {
 		t.Helper()
 		tr, err := coreStep(ctx, core, state, SessionEvent{Kind: EventAgentFrame, At: at, Frame: statsHealthFrame(seq, at,
-			inboundHealth(ids.i1, runRunning, "http/3: "+h3), inboundHealth(ids.i2, runFailed, why))})
+			inboundHealth(ids.i1, i1, "http/3: "+h3), inboundHealth(ids.i2, runFailed, why))})
 		if err != nil || tr.Close != nil {
 			t.Fatalf("stats = %+v, %v", tr, err)
 		}
@@ -191,7 +191,7 @@ func TestInboundThatStoppedWhileItRanShowsOnTheNode(t *testing.T) {
 		return failedRow, h3Row
 	}
 
-	failedRow, h3Row := send(1)
+	failedRow, h3Row := send(1, runRunning)
 	if failedRow.State == adminv1.InboundState_INBOUND_STATE_FAILED || failedRow.LastError != "" {
 		t.Errorf("failed just now: %v %q", failedRow.State, failedRow.LastError)
 	}
@@ -210,7 +210,10 @@ func TestInboundThatStoppedWhileItRanShowsOnTheNode(t *testing.T) {
 	}
 
 	at = now.Add(store.InboundFailingAfter)
-	failedRow, _ = send(2)
+	failedRow, h3Row = send(2, runFailed)
+	if h3Row.Http3Error != "" {
+		t.Errorf("a server that does not run says HTTP/3 alone is down: %q", h3Row.Http3Error)
+	}
 	if failedRow.State != adminv1.InboundState_INBOUND_STATE_FAILED || failedRow.LastError != why {
 		t.Errorf("failed for a minute: %v %q", failedRow.State, failedRow.LastError)
 	}
