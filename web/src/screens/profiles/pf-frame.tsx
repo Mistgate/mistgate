@@ -39,7 +39,7 @@ export function DlgFrame({
     <Dialog.Root open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <Dialog.Portal>
         <div className={cx("pf pf-dr", fx && "pf-fx")}>
-          <Dialog.Viewport className="an-scrim us-scrim">
+          <Dialog.Viewport data-window className="an-scrim us-scrim">
             <div className="an-pos us-pos">
               <Dialog.Popup className={cx("us-dlg ug-dlg pp-dlg", className)} data-shot={shot}>
                 <header>

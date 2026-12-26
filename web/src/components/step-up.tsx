@@ -190,7 +190,7 @@ export function ConfirmWindow({
     <Dialog.Root open onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[55] animate-[wn-fade_0.25s_var(--e)_backwards] bg-(--scrim) transition-opacity duration-200 data-ending-style:opacity-0" />
-        <Dialog.Viewport className="fixed inset-0 z-[55] flex justify-center overflow-y-auto px-6 pt-[120px] pb-6 max-[760px]:px-3 max-[760px]:pb-3 max-[720px]:pt-12">
+        <Dialog.Viewport data-window className="fixed inset-0 z-[55] flex justify-center overflow-y-auto px-6 pt-[120px] pb-6 max-[760px]:px-3 max-[760px]:pb-3 max-[720px]:pt-12">
           <Dialog.Popup
             initialFocus={asCode ? undefined : main}
             className={cx(
