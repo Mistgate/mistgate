@@ -1,0 +1,21 @@
+name: tmp-wasm
+on:
+  push:
+    branches: [tmp/small-check]
+permissions:
+  contents: read
+jobs:
+  w:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - run: |
+          export GOOS=js GOARCH=wasm
+          cp .wasm.py /tmp/w.py
+          for r in 94dc15cb4 e712d89f6; do git worktree add -q /tmp/$r $r; for n in link admin; do (cd /tmp/$r && go build -tags nethttpomithttp2 -trimpath -o /tmp/$n-$r.wasm ./cmd/mistgate-edge-$n); (cd /tmp/$r && go build -tags nethttpomithttp2 -ldflags="-s -w" -trimpath -o /tmp/s-$n-$r.wasm ./cmd/mistgate-edge-$n); done; done
+          ls -l /tmp/*.wasm
+          for n in link admin; do echo "== $n"; python3 /tmp/w.py /tmp/$n-94dc15cb4.wasm /tmp/$n-e712d89f6.wasm; done

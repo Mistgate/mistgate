@@ -1,0 +1,26 @@
+name: tmp-breaks
+on:
+  push:
+    branches: [tmp/small-check]
+permissions:
+  contents: read
+jobs:
+  b:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        a: ["fleet 0/3", "fleet 1/3", "fleet 2/3", "web 0/1"]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { package_json_file: web/package.json }
+      - run: cd web && pnpm install --frozen-lockfile
+        if: startsWith(matrix.a, 'web')
+      - run: cd web && pnpm typecheck && pnpm lint
+        if: startsWith(matrix.a, 'web')
+      - run: python3 .breaks.py ${{ matrix.a }}
