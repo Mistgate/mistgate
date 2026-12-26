@@ -126,12 +126,12 @@ func TestProvisionedNodeIsHandedOut(t *testing.T) {
 func TestIdleNodeLabel(t *testing.T) {
 	now := time.Unix(10_000_000, 0)
 	active := store.NodeRow{State: "active"}
-	running := map[string]string{"inb_1": "active"}
+	running := map[string]store.EnabledInbound{"inb_1": {Profile: "p1"}}
 	held := store.NodeShare{Hold: true, Groups: 2, ChangedAt: now.Add(-25 * time.Hour)}
 	for _, c := range []struct {
 		name    string
 		n       store.NodeRow
-		enabled map[string]string
+		enabled map[string]store.EnabledInbound
 		share   store.NodeShare
 		want    bool
 	}{
