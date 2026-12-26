@@ -26,7 +26,8 @@
 #              Then everything the old panel shows is captured (admin API, subscription links in every format, the tables of the
 #              database) and the data directory is kept as data-old/.
 #   upgrade    A: the new panel on the old data directory: migrations, start, the same captures, the difference; the rows of
-#              people, devices, nodes and traffic are still there, and release 187 (device parking) parks nothing.
+#              people, devices, nodes and traffic are still there, release 187 (device parking) parks nothing,
+#              release 188 keeps the subscription format of a device once its app comes.
 #   oldnode    D: the old agent against the new panel: session, state, what the panel says about it.
 #   parking    A: the old agent reports to the new panel, a day is simulated: the silent device is still not parked (about 3 min).
 #   resolver   D: the node resolver on a node with the old agent: in Russia it cannot be switched on, what was on stays.
@@ -686,6 +687,15 @@ PY
   if [ "$parked" = 0 ]; then ok "A: no device was parked by the start of the new panel${PARK_DEV:+ (frank has one silent for 40 days and no free place)}"; else finding "A: $parked device(s) parked right after the upgrade"; fi
 }
 
+# formats: how many devices the panel knows the subscription format of (migration 00188)
+formats() { db "select count(*) from device where sub_format <> ''"; }
+# formats_kept: the devices of the old release have no format until their app comes again, and the captures were such a visit
+formats_kept() {
+  if ! has_column device sub_format; then note "A: formats: skipped, this new release does not keep the format of a device"; return 0; fi
+  some() { [ "$(formats)" -gt 0 ]; }
+  if wait_for 20 "the format of a device" some; then ok "A: the new panel wrote the subscription format of $(formats) devices of the old release"; else finding "A: no device got its subscription format after the apps came to the new panel"; fi
+}
+
 stage_upgrade() {
   step "A. the new panel ($("$BIN/new/mistgate" version | head -1)) on the data directory of the old one"
   rm -rf "$DATA"
@@ -714,6 +724,7 @@ PY
   echo "--- differences between what the old panel showed and what the new one shows"
   compare_caps old post | tee "$WORK/report-A.txt"
   parked_nothing "${t0%.*}"
+  formats_kept
   # the scheduled task of the old panel runs on the new one
   local tid out
   tid=$(api TasksService/ListTasks '{}' | jq -r '.tasks[0].id // empty')
@@ -913,8 +924,9 @@ rollback_try() {
   local label=$1 src=$2 d=$WORK/data-$1 t0 t1 v
   rm -rf "$d"
   cp -a "$src" "$d"
-  local saved=$DATA
+  local saved=$DATA had=""
   DATA=$d
+  ! has_column device sub_format || had=$(formats)
   : >"$WORK/panel-old-$label.log"
   t0=$(date +%s.%N)
   spawn env MISTGATE_HEALTH_BLIP_WINDOW=3s "$BIN/old/mistgate" serve --data-dir "$DATA" --listen "127.0.0.1:$PUB" \
@@ -972,6 +984,7 @@ PY
   PANEL_PID=$LAST_PID
   if wait_for 60 "the new panel again" panel_up && login && api UserService/ListUsers '{}' | jq -e '[.users[].name] | index("zed") != null' >/dev/null; then
     ok "$label: the new panel starts again on the database the old binary wrote to, and shows what the old binary added"
+    [ -z "$had" ] || { [ "$had" -gt 0 ] && [ "$(formats)" -ge "$had" ] && ok "$label: the formats of $had devices are still there"; } || finding "$label: the formats of the devices: $had before the old binary, $(formats) after"
   else
     finding "$label: the new panel does not come back on the database the old binary wrote to"
   fi
