@@ -293,6 +293,10 @@ type Agent struct {
 	applyMarkersLoaded bool
 	crashes            map[string]map[string]int // inbound, spec hash: crashes inside Apply of that spec, until one succeeds
 	crashHeldTill      time.Time                 // the inbounds in crashes are not applied before this
+	crashesUnsaved     bool                      // the last write of crashes failed
+	uncounted          map[string]string         // the mark the last process left, while its crash is not on disk in crashes
+	crashesGone        []string                  // inbounds with crashes that the panel took away, until that is on disk
+	markTry, crashTry  uint64                    // applyMarks.Try on disk: of the mark, and in the file of crashes
 	revivals           map[string]*revival       // inbounds that failed not long ago (revive.go)
 	clock              func() time.Time          // time.Now; the pauses must not follow the panel's time as now() does
 	// exitProbe reads how the previous run ended from systemd and the journals (nil = the real host; tests replace it).
@@ -881,6 +885,10 @@ func (a *Agent) persistModel(m *model, retryOnly bool) {
 	}
 	if wasUnsaved {
 		a.log.Info("applied state persisted", "revision", m.revision)
+	}
+	if len(a.crashesGone) != 0 {
+		a.forgetCrash(a.crashesGone...)
+		a.crashesGone = nil
 	}
 }
 
@@ -2267,6 +2275,9 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.syncOwnedIPv6(ctx)
 		a.saveResolverSwitch()
 		a.persistModel(nil, true)
+		if a.crashesUnsaved {
+			a.saveApplyMarkers("")
+		}
 		if j.restartResolver { // here, so that the tunnels are without sockets only for as long as the reconcile takes
 			if r, ok := a.host.(hostctl.Retrier); ok {
 				r.RetryNow()

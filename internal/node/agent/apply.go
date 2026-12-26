@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
+	mrand "math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -101,8 +101,8 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	}
 	results := a.reconcile(ctx, next, nil)
 	a.setModel(next)
+	a.noteRemoved(ds, next)
 	a.persistModel(next, false)
-	a.trimCrashes(ds, next)
 	res.Status = applyStatus(results)
 	if partial != nil || next.partial {
 		res.Status = pb.ApplyStatus_APPLY_STATUS_PARTIAL
@@ -521,21 +521,27 @@ func (a *Agent) loadApplyMarkers() {
 	if a.applyMarkersLoaded {
 		return
 	}
-	a.applyMarkers, a.crashes, a.applyMarkersLoaded = map[string]string{}, a.readApplyMarks(fileCrashes).Crashes, true
+	left, counts := a.readApplyMarks(fileApplyMark), a.readApplyMarks(fileCrashes)
+	a.applyMarkers, a.crashes, a.applyMarkersLoaded = map[string]string{}, counts.Crashes, true
+	a.markTry, a.crashTry = left.Try, counts.Try
 	if a.crashes == nil {
 		a.crashes = map[string]map[string]int{}
 	}
-	left := a.readApplyMarks(fileApplyMark).Inbounds
-	for id, hash := range left {
-		if a.crashes[id] == nil {
-			a.crashes[id] = map[string]int{}
+	if len(left.Inbounds) != 0 && (left.Try == 0 || left.Try != counts.Try) {
+		for id, hash := range left.Inbounds {
+			specs := a.crashes[id]
+			n := specs[hash] + 1
+			if specs == nil || specs[hash] == 0 && len(specs) >= crashSpecs { // the file does not grow with every spec that is tried
+				specs = map[string]int{}
+				a.crashes[id] = specs
+			}
+			specs[hash] = n
+			a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", n)
 		}
-		a.crashes[id][hash]++
-		a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", a.crashes[id][hash])
+		a.uncounted = left.Inbounds
+		a.saveCrashes()
 	}
-	if len(left) != 0 && a.saveCrashes() {
-		a.saveApplyMarkers("")
-	}
+	a.saveApplyMarkers("")
 	// From every start of the process: a restart does not cut the wait short. A new build has no wait until its update is
 	// confirmed: held, the inbound would count as failed until the window closes, and one power cut would roll a good build
 	// back. If the build itself crashes there, the second time stops the inbound and rolls it back.
@@ -562,18 +568,40 @@ func (a *Agent) readApplyMarks(name string) applyMarks {
 	return applyMarks{}
 }
 
+// saveApplyMarkers writes the mark of the running Apply, or removes it. A mark whose crash is not in fileCrashes yet stays: it is
+// all that is known of that crash.
 func (a *Agent) saveApplyMarkers(id string) {
-	if err := saveApplyMarks(a.cfg.StateDir, fileApplyMark, applyMarks{Version: a.cfg.Version, Inbounds: a.applyMarkers}); err != nil {
+	if a.crashesUnsaved {
+		a.saveCrashes()
+	}
+	if len(a.uncounted) != 0 {
+		return
+	}
+	m := applyMarks{}
+	if len(a.applyMarkers) != 0 {
+		m = applyMarks{Version: a.cfg.Version, Try: mrand.Uint64() | 1, Inbounds: a.applyMarkers}
+	}
+	if err := saveApplyMarks(a.cfg.StateDir, fileApplyMark, m); err != nil {
 		a.log.Error("write apply crash marker", "code", "apply_crash_marker_write_failed", "inbound", id, "err", err)
+		return
+	}
+	a.markTry = m.Try
+	if m.Try == 0 && (a.crashTry != 0 || a.crashesUnsaved) && len(a.crashes) == 0 {
+		a.saveCrashes() // the mark is gone, so nothing needs its Try: the file goes too
 	}
 }
 
-func (a *Agent) saveCrashes() bool {
-	err := saveApplyMarks(a.cfg.StateDir, fileCrashes, applyMarks{Version: a.cfg.Version, Crashes: a.crashes})
-	if err != nil {
-		a.log.Error("write apply crash count", "code", "apply_crash_marker_write_failed", "err", err)
+// saveCrashes writes the counts and the mark they include. What could not be written is tried again with every mark and pass.
+func (a *Agent) saveCrashes() {
+	m := applyMarks{Version: a.cfg.Version, Try: a.markTry, Crashes: a.crashes}
+	if err := saveApplyMarks(a.cfg.StateDir, fileCrashes, m); err != nil {
+		if !a.crashesUnsaved {
+			a.log.Error("write apply crash count", "code", "apply_crash_marker_write_failed", "err", err)
+		}
+		a.crashesUnsaved = true
+		return
 	}
-	return err == nil
+	a.crashTry, a.crashesUnsaved, a.uncounted = a.markTry, false, nil
 }
 
 func (a *Agent) beginApplyMarker(id, specHash string) {
@@ -588,49 +616,42 @@ func (a *Agent) beginApplyMarker(id, specHash string) {
 func (a *Agent) finishApplyMarker(id string, applied bool) {
 	hash := a.applyMarkers[id]
 	delete(a.applyMarkers, id)
-	a.saveApplyMarkers(id)
 	if applied && a.crashes[id][hash] != 0 {
 		delete(a.crashes[id], hash)
 		if len(a.crashes[id]) == 0 {
 			delete(a.crashes, id)
 		}
-		a.saveCrashes()
-	}
-}
-
-// forgetCrash: an admin asked for a restart.
-func (a *Agent) forgetCrash(id string) {
-	a.loadApplyMarkers()
-	if _, ok := a.crashes[id]; ok {
-		delete(a.crashes, id)
-		a.saveCrashes()
-	}
-}
-
-// trimCrashes forgets the inbounds ds takes away, and of one with too many specs all but the spec it has now. That an inbound is
-// not in the state says nothing by itself: one whose first Apply crashed was never saved.
-func (a *Agent) trimCrashes(ds *pb.DesiredState, next *model) {
-	a.loadApplyMarkers()
-	trimmed := false
-	for id, specs := range a.crashes {
-		if in := next.inbounds[id]; in == nil {
-			if ds.BaseRevision != 0 && !slices.Contains(ds.RemovedInboundIds, id) {
-				continue
-			}
-			delete(a.crashes, id)
-		} else if len(specs) > crashSpecs {
-			now := statehash.Spec(in.spec)
-			maps.DeleteFunc(specs, func(hash string, _ int) bool { return hash != now })
-			if len(specs) == 0 {
-				delete(a.crashes, id)
-			}
-		} else {
-			continue
+		if a.uncounted[id] == hash {
+			delete(a.uncounted, id)
 		}
-		trimmed = true
+		a.saveCrashes() // before the mark goes
 	}
-	if trimmed {
+	a.saveApplyMarkers(id)
+}
+
+// forgetCrash: an admin asked for a restart, or the inbound is gone.
+func (a *Agent) forgetCrash(ids ...string) {
+	a.loadApplyMarkers()
+	known := false
+	for _, id := range ids {
+		known = known || a.crashes[id] != nil
+		delete(a.crashes, id)
+		delete(a.uncounted, id)
+	}
+	if known {
 		a.saveCrashes()
+		a.saveApplyMarkers("")
+	}
+}
+
+// noteRemoved remembers the inbounds ds takes away; persistModel ends their counts once that is on disk, as a restart before that
+// brings them back. That an inbound is not in the state says nothing by itself: one whose first Apply crashed was never saved.
+func (a *Agent) noteRemoved(ds *pb.DesiredState, next *model) {
+	a.loadApplyMarkers()
+	for id := range a.crashes {
+		if next.inbounds[id] == nil && (ds.BaseRevision == 0 || slices.Contains(ds.RemovedInboundIds, id)) {
+			a.crashesGone = append(a.crashesGone, id)
+		}
 	}
 }
 

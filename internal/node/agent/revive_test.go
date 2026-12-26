@@ -569,8 +569,8 @@ func TestAnotherAgentVersionForgetsTheCrashes(t *testing.T) {
 	s.noMarkFile()
 }
 
-// The state cannot be written (a full disk): a removal clears the count all the same.
-func TestRemovalThatIsNotSavedClearsTheCrashes(t *testing.T) {
+// The state cannot be written (a full disk): a restart would bring the removed inbound back, so its count goes with the late save.
+func TestRemovalWrittenLaterClearsTheCrashes(t *testing.T) {
 	s := newReviveStand(t)
 	b := inb("inb_b", 0, 0)
 	s.apply(fullState(1, inb("inb_a", 0, 0), b))
@@ -582,9 +582,13 @@ func TestRemovalThatIsNotSavedClearsTheCrashes(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.apply(fullState(2, b))
-	if !s.a.stateNeedsPersist() {
-		t.Fatal("the state was saved")
+	if file, err := loadApplyMarks(s.dir, fileCrashes); !s.a.stateNeedsPersist() || len(file.Crashes) != 1 {
+		t.Fatalf("unsaved %v, counts %+v, %v", s.a.stateNeedsPersist(), file, err)
 	}
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	s.a.persistModel(nil, true) // the next pass
 	s.noMarkFile()
 	s.want(s.apply(fullState(3, inb("inb_a", 0, 0), b))["inb_a"], stRunning, "")
 }
@@ -608,6 +612,20 @@ func TestCrashOfAnInboundThatWasNeverSaved(t *testing.T) {
 	s.want(push(2, a)["inb_a"], stFailed, crashStoppedText)
 }
 
+// fullDisk: nothing can be written, a file can still be removed.
+func (s *reviveStand) fullDisk(full bool) {
+	for _, name := range []string{fileApplyMark, fileCrashes} {
+		path := filepath.Join(s.dir, name+".tmp")
+		err := os.RemoveAll(path)
+		if full {
+			err = os.MkdirAll(path, 0o700)
+		}
+		if err != nil {
+			s.t.Error(err)
+		}
+	}
+}
+
 // On a full disk nothing is written, but a mark still goes: no crash is made up, and no count is lost.
 func TestFullDiskMakesUpNoCrashAndLosesNoCount(t *testing.T) {
 	for _, from := range []string{"before Apply", "inside Apply"} {
@@ -618,28 +636,115 @@ func TestFullDiskMakesUpNoCrashAndLosesNoCount(t *testing.T) {
 			s.crash()
 			s.now = s.now.Add(crashHold)
 			s.crash()
-			full := func(plugin.InboundSpec) {
-				for _, name := range []string{fileApplyMark, fileCrashes} {
-					if err := os.MkdirAll(filepath.Join(s.dir, name+".tmp"), 0o700); err != nil {
-						t.Error(err)
-					}
-				}
-			}
-			if s.e.inside = full; from == "before Apply" {
-				full(plugin.InboundSpec{})
+			if s.e.inside = func(plugin.InboundSpec) { s.fullDisk(true) }; from == "before Apply" {
+				s.fullDisk(true)
 			}
 			delete(s.a.held, "inb_b")
 			s.want(s.sweep()["inb_b"], stRunning, "")
-			for _, name := range []string{fileApplyMark, fileCrashes} {
-				if err := os.RemoveAll(filepath.Join(s.dir, name+".tmp")); err != nil {
-					t.Fatal(err)
-				}
-			}
+			s.fullDisk(false)
 			s.process()
 			s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
 			s.want(s.a.held["inb_b"].res, stRunning, "")
 		})
 	}
+}
+
+// The disk is full when the agent starts after a crash: the mark is all that is known of it, and the Apply of a neighbour must
+// leave it there until it is counted, once.
+func TestCrashThatCannotBeCountedYetIsNotLost(t *testing.T) {
+	for _, then := range []string{"restart", "pass", "success"} {
+		t.Run(then, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+			s.a.beginApplyMarker("inb_a", statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec))
+			s.fullDisk(true)
+			s.process()
+			s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+			s.want(s.a.held["inb_b"].res, stRunning, "")
+			switch then {
+			case "pass":
+				s.fullDisk(false)
+				s.a.saveApplyMarkers("")
+				if file, err := loadApplyMarks(s.dir, fileCrashes); err != nil || len(file.Crashes["inb_a"]) != 1 {
+					t.Fatalf("the pass did not write the count: %+v, %v", file, err)
+				}
+			case "success":
+				s.now = s.now.Add(crashHold)
+				s.want(s.sweep()["inb_a"], stRunning, "")
+			}
+			s.fullDisk(false)
+			s.process()
+			if then == "success" {
+				s.want(s.a.held["inb_a"].res, stRunning, "")
+				s.noMarkFile()
+				return
+			}
+			s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+			s.process()
+			s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+		})
+	}
+}
+
+// The process stops after the counts were written and before the mark was removed: the mark is in the counts already.
+func TestStopBetweenTheTwoWritesCountsNothingTwice(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+	path, mark := filepath.Join(s.dir, fileApplyMark), []byte(nil)
+	read := func() {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Error(err)
+		}
+		mark = b
+	}
+	again := func() { // the last mark is still there
+		if err := os.WriteFile(path, mark, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.process()
+	}
+	for _, id := range []string{"inb_b", "inb_a"} {
+		s.a.beginApplyMarker(id, statehash.Spec(s.a.snapshotModel().inbounds[id].spec))
+		read()
+		s.process()
+		again()
+		s.want(s.a.held[id].res, stFailed, crashHeldText)
+	}
+	s.now = s.now.Add(crashHold)
+	s.e.applyErr["inb_b"] = errors.New("port is busy") // its count keeps the file
+	s.e.inside = func(spec plugin.InboundSpec) {
+		if spec.ID == "inb_a" {
+			read()
+		}
+	}
+	s.want(s.sweep()["inb_a"], stRunning, "")
+	again()
+	s.want(s.a.held["inb_a"].res, stRunning, "")
+	s.want(s.a.held["inb_b"].res, stFailed, crashHeldText)
+}
+
+// An agent from before the counts leaves their file alone, so a rollback to it and the same build again would bring them back.
+func TestAgentThatDoesNotKnowTheCountsEndsThem(t *testing.T) {
+	s := newReviveStand(t)
+	s.cfgMut = func(c *Config) { c.Version = "1.0.1" }
+	s.process()
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.crash()
+	s.now = s.now.Add(crashHold)
+	s.crash()
+	for _, last := range []string{"1.0.1", "1.0.0"} {
+		if err := os.WriteFile(filepath.Join(s.dir, fileLastVersion), []byte(last+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.a.exitProbe = func(context.Context) exitFacts { return exitFacts{Restarts: -1} }
+		s.a.announceStart(context.Background())
+		s.process()
+		if last == "1.0.1" {
+			s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
+		}
+	}
+	s.want(s.a.held["inb_a"].res, stRunning, "")
 }
 
 // A new build waits for nothing until its update is confirmed: held, the inbound would roll the build back.
@@ -650,9 +755,9 @@ func TestCrashInAnUnconfirmedUpdateDoesNotHold(t *testing.T) {
 	s.crash()
 	s.want(s.a.held["inb_a"].res, stRunning, "")
 	hash := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec)
-	s.a.beginApplyMarker("inb_a", hash) // the second crash in a row: the start after the first one died too
 	s.a.crashes["inb_a"] = map[string]int{hash: 1}
 	s.a.saveCrashes()
+	s.a.beginApplyMarker("inb_a", hash) // the second crash in a row: the start after the first one died too
 	s.process()
 	s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
 }
@@ -668,7 +773,8 @@ func TestRestartOfABlockedInboundEndsTheCount(t *testing.T) {
 	s.noMarkFile()
 }
 
-// An admin who tries one crashing spec after another does not make the file grow, and the spec in force keeps its count.
+// An admin who tries one crashing spec after another does not make the file grow, and the last one keeps its count. None of these
+// pushes gets past its Apply.
 func TestCrashFileDoesNotGrow(t *testing.T) {
 	s := newReviveStand(t)
 	s.apply(fullState(1, inb("inb_a", 0, 0)))
@@ -678,7 +784,6 @@ func TestCrashFileDoesNotGrow(t *testing.T) {
 		hash := statehash.Spec(mustMerge(t, fullState(1, in)).inbounds["inb_a"].spec)
 		s.a.beginApplyMarker("inb_a", hash) // the push of this spec takes the process down
 		s.process()
-		s.want(s.apply(fullState(uint64(i)+2, in))["inb_a"], stFailed, crashHeldText)
 		file, err := loadApplyMarks(s.dir, fileCrashes)
 		if err != nil || len(file.Crashes["inb_a"]) > crashSpecs || file.Crashes["inb_a"][hash] != 1 {
 			t.Fatalf("after %d specs: %+v, %v", i+1, file, err)

@@ -80,6 +80,9 @@ func (a *Agent) announceStart(ctx context.Context) {
 	if prev != a.cfg.Version {
 		if err := writeFileAtomic(p, []byte(a.cfg.Version+"\n"), 0o600); err != nil {
 			a.log.Warn("could not remember the started version", "code", "started_version_write_failed", "err", err)
+		} else if prev != "" {
+			// An agent from before this file leaves it alone, so the counts of a build outlive a rollback to such an agent.
+			_ = os.Remove(filepath.Join(a.cfg.StateDir, fileCrashes))
 		}
 	}
 }
