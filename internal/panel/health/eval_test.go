@@ -2022,6 +2022,79 @@ func TestFailedWarpInboundIsLeftToTheDoctorWarpAlert(t *testing.T) {
 	want(t, e.active(), "doctor_fail/de1/warp_path")
 }
 
+// report puts the node's "failing" list of its statistics in front of the evaluator.
+func (e *env) failing(node string, l liveState) {
+	e.t.Helper()
+	l.up, l.caps = true, []string{agentcap.Doctor}
+	e.fl.set(node, l)
+	e.evaluate()
+}
+
+// An inbound that stops while it runs keeps state active: only the statistics say so. It raises the same alert as one that
+// did not start, after a minute.
+func TestInboundStoppedWhileItRanRaisesNotStartedAfterAMinute(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	e.pass(a)
+	e.pass(b)
+	now := e.clock.Now().Unix()
+	down := func(ago int64) liveState {
+		return liveState{failing: []store.InboundFailing{{ID: a, Since: now - ago, Detail: "bind: address already in use"}}}
+	}
+
+	e.failing("de1", down(59))
+	want(t, e.active())
+	e.failing("de1", down(60))
+	want(t, e.active(), "check_failed/de1/"+a)
+	got := e.active()["check_failed/de1/"+a]
+	if got.WhyKey != whyNotStarted || got.Params["error_detail"] != "bind: address already in use" || got.Params["port"] != "443" || got.Severity != sevWarning {
+		t.Errorf("alert %q %v severity %d", got.WhyKey, got.Params, got.Severity)
+	}
+	// failing checks do not rewrite it
+	e.fail(a, "timeout")
+	e.fail(a, "timeout")
+	if why := e.active()["check_failed/de1/"+a].WhyKey; why != whyNotStarted {
+		t.Errorf("a probe round rewrote the alert: %q", why)
+	}
+	// running again, but not for a minute yet: it stays
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 60, Up: e.clock.Now().Unix()}}})
+	want(t, e.active(), "check_failed/de1/"+a)
+	// a session that has just connected knows nothing of it
+	e.failing("de1", liveState{unheard: true})
+	want(t, e.active(), "check_failed/de1/"+a)
+	e.pass(a)
+	e.failing("de1", liveState{})
+	want(t, e.active())
+}
+
+func TestInboundStoppedForLessThanAMinuteKeepsItsCheckAlert(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	e.pass(b)
+	e.fail(a, "tls")
+	e.fail(a, "tls")
+	want(t, e.active(), "check_failed/de1/"+a)
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: e.clock.Now().Unix()}}})
+	e.pass(a)
+	if got := e.active()["check_failed/de1/"+a]; got.WhyKey != "health.alert.check_failed.why.tls" {
+		t.Errorf("the open alert was judged within the minute: %+v", e.active())
+	}
+}
+
+func TestStoppedInboundLeftAloneWhenSwitchedOffOrWarpIsDead(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	off := e.inbound("de1", 443)
+	w := e.warpInbound("de1", 2053)
+	e.report("de1", false, res("warp_path", dFail, ""))
+	e.exec(`UPDATE inbound SET enabled = 0 WHERE id = ?`, off)
+	since := e.clock.Now().Unix() - 60
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: off, Since: since}, {ID: w, Since: since}, {ID: "inb_not_a_row", Since: since}}})
+	want(t, e.active(), "doctor_fail/de1/warp_path")
+}
+
 func alertKeys(m map[string]store.HealthAlert) []string {
 	var out []string
 	for k := range m {

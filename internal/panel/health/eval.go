@@ -356,6 +356,14 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 	staleAfter := 2*s.interval(ctx) + time.Minute
 	d.staleAfter = staleAfter
 
+	activeKeys := make(map[key]bool, len(active))
+	activeAlerts := make(map[key]store.HealthAlert, len(active))
+	for _, alert := range active {
+		k := key{alert.Kind, alert.NodeID, alert.Subject}
+		activeKeys[k] = true
+		activeAlerts[k] = alert
+	}
+
 	byNode := map[string][]probed{}
 	var connected []store.NodeRow
 	var downs []cond
@@ -393,15 +401,34 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 			add(c)
 		}
 		warpDead := !d.holdDoctor[n.ID] && failsCheck(docs[n.ID], "warp_path")
+		failing := map[string]store.InboundFailing{}
+		for _, f := range nodeLive.Failing {
+			failing[f.ID] = f
+		}
 		for _, t := range sn.byNode[n.ID] {
-			if t.in.Enabled && t.in.State == "failed" { // the node could not start it: no round will ever say so
+			k := key{kCheckFailed, n.ID, t.in.ID}
+			// it stopped while it ran: the stored state is the last apply's, only the node's statistics say so
+			f, stopped := failing[t.in.ID]
+			stopped = stopped && t.in.Enabled && t.in.State != "failed"
+			// a session without statistics yet (just connected) knows of nothing that stopped before it
+			unheard := nodeLive.SampleAt == 0 && t.in.Enabled && t.in.State != "failed" && activeAlerts[k].WhyKey == whyNotStarted
+			if stopped && !f.Down(now) || unheard { // it may be back by itself: nothing opens and nothing ends
+				d.holdKeys[k] = true
+				continue
+			}
+			// the node could not start it, or it stopped and stays so: no round will ever say so
+			if t.in.Enabled && (t.in.State == "failed" || stopped) {
 				if warpDead && t.err == nil && t.spec.Egress == "warp" {
-					d.superseded[key{kCheckFailed, n.ID, t.in.ID}] = true // the doctor's warp_path alert says it
+					d.superseded[k] = true // the doctor's warp_path alert says it
 				} else {
-					add(notStartedCond(sn.byNode[n.ID], t))
+					c := notStartedCond(sn.byNode[n.ID], t)
+					if stopped {
+						c.params["error_detail"] = f.Detail
+					}
+					add(c)
 				}
 			}
-			if s.skipReason(t, live[t.node.ID]) != "" {
+			if stopped || s.skipReason(t, live[t.node.ID]) != "" {
 				continue
 			}
 			c := s.cellOf(ctx, t.in.ID)
@@ -597,20 +624,15 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 		add(cond{key: key{c.Kind, c.NodeID, c.Subject}, severity: c.Severity, why: c.Why, params: c.Params})
 	}
 	addPortLossyConds(sn, portChecks, probeSamples, add)
-	activeKeys := make(map[key]bool, len(active))
-	activeAlerts := make(map[key]store.HealthAlert, len(active))
-	for _, alert := range active {
-		k := key{alert.Kind, alert.NodeID, alert.Subject}
-		activeKeys[k] = true
-		activeAlerts[k] = alert
-	}
 	userConds(now, sn, signals, activeKeys, d, add)
 	s.addCountryConds(ctx, sn, live, activeAlerts, d, add)
 	return d
 }
 
-// notStartedCond is the alert of a profile the node could not start (inbound state failed): critical when it was the
-// node's only profile of its protocol.
+const whyNotStarted = "health.alert.check_failed.why.not_started"
+
+// notStartedCond is the alert of a profile the node could not start (inbound state failed, or reported failed for a
+// minute): critical when it was the node's only profile of its protocol.
 func notStartedCond(ts []*target, t *target) cond {
 	sev := sevWarning
 	if sameProtocol(ts, t) == 1 {
@@ -620,7 +642,7 @@ func notStartedCond(ts []*target, t *target) cond {
 	if t.err == nil {
 		params["port"] = strconv.Itoa(int(t.spec.Listen.Port))
 	}
-	return cond{key: key{kCheckFailed, t.node.ID, t.in.ID}, severity: sev, why: "health.alert.check_failed.why.not_started", params: params}
+	return cond{key: key{kCheckFailed, t.node.ID, t.in.ID}, severity: sev, why: whyNotStarted, params: params}
 }
 
 func cdnHost(t *target) string {
