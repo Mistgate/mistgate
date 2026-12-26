@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { setLang } from "@/i18n";
+import { en } from "@/i18n/en";
 import { setEffectsEnabled } from "@/lib/effects";
 import { nodePageData, type NState } from "../dev-kit-node-page";
 import { ProfilesTab } from "./profiles";
@@ -36,8 +37,8 @@ afterEach(() => {
   root = host = null;
 });
 
-async function mount(state: NState) {
-  const { qc, data } = nodePageData(state);
+async function mount(state: NState, extra?: Parameters<typeof nodePageData>[1]) {
+  const { qc, data } = nodePageData(state, extra);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -69,6 +70,15 @@ describe("the Profiles tab", () => {
     expect(text()).toContain("checks passed");
     expect(text()).toContain("31 ms"); // the time of the first
     expect(labels()).toEqual(expect.arrayContaining(["Add profile", "Edit", "Restart", "Remove"]));
+  });
+
+  it("words the servers the agent crashed on, each with its Restart, and a TrustTunnel that lost only HTTP/3", async () => {
+    await mount("calm", { crash: true });
+    expect(text()).toContain(en["node.inbound.err.crashStopped"]);
+    expect(text()).toContain(en["node.inbound.err.crashHeld"]);
+    expect(text()).toContain("HTTP/3 is down: port udp/8443 is taken by another program. People connect over TCP.");
+    expect(text().split("Failed to start")).toHaveLength(3); // two of the three
+    expect(labels().filter((l) => l === "Restart")).toHaveLength(3);
   });
 
   it("gives a read-only role the rows without the buttons", async () => {

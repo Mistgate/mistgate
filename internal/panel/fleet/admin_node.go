@@ -671,8 +671,26 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 		}
 		resp.Facts = nf
 	}
+	// What the statistics say and the stored state (the last apply's) cannot: an inbound that stopped while it ran, and why
+	// HTTP/3 alone is down.
+	stopped, h3Down := map[string]string{}, map[string]string{}
+	if live.Connected {
+		for _, x := range view.Failing {
+			if x.Down(now) {
+				stopped[x.ID] = x.Detail
+			}
+		}
+		for _, h := range view.Health {
+			if why, ok := strings.CutPrefix(h.Detail, "http/3: "); ok && h.RunState == "active" {
+				h3Down[h.InboundID] = why
+			}
+		}
+	}
 	for _, row := range inbounds {
-		resp.Inbounds = append(resp.Inbounds, f.inboundMsg(ctx, n, row))
+		if why, ok := stopped[row.ID]; ok && row.Enabled && row.State != "failed" {
+			row.State, row.LastError = "failed", why // as the health alert says (health.derive)
+		}
+		resp.Inbounds = append(resp.Inbounds, f.inboundMsg(ctx, n, row, h3Down[row.ID]))
 	}
 	if live.Connected {
 		if m := view.Metrics; m != nil {
@@ -786,13 +804,13 @@ func inboundStateMsg(s string) adminv1.InboundState {
 }
 
 // inboundMsg builds the admin Inbound; port and TLS name come from the plugin's own spec when it builds.
-func (f *Fleet) inboundMsg(ctx context.Context, n store.NodeRow, row store.FleetInboundRow) *adminv1.Inbound {
+func (f *Fleet) inboundMsg(ctx context.Context, n store.NodeRow, row store.FleetInboundRow, http3Error string) *adminv1.Inbound {
 	out := &adminv1.Inbound{
 		Id: row.ID, ProfileId: row.ProfileID, ProfileName: row.ProfileName, Protocol: row.Protocol, NodeId: n.ID, NodeName: n.Name,
 		Port: uint32(row.PortOverride), PortOverride: uint32(row.PortOverride), TlsServerName: row.TLSNameOverride, State: inboundStateMsg(row.State), LastError: row.LastError,
 		CertPinSha256: row.CertPin, CertNotAfterUnix: fleetUnix(row.CertNotAfter), Awg: awgStatusMsg(row),
 		DirectInSubscriptions: row.DirectInSubscriptions, Enabled: row.Enabled, RealityTargetOverride: row.RealityTargetOverride,
-		AwgVersion: protocols.AWGVersion(row.Protocol, []byte(row.Settings)),
+		AwgVersion: protocols.AWGVersion(row.Protocol, []byte(row.Settings)), Http3Error: store.CleanClip(http3Error, 256),
 	}
 	if !row.Enabled {
 		out.State = adminv1.InboundState_INBOUND_STATE_DISABLED
