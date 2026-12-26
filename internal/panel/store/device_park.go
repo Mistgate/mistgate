@@ -50,23 +50,39 @@ func (a Access) ParkIdleDevices(ctx context.Context, now time.Time) (int, error)
 	return int(res[0].RowsAffected + res[1].RowsAffected), nil
 }
 
+// devicePlace is where a device stands with the limit of its person.
+type devicePlace struct {
+	limit  AccessLimitError
+	parked bool
+	holds  bool // it fills a place
+}
+
+func (p devicePlace) idle() bool { return p.parked || !p.holds }
+
+// devicePlaceSQL reads the devicePlace of the device ?1 at ?2.
+var devicePlaceSQL = `SELECT (` + accLimitDevices("u.id", "?2") + `) AS used, u.device_limit, d.parked_at, CASE WHEN ` + accLimitDeviceAt("d", "?2") + ` THEN 1 ELSE 0 END AS holds
+	FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?1`
+
+func scanDevicePlace(r rowScanner) (devicePlace, error) {
+	var p devicePlace
+	var parkedAt, holds int64
+	err := r.Scan(&p.limit.Used, &p.limit.Limit, &parkedAt, &holds)
+	p.parked, p.holds = parkedAt != 0, holds != 0
+	return p, err
+}
+
 // ParkedDevice is an *AccessLimitError while the device is parked: its keys work nowhere, so none may be handed out or replaced.
-// idle says that the device holds no place, so the next pass of ParkIdleDevices may park it.
-func (a Access) ParkedDevice(ctx context.Context, deviceID string, now time.Time) (idle bool, err error) {
-	var limit AccessLimitError
-	var parked int64
-	var holds int
-	err = a.s.R.QueryRowContext(ctx, `SELECT (`+accLimitDevices("u.id", "?2")+`), u.device_limit, d.parked_at, CASE WHEN `+accLimitDeviceAt("d", "?2")+` THEN 1 ELSE 0 END
-		FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?1`, deviceID, unix(now)).Scan(&limit.Used, &limit.Limit, &parked, &holds)
+func (a Access) ParkedDevice(ctx context.Context, deviceID string, now time.Time) error {
+	p, err := scanDevicePlace(a.s.R.QueryRowContext(ctx, devicePlaceSQL, deviceID, unix(now)))
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, ErrNotFound
+		return ErrNotFound
 	} else if err != nil {
-		return false, err
+		return err
 	}
-	if parked != 0 {
-		return true, &limit
+	if p.parked {
+		return &p.limit
 	}
-	return holds == 0, nil
+	return nil
 }
 
 // unheardServerSQL lists the servers that should give a key of the device d of the person u and whose silence proves nothing

@@ -191,12 +191,13 @@ func (a Access) RotateAWGDevice(ctx context.Context, deviceID string, now time.T
 		resultUserID = ""
 		var userID, oldCred, profileID string
 		var idx int
+		var parkedAt int64
 		err := a.s.R.QueryRowContext(ctx,
-			`SELECT d.user_id, c.id, c.profile_id, ap.idx FROM device d
+			`SELECT d.user_id, c.id, c.profile_id, ap.idx, d.parked_at FROM device d
 				 JOIN device_credential c ON c.device_id = d.id AND c.revoked_at IS NULL AND c.profile_id IS NOT NULL AND c.path = ''
 				 JOIN awg_peer ap ON ap.credential_id = c.id AND ap.released_at = 0
 				 WHERE d.id = ? AND d.revoked_at IS NULL AND d.kind = 'key' ORDER BY c.created_at, c.id LIMIT 1`, deviceID).
-			Scan(&userID, &oldCred, &profileID, &idx)
+			Scan(&userID, &oldCred, &profileID, &idx, &parkedAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -204,8 +205,10 @@ func (a Access) RotateAWGDevice(ctx context.Context, deviceID string, now time.T
 			return nil, accMapErr(err)
 		}
 		resultUserID = userID
-		if _, err := a.ParkedDevice(ctx, deviceID, now); err != nil {
-			return nil, err
+		if parkedAt != 0 {
+			if err := a.ParkedDevice(ctx, deviceID, now); err != nil {
+				return nil, err
+			}
 		}
 
 		var epoch int64
@@ -782,6 +785,8 @@ type AccessAWGDeviceScope struct {
 	// the configs through an entry need both, and a call of their own would cost the edge another round trip.
 	Relays    []RelayLink
 	PathCreds []AccessCred
+	// Idle: the device holds no place of the limit, so it is parked or may be at the next pass (ParkIdleDevices).
+	Idle bool
 }
 
 // Stale reports whether the profile changed in a way that breaks the config the device last received.
@@ -882,7 +887,7 @@ func (a Access) AWGDevice(ctx context.Context, deviceID string) (AccessAWGDevice
 const awgDeviceUser = `(SELECT user_id FROM device WHERE id = ?1)`
 
 // AWGDeviceScope reads the device and the related user, group, profile and live inbounds in one fixed batch.
-func (a Access) AWGDeviceScope(ctx context.Context, deviceID string) (AccessAWGDeviceScope, error) {
+func (a Access) AWGDeviceScope(ctx context.Context, deviceID string, now time.Time) (AccessAWGDeviceScope, error) {
 	var device awgDeviceProfile
 	var user AccessUser
 	var userNodeIDs, userExtraGroupIDs []string
@@ -891,7 +896,9 @@ func (a Access) AWGDeviceScope(ctx context.Context, deviceID string) (AccessAWGD
 	var inbounds []AccessInboundFull
 	var relays []RelayLink
 	var pathCreds []AccessCred
+	var place devicePlace
 	r := reads{}
+	r.add(oneRow(&place, scanDevicePlace), devicePlaceSQL, deviceID, unix(now))
 	r.add(oneRow(&device, scanAWGDeviceProfile), `SELECT d.id AS device_id, d.user_id AS device_user_id, d.platform, d.model, d.os_version,
 			coalesce(d.first_seen_at, 0) AS first_seen_at, coalesce(d.last_seen_at, 0) AS last_seen_at, d.created_at AS device_created_at,
 			p.id AS device_profile_id, p.name AS device_profile_name, p.settings_json AS device_profile_settings,
@@ -926,7 +933,7 @@ func (a Access) AWGDeviceScope(ctx context.Context, deviceID string) (AccessAWGD
 	}
 	user.NodeIDs, user.ExtraGroupIDs = userNodeIDs, userExtraGroupIDs
 	return AccessAWGDeviceScope{Device: device.Device, User: user, Groups: groupsWithLists(groups, groupProfileIDs, groupDisabledNodeIDs), Profile: device.Profile, Inbounds: inbounds,
-		Relays: relays, PathCreds: pathCreds}, nil
+		Relays: relays, PathCreds: pathCreds, Idle: place.idle()}, nil
 }
 
 // RecordDeviceConfig records what the credential's device received: the profile epoch of the config (never lowered; nil

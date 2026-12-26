@@ -171,19 +171,20 @@ type deviceScope struct {
 	relays      []store.RelayLink
 	relaysKnown bool
 	pathCreds   map[string]store.AccessCred // by path; renderDeviceConfigs adds what it issues
+	idle        bool                        // it holds no place of the limit: see notParked
 }
 
 // loadDevice finds a live AWG device and what goes with it. owner != "" restricts it to that user's devices; any
 // other device is then "not found". Preconditions that make a config impossible are returned as FailedPrecondition.
 func (s *Service) loadDevice(ctx context.Context, owner, deviceID string) (*deviceScope, error) {
-	loaded, err := s.st.Access().AWGDeviceScope(ctx, deviceID)
+	loaded, err := s.st.Access().AWGDeviceScope(ctx, deviceID, s.now())
 	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && (loaded.Device.UserID != owner || wireGuard(loaded.Profile.SettingsJSON))) {
 		return nil, notFound("device")
 	} else if err != nil {
 		return nil, s.internal("get device", err)
 	}
 	sc := &deviceScope{user: loaded.User, groups: loaded.Groups, dev: loaded.Device, profile: loaded.Profile,
-		relays: loaded.Relays, relaysKnown: true, pathCreds: map[string]store.AccessCred{}}
+		relays: loaded.Relays, relaysKnown: true, pathCreds: map[string]store.AccessCred{}, idle: loaded.Idle}
 	for _, c := range loaded.PathCreds {
 		sc.pathCreds[c.Path] = c
 	}
@@ -343,17 +344,17 @@ func (s *Service) deviceLimit(ctx context.Context, userID string, limit *store.A
 // them, and the person would not know why. The last pass may be minutes old, so an idle device gets one here: it takes a place that
 // became free, or is parked before it gets a key that would stop at once.
 func (s *Service) notParked(ctx context.Context, sc *deviceScope, own bool) error {
-	a, now := s.st.Access(), s.now()
-	idle, err := a.ParkedDevice(ctx, sc.dev.ID, now)
-	if idle {
-		n, perr := a.ParkIdleDevices(ctx, now)
-		if perr != nil {
-			return s.internal("park idle devices", perr)
-		} else if n > 0 {
-			s.notify.StateChanged()
-		}
-		_, err = a.ParkedDevice(ctx, sc.dev.ID, now) // again also with n = 0: another pass may have been faster
+	if !sc.idle {
+		return nil
 	}
+	a, now := s.st.Access(), s.now()
+	n, err := a.ParkIdleDevices(ctx, now)
+	if err != nil {
+		return s.internal("park idle devices", err)
+	} else if n > 0 {
+		s.notify.StateChanged()
+	}
+	err = a.ParkedDevice(ctx, sc.dev.ID, now)
 	var limit *store.AccessLimitError
 	switch {
 	case errors.As(err, &limit):
