@@ -885,6 +885,12 @@ a.up-gtag:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.up-dv > div > span.wraps {
+  white-space: normal;
+}
+.up-dv > div > span.warn {
+  color: var(--warning-text);
+}
 .up-dv.anon > .g {
   border: 1px dashed color-mix(in srgb, var(--text) 22%, transparent);
   background: none;

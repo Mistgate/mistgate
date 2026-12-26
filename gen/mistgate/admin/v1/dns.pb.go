@@ -2454,8 +2454,9 @@ type AdblockList struct {
 	// When the stored copy was downloaded; 0 = no copy.
 	UpdatedUnix int64            `protobuf:"varint,4,opt,name=updated_unix,json=updatedUnix,proto3" json:"updated_unix,omitempty"`
 	State       AdblockListState `protobuf:"varint,5,opt,name=state,proto3,enum=mistgate.admin.v1.AdblockListState" json:"state,omitempty"`
-	// Set with FAILED: "unreachable", "http_status", "too_large", "unreadable", "too_few_names" (an empty answer too),
-	// "canary" (it blocks a name that no list may block), "shrunk" (it lost more than half of the stored copy's names),
+	// Set with FAILED: "unreachable", "http_status", "too_large" (or more than twice the stored copy's names), "unreadable",
+	// "too_few_names" (an empty answer too), "canary" (it blocks a name that no list may block),
+	// "shrunk" (it lost more than half of the stored copy's names),
 	// "build_failed", "store_failed".
 	ErrorCode string `protobuf:"bytes,6,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	// When the download is tried again; 0 = no retry is set.

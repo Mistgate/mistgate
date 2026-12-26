@@ -342,6 +342,12 @@ describe("the queue of a run", () => {
     expect(updates.cancelOsRollout).toHaveBeenCalledWith({ rolloutId: "osr_1" });
   });
 
+  it("says why a run of a restored panel waits", async () => {
+    await mount(<OsSection />, all(rollout([passed("nl1"), step("de1", OsStepState.PENDING, 1)], { status: OsRolloutStatus.PAUSED, pauseKey: "restored" })));
+    expect(card().textContent).toContain("The panel was restored from a backup made during this update.");
+    expect(button("Continue", card())).toBeTruthy();
+  });
+
   it("shows a pause by the owner by its pill and Continue, with no sentence repeating them", async () => {
     await mount(<OsSection />, all(rollout([passed("nl1"), step("de1", OsStepState.PENDING, 1)], { status: OsRolloutStatus.PAUSED, pauseKey: "owner" })));
     expect(card().textContent).toContain("Paused");

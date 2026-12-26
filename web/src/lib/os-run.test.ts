@@ -37,6 +37,14 @@ describe("what to show for a node's run", () => {
     const s = step({ state: OsStepState.SENT });
     expect(osRunOf({ step: s, rollout: run([s], { status: OsRolloutStatus.CANCELLED }) }, NOW).kind).toBe("idle");
   });
+  it("holds the only node of a paused run for the owner; a run of several has its own card, a cancel ends by itself", () => {
+    const s = step({ state: OsStepState.PENDING });
+    const paused = { status: OsRolloutStatus.PAUSED, pauseKey: "restored" };
+    expect(osRunOf({ step: s, rollout: run([s], paused) }, NOW).kind).toBe("held");
+    expect(osRunOf({ step: s, rollout: run([s, step({ nodeId: "nod_nl1" })], paused) }, NOW).kind).toBe("idle");
+    expect(osRunOf({ step: s, rollout: run([s], { ...paused, pauseKey: "cancel_wait" }) }, NOW).kind).toBe("idle");
+  });
+
   it("keeps the outcome for a day, and a stopped run until it is closed", () => {
     const passed = step({ state: OsStepState.PASSED, finishedUnix: NOW - 600 });
     const done = run([passed], { status: OsRolloutStatus.DONE, finishedUnix: NOW - 600 });
@@ -229,6 +237,7 @@ describe("every sentence has its words in every language", () => {
     ...stepKeys.map((k) => `os.step.err.${k}`),
     ...["preflight", "waiting_lock", "repairing", "refreshing", "installing", "awg_module", "checking", "rebooting"].map((k) => `os.phase.${k}`),
     ...["step_failed", "reboot_held", "reboot_held.only", "not_back", "gate_failed", "node_lost"].flatMap((k) => [`os.pause.${k}`, `health.alert.os_update_failed.why.${k}`]),
+    "os.pause.restored",
     "os.state.gating.plain",
     "os.dlg.reboot.lead.online",
     "os.menu.label",

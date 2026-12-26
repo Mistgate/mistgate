@@ -31,6 +31,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/certs"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 )
@@ -547,6 +548,7 @@ func TestTorrentSettingToggleRestartsExistingOutboundFlows(t *testing.T) {
 
 func TestEndToEnd(t *testing.T) {
 	r := newRig(t, "")
+	r.clock.Store(enginetest.PanelClock().Unix())
 	a, b := cred("a"), cred("b")
 	rep := r.apply(a)
 	if rep.Restarted || rep.CredCount != 1 || len(rep.Cert.PinSHA256) != 64 || rep.SpecHash != statehash.Spec(r.spec) {
@@ -581,6 +583,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("bad session %+v", s)
 		}
 	}
+	enginetest.HostClock(t, r.e)
 	if up2, down2 := trafficOf(r.collect(), a.CredID); up2 != 0 || down2 != 0 {
 		t.Fatal("Collect must reset the deltas")
 	}

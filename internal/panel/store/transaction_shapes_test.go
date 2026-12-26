@@ -23,6 +23,7 @@ var transactionShape1 = map[string]string{
 	"decoy_site.go:DeleteDecoySite":                  "A not-in-use guard precedes the node reference clearing, the version and site deletion and the bundle collection in one fixed batch.",
 	"decoy_site.go:AssignDecoySite":                  "A ready-site guard and a live-node guard per node precede the mode, site and hash updates and the bundle collection in one fixed batch.",
 	"decoy_site.go:UnassignDecoySite":                "A guard per node (it serves this site) precedes the mode change, the site and hash clearing and the bundle collection in one fixed batch.",
+	"restored.go:HoldRestoredWork":                   "Pauses the unfinished rollouts of restored data and ends or parks its other commands to nodes in one fixed, idempotent batch.",
 	"admin.go:OfferSetupToken":                       "Inserts the supplied token hash only while no admin exists and reads it back, in one fixed batch.",
 	"admin.go:OfferRecoveryToken":                    "Offers a recovery hash only while an admin exists, preserves earlier rows, and reads back its first expiry in one fixed batch.",
 	"admin.go:ConsumeRecoveryToken":                  "A single live, unused-token UPDATE RETURNING spends the recovery token atomically.",

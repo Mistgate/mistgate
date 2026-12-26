@@ -79,7 +79,7 @@ func (e *eng) Collect(ctx context.Context) (engine.Collected, error) {
 			}
 			since, ok := in.firstSeen[principal]
 			if !ok {
-				since = e.env.Now()
+				since = time.Now()
 			}
 			next[principal] = since
 			for range n {

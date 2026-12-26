@@ -42,6 +42,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 	"golang.org/x/net/dns/dnsmessage"
@@ -122,7 +123,7 @@ func newRuntimeFixtureWithDNS(t *testing.T, useRealEgress bool, resolvers func()
 
 	logs := &lockedLogBuffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	env := engine.Env{Log: logger}
+	env := engine.Env{Log: logger, Now: enginetest.PanelClock}
 	if resolvers != nil {
 		env.DNS = resolvers
 		direct := egress.New(resolvers, egress.AllowPrivate())
@@ -650,6 +651,7 @@ func TestXrayClientTrafficCountersAndObserved(t *testing.T) {
 			if sessionsOf(collected, cred.CredID) != 1 {
 				t.Fatalf("open link was not collected as a session: %+v", collected.Sessions)
 			}
+			enginetest.HostClock(t, f.engine)
 			next, err := f.engine.Collect(context.Background())
 			if err != nil {
 				t.Fatal(err)

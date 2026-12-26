@@ -2022,6 +2022,195 @@ func TestFailedWarpInboundIsLeftToTheDoctorWarpAlert(t *testing.T) {
 	want(t, e.active(), "doctor_fail/de1/warp_path")
 }
 
+// report puts the node's "failing" list of its statistics in front of the evaluator.
+func (e *env) failing(node string, l liveState) {
+	e.t.Helper()
+	l.up, l.caps = true, []string{agentcap.Doctor}
+	e.fl.set(node, l)
+	e.evaluate()
+}
+
+// An inbound that stops while it runs keeps state active: only the statistics say so. It raises the same alert as one that
+// did not start, after a minute.
+func TestInboundStoppedWhileItRanRaisesNotStartedAfterAMinute(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	e.pass(a)
+	e.pass(b)
+	now := e.clock.Now().Unix()
+	down := func(ago int64) liveState {
+		return liveState{failing: []store.InboundFailing{{ID: a, Since: now - ago, Detail: "bind: address already in use"}}}
+	}
+
+	e.failing("de1", down(59))
+	want(t, e.active())
+	e.failing("de1", down(60))
+	want(t, e.active(), "check_failed/de1/"+a)
+	got := e.active()["check_failed/de1/"+a]
+	if got.WhyKey != whyNotStarted || got.Params["error_detail"] != "bind: address already in use" || got.Params["port"] != "443" || got.Severity != sevWarning {
+		t.Errorf("alert %q %v severity %d", got.WhyKey, got.Params, got.Severity)
+	}
+	// failing checks do not rewrite it
+	e.fail(a, "timeout")
+	e.fail(a, "timeout")
+	if why := e.active()["check_failed/de1/"+a].WhyKey; why != whyNotStarted {
+		t.Errorf("a probe round rewrote the alert: %q", why)
+	}
+	// running again, but not for a minute yet: it stays
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 60, Up: e.clock.Now().Unix()}}})
+	want(t, e.active(), "check_failed/de1/"+a)
+	// a session that has just connected knows nothing of it
+	e.pass(a)
+	e.failing("de1", liveState{unheard: true})
+	want(t, e.active(), "check_failed/de1/"+a)
+	e.failing("de1", liveState{})
+	want(t, e.active())
+}
+
+func TestInboundStoppedForLessThanAMinuteKeepsItsCheckAlert(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	e.pass(b)
+	e.fail(a, "tls")
+	e.fail(a, "tls")
+	want(t, e.active(), "check_failed/de1/"+a)
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: e.clock.Now().Unix()}}})
+	e.pass(a)
+	if got := e.active()["check_failed/de1/"+a]; got.WhyKey != "health.alert.check_failed.why.tls" {
+		t.Errorf("the open alert was judged within the minute: %+v", e.active())
+	}
+}
+
+// The people of a node are told of its NO_TRAFFIC only: a server that stopped while it ran counts for it as any failing one.
+func TestStoppedInboundCountsForNoTraffic(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a := e.inbound("de1", 443)
+	e.pass(a)
+	since := e.clock.Now().Unix()
+	down := func(ago int64) liveState {
+		return liveState{failing: []store.InboundFailing{{ID: a, Since: since - ago, Detail: "bind"}}}
+	}
+	e.failing("de1", down(0))
+	e.fail(a, "timeout")
+	e.fail(a, "timeout")
+	want(t, e.active(), "no_traffic/de1/")
+	e.failing("de1", down(60))
+	want(t, e.active(), "no_traffic/de1/", "check_failed/de1/"+a)
+	e.failing("de1", liveState{})
+	e.pass(a)
+	want(t, e.active())
+}
+
+// Another node reaches the UDP port of a server that is down: its packets are counted before any program reads them. The check
+// excuses a server that runs, so the node has no traffic only when every one of its servers is down, for a minute.
+func TestCleanPortCheckDoesNotExcuseAStoppedInbound(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	e.node("nl1", "ovh", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	start := e.clock.Now().Unix()
+	for range 2 {
+		e.fail(a, "timeout")
+		e.fail(b, "timeout")
+		e.putPortCheck("de1", 443, "ok", "nl1")
+		e.putPortCheck("de1", 8443, "ok", "nl1")
+	}
+	stopped := func(up, ago int64, ids ...string) {
+		var l liveState
+		for _, id := range ids {
+			f := store.InboundFailing{ID: id, Since: start - ago, Detail: "bind"}
+			if up > 0 {
+				f.Up = up
+			}
+			l.failing = append(l.failing, f)
+		}
+		e.failing("de1", l)
+	}
+	keyA, keyB, none := "check_failed/de1/"+a, "check_failed/de1/"+b, "no_traffic/de1/"
+	want(t, e.active(), keyA, keyB)
+	stopped(0, 60, a) // the other one serves people
+	want(t, e.active(), keyA, keyB)
+	stopped(0, 0, a, b) // within the minute
+	want(t, e.active(), keyA, keyB)
+	stopped(0, 60, a, b)
+	want(t, e.active(), keyA, keyB, none)
+	stopped(start, 60, a, b) // both run again, for less than a minute; the checks still fail
+	want(t, e.active(), keyA, keyB, none)
+	e.failing("de1", liveState{unheard: true}) // a session that has just connected knows nothing of it
+	want(t, e.active(), keyA, keyB, none)
+	e.failing("de1", liveState{})
+	want(t, e.active(), keyA, keyB)
+}
+
+// A failed check from before the server started again does not open the node's alert, nor ends it.
+func TestFailedCheckFromBeforeTheStartIsOld(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		e := newEnv(t)
+		e.node("de1", "hetzner", true)
+		a := e.inbound("de1", 443)
+		if !open { // the stored failure keeps the checks out until the statistics end it
+			e.exec(`UPDATE inbound SET state = 'failed' WHERE id = ?`, a)
+			e.evaluate()
+		}
+		e.fail(a, "tls_handshake")
+		e.fail(a, "tls_handshake")
+		if !open {
+			e.exec(`UPDATE inbound SET state = 'active' WHERE id = ?`, a)
+		}
+		now := e.clock.Now().Unix()
+		e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 90, Up: now + 1}}})
+		if _, ok := e.active()["no_traffic/de1/"]; ok != open {
+			t.Fatalf("open before %v: open now %v", open, ok)
+		}
+	}
+}
+
+// Two servers were down and run again: the first one that passes its check ends the alert, the other need not be asked.
+func TestOnePassingServerEndsNoTrafficBeforeTheOtherIsAsked(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a, b := e.inbound("de1", 443), e.inbound("de1", 8443)
+	for range 2 {
+		e.fail(a, "tls_handshake")
+		e.fail(b, "tls_handshake")
+	}
+	now := e.clock.Now().Unix()
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 90, Up: now + 1}, {ID: b, Since: now - 90, Up: now + 1}}})
+	if _, ok := e.active()["no_traffic/de1/"]; !ok {
+		t.Fatal("no server has been asked since it started: the alert is held")
+	}
+	e.clock.Advance(2 * time.Second)
+	e.pass(a)
+	if _, ok := e.active()["no_traffic/de1/"]; ok {
+		t.Fatal("a passes its check: the node has traffic")
+	}
+}
+
+func TestInboundThatRunsAgainOpensNothing(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a := e.inbound("de1", 443)
+	e.pass(a)
+	now := e.clock.Now().Unix()
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 90, Up: now - 40}}})
+	want(t, e.active())
+}
+
+func TestStoppedInboundLeftAloneWhenSwitchedOffOrWarpIsDead(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	off := e.inbound("de1", 443)
+	w := e.warpInbound("de1", 2053)
+	e.report("de1", false, res("warp_path", dFail, ""))
+	e.exec(`UPDATE inbound SET enabled = 0 WHERE id = ?`, off)
+	since := e.clock.Now().Unix() - 60
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: off, Since: since}, {ID: w, Since: since}, {ID: "inb_not_a_row", Since: since}}})
+	want(t, e.active(), "doctor_fail/de1/warp_path")
+}
+
 func alertKeys(m map[string]store.HealthAlert) []string {
 	var out []string
 	for k := range m {

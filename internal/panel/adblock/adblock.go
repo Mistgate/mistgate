@@ -48,6 +48,19 @@ var canaries = []string{
 	"wikipedia.org", "telegram.org", "web.telegram.org", "t.me", "whatsapp.com", "web.whatsapp.com",
 	"gosuslugi.ru", "www.gosuslugi.ru",
 	"cloudfront.net", "akamaiedge.net", "fastly.net", "trafficmanager.net",
+	// "Is there internet": without an answer a phone or Windows says there is none, and may leave the network.
+	"connectivitycheck.gstatic.com", "connectivitycheck.android.com", "clients3.google.com", "captive.apple.com",
+	"www.msftconnecttest.com", "www.msftncsi.com", "dns.msftncsi.com", "detectportal.firefox.com",
+	"connect.rom.miui.com", "connectivitycheck.platform.hicloud.com",
+	// Push notifications: the messages and the confirmation codes of every app come through these.
+	"courier.push.apple.com", "api.push.apple.com", "mtalk.google.com", "fcm.googleapis.com", "client.wns.windows.com",
+	"updates.push.services.mozilla.com",
+	// Public services and banks of different countries, a sample: a list that blocks one of them is broken.
+	"esia.gosuslugi.ru", "www.nalog.gov.ru", "www.gov.uk", "www.usa.gov", "www.irs.gov", "www.service-public.fr", "www.elster.de",
+	"www.turkiye.gov.tr", "my.gov.ir", "egov.kz", "www.gov.br", "www.india.gov.in",
+	"online.sberbank.ru", "www.tbank.ru", "www.vtb.ru", "www.chase.com", "www.bankofamerica.com", "www.hsbc.com",
+	"www.deutsche-bank.de", "www.sparkasse.de", "www.isbank.com.tr", "www.ziraatbank.com.tr", "www.icbc.com.cn", "kaspi.kz",
+	"www.paypal.com",
 }
 
 // errCanary marks a list refused over a canary.
@@ -125,10 +138,12 @@ func Parse(source string, r io.Reader) (*List, error) {
 	return l, nil
 }
 
-// KeepOld says whether a fresh copy of a source has shrunk so much that the stored one stays in use: it lost more than half
-// of its blocked names and the stored copy is at most 7 days old.
+// KeepOld says whether a fresh copy of a source differs so much that the stored one stays in use: it lost more than half of
+// its blocked names or has more than twice as many, and the stored copy is at most 7 days old. In December 2026 neither source
+// changed by more than 10% in a day or 20% in a month. After 7 days the copy is taken: a source that really changed must not
+// stay out of use for good. oldBlocking 0 = there is nothing to compare with.
 func KeepOld(oldBlocking, newBlocking int, oldAge time.Duration) bool {
-	return 2*newBlocking < oldBlocking && oldAge <= 7*24*time.Hour
+	return oldBlocking > 0 && (2*newBlocking < oldBlocking || newBlocking > 2*oldBlocking) && oldAge <= 7*24*time.Hour
 }
 
 // read parses the rules of a source without judging the source.

@@ -42,6 +42,7 @@ type fakeEngine struct {
 	emittedUp        uint64 // total handed out by Collect
 	emittedDown      uint64
 	collectQueue     []engine.Collected
+	since            time.Time // of every session and inbound; zero = a fixed day in 2023
 }
 
 type fakeInbound struct {
@@ -111,10 +112,17 @@ func (e *fakeEngine) Collect(context.Context) (engine.Collected, error) {
 			e.emittedUp += e.upEach
 			e.emittedDown += e.downEach
 			c.Sessions = append(c.Sessions, plugin.Session{CredID: e.in[id].creds[0].CredID, InboundID: id,
-				Since: time.Unix(1700000000, 0)})
+				Since: e.sinceOr(1700000000)})
 		}
 	}
 	return c, nil
+}
+
+func (e *fakeEngine) sinceOr(unix int64) time.Time {
+	if !e.since.IsZero() {
+		return e.since
+	}
+	return time.Unix(unix, 0)
 }
 
 func (e *fakeEngine) Kick(_ context.Context, ids []string) (int, error) {
@@ -149,7 +157,7 @@ func (e *fakeEngine) Health() []plugin.EngineHealth {
 		if e.unhealthy[id] {
 			st = plugin.RunFailed
 		}
-		out = append(out, plugin.EngineHealth{InboundID: id, State: st, Since: time.Unix(1700000100, 0),
+		out = append(out, plugin.EngineHealth{InboundID: id, State: st, Since: e.sinceOr(1700000100),
 			CertPinSHA256: e.leaf.PinSHA256, CertNotAfter: e.leaf.NotAfter, ServerPublicKey: e.serverKey})
 	}
 	return out

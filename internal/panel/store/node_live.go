@@ -3,10 +3,28 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
 )
+
+// InboundFailingAfter is how long an inbound may be not running, by the node's statistics, before the panel says so, and how
+// long it must run again before the panel forgets it.
+const InboundFailingAfter = time.Minute
+
+// InboundFailing is an inbound the node's statistics reported as failed not long ago: the "failing" list of live_json.
+type InboundFailing struct {
+	ID     string `json:"id"`
+	Since  int64  `json:"since"`            // panel time it was first seen failed
+	Up     int64  `json:"up,omitempty"`     // panel time it has been running again since; 0 = it is not running
+	Detail string `json:"detail,omitempty"` // why it is not running
+}
+
+// Down says the inbound has not been running for long enough to be told about.
+func (f InboundFailing) Down(now time.Time) bool {
+	return f.Up == 0 && now.Unix()-f.Since >= int64(InboundFailingAfter/time.Second)
+}
 
 // NodeLiveRow is one node and its live projection, if it has one.
 type NodeLiveRow struct {
@@ -24,6 +42,8 @@ type NodeLiveRow struct {
 	UsersJSON  string
 	LiveJSON   string
 	Connected  bool
+	// Failing is read without view; with view it is in LiveJSON.
+	Failing []InboundFailing
 	// Resolver is the node's latest resolver report, read with view only. It outlives the link.
 	Resolver NodeResolverReport
 }
@@ -54,6 +74,9 @@ func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view
 		columns += `, l.live_json AS live_json, r.report_json AS resolver_json, r.reported_at AS resolver_at,
 			r.state_since AS resolver_since`
 		from += ` LEFT JOIN node_resolver AS r ON r.node_id = n.id`
+	} else {
+		// live_json is up to 1.5 MB and this runs for every subscription: it is parsed only when it has the list
+		columns += `, CASE WHEN instr(l.live_json, '"failing":') > 0 THEN json_extract(l.live_json, '$.failing') END AS failing`
 	}
 	results, err := s.read(ctx, Stmt{Query: `SELECT ` + columns + `
 		FROM ` + from + `
@@ -74,11 +97,13 @@ func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view
 		var liveNodeID sql.NullString
 		var session, drift, sampleAt, rx, tx, cpu sql.NullInt64
 		var users sql.NullString
-		var liveJSON, report sql.NullString
+		var liveJSON, report, failing sql.NullString
 		var reportedAt, stateSince sql.NullInt64
 		dest := []any{&row.NodeID, &row.State, &seenAt, &timeout, &caps, &liveNodeID, &session, &drift, &sampleAt, &rx, &tx, &cpu, &users}
 		if view {
 			dest = append(dest, &liveJSON, &report, &reportedAt, &stateSince)
+		} else {
+			dest = append(dest, &failing)
 		}
 		if err := batchRow(values).Scan(dest...); err != nil {
 			return nil, err
@@ -96,6 +121,9 @@ func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view
 		row.CPUPct = cpu.Int64
 		row.UsersJSON = users.String
 		row.LiveJSON = liveJSON.String
+		if failing.Valid {
+			_ = json.Unmarshal([]byte(failing.String), &row.Failing)
+		}
 		if report.Valid {
 			row.Resolver = NodeResolverReport{JSON: report.String, ReportedAt: fromUnix(reportedAt.Int64), StateSince: fromUnix(stateSince.Int64)}
 		}

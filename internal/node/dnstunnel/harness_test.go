@@ -20,6 +20,7 @@ import (
 	mgdns "masterdnsvpn-go"
 
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -317,6 +318,7 @@ func (h *harness) newEngine() *eng {
 			return nil, fmt.Errorf("egress %q is not configured on this node", name)
 		},
 		DNS: func() []string { return h.dns },
+		Now: enginetest.PanelClock,
 	}
 	return newEngine(env, h.keyPath, timings{rescan: time.Hour})
 }

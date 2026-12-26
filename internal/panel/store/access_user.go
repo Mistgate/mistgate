@@ -85,6 +85,7 @@ const (
 type AccessDevice struct {
 	ID, UserID, Platform, Model, OSVersion string
 	Client                                 string // the app: first token of its User-Agent
+	SubFormat                              string // the plugin.ClientFormat a link device last fetched in; "" = not known, always for the shared device
 	Kind                                   string // DeviceKindLink or DeviceKindKey; read back by scanAccessDevice, set on insert by AWG
 	UsedBytes                              uint64 // all-time traffic of the device (device.used_bytes)
 	// Fingerprint is the first 6 hex characters of a link device's hash, to tell two phones of one model apart; empty for the
@@ -150,9 +151,9 @@ func accInsertDeviceStmt(d AccessDevice) Stmt {
 		hwid = []byte(d.ID)
 	}
 	keyHash, enrolHash := nullableClientDeviceHash(d.KeyHash), nullableClientDeviceHash(d.EnrolTokenHash)
-	return Stmt{Query: `INSERT INTO device (id, user_id, hwid_hash, kind, platform, model, os_version, client, first_seen_at, last_seen_at, created_at, key_hash, enrol_token_hash)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		Args: []any{d.ID, d.UserID, hwid, kind, d.Platform, d.Model, d.OSVersion, d.Client, seen, seen, unix(d.CreatedAt), keyHash, enrolHash}}
+	return Stmt{Query: `INSERT INTO device (id, user_id, hwid_hash, kind, platform, model, os_version, client, first_seen_at, last_seen_at, created_at, key_hash, enrol_token_hash, sub_format)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		Args: []any{d.ID, d.UserID, hwid, kind, d.Platform, d.Model, d.OSVersion, d.Client, seen, seen, unix(d.CreatedAt), keyHash, enrolHash, d.SubFormat}}
 }
 
 // nullableClientDeviceHash returns untyped nil for an absent hash so both SQL drivers bind NULL. D1's JS adapter otherwise
@@ -1066,15 +1067,15 @@ func scanSpecialKeyCred(r rowScanner) (AccessCred, error) {
 
 func scanAccessDevice(r rowScanner) (AccessDevice, error) {
 	var d AccessDevice
-	var id, userID, kind, platform, model, osVersion, client, protocols, fingerprint, appNotify sql.NullString
+	var id, userID, kind, platform, model, osVersion, client, protocols, fingerprint, appNotify, subFormat sql.NullString
 	var implicit, first, last, created, used, idle, idleSince sql.NullInt64
 	var keyHash, enrolTokenHash []byte
-	if err := r.Scan(&id, &userID, &implicit, &kind, &platform, &model, &osVersion, &client, &first, &last, &created, &protocols, &used, &fingerprint, &keyHash, &enrolTokenHash, &idle, &idleSince, &appNotify); err != nil {
+	if err := r.Scan(&id, &userID, &implicit, &kind, &platform, &model, &osVersion, &client, &first, &last, &created, &protocols, &used, &fingerprint, &keyHash, &enrolTokenHash, &idle, &idleSince, &appNotify, &subFormat); err != nil {
 		return AccessDevice{}, err
 	}
 	d.ID, d.UserID, d.Platform, d.Model, d.OSVersion = id.String, userID.String, platform.String, model.String, osVersion.String
 	d.Kind, d.Client = kind.String, client.String
-	d.AppNotify = appNotify.String
+	d.AppNotify, d.SubFormat = appNotify.String, subFormat.String
 	d.UsedBytes, d.Fingerprint = uint64(max(used.Int64, 0)), fingerprint.String
 	d.KeyHash, d.EnrolTokenHash = keyHash, enrolTokenHash
 	d.Idle = idle.Int64 == 1
@@ -1102,7 +1103,7 @@ var linkDeviceCredsSQL = func() string {
 	idle, since := deviceIdleSQL("d", "?3")
 	return `
 	SELECT d.id AS device_id, d.user_id AS user_id, coalesce(d.platform, '') AS platform, coalesce(d.model, '') AS model,
-		coalesce(d.os_version, '') AS os_version, coalesce(d.client, '') AS client, d.hwid_hash IS NULL AS shared,
+		coalesce(d.os_version, '') AS os_version, coalesce(d.client, '') AS client, d.sub_format, d.hwid_hash IS NULL AS shared,
 		d.key_hash, d.enrol_token_hash,
 		coalesce(d.first_seen_at, 0) AS first_seen_at, coalesce(d.last_seen_at, 0) AS last_seen_at,
 		d.created_at AS device_created_at, ` + idle + ` AS idle, ` + since + ` AS idle_since_unix,
@@ -1174,7 +1175,7 @@ func scanLinkDeviceCred(row rowScanner) (AccessDevice, AccessCred, bool, error) 
 	var first, last, deviceCreated, idle, idleSince, configEpoch, credCreated int64
 	var id, protocol, profile, path, data string
 	var secret []byte
-	if err := row.Scan(&device.ID, &device.UserID, &device.Platform, &device.Model, &device.OSVersion, &device.Client, &shared,
+	if err := row.Scan(&device.ID, &device.UserID, &device.Platform, &device.Model, &device.OSVersion, &device.Client, &device.SubFormat, &shared,
 		&device.KeyHash, &device.EnrolTokenHash,
 		&first, &last, &deviceCreated, &idle, &idleSince, &id, &protocol, &profile, &path, &secret, &data, &configEpoch, &credCreated); err != nil {
 		return AccessDevice{}, AccessCred{}, false, err
@@ -1395,7 +1396,7 @@ func (a Access) NodeTraffic(ctx context.Context, userID string, since time.Time)
 func accDeviceTail(now string) string {
 	idle, since := deviceIdleSQL("d", now)
 	return `, d.used_bytes, CASE WHEN d.kind = 'link' THEN lower(hex(substr(d.hwid_hash, 1, 3))) ELSE '' END,
-		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since + `, d.app_notify`
+		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since + `, d.app_notify, d.sub_format`
 }
 
 // accDeviceLive is the SQL condition "device d holds a live credential".
@@ -1457,9 +1458,10 @@ func (a Access) DeviceLastOnline(ctx context.Context, userID string) (map[string
 }
 
 // TouchDevice sets last_seen_at unless it is already newer than `not`: a throttle for write-on-read. A fetch that reports
-// an OS version or a client records them too (the empty ones leave the stored values).
-func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, osVersion, client string) error {
-	stmt, err := deviceTouchStmt([]fleetDeviceTouchWrite{{DeviceID: id, LastSeenAt: unix(now), NotAfter: unix(not), OSVersion: osVersion, Client: client}})
+// an OS version or a client records them too (the empty ones leave the stored values). A subFormat other than the stored one is
+// written at once, and last_seen_at still waits for its time; "" leaves it.
+func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, osVersion, client, subFormat string) error {
+	stmt, err := deviceTouchStmt([]fleetDeviceTouchWrite{{DeviceID: id, LastSeenAt: unix(now), NotAfter: unix(not), OSVersion: osVersion, Client: client, SubFormat: subFormat}})
 	if err != nil {
 		return err
 	}

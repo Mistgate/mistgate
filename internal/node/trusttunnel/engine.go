@@ -251,7 +251,7 @@ func (e *eng) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin
 	in := &inbound{
 		e: e, spec: spec, specHash: hash, creds: accepted, conns: make(map[any]*connectionState),
 		h3Enabled: settingsH3(spec),
-		state:     plugin.RunStarting, since: e.now(),
+		state:     plugin.RunStarting, since: time.Now(),
 	}
 	in.stopped, in.markStopped = context.WithCancel(context.Background())
 	in.idx.Store(next)
@@ -332,7 +332,7 @@ func (in *inbound) onlyTCPDown() bool {
 
 func (in *inbound) setState(state plugin.RunState, detail string) {
 	in.mu.Lock()
-	in.state, in.detail, in.since = state, detail, in.e.now()
+	in.state, in.detail, in.since = state, detail, time.Now()
 	in.mu.Unlock()
 }
 
@@ -425,7 +425,7 @@ func (in *inbound) serveListener(ln net.Listener) {
 	in.serveDone = done
 	tlsListener := tls.NewListener(stallListener{Listener: ln, count: in.countStall}, in.srv.TLSConfig)
 	in.mu.Lock()
-	in.state, in.detail, in.since, in.everServe = plugin.RunRunning, "", in.e.now(), true
+	in.state, in.detail, in.since, in.everServe = plugin.RunRunning, "", time.Now(), true
 	in.mu.Unlock()
 	go func() {
 		err := in.srv.Serve(tlsListener)
@@ -437,7 +437,7 @@ func (in *inbound) serveListener(ln net.Listener) {
 		in.e.log.Warn("TrustTunnel listener stopped", "code", codeServeFailed, "inbound", in.spec.ID, "err", err)
 		in.mu.Lock()
 		if in.state == plugin.RunRunning {
-			in.state, in.detail, in.since = plugin.RunFailed, err.Error(), in.e.now()
+			in.state, in.detail, in.since = plugin.RunFailed, err.Error(), time.Now()
 		}
 		in.mu.Unlock()
 	}()

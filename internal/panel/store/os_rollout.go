@@ -18,6 +18,10 @@ const (
 	OsRebootIfRequired = "if_required"
 	OsRebootAlways     = "always"
 
+	// OsRestoredBoot is a parameter of a step whose command was out when a backup was made: the boot id the node had then
+	// (HoldRestoredWork). With another one the node has rebooted since.
+	OsRestoredBoot = "restored_boot"
+
 	OsStepPending   = "pending"
 	OsStepSent      = "sent"
 	OsStepRebooting = "rebooting"

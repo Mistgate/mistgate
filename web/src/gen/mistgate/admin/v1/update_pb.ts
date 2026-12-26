@@ -333,7 +333,7 @@ export type OsRollout = Message<"mistgate.admin.v1.OsRollout"> & {
   /**
    * Set while PAUSED: "os.pause.<code>": step_failed (the node refused or the job failed), reboot_held (installed, but the
    * node would not reboot), not_back (did not return 15 minutes after the reboot), gate_failed (it returned but a check
-   * failed). pause_params {node, reason: the step's error_key, code: the node's code, mode: security | reboot_only}.
+   * failed), restored (the panel was restored from a backup made during the run: it waits for the owner). pause_params {node, reason: the step's error_key, code: the node's code, mode: security | reboot_only}.
    *
    * @generated from field: string pause_key = 7;
    */
@@ -990,6 +990,7 @@ export type NodeUpdate = Message<"mistgate.admin.v1.NodeUpdate"> & {
   /**
    * The schedule could not start within 2 hours of its time (the node was offline, another update was running, the
    * bundle changed): it is kept, marked missed, and never starts by itself. Schedule again or cancel it.
+   * Set before its time in a panel restored from a backup.
    *
    * @generated from field: bool scheduled_missed = 17;
    */
@@ -1158,7 +1159,8 @@ export type Rollout = Message<"mistgate.admin.v1.Rollout"> & {
    * code in pause_params.reason); gate_failed (a node came back but failed the gate, or never came back);
    * bundle_changed (the bundle directory now holds another release than the one being rolled out: cancel and
    * start again); panel_restart_ambiguous (the panel restarted while a step was in flight and the node had not
-   * reported by its deadline: check the node).
+   * reported by its deadline: check the node); restored (the panel was restored from a backup made during the rollout:
+   * nothing goes on until the owner resumes or cancels).
    *
    * @generated from field: string pause_key = 8;
    */

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
-import { Callout } from "@/components/ui/notice";
+import { Callout, Notice } from "@/components/ui/notice";
 import { StatusDot, StatusPill } from "@/components/ui/status";
 import { OsRolloutMode, OsStepState } from "@/gen/mistgate/admin/v1/update_pb";
 import { useT } from "@/i18n";
@@ -194,6 +194,21 @@ export function OsNodeActions({ row, compact = false, size: sizeProp, installLab
             {t("os.btn.cancel")}
           </Button>
         </div>
+      )}
+      {run.kind === "held" && (
+        <Notice>
+          {pauseText(t, run.rollout.pauseKey, name || run.step.nodeName, run.rollout.pauseParams)}
+          {owner && (
+            <span className="mt-2 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" disabled={off} onClick={() => void actions.resume(run.rollout.id)}>
+                {t("osf.btn.resume")}
+              </Button>
+              <Button variant="ghost" size="sm" disabled={off} onClick={() => void actions.close(run.rollout.id)}>
+                {t("os.btn.cancel")}
+              </Button>
+            </span>
+          )}
+        </Notice>
       )}
       {run.kind === "result" && <Result run={run} row={row} owner={owner} busy={off} onClose={() => void actions.close(run.rollout.id)} />}
       {owner && !compact && run.kind !== "running" && (

@@ -860,6 +860,10 @@ func (p *osPass) launch() {
 				p.finish(x, store.OsStepSkipped, osErrNotRequired, nil)
 				continue
 			}
+			if was := x.Params[store.OsRestoredBoot]; reboot && was != "" && status.GetBootIdHash() != "" && status.GetBootIdHash() != was {
+				p.finish(x, store.OsStepSkipped, osErrNotRequired, nil) // it rebooted after the backup was made
+				continue
+			}
 			p.send(x, n, status)
 		}
 	}
@@ -876,6 +880,7 @@ func (p *osPass) send(x *store.OsStepRow, n store.NodeRow, status *agentv1.OsSta
 	updated.Params = mergeParams(x.Params, map[string]string{"boot_hash": status.GetBootIdHash()})
 	delete(updated.Params, osRetryAfter) // osRetrySince stays: the two-hour wait is one budget across resends
 	delete(updated.Params, osRetryCode)
+	delete(updated.Params, store.OsRestoredBoot)
 	for _, key := range []string{"code", "package", "upgraded", "reboot", "held_reason", "kernel", "apt_lock_holder", "apt_lock_minutes", "note_code", "note"} {
 		delete(updated.Params, key)
 	}

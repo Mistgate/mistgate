@@ -210,7 +210,7 @@ func TestProbePersonNetworkRowsAreNotDroppedAsUnknownCredentials(t *testing.T) {
 func TestNetworkHourStmtsAreOmittedWithoutRows(t *testing.T) {
 	in := FleetStatsIn{NodeID: "nod_de1"}
 	build := func(networks []FleetNetwork, persons []userNetworkWrite) ([]Stmt, error) {
-		return fleetStatsWriteStmts(in, "instance", 0, nil, nil, nil, nil, nil, nil, nil, nil, networks, persons, FleetLive{})
+		return fleetStatsWriteStmts(in, "instance", 0, nil, nil, nil, nil, nil, nil, nil, nil, nil, networks, persons, FleetLive{})
 	}
 	base, err := build(nil, nil)
 	if err != nil {

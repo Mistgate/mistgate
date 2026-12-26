@@ -36,6 +36,12 @@ type FleetInboundCert struct {
 // FleetInboundKey is the public key of the node's static key reported for one DNS tunnel inbound in a StatsBatch.
 type FleetInboundKey struct{ InboundID, Key string }
 
+// FleetRunning is one inbound a StatsBatch reports as running, and since when.
+type FleetRunning struct {
+	InboundID string
+	StartedAt time.Time
+}
+
 // FleetStatsIn is one reliable StatsBatch to commit.
 type FleetStatsIn struct {
 	NodeID, Instance string
@@ -54,6 +60,7 @@ type FleetStatsIn struct {
 	Sessions         []FleetSessionRef
 	Certs            []FleetInboundCert
 	Keys             []FleetInboundKey
+	Running          []FleetRunning // the caller leaves out a start too far ahead of its clock
 	// Host is the batch's HostMetrics (nil = the agent sent none): folded into node_host_hour in the same batch.
 	Host *HostSample
 	// Resolver is the batch's resolver counters (nil = it has none): folded into node_resolver_hour in the same batch.
@@ -143,6 +150,7 @@ type FleetStatsOut struct {
 	Duplicate  bool                    // seq already committed: nothing was written
 	Refs       map[string]FleetCredRef // every credential of the batch that resolved
 	InboundIDs []string                // live inbounds currently assigned to this node
+	Healed     []string                // inbounds stored as failed that started again since: active now
 	Skipped    int                     // deltas and link rows dropped: unknown credential, or inbound not on this node
 	OffNode    int                     // deltas dropped: the credential resolves but its user does not belong on this node
 	Clamped    int                     // deltas counted at their credential's speed-limit ceiling instead of the reported size
@@ -190,6 +198,11 @@ type fleetStatsDeviceWrite struct {
 	UsedAt int64 `json:"used_at,omitempty"`
 }
 
+type fleetInboundHealWrite struct {
+	InboundID string `json:"inbound_id"`
+	StartedAt int64  `json:"started_at"`
+}
+
 type fleetInboundCertWrite struct {
 	InboundID string `json:"inbound_id"`
 	Pin       string `json:"pin"`
@@ -207,12 +220,17 @@ type fleetDeviceTouchWrite struct {
 	// OSVersion and Client are what a subscription fetch reports about its device; a node's touch leaves them out.
 	OSVersion string `json:"os_version,omitempty"`
 	Client    string `json:"client,omitempty"`
+	SubFormat string `json:"sub_format,omitempty"` // the same, and a change of it is written even while NotAfter is older than the stored time
 }
 
 // IngestStats commits one StatsBatch in one read batch and one guarded write batch together with node.last_seq
 // (agent.proto "RELIABLE MESSAGES"): traffic buckets and hourly peaks, user usage, inbound certificates, device touches, and
 // the connection counters.
 // seq == 0 (not a reliable message) skips the dedup and the counter update.
+//
+// An inbound stored as failed that the batch reports as started after the row was written is active again: only an ApplyResult
+// writes the state, and a node starts an inbound again without one. One that refused a change and runs as before was started
+// earlier, and stays failed.
 func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut, error) {
 	type bucketKey struct{ user, protocol string }
 	var out FleetStatsOut
@@ -224,6 +242,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 		liveInboundIDs := map[string]struct{}{}
 		creds := map[string]FleetCredRef{}
 		probes := map[string]bool{}
+		failedAt := map[string]int64{} // enabled inbounds stored as failed -> when the row was written
 
 		credIDs := make([]string, 0, len(in.Traffic)+len(in.Sessions))
 		seenCreds := map[string]bool{}
@@ -262,20 +281,25 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 		}, `SELECT agent_instance_id, last_seq FROM node WHERE id = ?`, in.NodeID)
 		r.add(func(rows [][]any) error {
 			for _, row := range rows {
-				var id, protocol string
-				var live int
-				if err := batchRow(row).Scan(&id, &protocol, &live); err != nil {
+				var id, protocol, state string
+				var live, enabled int
+				var updatedAt int64
+				if err := batchRow(row).Scan(&id, &protocol, &live, &enabled, &state, &updatedAt); err != nil {
 					return err
 				}
 				onNode[id] = protocol
+				if enabled != 0 && state == "failed" {
+					failedAt[id] = updatedAt
+				}
 				if live != 0 {
 					liveInboundIDs[id] = struct{}{}
 				}
 			}
 			return nil
-		}, `SELECT i.id, p.protocol, 1 AS is_live FROM inbound i JOIN profile p ON p.id = i.profile_id WHERE i.node_id = ?
+		}, `SELECT i.id, p.protocol, 1 AS is_live, i.enabled, i.state, i.updated_at FROM inbound i JOIN profile p ON p.id = i.profile_id
+			WHERE i.node_id = ?
 			UNION ALL
-			SELECT t.inbound_id, t.protocol, 0 AS is_live FROM node_inbound_stats_tombstone t
+			SELECT t.inbound_id, t.protocol, 0 AS is_live, 0 AS enabled, '' AS state, 0 AS updated_at FROM node_inbound_stats_tombstone t
 			WHERE t.node_id = ? AND NOT EXISTS (SELECT 1 FROM inbound i WHERE i.id = t.inbound_id AND i.node_id = t.node_id)`, in.NodeID, in.NodeID)
 		r.add(func(rows [][]any) error {
 			for _, row := range rows {
@@ -341,6 +365,14 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 			return nil, nil
 		}
 		out.Refs = creds
+		var heals []fleetInboundHealWrite
+		for _, run := range in.Running {
+			if at, ok := failedAt[run.InboundID]; ok && run.StartedAt.Unix() > at {
+				heals = append(heals, fleetInboundHealWrite{InboundID: run.InboundID, StartedAt: run.StartedAt.Unix()})
+				out.Healed = append(out.Healed, run.InboundID)
+				delete(failedAt, run.InboundID)
+			}
+		}
 		live := FleetLive{}
 		if in.Live != nil {
 			live = in.Live(creds)
@@ -610,7 +642,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 			touchWrites = append(touchWrites, touchByDevice[id])
 		}
 		stmts, err := fleetStatsWriteStmts(in, instance, last, bucketWrites, hourWrites, userWrites, deviceWrites, inboundWrites, certWrites,
-			touchWrites, linkRows, networkRows, personRows, live)
+			heals, touchWrites, linkRows, networkRows, personRows, live)
 		if err != nil {
 			return nil, err
 		}
@@ -624,7 +656,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 
 func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets []fleetStatsBucketWrite,
 	hours []fleetStatsHourWrite, users []fleetStatsUserWrite, devices []fleetStatsDeviceWrite, inbounds []fleetStatsInboundWrite, certs []fleetInboundCertWrite,
-	touches []fleetDeviceTouchWrite, links []linkRow, networks []FleetNetwork, personNetworks []userNetworkWrite, live FleetLive) ([]Stmt, error) {
+	heals []fleetInboundHealWrite, touches []fleetDeviceTouchWrite, links []linkRow, networks []FleetNetwork, personNetworks []userNetworkWrite, live FleetLive) ([]Stmt, error) {
 	bucketJSON, err := json.Marshal(buckets)
 	if err != nil {
 		return nil, err
@@ -721,12 +753,22 @@ func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets
 				used_at = CASE WHEN excluded.used_at > 0 THEN excluded.used_at ELSE used_at END,
 				blind_at = CASE WHEN excluded.used_at > 0 AND abs(excluded.used_at - used_at) > ?3 THEN ?2 ELSE min(blind_at, ?2) END`,
 			Args: []any{string(inboundJSON), unix(in.Now), seconds(awgSilence)}},
+	}
+	// Before the certificate and the key: they move updated_at, which says when the failure was written.
+	if len(heals) > 0 {
+		healStmt, err := inboundHealStmt(in.NodeID, in.Now, heals)
+		if err != nil {
+			return nil, err
+		}
+		stmts = append(stmts, healStmt)
+	}
+	stmts = append(stmts,
 		certStmt,
 		touchStmt,
 		linkStmt,
 		journalStmt,
 		liveStmt,
-	}
+	)
 	if len(in.Keys) > 0 {
 		stmts = append(stmts, keyStmt)
 	}
@@ -781,6 +823,21 @@ func inboundCertsStmt(nodeID string, now time.Time, certs []fleetInboundCertWrit
 		Args: []any{string(encoded), unix(now), nodeID}}, nil
 }
 
+// inboundHealStmt marks the inbounds that started again as active. It repeats the conditions of the read: the row may have
+// been written since.
+func inboundHealStmt(nodeID string, now time.Time, heals []fleetInboundHealWrite) (Stmt, error) {
+	encoded, err := json.Marshal(heals)
+	if err != nil {
+		return Stmt{}, err
+	}
+	return Stmt{Query: `
+		UPDATE inbound SET state = 'active', last_error = '', updated_at = ?2
+		FROM json_each(?1) AS run
+		WHERE inbound.id = json_extract(run.value, '$.inbound_id') AND inbound.node_id = ?3 AND inbound.enabled = 1
+			AND inbound.state = 'failed' AND inbound.updated_at < CAST(json_extract(run.value, '$.started_at') AS INTEGER)`,
+		Args: []any{string(encoded), unix(now), nodeID}}, nil
+}
+
 // inboundKeysStmt puts the node's public key (DNS tunnel) into the public document of the node's enabled inbounds of that protocol,
 // where the Mistgate app's path settings read it (InboundInput.PluginPublic). Only where it differs, and only a dnstunnel profile's
 // inbound: a node cannot write into the public document of another protocol.
@@ -822,11 +879,13 @@ func deviceTouchStmt(touches []fleetDeviceTouchWrite) (Stmt, error) {
 				THEN CAST(json_extract(touch.value, '$.last_seen_at') AS INTEGER) ELSE device.last_seen_at END,
 			last_connected_at = max(device.last_connected_at, coalesce(CAST(json_extract(touch.value, '$.connected_at') AS INTEGER), 0)),
 			os_version = coalesce(nullif(json_extract(touch.value, '$.os_version'), ''), os_version),
-			client = coalesce(nullif(json_extract(touch.value, '$.client'), ''), client)
+			client = coalesce(nullif(json_extract(touch.value, '$.client'), ''), client),
+			sub_format = coalesce(json_extract(touch.value, '$.sub_format'), sub_format)
 		FROM json_each(?1) AS touch
 		WHERE device.id = json_extract(touch.value, '$.device_id')
 			AND (device.last_seen_at < CAST(json_extract(touch.value, '$.not_after') AS INTEGER)
-				OR device.last_connected_at < coalesce(CAST(json_extract(touch.value, '$.connected_at') AS INTEGER), 0) - ?2)`,
+				OR device.last_connected_at < coalesce(CAST(json_extract(touch.value, '$.connected_at') AS INTEGER), 0) - ?2
+				OR device.sub_format <> json_extract(touch.value, '$.sub_format'))`,
 		Args: []any{string(encoded), int64(deviceUseEvery / time.Second)}}, nil
 }
 
