@@ -116,8 +116,6 @@ func TestRemovedCredentialEndsAtOnceOnASharedConnectionAndIsRefusedThere(t *test
 	_ = aliceWriter.Close()
 }
 
-// Kick ends one credential's tunnels, not its neighbour's, and keeps that credential off the connection it was kicked from
-// (it may come back on a new one: it is still installed).
 func TestSinceIsOnTheHostClock(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
 	backend := echoBackend(t)
@@ -128,6 +126,8 @@ func TestSinceIsOnTheHostClock(t *testing.T) {
 	enginetest.HostClock(t, h.e)
 }
 
+// Kick ends one credential's tunnels, not its neighbour's, and keeps that credential off the connection it was kicked from
+// (it may come back on a new one: it is still installed).
 func TestKickEndsOneCredentialOnASharedConnection(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
 	bob := makeCredential(t, "bob", "bob", "person-bob", 0, 0)

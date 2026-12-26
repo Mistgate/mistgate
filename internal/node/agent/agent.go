@@ -697,7 +697,8 @@ func (a *Agent) offsetNow() int64 {
 }
 
 // panelTime puts a time of the host's clock on the panel's clock. The age is by the monotonic clock where t carries it, so
-// neither an offset measured anew nor a step of the host's clock moves it.
+// neither an offset measured anew nor a step of the host's clock moves it. A handshake of the kernel carries none: one from
+// before a step is off by the step until the next.
 func (a *Agent) panelTime(t time.Time) time.Time {
 	now := time.Now()
 	return now.Add(time.Duration(a.offsetNow())*time.Second - now.Sub(t))
