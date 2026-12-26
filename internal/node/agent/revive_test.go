@@ -274,7 +274,7 @@ func TestPauseHoldsBackNoChange(t *testing.T) {
 	}
 }
 
-// A running inbound that refused a change of its people (one of them lost the access) is asked again at every pass.
+// A running inbound that refused a change of its people (one of them lost the access) is asked again at every pass, and a new reason is told.
 func TestRefusedChangeOfARunningInboundDoesNotWait(t *testing.T) {
 	for name, refuse := range map[string]func(*reviveStand){
 		"error": func(s *reviveStand) { s.e.applyErr["inb_a"] = errors.New("live update failed") },
@@ -287,6 +287,12 @@ func TestRefusedChangeOfARunningInboundDoesNotWait(t *testing.T) {
 			s.apply(&pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{inb("inb_a", 0, 0, cred("c1"))}})
 			if got := s.triesDuring(20*time.Minute, nil); len(got) != 40 {
 				t.Fatalf("%d tries in 40 passes: %v", len(got), got)
+			}
+			delete(s.e.panics, "inb_a")
+			s.e.applyErr["inb_a"] = errors.New("another reason")
+			s.sweep() // it runs, so this is no streak of failures, which is told once: every new reason is
+			if got, want := s.events(), []string{"engine_started profile_added", "engine_failed", "engine_failed"}; !slices.Equal(got, want) {
+				t.Fatalf("events = %v, want %v", got, want)
 			}
 		})
 	}
@@ -585,12 +591,23 @@ func TestRemovalWrittenLaterClearsTheCrashes(t *testing.T) {
 	if file, err := loadApplyMarks(s.dir, fileCrashes); !s.a.stateNeedsPersist() || len(file.Crashes) != 1 {
 		t.Fatalf("unsaved %v, counts %+v, %v", s.a.stateNeedsPersist(), file, err)
 	}
+	s.want(s.apply(fullState(3, inb("inb_a", 0, 0), b))["inb_a"], stFailed, crashStoppedText)
 	if err := os.RemoveAll(path); err != nil {
 		t.Fatal(err)
 	}
-	s.a.persistModel(nil, true) // the next pass
+	s.a.persistModel(nil, true) // the next pass; the inbound is back, so nothing was removed
+	s.want(s.sweep()["inb_a"], stFailed, crashStoppedText)
+
+	if err := errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "x"), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	s.apply(fullState(4, b))
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	s.a.persistModel(nil, true)
 	s.noMarkFile()
-	s.want(s.apply(fullState(3, inb("inb_a", 0, 0), b))["inb_a"], stRunning, "")
+	s.want(s.apply(fullState(5, inb("inb_a", 0, 0), b))["inb_a"], stRunning, "")
 }
 
 // A new inbound whose first Apply crashed is not in the saved state. Neither a save of that state nor a change of a neighbour
@@ -664,7 +681,7 @@ func TestCrashThatCannotBeCountedYetIsNotLost(t *testing.T) {
 			switch then {
 			case "pass":
 				s.fullDisk(false)
-				s.a.saveApplyMarkers("")
+				s.a.handle(context.Background(), job{sweep: true})
 				if file, err := loadApplyMarks(s.dir, fileCrashes); err != nil || len(file.Crashes["inb_a"]) != 1 {
 					t.Fatalf("the pass did not write the count: %+v, %v", file, err)
 				}

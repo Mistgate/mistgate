@@ -30,6 +30,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -887,7 +888,7 @@ func (a *Agent) persistModel(m *model, retryOnly bool) {
 		a.log.Info("applied state persisted", "revision", m.revision)
 	}
 	if len(a.crashesGone) != 0 {
-		a.forgetCrash(a.crashesGone...)
+		a.forgetCrash(slices.DeleteFunc(a.crashesGone, func(id string) bool { return m.inbounds[id] != nil })...) // one that came back keeps it
 		a.crashesGone = nil
 	}
 }
