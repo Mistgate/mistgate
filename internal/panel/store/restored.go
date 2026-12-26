@@ -39,10 +39,12 @@ func (s *Store) HoldRestoredWork(ctx context.Context, now time.Time) error {
 
 		Stmt{Query: `UPDATE os_step SET state = 'failed', error_key = 'no_answer', finished_at = ?
 			WHERE state IN ('sent', 'rebooting', 'gating') AND rollout_id IN ` + fmt.Sprintf(cancelling, "os_rollout"), Args: []any{at}},
-		// A queued step loses its wait for a retry too: two hours from long ago would skip the node.
+		// A queued step loses its wait for a retry too: two hours from long ago would skip the node. What the run was to do and
+		// that the owner has used the one retry of a failed step stay (a null in a merge patch is no key).
 		Stmt{Query: `UPDATE os_step SET state = 'pending', job_id = '', sends = 0, acked_at = 0, phase = '', phase_at = 0, boot_before = 0,
 			kernel_from = '', kernel_to = '', pre_failed_json = '[]', sent_at = 0, reboot_at = 0, back_at = 0, finished_at = 0,
-			error_key = '', params_json = '{}'
+			error_key = '', params_json = json_patch('{}', json_object('mode', json_extract(params_json, '$.mode'),
+				'retry_count', json_extract(params_json, '$.retry_count')))
 			WHERE state IN ('pending', 'sent', 'rebooting', 'gating') AND rollout_id IN ` + fmt.Sprintf(open, "os_rollout")},
 		Stmt{Query: `UPDATE os_rollout SET status = 'paused', pause_key = '` + PauseRestored + `', pause_params_json = '{}' WHERE status = 'running'`},
 
