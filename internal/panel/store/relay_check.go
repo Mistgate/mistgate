@@ -50,7 +50,7 @@ func (s RelayStage) Acceptable() bool {
 	return s.Status == "ok" || s.Unverifiable()
 }
 
-// RelayMonitorCheck is the result of the client-eye probe through an enabled relay. The two automatic-check fields are
+// RelayMonitorCheck is the result of the client-eye probe through an enabled relay. The automatic-check fields are
 // panel bookkeeping and are deliberately not part of admin.v1.RelayMonitor.
 type RelayMonitorCheck struct {
 	AtUnix             int64  `json:"at_unix"`
@@ -62,6 +62,7 @@ type RelayMonitorCheck struct {
 	TargetKey          string `json:"target_key,omitempty"`
 	AutoCheckAt        int64  `json:"auto_check_at,omitempty"`
 	AutoCheckTargetKey string `json:"auto_check_target_key,omitempty"`
+	AutoRetryUsed      bool   `json:"auto_retry_used,omitempty"`
 }
 
 // RelayCounters is one snapshot of the named nft counter for a forward. Until the agent counts return traffic, its rate and
@@ -177,10 +178,15 @@ func (l RelayLink) Proven() bool {
 // path through the bridge is. Without this the relay is taken out of every subscription at the moment it begins to work.
 func (l RelayLink) Usable() bool {
 	c, ok := l.Check()
-	if ok && l.Reverse() {
+	return ok && l.CheckUsable(c)
+}
+
+// CheckUsable applies the same rule to a fresh diagnosis before the next snapshot.
+func (l RelayLink) CheckUsable(c RelayCheck) bool {
+	if l.Reverse() {
 		return c.Path.Acceptable()
 	}
-	return ok && c.CanUse()
+	return c.CanUse()
 }
 
 // SetRelayCheck stores the check of a relay. ErrNotFound when the relay is gone.
