@@ -30,6 +30,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -289,9 +290,16 @@ type Agent struct {
 	// brought back by this process starting (the reason of engine_started). upMarker is the update marker of a new build.
 	warm               bool
 	upMarker           *update.Marker
-	applyMarkers       map[string]string // last process did not return from Apply for these inbound specs
+	applyMarkers       map[string]string // inbound id -> spec hash: inside Apply now
 	applyMarkersLoaded bool
-	crashSkips         map[string]bool // one startup replay skip per marker, consumed by restore or first desired apply
+	crashes            map[string]map[string]int // inbound, spec hash: crashes inside Apply of that spec, until one succeeds
+	crashHeldTill      time.Time                 // the inbounds in crashes are not applied before this
+	crashesUnsaved     bool                      // the last write of crashes failed
+	uncounted          map[string]string         // the mark the last process left, while its crash is not on disk in crashes
+	crashesGone        []string                  // inbounds with crashes that the panel took away, until that is on disk
+	markTry, crashTry  uint64                    // applyMarks.Try on disk: of the mark, and in the file of crashes
+	revivals           map[string]*revival       // inbounds that failed not long ago (revive.go)
+	clock              func() time.Time          // time.Now; the pauses must not follow the panel's time as now() does
 	// exitProbe reads how the previous run ended from systemd and the journals (nil = the real host; tests replace it).
 	exitProbe exitProbe
 	hopRej    map[string]string // inbound id -> why its hop range was refused (F12), rebuilt by every syncHops
@@ -565,6 +573,8 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		jobs:          make(chan job, 256),
 		model:         newModel(),
 		held:          map[string]*held{},
+		revivals:      map[string]*revival{},
+		clock:         time.Now,
 		linkVolumes:   map[linkCounterKey]linkCounterVolume{},
 		linkWindow:    defaultLinkCounterWindow,
 		backoffMin:    time.Second, backoffMax: time.Minute,
@@ -876,6 +886,10 @@ func (a *Agent) persistModel(m *model, retryOnly bool) {
 	}
 	if wasUnsaved {
 		a.log.Info("applied state persisted", "revision", m.revision)
+	}
+	if len(a.crashesGone) != 0 {
+		a.forgetCrash(slices.DeleteFunc(a.crashesGone, func(id string) bool { return m.inbounds[id] != nil })...) // one that came back keeps it
+		a.crashesGone = nil
 	}
 }
 
@@ -2262,6 +2276,9 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.syncOwnedIPv6(ctx)
 		a.saveResolverSwitch()
 		a.persistModel(nil, true)
+		if a.crashesUnsaved {
+			a.saveApplyMarkers("")
+		}
 		if j.restartResolver { // here, so that the tunnels are without sockets only for as long as the reconcile takes
 			if r, ok := a.host.(hostctl.Retrier); ok {
 				r.RetryNow()

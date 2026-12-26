@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	mrand "math/rand/v2"
+	"os"
+	"path/filepath"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,7 +72,6 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	if partial != nil {
 		a.reportStateIssues(partial.issues)
 	}
-	a.clearChangedApplyMarkers(ds, next)
 	if ds.Settings != nil {
 		// Latched before the store: a switch-off that marks the node leaves no moment without DNS. ds.Settings is also
 		// next.settings, so the saved model keeps the mark too.
@@ -91,8 +94,14 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 		a.log.Warn("merged state hash differs from the panel's", "code", "state_hash_mismatch", "revision", ds.Revision, "base", ds.BaseRevision)
 	}
 
+	if added, removed, changed, _ := diffModels(cur, next); added+removed+changed != 0 {
+		for _, r := range a.revivals { // another inbound may have let go of what a failed one waits for: try at once
+			r.next = time.Time{}
+		}
+	}
 	results := a.reconcile(ctx, next, nil)
 	a.setModel(next)
+	a.noteRemoved(ds, next)
 	a.persistModel(next, false)
 	res.Status = applyStatus(results)
 	if partial != nil || next.partial {
@@ -211,6 +220,7 @@ func (a *Agent) reconcile(ctx context.Context, next *model, force map[string]boo
 			}
 		}
 		delete(a.held, id)
+		delete(a.revivals, id)
 	}
 	a.syncTCPClaims(ctx, claimedTCP) // a Hysteria2 site gives its TCP port up here, before the front binds it
 	a.syncFronts(fronts)
@@ -292,19 +302,55 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	// the cache: a running one is stopped, there is never a silent direct exit.
 	why, blocked := a.blocked[spec.ID]
 	blocked = blocked && spec.Enabled
-	if !blocked && in.parseErr == "" && in.applyErr == "" && a.noRun[spec.ID] == "" && h != nil && !force && h.spec == sh && h.creds == ch &&
-		h.res.State != pb.InboundRunState_INBOUND_RUN_STATE_FAILED {
-		res := proto.Clone(h.res).(*pb.InboundResult)
-		a.refreshState(res)
-		return res
+	mayRun := !blocked && in.parseErr == "" && in.applyErr == "" && a.noRun[spec.ID] == ""
+	crashed := ""
+	if force {
+		a.forgetCrash(spec.ID)
+	}
+	if mayRun {
+		crashed = a.crashHeld(spec.ID, sh)
+	}
+	mayRun = mayRun && crashed == ""
+	if !mayRun || !spec.Enabled || force || h == nil || h.spec != sh {
+		delete(a.revivals, spec.ID)
+	}
+	wasFailing := h != nil && h.res.State == pb.InboundRunState_INBOUND_RUN_STATE_FAILED
+	down := false // it is not running although it should: it failed after its start, or the start itself failed
+	if mayRun && spec.Enabled && h != nil && h.spec == sh {
+		live, known := liveState(eng, spec.ID)
+		// STARTING after a start that failed: a panic left it half way.
+		down = (known && live == plugin.RunFailed) || (wasFailing && (!known || live == plugin.RunStarting))
+	}
+	if r := a.revivals[spec.ID]; down && r != nil {
+		r.alive = time.Time{} // also in a pause: it may come back by itself before the next try
+	}
+	if mayRun && h != nil && !force && h.spec == sh && h.creds == ch {
+		r, clock := a.revivals[spec.ID], a.clock()
+		switch {
+		case down && r != nil && clock.Before(r.next): // the pause between two tries
+			res := proto.Clone(h.res).(*pb.InboundResult)
+			a.refreshState(res)
+			res.State = pb.InboundRunState_INBOUND_RUN_STATE_FAILED
+			return res
+		case !down && !wasFailing:
+			if r != nil && r.seenAlive(clock) {
+				delete(a.revivals, spec.ID)
+			}
+			res := proto.Clone(h.res).(*pb.InboundResult)
+			a.refreshState(res)
+			return res
+		}
+		// What is left goes to the engine again: an inbound that is down, and one that runs but refused its last change (that
+		// change may take a person's access away, so it does not wait).
+	}
+	if down && !wasFailing {
+		a.log.Warn("inbound stopped by itself, starting it again", "code", "inbound_revive", "inbound", spec.ID, "protocol", spec.Protocol)
+		wasFailing = true
 	}
 
 	var rep engine.ApplyReport
 	var err error
-	if a.crashSkips[spec.ID] {
-		delete(a.crashSkips, spec.ID)
-		err = errors.New("skipped after a crash while applying it")
-	} else if in.applyErr != "" {
+	if in.applyErr != "" {
 		err = errors.New(in.applyErr)
 	} else if in.parseErr != "" {
 		err = errors.New(in.parseErr)
@@ -312,16 +358,36 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 		err = errors.New(msg)
 	} else if blocked {
 		err = a.blockedFail(ctx, spec, why)
+	} else if crashed != "" {
+		err = a.blockedFail(ctx, spec, crashed) // the spec before it may still run, with the people it had
 	} else {
 		rep, err = a.applyEngine(ctx, spec, creds, eng)
+	}
+	r := a.revivals[spec.ID]
+	if mayRun && spec.Enabled {
+		if err != nil && !down { // a failed start opens a streak; a refused change of an inbound that runs does not
+			live, known := liveState(eng, spec.ID)
+			down = !known || live != plugin.RunRunning
+		}
+		if down {
+			if r == nil {
+				r = &revival{since: a.clock()}
+				a.revivals[spec.ID] = r
+			}
+			r.tried(a.clock())
+		}
 	}
 	res := &pb.InboundResult{InboundId: spec.ID, SpecHash: sh}
 	replaced := a.replaced[spec.ID]
 	delete(a.replaced, spec.ID)
-	wasFailing := h != nil && h.res.State == pb.InboundRunState_INBOUND_RUN_STATE_FAILED
 	if err != nil {
 		res.State, res.Error = pb.InboundRunState_INBOUND_RUN_STATE_FAILED, err.Error()
-		if h == nil || h.res.Error != res.Error || h.res.State != pb.InboundRunState_INBOUND_RUN_STATE_FAILED {
+		tell := h == nil || h.res.Error != res.Error || h.res.State != pb.InboundRunState_INBOUND_RUN_STATE_FAILED
+		if r != nil { // once in a streak, and again only when it was said to be back
+			tell = !r.toldDown || r.toldAlive
+			r.toldDown, r.toldAlive = true, false
+		}
+		if tell {
 			if !isEnginePanic(err) {
 				a.log.Error("inbound failed", "code", "inbound_apply_failed", "inbound", spec.ID, "err", err)
 			}
@@ -359,7 +425,16 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 			a.event(pb.Severity_SEVERITY_INFO, "engine_restarted", spec.ID, map[string]string{"protocol": spec.Protocol, "reason": "restart_command"})
 		case rep.Restarted && h != nil && !wasFailing:
 			a.event(pb.Severity_SEVERITY_INFO, "engine_restarted", spec.ID, map[string]string{"protocol": spec.Protocol, "reason": "config_changed"})
+		case r != nil && h != nil && res.State == pb.InboundRunState_INBOUND_RUN_STATE_FAILED: // the start said yes, the engine says no
+			if !r.toldDown || r.toldAlive {
+				r.toldDown, r.toldAlive = true, false
+				a.event(pb.Severity_SEVERITY_ERROR, "engine_failed", spec.ID, map[string]string{"error": res.Error})
+			}
+		case r != nil && h != nil && r.toldAlive: // it dies again and again after its start: said once in a streak
 		case h == nil || wasFailing:
+			if r != nil {
+				r.toldAlive = true
+			}
 			why := "profile_added"
 			switch {
 			case !a.warm: // the persisted state coming back after the process started
@@ -418,15 +493,13 @@ func isEnginePanic(err error) bool {
 }
 
 func (a *Agent) applyEngine(ctx context.Context, spec plugin.InboundSpec, creds []plugin.UserCred, eng engine.Engine) (rep engine.ApplyReport, err error) {
-	prior := a.beginApplyMarker(spec.ID, statehash.Spec(spec))
+	a.beginApplyMarker(spec.ID, statehash.Spec(spec))
 	defer func() {
 		if v := recover(); v != nil {
 			err = &enginePanicError{reason: enginePanicReason(v)}
 			a.log.Error("engine panic", "code", "engine_apply_panic", "protocol", spec.Protocol, "inbound", spec.ID, "operation", "apply", "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
 		}
-		if err == nil || !prior {
-			a.finishApplyMarker(spec.ID)
-		}
+		a.finishApplyMarker(spec.ID, err == nil)
 	}()
 	// This catches synchronous engine panics only; panics in goroutines started by an engine are out of scope.
 	return eng.Apply(ctx, spec, creds)
@@ -442,70 +515,142 @@ func (a *Agent) removeEngine(ctx context.Context, protocol string, eng engine.En
 	return eng.Remove(ctx, id)
 }
 
+// loadApplyMarkers reads, once, what the last process left. An inbound that was inside Apply took it down: a normal stop waits
+// for Apply to return.
 func (a *Agent) loadApplyMarkers() {
 	if a.applyMarkersLoaded {
 		return
 	}
-	markers, err := loadApplyMarkers(a.cfg.StateDir)
-	if err != nil {
-		a.log.Warn("apply crash marker ignored", "code", "apply_crash_marker_read_failed", "err", err)
-		markers = map[string]string{}
-		_ = saveApplyMarkers(a.cfg.StateDir, markers)
+	left, counts := a.readApplyMarks(fileApplyMark), a.readApplyMarks(fileCrashes)
+	a.applyMarkers, a.crashes, a.applyMarkersLoaded = map[string]string{}, counts.Crashes, true
+	a.markTry, a.crashTry = left.Try, counts.Try
+	if a.crashes == nil {
+		a.crashes = map[string]map[string]int{}
 	}
-	a.applyMarkers, a.applyMarkersLoaded = markers, true
-	a.crashSkips = make(map[string]bool, len(markers))
-	for id := range markers {
-		a.crashSkips[id] = true
-	}
-}
-
-func (a *Agent) beginApplyMarker(id, specHash string) bool {
-	a.loadApplyMarkers()
-	prior := a.applyMarkers[id] == specHash
-	a.applyMarkers[id] = specHash
-	if err := saveApplyMarkers(a.cfg.StateDir, a.applyMarkers); err != nil {
-		a.log.Error("write apply crash marker", "code", "apply_crash_marker_write_failed", "inbound", id, "err", err)
-	}
-	return prior
-}
-
-func (a *Agent) finishApplyMarker(id string) {
-	a.loadApplyMarkers()
-	delete(a.applyMarkers, id)
-	if err := saveApplyMarkers(a.cfg.StateDir, a.applyMarkers); err != nil {
-		a.log.Warn("clear apply crash marker", "code", "apply_crash_marker_clear_failed", "inbound", id, "err", err)
-	}
-}
-
-func (a *Agent) clearChangedApplyMarkers(ds *pb.DesiredState, next *model) {
-	a.loadApplyMarkers()
-	removed := make(map[string]bool, len(ds.RemovedInboundIds))
-	for _, id := range ds.RemovedInboundIds {
-		removed[id] = true
-	}
-	sentSpecs := make(map[string]string, len(ds.Inbounds))
-	for _, is := range ds.Inbounds {
-		if is != nil && is.InboundId != "" && is.Spec != nil {
-			if in := next.inbounds[is.InboundId]; in != nil {
-				sentSpecs[is.InboundId] = statehash.Spec(in.spec)
+	if len(left.Inbounds) != 0 && (left.Try == 0 || left.Try != counts.Try) {
+		for id, hash := range left.Inbounds {
+			specs := a.crashes[id]
+			n := specs[hash] + 1
+			if specs == nil || specs[hash] == 0 && len(specs) >= crashSpecs { // the file does not grow with every spec that is tried
+				specs = map[string]int{}
+				a.crashes[id] = specs
 			}
+			specs[hash] = n
+			a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", n)
 		}
+		a.uncounted = left.Inbounds
+		a.saveCrashes()
 	}
-	changed := false
-	for id, hash := range a.applyMarkers {
-		if newHash, sent := sentSpecs[id]; sent && newHash == hash {
-			continue
-		}
-		if _, sent := sentSpecs[id]; !sent && ds.BaseRevision != 0 && !removed[id] {
-			continue
-		}
-		delete(a.applyMarkers, id)
-		delete(a.crashSkips, id)
-		changed = true
+	a.saveApplyMarkers("")
+	// From every start of the process: a restart does not cut the wait short. A new build has no wait until its update is
+	// confirmed: held, the inbound would count as failed until the window closes, and one power cut would roll a good build
+	// back. If the build itself crashes there, the second time stops the inbound and rolls it back.
+	if len(a.crashes) != 0 && a.upMarker == nil {
+		a.crashHeldTill = a.clock().Add(crashHold)
 	}
-	if changed {
-		if err := saveApplyMarkers(a.cfg.StateDir, a.applyMarkers); err != nil {
-			a.log.Warn("clear changed apply crash marker", "code", "apply_crash_marker_clear_failed", "err", err)
+}
+
+// readApplyMarks: another agent, newer or older, may not crash where that one did, so what another version left is dropped, as
+// is a file that cannot be read.
+func (a *Agent) readApplyMarks(name string) applyMarks {
+	m, err := loadApplyMarks(a.cfg.StateDir, name)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return applyMarks{}
+	case err != nil:
+		a.log.Warn("apply crash marker ignored", "code", "apply_crash_marker_read_failed", "file", name, "err", err)
+	case m.Version != a.cfg.Version:
+		a.log.Info("crashes of another agent version forgotten", "was", m.Version, "file", name)
+	default:
+		return m
+	}
+	_ = os.Remove(filepath.Join(a.cfg.StateDir, name))
+	return applyMarks{}
+}
+
+// saveApplyMarkers writes the mark of the running Apply, or removes it. A mark whose crash is not in fileCrashes yet stays: it is
+// all that is known of that crash.
+func (a *Agent) saveApplyMarkers(id string) {
+	if a.crashesUnsaved {
+		a.saveCrashes()
+	}
+	if len(a.uncounted) != 0 {
+		return
+	}
+	m := applyMarks{}
+	if len(a.applyMarkers) != 0 {
+		m = applyMarks{Version: a.cfg.Version, Try: mrand.Uint64() | 1, Inbounds: a.applyMarkers}
+	}
+	if err := saveApplyMarks(a.cfg.StateDir, fileApplyMark, m); err != nil {
+		a.log.Error("write apply crash marker", "code", "apply_crash_marker_write_failed", "inbound", id, "err", err)
+		return
+	}
+	a.markTry = m.Try
+	if m.Try == 0 && (a.crashTry != 0 || a.crashesUnsaved) && len(a.crashes) == 0 {
+		a.saveCrashes() // the mark is gone, so nothing needs its Try: the file goes too
+	}
+}
+
+// saveCrashes writes the counts and the mark they include. What could not be written is tried again with every mark and pass.
+func (a *Agent) saveCrashes() {
+	m := applyMarks{Version: a.cfg.Version, Try: a.markTry, Crashes: a.crashes}
+	if err := saveApplyMarks(a.cfg.StateDir, fileCrashes, m); err != nil {
+		if !a.crashesUnsaved {
+			a.log.Error("write apply crash count", "code", "apply_crash_marker_write_failed", "err", err)
+		}
+		a.crashesUnsaved = true
+		return
+	}
+	a.crashTry, a.crashesUnsaved, a.uncounted = a.markTry, false, nil
+}
+
+func (a *Agent) beginApplyMarker(id, specHash string) {
+	a.loadApplyMarkers()
+	a.applyMarkers[id] = specHash
+	a.saveApplyMarkers(id)
+}
+
+// finishApplyMarker: Apply returned, so it did not crash the agent. Only one that worked ends the count of crashes in a row,
+// and only of its own spec: after a crash on a new spec the saved state still holds the old one, which starts and works. Each
+// spec has a count of its own for the same reason: with one count, two specs that both crash would clear each other's.
+func (a *Agent) finishApplyMarker(id string, applied bool) {
+	hash := a.applyMarkers[id]
+	delete(a.applyMarkers, id)
+	if applied && a.crashes[id][hash] != 0 {
+		delete(a.crashes[id], hash)
+		if len(a.crashes[id]) == 0 {
+			delete(a.crashes, id)
+		}
+		if a.uncounted[id] == hash {
+			delete(a.uncounted, id)
+		}
+		a.saveCrashes() // before the mark goes
+	}
+	a.saveApplyMarkers(id)
+}
+
+// forgetCrash: an admin asked for a restart, or the inbound is gone.
+func (a *Agent) forgetCrash(ids ...string) {
+	a.loadApplyMarkers()
+	known := false
+	for _, id := range ids {
+		known = known || a.crashes[id] != nil
+		delete(a.crashes, id)
+		delete(a.uncounted, id)
+	}
+	if known {
+		a.saveCrashes()
+		a.saveApplyMarkers("")
+	}
+}
+
+// noteRemoved remembers the inbounds ds takes away; persistModel ends their counts once that is on disk, as a restart before that
+// brings them back. That an inbound is not in the state says nothing by itself: one whose first Apply crashed was never saved.
+func (a *Agent) noteRemoved(ds *pb.DesiredState, next *model) {
+	a.loadApplyMarkers()
+	for id := range a.crashes {
+		if next.inbounds[id] == nil && (ds.BaseRevision == 0 || slices.Contains(ds.RemovedInboundIds, id)) {
+			a.crashesGone = append(a.crashesGone, id)
 		}
 	}
 }

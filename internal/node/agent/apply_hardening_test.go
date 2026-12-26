@@ -5,15 +5,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/plugin"
-	"github.com/mistgate/mistgate/internal/statehash"
 )
 
 type panicTestEngine struct {
@@ -94,73 +91,6 @@ func TestReconcileContainsEngineRemovePanic(t *testing.T) {
 	}
 	if kept := byID["inb_kept"]; kept == nil || kept.State != pb.InboundRunState_INBOUND_RUN_STATE_RUNNING {
 		t.Fatalf("kept inbound result = %+v", kept)
-	}
-}
-
-func TestApplyCrashMarkerSkipsReplayAndChangedSpecClearsIt(t *testing.T) {
-	h := newHarness(t, harnessOpts{noStart: true})
-	if result := h.a.applyDesired(context.Background(), fullState(1, inb("inb_crash", 0, 0), inb("inb_good", 0, 0))); result.Status != pb.ApplyStatus_APPLY_STATUS_APPLIED {
-		t.Fatalf("initial apply status = %s", result.Status)
-	}
-	crashHash := statehash.Spec(h.a.snapshotModel().inbounds["inb_crash"].spec)
-	if err := saveApplyMarkers(h.dir, map[string]string{"inb_crash": crashHash}); err != nil {
-		t.Fatal(err)
-	}
-
-	// Emulate a fresh process: persisted model remains, while engine and in-memory apply results are new.
-	h.eng = newFakeEngine("fake")
-	h.a.engines["fake"] = h.eng
-	h.a.mu.Lock()
-	h.a.model = newModel()
-	h.a.mu.Unlock()
-	h.a.held = map[string]*held{}
-	h.a.applyMarkers = nil
-	h.a.applyMarkersLoaded = false
-	h.a.crashSkips = nil
-	h.a.restore(context.Background())
-	if got := h.a.held["inb_crash"].res; got.State != pb.InboundRunState_INBOUND_RUN_STATE_FAILED || got.Error != "skipped after a crash while applying it" {
-		t.Fatalf("startup replay result = %+v", got)
-	}
-	if got := h.a.held["inb_good"].res; got.State != pb.InboundRunState_INBOUND_RUN_STATE_RUNNING || h.eng.applyCount("inb_good") != 1 {
-		t.Fatalf("other restored inbound = %+v, apply count %d", got, h.eng.applyCount("inb_good"))
-	}
-	if _, err := os.Stat(filepath.Join(h.dir, fileApplyMark)); err != nil {
-		t.Fatalf("crash marker was lost after skipping replay: %v", err)
-	}
-
-	// A later successful apply of the same spec clears the old marker too.
-	result := h.a.applyDesired(context.Background(), &pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{inb("inb_crash", 0, 0)}})
-	if got := inboundResults(result.Inbounds)["inb_crash"]; got == nil || got.State != pb.InboundRunState_INBOUND_RUN_STATE_RUNNING {
-		t.Fatalf("same-spec retry = %+v", got)
-	}
-	if _, err := os.Stat(filepath.Join(h.dir, fileApplyMark)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("successful apply did not clear crash marker: %v", err)
-	}
-
-	// Emulate a new process with a prior marker again so a changed spec exercises the other clearing path.
-	if err := saveApplyMarkers(h.dir, map[string]string{"inb_crash": crashHash}); err != nil {
-		t.Fatal(err)
-	}
-	h.a.applyMarkers = nil
-	h.a.applyMarkersLoaded = false
-	h.a.crashSkips = nil
-
-	panics := &panicTestEngine{fakeEngine: h.eng, panicApplyID: "inb_crash", panicApplyPort: 444}
-	h.a.engines["fake"] = panics
-	changed := inb("inb_crash", 0, 0)
-	changed.Spec.Listen.Port = 444
-	result = h.a.applyDesired(context.Background(), fullState(3, changed, inb("inb_good", 0, 0)))
-	if bad := inboundResults(result.Inbounds)["inb_crash"]; bad == nil || bad.Error != "engine panic: fake apply failure" {
-		t.Fatalf("changed-spec apply result = %+v", bad)
-	}
-	if _, err := os.Stat(filepath.Join(h.dir, fileApplyMark)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("changed spec did not clear crash marker: %v", err)
-	}
-
-	h.a.engines["fake"] = h.eng
-	result = h.a.applyDesired(context.Background(), fullState(4, changed, inb("inb_good", 0, 0)))
-	if applied := inboundResults(result.Inbounds)["inb_crash"]; applied == nil || applied.State != pb.InboundRunState_INBOUND_RUN_STATE_RUNNING {
-		t.Fatalf("changed spec retry = %+v", applied)
 	}
 }
 

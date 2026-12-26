@@ -680,7 +680,7 @@ func tunnelRejectRequested(ts []hostctl.Tunnel) bool {
 // update leaves the old interface up.
 func (a *Agent) blockedFail(ctx context.Context, spec plugin.InboundSpec, why string) error {
 	if e := a.engines[spec.Protocol]; e != nil {
-		if err := e.Remove(ctx, spec.ID); err != nil {
+		if err := a.removeEngine(ctx, spec.Protocol, e, spec.ID); err != nil {
 			a.log.Warn("remove blocked inbound", "code", "blocked_inbound_remove_failed", "inbound", spec.ID, "err", err)
 		}
 	}

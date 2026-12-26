@@ -58,6 +58,8 @@ type timings struct {
 	refusalLog time.Duration
 	// refusalMin, when set, replaces the number of refusals a threshold reason needs (refusalFaultThreshold) in a test.
 	refusalMin uint32
+	// h3Retry is the unit of the pauses before the HTTP/3 side alone listens again after it ended by itself (h3Pauses).
+	h3Retry time.Duration
 }
 
 func (ts timings) refusalAfter(after uint32) uint32 {
@@ -79,6 +81,7 @@ var defaultTimings = timings{
 	write:          30 * time.Second,
 	serverIdle:     60 * time.Second,
 	refusalLog:     refusalLogEvery,
+	h3Retry:        30 * time.Second,
 }
 
 type eng struct {
@@ -144,11 +147,14 @@ type inbound struct {
 	creds    []plugin.UserCred // guarded by e.mu
 	idx      atomic.Pointer[index]
 
-	out         engine.Egress
-	cert        engine.Cert
-	certHeld    bool
-	ln          net.Listener
-	srv         *http.Server
+	out      engine.Egress
+	cert     engine.Cert
+	certHeld bool
+	ln       net.Listener
+	srv      *http.Server
+	// stopped ends when stop begins: a listener that ends after that was closed on purpose, and no HTTP/3 retry waits on.
+	stopped     context.Context
+	markStopped context.CancelFunc
 	serveDone   chan struct{}
 	everServe   bool
 	h3Ln        net.PacketConn
@@ -174,6 +180,7 @@ type inbound struct {
 	detail   string
 	since    time.Time
 	restarts uint32
+	h3Err    string // why HTTP/3 is down; "" while it listens or is off
 }
 
 func parseSpec(spec plugin.InboundSpec) error {
@@ -222,12 +229,31 @@ func (e *eng) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin
 		report.Warnings = warnings
 		return report, nil
 	}
+	if old != nil && old.specHash == hash && old.onlyTCPDown() {
+		// TCP alone listens again, so the QUIC connections go on. The index goes in first: they are still served when the
+		// port cannot be had, and a removed credential must not wait for it.
+		e.swapIndex(old, oldIndex, next, accepted)
+		ln, err := old.listen(ctx)
+		if err != nil {
+			e.log.Error("TrustTunnel inbound failed to start", "code", codeStartFailed, "inbound", spec.ID, "err", err)
+			old.mu.Lock()
+			old.detail = err.Error()
+			old.mu.Unlock()
+			report := engine.ApplyReport{SpecHash: hash, CredCount: len(accepted), Warnings: warnings}
+			return report, fmt.Errorf("trusttunnel inbound %q: %w", spec.ID, err)
+		}
+		old.serveListener(ln)
+		report := e.report(old, len(accepted), false)
+		report.Warnings = warnings
+		return report, nil
+	}
 
 	in := &inbound{
 		e: e, spec: spec, specHash: hash, creds: accepted, conns: make(map[any]*connectionState),
 		h3Enabled: settingsH3(spec),
-		state:     plugin.RunStarting, since: e.now(), serveDone: make(chan struct{}),
+		state:     plugin.RunStarting, since: e.now(),
 	}
+	in.stopped, in.markStopped = context.WithCancel(context.Background())
 	in.idx.Store(next)
 	restarted := false
 	if old != nil {
@@ -297,6 +323,13 @@ func (in *inbound) settled() bool {
 	return in.state == plugin.RunRunning || (in.state == plugin.RunStopped && !in.spec.Enabled)
 }
 
+// onlyTCPDown reports a running inbound whose TCP listener ended by itself while HTTP/3 goes on serving.
+func (in *inbound) onlyTCPDown() bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.state == plugin.RunFailed && in.everH3Serve && in.h3Err == "" && in.stopped.Err() == nil
+}
+
 func (in *inbound) setState(state plugin.RunState, detail string) {
 	in.mu.Lock()
 	in.state, in.detail, in.since = state, detail, in.e.now()
@@ -321,24 +354,11 @@ func (in *inbound) start(ctx context.Context) error {
 	}
 	in.cert, in.certHeld, in.out = cert, true, out
 
-	host := ""
-	if BindIP != nil {
-		host = BindIP.String()
+	ln, err := in.listen(ctx)
+	if err != nil {
+		return err
 	}
-	addr := net.JoinHostPort(host, strconv.Itoa(int(in.spec.Listen.Port)))
-	// A client that vanished (a phone that changed networks) is dropped in about 30 s, not in the system's two and a half
-	// minutes. Only TCP keepalive probes: an HTTP/2 PING from the server would tell this node from an ordinary web server.
-	var ln net.Listener
-	if in.e.env.SharedListener != nil {
-		ln = in.e.env.SharedListener(in.spec.ID, in.spec.Listen.Port)
-	}
-	if ln == nil {
-		lc := net.ListenConfig{KeepAliveConfig: KeepAlive}
-		if ln, err = lc.Listen(ctx, "tcp", addr); err != nil {
-			return fmt.Errorf("listen tcp %d: %w", in.spec.Listen.Port, err)
-		}
-	}
-	in.ln = ln
+	addr := in.address()
 	in.srv = &http.Server{
 		Handler:           http.HandlerFunc(in.serveHTTP),
 		ReadHeaderTimeout: in.e.timing.readHeader,
@@ -364,26 +384,63 @@ func (in *inbound) start(ctx context.Context) error {
 			return err
 		}
 	}
+	in.serveListener(ln)
+	if in.h3Enabled {
+		in.serveH3(addr)
+	}
+	return nil
+}
+
+// address is what the inbound binds, the same number on TCP and on UDP.
+func (in *inbound) address() string {
+	host := ""
+	if BindIP != nil {
+		host = BindIP.String()
+	}
+	return net.JoinHostPort(host, strconv.Itoa(int(in.spec.Listen.Port)))
+}
+
+// listen takes the inbound's TCP listener: its route of a shared port, or the port itself.
+func (in *inbound) listen(ctx context.Context) (net.Listener, error) {
+	if in.e.env.SharedListener != nil {
+		if ln := in.e.env.SharedListener(in.spec.ID, in.spec.Listen.Port); ln != nil {
+			return ln, nil
+		}
+	}
+	// A client that vanished (a phone that changed networks) is dropped in about 30 s, not in the system's two and a half
+	// minutes. Only TCP keepalive probes: an HTTP/2 PING from the server would tell this node from an ordinary web server.
+	lc := net.ListenConfig{KeepAliveConfig: KeepAlive}
+	ln, err := lc.Listen(ctx, "tcp", in.address())
+	if err != nil {
+		return nil, fmt.Errorf("listen tcp %d: %w", in.spec.Listen.Port, err)
+	}
+	return ln, nil
+}
+
+// serveListener serves TCP on ln with the inbound's server and makes the inbound RUNNING. A listener that ends by anything
+// but stop makes it FAILED; the server and its connections stay, and serveListener may be called again with a new one.
+func (in *inbound) serveListener(ln net.Listener) {
+	in.ln = ln
+	done := make(chan struct{})
+	in.serveDone = done
 	tlsListener := tls.NewListener(stallListener{Listener: ln, count: in.countStall}, in.srv.TLSConfig)
 	in.mu.Lock()
 	in.state, in.detail, in.since, in.everServe = plugin.RunRunning, "", in.e.now(), true
 	in.mu.Unlock()
 	go func() {
 		err := in.srv.Serve(tlsListener)
-		close(in.serveDone)
-		if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
-			in.e.log.Warn("TrustTunnel listener stopped", "code", codeServeFailed, "inbound", in.spec.ID, "err", err)
-			in.mu.Lock()
-			if in.state == plugin.RunRunning {
-				in.state, in.detail, in.since = plugin.RunFailed, err.Error(), in.e.now()
-			}
-			in.mu.Unlock()
+		close(done)
+		// Not told by the error: a listener closed under the server says net.ErrClosed, as after a stop.
+		if in.stopped.Err() != nil {
+			return
 		}
+		in.e.log.Warn("TrustTunnel listener stopped", "code", codeServeFailed, "inbound", in.spec.ID, "err", err)
+		in.mu.Lock()
+		if in.state == plugin.RunRunning {
+			in.state, in.detail, in.since = plugin.RunFailed, err.Error(), in.e.now()
+		}
+		in.mu.Unlock()
 	}()
-	if in.h3Enabled {
-		in.serveH3()
-	}
-	return nil
 }
 
 func (in *inbound) connState(conn net.Conn, state http.ConnState) {
@@ -393,6 +450,7 @@ func (in *inbound) connState(conn net.Conn, state http.ConnState) {
 }
 
 func (in *inbound) stop(releaseCert bool) {
+	in.markStopped() // before anything closes: see stopped
 	in.stopH3()
 	if in.srv != nil {
 		_ = in.srv.Close()
@@ -538,6 +596,10 @@ func (e *eng) Health() []plugin.EngineHealth {
 	for _, in := range e.sortedInbounds() {
 		in.mu.Lock()
 		health := plugin.EngineHealth{InboundID: in.spec.ID, State: in.state, Detail: in.detail, Restarts: in.restarts, Since: in.since}
+		// HTTP/3 alone down does not fail the inbound: FAILED would close its port and cut TCP off with it.
+		if in.state == plugin.RunRunning && in.h3Err != "" {
+			health.Detail = "http/3: " + in.h3Err
+		}
 		in.mu.Unlock()
 		if in.cert.Info != nil {
 			cert := in.cert.Info()

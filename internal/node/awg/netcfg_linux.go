@@ -56,13 +56,21 @@ func setLinkMTU(name string, mtu int) error {
 	return netlink.LinkSetMTU(l, mtu)
 }
 
-// linkIsUp: the link exists and IFF_UP is set.
+// linkIsUp reports false only when the link is known to be missing or down.
 func linkIsUp(name string) bool {
 	l, err := netlink.LinkByName(name)
 	if err != nil {
-		return false
+		return linkResultUp(0, err)
 	}
-	return l.Attrs().Flags&net.FlagUp != 0
+	return linkResultUp(l.Attrs().Flags, nil)
+}
+
+func linkResultUp(flags net.Flags, err error) bool {
+	if err != nil {
+		var missing netlink.LinkNotFoundError
+		return !errors.As(err, &missing)
+	}
+	return flags&net.FlagUp != 0
 }
 
 // deleteLink removes a link of ours; a missing link is fine. Only names with our prefix are ever touched.
@@ -83,12 +91,21 @@ func deleteLink(name string) error {
 
 // portListening reports whether a UDP socket is bound to the port (any address), from /proc/net/udp{,6}.
 func portListening(port uint16) bool {
+	return portListeningFiles(port, os.ReadFile, []string{"/proc/net/udp", "/proc/net/udp6"})
+}
+
+func portListeningFiles(port uint16, readFile func(string) ([]byte, error), paths []string) bool {
 	want := fmt.Sprintf(":%04X", port)
-	for _, f := range []string{"/proc/net/udp", "/proc/net/udp6"} {
-		b, err := os.ReadFile(f)
+	read, unknown := false, false
+	for _, f := range paths {
+		b, err := readFile(f)
 		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				unknown = true
+			}
 			continue
 		}
+		read = true
 		for _, line := range strings.Split(string(b), "\n")[1:] {
 			fields := strings.Fields(line)
 			if len(fields) > 1 && strings.HasSuffix(fields[1], want) {
@@ -96,5 +113,5 @@ func portListening(port uint16) bool {
 			}
 		}
 	}
-	return false
+	return unknown || !read
 }

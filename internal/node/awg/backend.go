@@ -34,7 +34,7 @@ type awgBackend interface {
 	// Stats dumps the peers with counters, last handshake, endpoint and allowed ips.
 	Stats(ctx context.Context, name string) ([]awgcfg.PeerStat, error)
 	SetMTU(ctx context.Context, name string, mtu int) error
-	// LinkUp reports whether the interface exists and is up.
+	// LinkUp reports false only when the interface is known to be missing or down.
 	LinkUp(name string) bool
 	Destroy(ctx context.Context, name string) error
 	Close() error
