@@ -46,7 +46,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOON });
   api.getUser.mockReset().mockImplementation(() => Promise.resolve(person()));
-  api.getRouter.mockReset().mockImplementation(() => Promise.resolve({ router: status() }));
+  api.getRouter.mockReset().mockImplementation(() => Promise.resolve({ router: status(), commands: [] }));
 });
 
 let root: Root | null = null;
@@ -79,7 +79,7 @@ async function draw(node: ReactNode = <RouterScreen />, role = Role.HELPER) {
 }
 const page = async (router: object | undefined, dev?: object) => {
   if (dev) api.getUser.mockImplementation(() => Promise.resolve(person([device(dev)])));
-  api.getRouter.mockImplementation(() => Promise.resolve({ router }));
+  api.getRouter.mockImplementation(() => Promise.resolve({ router, commands: [] }));
   await draw();
 };
 const pills = () => [...host!.querySelectorAll(".up-pill")].map((p) => p.textContent);
@@ -101,7 +101,7 @@ describe("the page of a router", () => {
       CPU: "23%|up 12 d 6 h",
       Memory: "282 MB|of 512 MB",
       Check: "Connection works|14:20",
-      "Without VPN": "Internet blocked",
+      "Without VPN": "Block the internet",
       "Subscription updated": "today at 13:40",
     });
     expect(note()).toBeUndefined();
@@ -129,7 +129,7 @@ describe("the page of a router", () => {
 
   it("says what happens to the internet without the VPN, both ways", async () => {
     await page(status({}, state({ killSwitch: false })));
-    expect(tiles()["Without VPN"]).toBe("Internet goes directly");
+    expect(tiles()["Without VPN"]).toBe("Let it go directly");
   });
 
   it.each([
@@ -209,10 +209,10 @@ describe("the page of a router", () => {
 
   it.each([
     ["off", false, { VPN: "Off" }],
-    ["off", true, { VPN: "Off|the home’s internet is blocked" }],
+    ["off", true, { VPN: "Off" }],
     ["connecting", false, { VPN: "Connecting" }],
     ["error", false, { VPN: "Didn’t connect" }],
-    ["blocked", undefined, { VPN: "Not connected|the home’s internet is blocked" }],
+    ["blocked", undefined, { VPN: "Not connected" }],
     ["other_subscription", false, { Subscription: "Another one|not from this panel" }],
     ["half_open", false, { VPN: "Unknown state|half_open" }],
   ])("the VPN is %s (blocked without it: %s)", async (vpn, killSwitch, tile) => {
@@ -220,6 +220,26 @@ describe("the page of a router", () => {
     expect(pills()[0]).toBe("Online, directly");
     expect(tiles()).toMatchObject(tile);
     expect(tiles()).not.toHaveProperty("Server");
+  });
+
+  it.each(["off", "blocked", "connecting", "error"])("the VPN is %s: that the devices have no internet is said only when the router said so", async (vpn) => {
+    const line = `|${en["rtr.netClosed"]}`;
+    for (const [netClosed, killSwitch, says] of [
+      [true, false, true],
+      [false, true, false],
+      [undefined, true, false],
+    ] as const) {
+      await page(status({}, state({ vpn, killSwitch, netClosed, nodeId: "", protocol: "" })));
+      expect(tiles().VPN!.endsWith(line)).toBe(says);
+      expect(!!host!.querySelector(".rt-st dl > div:first-child .g.crit")).toBe(says || vpn === "error");
+      act(() => root!.unmount());
+      host!.remove();
+    }
+  });
+
+  it("is connected and the devices have no internet: the server and the protocol stay, the line comes under them", async () => {
+    await page(status({}, state({ netClosed: true })));
+    expect(tiles().Server).toBe(`nl1|AmneziaWG|${en["rtr.netClosed"]}`);
   });
 
   it("is connected through a node that is not here: the VPN is on, no id is shown as a name", async () => {
@@ -247,8 +267,10 @@ describe("the page of a router", () => {
 
   it("is the same for an observer, with the menu of the card", async () => {
     await draw(<RouterScreen />, Role.OWNER);
+    // all but the card of commands: an observer has none to give
+    host!.querySelector("[aria-labelledby=rt-cmds]")!.remove();
     const text = host!.textContent;
-    act(() => root!.unmount());
+    host!.remove();
     await draw(<RouterScreen />, Role.READONLY);
     expect(host!.textContent).toBe(text);
     expect(host!.querySelector("button[aria-label='Actions for Granny']")).not.toBeNull();
@@ -267,7 +289,7 @@ describe("the page of a router", () => {
     await draw();
     expect(host!.querySelector(".rt-st, .rt-note")).toBeNull();
     const retry = [...host!.querySelectorAll("button")].find((b) => b.textContent === en["common.retry"])!;
-    api.getRouter.mockImplementation(() => Promise.resolve({ router: status() }));
+    api.getRouter.mockImplementation(() => Promise.resolve({ router: status(), commands: [] }));
     await act(async () => retry.click());
     await settle();
     expect(tiles().Server).toBe("nl1|AmneziaWG");

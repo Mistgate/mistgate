@@ -1117,13 +1117,13 @@ a.up-gtag:hover {
   container-type: inline-size;
   overflow: hidden;
 }
-.rt-st h2 {
+.rt h2 {
   margin-inline-end: auto;
   font-size: 16px;
   line-height: 24px;
   font-weight: 500;
 }
-.rt-st .up-chd p {
+.rt .up-chd p {
   font-size: 13px;
   line-height: 20px;
   color: var(--muted);
@@ -1203,6 +1203,9 @@ a.up-gtag:hover {
   align-items: center;
   gap: 8px;
 }
+.rt-st dd.alert {
+  color: var(--danger-text);
+}
 /* old figures lose their colour, not their contrast */
 .rt-st.old .up-chd p {
   color: var(--warning-text);
@@ -1211,7 +1214,8 @@ a.up-gtag:hover {
   background: var(--step);
   color: var(--muted);
 }
-.rt-st.old dd.v {
+.rt-st.old dd.v,
+.rt-st.old dd.alert {
   color: var(--sec);
 }
 .rt-few {
@@ -1241,6 +1245,152 @@ a.up-gtag:hover {
   .rt-few {
     padding-inline: 16px;
   }
+}
+/* what can be asked of the router, and what was sent to it */
+.rt-cmds {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.rt-cmds.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rt-cmds .up-chd {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.rt-cmd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--up-hair);
+}
+.rt-cmd > .g {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--t-bg);
+  color: var(--t-fg);
+}
+.rt-cmd > div {
+  flex: 1;
+  min-width: 0;
+}
+.rt-cmd b,
+.rt-sent b {
+  font-weight: 500;
+}
+.rt-cmd div > span {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.rt-cmd div > .why {
+  margin-top: 4px;
+  color: var(--sec);
+}
+.rt-sent > ul > li {
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--up-hair);
+}
+.rt-sent > ul > li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.rt-sent p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sec);
+  overflow-wrap: anywhere;
+}
+.rt-sent ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.rt-sent ol > li {
+  position: relative;
+  padding-top: 16px;
+  padding-inline-end: 8px;
+  overflow-wrap: anywhere;
+}
+.rt-sent ol > li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 0;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--dot, var(--muted));
+  border-radius: 50%;
+}
+.rt-sent ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline: 14px 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--up-hair);
+}
+.rt-sent ol > .on:has(+ .on)::after {
+  background: var(--accent-mark);
+}
+.rt-sent ol > .on::before,
+.rt-sent ol > .bad::before,
+.rt-sent ol > .warn::before,
+.rt-sent ol > .off::before {
+  background: var(--dot, var(--muted));
+}
+.rt-sent ol > .on,
+.rt-sent ol > .run {
+  --dot: var(--accent-mark);
+  color: var(--sec);
+}
+.rt-sent ol > .hold,
+.rt-sent ol > .warn {
+  --dot: var(--warning-text);
+  color: var(--warning-text);
+}
+.rt-sent ol > .bad {
+  --dot: var(--danger-text);
+  color: var(--danger-text);
+}
+.rt-sent time {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.rt-nosent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 24px 32px;
+  border-top: 1px solid var(--up-hair);
+  text-align: center;
+}
+.rt-nosent span {
+  max-width: 400px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sec);
+}
+.rt-all {
+  padding: 8px 12px;
+  border-top: 1px solid var(--up-hair);
 }
 /* the row's menu */
 .up-mw {
@@ -2342,6 +2492,9 @@ a.up-gtag:hover {
   }
 }
 @media (width <= 1040px) {
+  .rt-cmds {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .up-g,
   .up-g2 {
     grid-template-columns: minmax(0, 1fr);
@@ -2396,6 +2549,13 @@ a.up-gtag:hover {
   }
   .rt .up-h {
     gap: 12px;
+  }
+  .rt-cmd {
+    flex-wrap: wrap;
+  }
+  .rt-cmd,
+  .rt-sent > ul > li {
+    padding-inline: 16px;
   }
   .rt-g {
     width: 44px;

@@ -10,7 +10,7 @@ import { Tip } from "@/components/ui/tooltip";
 import type { RouterStatus } from "@/gen/mistgate/admin/v1/router_pb";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
-import { minutesText, nearDay, useFmt } from "@/lib/format";
+import { minutesText, useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
 import { protocolName } from "@/lib/series";
 import { useNow } from "@/lib/time";
@@ -20,7 +20,8 @@ import { agoText } from "./format";
 import { DeviceBadges, deviceName, IdleNote, isRouter, useDeviceActions } from "./link-devices";
 import type { DetailN, DeviceN as Device } from "./model";
 import { AppLink } from "./nav";
-import { appVersion, Firmware, Mono, NodeTag, ServersNow, UpdatedAt, type NodeNames } from "./router-card";
+import { appVersion, Firmware, Mono, NodeTag, ServersNow, UpdatedAt, useMoment, type NodeNames } from "./router-card";
+import { RouterCommands } from "./router-commands";
 import { isCode, routerQuery, userDetailQuery } from "./rpc";
 import { useTx } from "./t";
 import { G, P } from "./user-bits";
@@ -30,7 +31,7 @@ import "./user.css";
 type Router = Plain<RouterStatus>;
 type State = NonNullable<Router["state"]>;
 
-/** /users/$id/routers/$device: what one router of a person said of itself. It shows, it does not command. */
+/** /users/$id/routers/$device: what one router of a person said of itself, and the commands to it. */
 export function RouterScreen() {
   const { id = "", device = "" } = useParams({ strict: false }) as { id?: string; device?: string };
   return <RouterPage userId={id} deviceId={device} />;
@@ -58,13 +59,6 @@ export function RouterPage({ userId, deviceId }: { userId: string; deviceId: str
   );
 }
 
-/** A moment in a phrase ("offline since 14:02"): the time alone today, with the day before that. */
-function useMoment() {
-  const fmt = useFmt();
-  const now = useNow();
-  return (unix: number) => (nearDay(unix, new Date(now)) === "today" ? fmt.clock(unix) : fmt.stamp(unix));
-}
-
 function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
   const t = useTx();
   const fx = useEffectsEnabled();
@@ -77,7 +71,7 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
     nodeName: (id) => data.nodeAccess.find((n) => n.nodeId === id)?.nodeName ?? id,
     nodeCountry: (id) => data.nodeAccess.find((n) => n.nodeId === id)?.countryCode ?? "",
   };
-  const router = q.data;
+  const router = q.data?.router;
   const state = router?.state;
   const name = deviceName(d, t);
   const model = state?.model ?? "";
@@ -114,7 +108,12 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
         </div>
         {menu(d)}
       </header>
-      {router === undefined ? q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending /> : <StateCard router={router} d={d} names={names} />}
+      {router === undefined ? q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending /> : (
+        <>
+          <StateCard router={router} d={d} names={names} />
+          <RouterCommands deviceId={d.id} router={router} commands={q.data!.commands} stale={q.isError} />
+        </>
+      )}
       {dialogs}
       {logDialogs}
     </div>
@@ -171,7 +170,7 @@ function LevelPill({ level }: { level: string }) {
   );
 }
 
-type Tile = { id: string; glyph: string; tone?: Tone | "crit"; label: string; value: ReactNode; off?: boolean; sub?: ReactNode };
+type Tile = { id: string; glyph: string; tone?: Tone | "crit"; label: string; value: ReactNode; off?: boolean; sub?: ReactNode; alert?: string };
 
 function StateCard({ router, d, names }: { router: Router | null; d: Device; names: NodeNames }) {
   const t = useTx();
@@ -201,6 +200,7 @@ function StateCard({ router, d, names }: { router: Router | null; d: Device; nam
               </dt>
               <dd className={cx("v", x.off && "off")}>{x.value}</dd>
               {x.sub && <dd>{x.sub}</dd>}
+              {x.alert && <dd className="alert">{x.alert}</dd>}
             </div>
           ))}
         </dl>
@@ -232,7 +232,11 @@ function useTiles(state: State | undefined, stateUnix: number, d: Device, names:
   const tiles: Tile[] = [];
 
   if (!state?.vpn) tiles.push({ id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <ServersNow d={d} {...names} />, sub: t("rtr.byNodes") });
-  else tiles.push(vpnTile(state, t, names));
+  else {
+    const tile = vpnTile(state, t, names);
+    // only the router's own word: neither its setting nor a blocked VPN says it
+    tiles.push(state.netClosed ? { ...tile, tone: "crit", alert: t("rtr.netClosed") } : tile);
+  }
 
   if (state) {
     const { cpu, startedUnix, memMb, memFreeMb, check, killSwitch } = state;
@@ -262,14 +266,13 @@ function useTiles(state: State | undefined, stateUnix: number, d: Device, names:
 }
 
 function vpnTile(state: State, t: ReturnType<typeof useTx>, names: NodeNames): Tile {
-  const { vpn, nodeId, killSwitch } = state;
+  const { vpn, nodeId } = state;
   const protocol = state.protocol && <bdi>{protocolName(state.protocol)}</bdi>;
   if (vpn === "other_subscription") return { id: "vpn", glyph: P.link, tone: "sand", label: t("rtr.sub"), value: t("rtr.subOther"), sub: t("rtr.subOtherLine") };
   // a node this person has no access to has no name here, only its id
   if (vpn === "connected" && nodeId && names.nodeName(nodeId) !== nodeId) return { id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <NodeTag id={nodeId} {...names} />, sub: protocol };
   const value = t.opt(`rtr.vpn.${vpn}`);
   if (!value) return { id: "vpn", glyph: P.power, label: "VPN", value: t("rtr.vpnUnknown"), sub: <Mono>{vpn}</Mono> };
-  const closed = vpn === "blocked" || (killSwitch && vpn !== "connected");
-  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "crit" } as const)[vpn];
-  return { id: "vpn", glyph: P.power, tone, label: "VPN", value, sub: closed ? t("rtr.vpnClosed") : protocol };
+  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "sand" } as const)[vpn];
+  return { id: "vpn", glyph: P.power, tone, label: "VPN", value, sub: protocol };
 }
