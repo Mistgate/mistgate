@@ -86,8 +86,9 @@ function Last({ node, fmt }: { node: NodeUpdate; fmt: Fmt }) {
   const v = lastUpdateView(t, node.lastUpdate);
   const at = node.lastUpdate?.atUnix;
   const now = useNow();
-  // off before its time has come: the panel was restored from a backup, and nothing that waited in it starts by itself
-  const held = node.scheduledMissed && node.scheduledUnix > now / 1000;
+  // Off before its two hours are over (scheduleMissAfter of the panel): the panel was restored from a backup, and nothing
+  // that waited in it starts by itself.
+  const held = node.scheduledMissed && node.scheduledUnix + 2 * 3600 > now / 1000;
   return (
     <>
       {node.scheduledUnix > 0 && (

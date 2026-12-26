@@ -480,9 +480,9 @@ describe("the Updates screen", () => {
     expect(text()).toContain("will not start by itself");
   });
 
-  it("says that a schedule of a restored panel will not start, before its time has come", async () => {
-    const later = Math.floor(Date.now() / 1000) + 86_400;
-    await mount(page({ nodes: [node({ scheduledUnix: later, scheduledVersion: "0.2.0-bbb", scheduledBuilt: 200, scheduledMissed: true })] }));
+  it.each([["before its time has come", 86_400], ["an hour after it", -3_600]])("says that a schedule of a restored panel will not start, %s", async (_, offset) => {
+    const at = Math.floor(Date.now() / 1000) + offset;
+    await mount(page({ nodes: [node({ scheduledUnix: at, scheduledVersion: "0.2.0-bbb", scheduledBuilt: 200, scheduledMissed: true })] }));
     expect(text()).toContain("Will not start by itself: the panel was restored");
     expect(text()).toContain("restored from a backup");
     expect(text()).not.toContain("within 2 hours");
