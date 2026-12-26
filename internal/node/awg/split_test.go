@@ -35,7 +35,8 @@ func splitEngine(t *testing.T) (*Engine, *fakeBackend, *clock) {
 	t.Helper()
 	fb := newFake()
 	clk := &clock{t: time.Unix(1_800_000_000, 0)}
-	e := newEngine(engine.Env{Now: clk.Now}, splitBackend{fb}, BackendStatus{Mode: "auto", Name: "kernel", Available: true})
+	e := newEngine(engine.Env{}, splitBackend{fb}, BackendStatus{Mode: "auto", Name: "kernel", Available: true})
+	e.now = clk.Now
 	e.portListening = func(uint16) bool { return true }
 	t.Cleanup(func() { _ = e.Close(context.Background()) })
 	return e, fb, clk

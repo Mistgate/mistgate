@@ -16,6 +16,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -51,6 +52,7 @@ func TestEchoThroughFacadeClient(t *testing.T) {
 	if len(c.Sessions) != 1 || c.Sessions[0].CredID != "alice" || c.Sessions[0].InboundID != "dns1" {
 		t.Fatalf("sessions = %+v, want alice's one", c.Sessions)
 	}
+	enginetest.HostClock(t, h.e)
 	up, down := totals(c)
 	// the echo's bytes, plus the DNS query up and its answer down
 	if up < uint64(len(payload)) || down < uint64(len(payload)) || up > uint64(len(payload))+64 || down > uint64(len(payload))+128 {
