@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"runtime/debug"
 	"sort"
@@ -68,7 +69,6 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	if partial != nil {
 		a.reportStateIssues(partial.issues)
 	}
-	a.clearChangedApplyMarkers(ds, next)
 	if ds.Settings != nil {
 		// Latched before the store: a switch-off that marks the node leaves no moment without DNS. ds.Settings is also
 		// next.settings, so the saved model keeps the mark too.
@@ -99,6 +99,7 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	results := a.reconcile(ctx, next, nil)
 	a.setModel(next)
 	a.persistModel(next, false)
+	a.forgetRemovedCrashes(next)
 	res.Status = applyStatus(results)
 	if partial != nil || next.partial {
 		res.Status = pb.ApplyStatus_APPLY_STATUS_PARTIAL
@@ -314,7 +315,11 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	down := false // it is not running although it should: it failed after its start, or the start itself failed
 	if mayRun && spec.Enabled && h != nil && h.spec == sh {
 		live, known := liveState(eng, spec.ID)
-		down = (known && live == plugin.RunFailed) || (!known && wasFailing)
+		// STARTING after a start that failed: a panic left it half way.
+		down = (known && live == plugin.RunFailed) || (wasFailing && (!known || live == plugin.RunStarting))
+	}
+	if r := a.revivals[spec.ID]; down && r != nil {
+		r.alive = time.Time{} // also in a pause: it may come back by itself before the next try
 	}
 	if mayRun && h != nil && !force && h.spec == sh && h.creds == ch {
 		r, clock := a.revivals[spec.ID], a.clock()
@@ -322,6 +327,7 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 		case down && r != nil && clock.Before(r.next): // the pause between two tries
 			res := proto.Clone(h.res).(*pb.InboundResult)
 			a.refreshState(res)
+			res.State = pb.InboundRunState_INBOUND_RUN_STATE_FAILED
 			return res
 		case !down && !wasFailing:
 			if r != nil && r.seenAlive(clock) {
@@ -358,7 +364,7 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	if mayRun && spec.Enabled {
 		if err != nil && !down { // a failed start opens a streak; a refused change of an inbound that runs does not
 			live, known := liveState(eng, spec.ID)
-			down = !known || live == plugin.RunFailed
+			down = !known || live != plugin.RunRunning
 		}
 		if down {
 			if r == nil {
@@ -417,8 +423,8 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 		case rep.Restarted && h != nil && !wasFailing:
 			a.event(pb.Severity_SEVERITY_INFO, "engine_restarted", spec.ID, map[string]string{"protocol": spec.Protocol, "reason": "config_changed"})
 		case r != nil && h != nil && res.State == pb.InboundRunState_INBOUND_RUN_STATE_FAILED: // the start said yes, the engine says no
-			if !r.toldDown {
-				r.toldDown = true
+			if !r.toldDown || r.toldAlive {
+				r.toldDown, r.toldAlive = true, false
 				a.event(pb.Severity_SEVERITY_ERROR, "engine_failed", spec.ID, map[string]string{"error": res.Error})
 			}
 		case r != nil && h != nil && r.toldAlive: // it dies again and again after its start: said once in a streak
@@ -518,13 +524,11 @@ func (a *Agent) loadApplyMarkers() {
 	}
 	a.applyMarkers, a.crashes, a.applyMarkersLoaded = map[string]string{}, file.Crashes, true
 	for id, hash := range file.Inbounds {
-		c := a.crashes[id]
-		if c.Spec != hash {
-			c = crashedApply{Spec: hash}
+		if a.crashes[id] == nil {
+			a.crashes[id] = map[string]int{}
 		}
-		c.Count++
-		a.crashes[id] = c
-		a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", c.Count)
+		a.crashes[id][hash]++
+		a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", a.crashes[id][hash])
 	}
 	if len(a.crashes) != 0 { // from every start of the process: a restart does not cut the wait short
 		a.crashHeldTill = a.clock().Add(crashHold)
@@ -547,12 +551,16 @@ func (a *Agent) beginApplyMarker(id, specHash string) {
 }
 
 // finishApplyMarker: Apply returned, so it did not crash the agent. Only one that worked ends the count of crashes in a row,
-// and only of its own spec: after a crash on a new spec the saved state still holds the old one, which starts and works.
+// and only of its own spec: after a crash on a new spec the saved state still holds the old one, which starts and works. Each
+// spec has a count of its own for the same reason: with one count, two specs that both crash would clear each other's.
 func (a *Agent) finishApplyMarker(id string, applied bool) {
 	hash := a.applyMarkers[id]
 	delete(a.applyMarkers, id)
-	if applied && a.crashes[id].Spec == hash {
-		delete(a.crashes, id)
+	if applied {
+		delete(a.crashes[id], hash)
+		if len(a.crashes[id]) == 0 {
+			delete(a.crashes, id)
+		}
 	}
 	a.saveApplyMarkers(id)
 }
@@ -566,32 +574,15 @@ func (a *Agent) forgetCrash(id string) {
 	}
 }
 
-func (a *Agent) clearChangedApplyMarkers(ds *pb.DesiredState, next *model) {
+// forgetRemovedCrashes runs once the state without them is on disk: before that, a restart brings them back.
+func (a *Agent) forgetRemovedCrashes(next *model) {
 	a.loadApplyMarkers()
-	removed := make(map[string]bool, len(ds.RemovedInboundIds))
-	for _, id := range ds.RemovedInboundIds {
-		removed[id] = true
+	if a.stateNeedsPersist() {
+		return
 	}
-	sentSpecs := make(map[string]string, len(ds.Inbounds))
-	for _, is := range ds.Inbounds {
-		if is != nil && is.InboundId != "" && is.Spec != nil {
-			if in := next.inbounds[is.InboundId]; in != nil {
-				sentSpecs[is.InboundId] = statehash.Spec(in.spec)
-			}
-		}
-	}
-	changed := false
-	for id, c := range a.crashes {
-		if newHash, sent := sentSpecs[id]; sent && newHash == c.Spec {
-			continue
-		}
-		if _, sent := sentSpecs[id]; !sent && ds.BaseRevision != 0 && !removed[id] {
-			continue
-		}
-		delete(a.crashes, id)
-		changed = true
-	}
-	if changed {
+	n := len(a.crashes)
+	maps.DeleteFunc(a.crashes, func(id string, _ map[string]int) bool { return next.inbounds[id] == nil })
+	if len(a.crashes) != n {
 		a.saveApplyMarkers("")
 	}
 }

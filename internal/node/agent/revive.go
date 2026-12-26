@@ -40,7 +40,6 @@ type revival struct {
 }
 
 func (r *revival) tried(now time.Time) {
-	r.alive = time.Time{}
 	if now.Sub(r.since) < reviveQuick {
 		return
 	}
@@ -66,22 +65,13 @@ func liveState(e engine.Engine, id string) (state plugin.RunState, ok bool) {
 	return 0, false
 }
 
-// crashedApply counts the crashes of the agent inside Apply of one spec, in a row (state.go keeps it on disk).
-type crashedApply struct {
-	Spec  string `json:"spec"`
-	Count int    `json:"count"`
-}
-
 // crashHeld says why the inbound must not be applied now after a crash; "" = it may be.
 func (a *Agent) crashHeld(id, specHash string) string {
 	a.loadApplyMarkers()
-	c, ok := a.crashes[id]
-	switch {
-	case !ok || c.Spec != specHash:
-		return ""
-	case c.Count >= crashLimit:
+	switch n := a.crashes[id][specHash]; {
+	case n >= crashLimit:
 		return crashStoppedText
-	case a.clock().Before(a.crashHeldTill):
+	case n > 0 && a.clock().Before(a.crashHeldTill):
 		return crashHeldText
 	}
 	return ""

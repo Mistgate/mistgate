@@ -454,15 +454,15 @@ func loadState(dir string, known func(string) bool) (*model, error) {
 	return m, nil
 }
 
-// applyMarkFile: Inbounds are inside Apply now (one found at start took the process down), Crashes counts those that did. An
-// older agent reads Inbounds only.
+// applyMarkFile: Inbounds are inside Apply now (one found at start took the process down), Crashes counts those that did, by
+// inbound and spec hash. An older agent reads Inbounds only.
 type applyMarkFile struct {
-	Inbounds map[string]string       `json:"inbounds"`
-	Crashes  map[string]crashedApply `json:"crashes,omitempty"`
+	Inbounds map[string]string         `json:"inbounds"`
+	Crashes  map[string]map[string]int `json:"crashes,omitempty"`
 }
 
 func loadApplyMarkers(dir string) (applyMarkFile, error) {
-	file := applyMarkFile{Inbounds: map[string]string{}, Crashes: map[string]crashedApply{}}
+	file := applyMarkFile{Inbounds: map[string]string{}, Crashes: map[string]map[string]int{}}
 	b, err := os.ReadFile(filepath.Join(dir, fileApplyMark))
 	if errors.Is(err, os.ErrNotExist) {
 		return file, nil

@@ -291,10 +291,10 @@ type Agent struct {
 	upMarker           *update.Marker
 	applyMarkers       map[string]string // inbound id -> spec hash: inside Apply now
 	applyMarkersLoaded bool
-	crashes            map[string]crashedApply // inbounds whose Apply took an earlier process down, until one succeeds
-	crashHeldTill      time.Time               // the inbounds in crashes are not applied before this
-	revivals           map[string]*revival     // inbounds that failed not long ago (revive.go)
-	clock              func() time.Time        // time.Now; the pauses must not follow the panel's time as now() does
+	crashes            map[string]map[string]int // inbound, spec hash: crashes inside Apply of that spec, until one succeeds
+	crashHeldTill      time.Time                 // the inbounds in crashes are not applied before this
+	revivals           map[string]*revival       // inbounds that failed not long ago (revive.go)
+	clock              func() time.Time          // time.Now; the pauses must not follow the panel's time as now() does
 	// exitProbe reads how the previous run ended from systemd and the journals (nil = the real host; tests replace it).
 	exitProbe exitProbe
 	hopRej    map[string]string // inbound id -> why its hop range was refused (F12), rebuilt by every syncHops

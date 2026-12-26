@@ -25,15 +25,29 @@ type dyingEngine struct {
 	*fakeEngine
 	tries  map[string]int
 	panics map[string]bool
-	inside func() // runs inside Apply
+	inside func(plugin.InboundSpec) // runs inside Apply
+	half   map[string]bool          // a panic leaves the inbound STARTING, as in the engines that add it before its start
+}
+
+func (e *dyingEngine) Health() []plugin.EngineHealth {
+	out := e.fakeEngine.Health()
+	for i := range out {
+		if e.half[out[i].InboundID] {
+			out[i].State = plugin.RunStarting
+		}
+	}
+	return out
 }
 
 func (e *dyingEngine) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin.UserCred) (engine.ApplyReport, error) {
 	e.tries[spec.ID]++
 	if e.inside != nil {
-		e.inside()
+		e.inside(spec)
 	}
 	if e.panics[spec.ID] {
+		if e.half != nil {
+			e.half[spec.ID] = true
+		}
 		panic("fake apply failure")
 	}
 	rep, err := e.fakeEngine.Apply(ctx, spec, creds)
@@ -46,8 +60,9 @@ func (e *dyingEngine) Apply(ctx context.Context, spec plugin.InboundSpec, creds 
 // reviveStand runs the agent's passes one by one on a clock of its own: inb_a is the inbound that fails, inb_b its neighbour.
 type reviveStand struct {
 	*harness
-	e   *dyingEngine
-	now time.Time
+	e      *dyingEngine
+	now    time.Time
+	inside func(plugin.InboundSpec) // of the engine of every process
 }
 
 func newReviveStand(t *testing.T) *reviveStand {
@@ -61,7 +76,7 @@ func (s *reviveStand) process() {
 	s.eng = newFakeEngine("fake")
 	s.eng.unhealthy = map[string]bool{}
 	s.a = s.newAgent()
-	s.e = &dyingEngine{fakeEngine: s.eng, tries: map[string]int{}, panics: map[string]bool{}}
+	s.e = &dyingEngine{fakeEngine: s.eng, tries: map[string]int{}, panics: map[string]bool{}, inside: s.inside}
 	s.a.engines["fake"] = s.e
 	s.a.clock = func() time.Time { return s.now }
 	s.a.restore(context.Background())
@@ -144,6 +159,10 @@ func TestLastingFailureIsTriedLessAndLessOften(t *testing.T) {
 		{"panics", func(s *reviveStand) {
 			s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
 			s.e.unhealthy["inb_a"], s.e.panics["inb_a"] = true, true
+		}},
+		{"panics half way", func(s *reviveStand) {
+			s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+			s.e.unhealthy["inb_a"], s.e.panics["inb_a"], s.e.half = true, true, map[string]bool{}
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -286,6 +305,41 @@ func TestHealthyTimeStartsAnewAfterAFailure(t *testing.T) {
 	}
 }
 
+// It fails in a pause and comes back by itself before the next try: that failure was seen too.
+func TestHealthyTimeStartsAnewAfterAFailureInAPause(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.e.unhealthy["inb_a"], s.e.applyErr["inb_a"] = true, errors.New("port is busy")
+	s.triesDuring(545*time.Second, nil) // the last try at 540 s, the next one five minutes later
+	delete(s.e.applyErr, "inb_a")
+	live := s.a.revivals["inb_a"]
+	delete(s.e.unhealthy, "inb_a")
+	s.a.held["inb_a"].res.State, s.a.held["inb_a"].res.Error = stRunning, "" // back by itself
+	s.sweep()
+	if live.alive.IsZero() {
+		t.Fatal("the healthy time did not start")
+	}
+	s.e.unhealthy["inb_a"] = true
+	s.sweep()
+	if !live.alive.IsZero() {
+		t.Fatal("a failure in a pause did not end the healthy time")
+	}
+}
+
+// Said to be back, then its starts change nothing: the last word is that it is down.
+func TestFailureAfterARecoveryIsTold(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.e.unhealthy["inb_a"] = true
+	s.sweep()
+	s.a.engines["fake"] = s.eng // its Apply heals nothing
+	s.eng.unhealthy["inb_a"] = true
+	s.triesDuring(time.Hour, nil)
+	if got, want := s.events(), []string{"engine_started profile_added", "engine_started recovered", "engine_failed"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
 // An engine that takes the start and goes on saying FAILED is told as a failure, not as a recovery.
 func TestStartThatChangesNothingIsAFailure(t *testing.T) {
 	s := newReviveStand(t)
@@ -392,7 +446,6 @@ func TestSecondCrashInARowStopsTheInbound(t *testing.T) {
 			s.want(s.apply(fullState(2, inb("inb_a", 0, 0, cred("c1"))))["inb_a"], stFailed, crashStoppedText)
 			start(s)
 			s.want(s.sweep()["inb_a"], stRunning, "")
-			s.noMarkFile()
 		})
 	}
 }
@@ -434,7 +487,7 @@ func TestFailedApplyIsNotACrash(t *testing.T) {
 func TestApplyIsMarkedOnDiskWhileItRuns(t *testing.T) {
 	s := newReviveStand(t)
 	marked := ""
-	s.e.inside = func() {
+	s.e.inside = func(plugin.InboundSpec) {
 		file, err := loadApplyMarkers(s.dir)
 		if err != nil {
 			t.Error(err)
@@ -488,7 +541,7 @@ func TestOldCrashFileCountsOnce(t *testing.T) {
 	s.process()
 	s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
 	file, err := loadApplyMarkers(s.dir)
-	if err != nil || len(file.Inbounds) != 0 || file.Crashes["inb_a"] != (crashedApply{Spec: hash, Count: 1}) {
+	if err != nil || len(file.Inbounds) != 0 || file.Crashes["inb_a"][hash] != 1 {
 		t.Fatalf("file = %+v, %v", file, err)
 	}
 }
