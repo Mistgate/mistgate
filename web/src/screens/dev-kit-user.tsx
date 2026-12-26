@@ -54,7 +54,7 @@ const GB = 1e9;
 
 const dev = (over: object) => ({
   id: "", platform: "", model: "", firstSeenUnix: 0, lastSeenUnix: 0, online: false, protocols: ["vless"], awgProfileId: "", awgProfileName: "", awgVersion: "", stale: false, address: "", lastHandshakeUnix: 0,
-  kind: DeviceKind.LINK, osVersion: "", client: "", usedBytes: 0, onlineNodeIds: [] as string[], fingerprint: "", enrolled: false, enrolLinkStale: false, idle: false, idleSinceUnix: 0, ...over,
+  kind: DeviceKind.LINK, osVersion: "", client: "", usedBytes: 0, onlineNodeIds: [] as string[], fingerprint: "", enrolled: false, enrolLinkStale: false, idle: false, idleSinceUnix: 0, subFormat: 0, leftOut: [] as object[], leftOutAll: false, ...over,
   // the nodes' last connection: the scenes' devices were last seen when they last connected, unless a scene says otherwise
   lastOnlineUnix: (over as { lastOnlineUnix?: number; lastSeenUnix?: number }).lastOnlineUnix ?? (over as { lastSeenUnix?: number }).lastSeenUnix ?? 0,
 });
@@ -179,6 +179,20 @@ const routerDevices = (state: string) => {
   ];
 };
 
+// apps whose format leaves servers out: some, none left, AmneziaWG alone (no line), a long list, a format not known yet
+const leftOutDevices = () => {
+  const out = (node: string, profileName: string, note: string) => ({ nodeId: id(node), nodeName: node, profileName, note });
+  const web = ["de1", "fi1", "nl1", "est1", "msk1", "sg1"].map((n) => out(n, "VLESS", "xhttp"));
+  const seen = { usedBytes: 4.2 * GB, firstSeenUnix: NOW - 20 * D, lastSeenUnix: NOW - 20 * 60, lastOnlineUnix: NOW - 3 * H };
+  return [
+    dev({ ...seen, id: "dev_lo1", platform: "ios", model: "iPhone 15", osVersion: "iOS 19.1", client: "SFI/1.12.4", fingerprint: "a07c42", subFormat: SubFormat.SINGBOX_JSON, leftOut: [web[0], out("nl1", "Hysteria2", "self_signed"), out("de1", "AmneziaWG 3.1", "awg")] }),
+    dev({ ...seen, id: "dev_lo2", platform: "android", model: "Pixel 8", osVersion: "Android 16", client: "SFA/1.12.4", fingerprint: "5b9e10", subFormat: SubFormat.SINGBOX_JSON, leftOut: web.slice(0, 2), leftOutAll: true }),
+    dev({ ...seen, id: "dev_lo3", platform: "ios", model: "iPad", osVersion: "19.1", client: "Happ/3.4.2", fingerprint: "77d0c1", subFormat: SubFormat.BASE64_URIS, leftOut: [out("de1", "AmneziaWG 3.1", "awg")] }),
+    dev({ ...seen, id: "dev_lo4", platform: "macos", model: "MacBook Air", osVersion: "macOS 26.1", client: "SFM/1.12.4", fingerprint: "c4419b", subFormat: SubFormat.SINGBOX_JSON, leftOut: [...web, out("nl1", "Hysteria2", "self_signed")] }),
+    dev({ ...seen, id: "dev_lo5", platform: "windows", model: "Desktop-Alice", osVersion: "Windows 11 24H2", client: "v2rayN/7.16", fingerprint: "3ef1d8" }),
+  ];
+};
+
 /** The made-up detail of alice by the scene's state. */
 export function detailOf(state: string): DetailN {
   const over = state === "over";
@@ -196,6 +210,8 @@ export function detailOf(state: string): DetailN {
     ? []
     : home
     ? routerDevices(state)
+    : state === "leftout"
+    ? leftOutDevices()
     : [
         dev({ id: "dev_pc", platform: "windows", model: "Desktop-Alice", osVersion: "Windows 11 24H2", client: "Klick/0.8.2", online: !off && !exp && !over, onlineNodeIds: !off && !exp && !over ? [id("de1")] : [], fingerprint: "3ef1d8", usedBytes: 21.4 * GB, firstSeenUnix: NOW - 28 * D, lastSeenUnix: NOW - 60, enrolled: logs }),
         dev({ id: "dev_ph", platform: "ios", model: "iPhone 15", osVersion: "iOS 19.1", client: "Happ/3.4.2", fingerprint: "a07c42", usedBytes: 11.9 * GB, firstSeenUnix: NOW - 27 * D, lastSeenUnix: NOW - 20 * 60, lastOnlineUnix: NOW - 3 * H, enrolled: logs }),
@@ -445,6 +461,8 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "user-dv-router-fa", state: "router", title: "The router right to left", w: 1440, h: 1500, params: "&tab=devices&lang=fa" },
   { id: "user-dv-routers", state: "routers", title: "Routers: online, offline, not renamed, on two nodes, the link changed, inactive", w: 1440, h: 1500, params: "&tab=devices" },
   { id: "user-dv-routers-phone", state: "routers", title: "The same routers on a phone", w: 400, h: 2000, params: "&tab=devices" },
+  { id: "user-dv-leftout", state: "leftout", title: "Apps whose format leaves servers out", w: 1440, h: 1100, params: "&tab=devices" },
+  { id: "user-dv-leftout-phone", state: "leftout", title: "The same on a phone", w: 400, h: 1500, params: "&tab=devices" },
   { id: "user-dv-new", state: "new", title: "No device yet", w: 1440, h: 900, params: "&tab=devices" },
   { id: "user-dv-add", state: "ok", title: "Add a key (the window of the product)", w: 1440, h: 900, params: "&tab=devices&ui=add" },
   { id: "user-dv-tt-off", state: "tt-off", title: "TrustTunnel off", w: 1440, h: 1100, params: "&tab=devices" },

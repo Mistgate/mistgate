@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { wgGlyph } from "@/components/ui/protocol-glyphs";
 import type { DeviceConfig } from "@/gen/mistgate/admin/v1/device_pb";
 import { LinkDeviceLimit } from "@/gen/mistgate/admin/v1/subscription_pb";
-import { type ProfileRef } from "@/gen/mistgate/admin/v1/user_pb";
+import { UserStatus, type ProfileRef } from "@/gen/mistgate/admin/v1/user_pb";
 import { ProtocolTag } from "@/components/ui/protocol-tag";
 import { useToast } from "@/components/ui/toast";
 import { devices as devicesApi } from "@/lib/api";
@@ -253,7 +253,7 @@ export function DevicesPanel({
             <p className="up-empty">{t("up.appsNone")}</p>
           ) : (
             <ul>
-              <LinkDeviceRows devices={link} nodeName={nodeName} now={now} onChanged={actions.refresh} logs={logs} />
+              <LinkDeviceRows devices={link} active={user.status === UserStatus.ACTIVE} nodeName={nodeName} now={now} onChanged={actions.refresh} logs={logs} />
               {shared.map((d) => (
                 <SharedRow key={d.id} d={d} mode={mode} now={now} onDisconnect={() => ask(d)} />
               ))}

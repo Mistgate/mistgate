@@ -474,10 +474,10 @@ func TestLinkDevicesFeedFetchTimeAndTouch(t *testing.T) {
 	}
 	// touch: the stale last_seen_at moves, the os version and the client are recorded, empty ones leave the stored values.
 	later := linkNow.Add(2 * time.Hour)
-	if err := s.Access().TouchDevice(ctx, "dev_b", later, later.Add(-time.Hour), "18.2", "Happ/3.5.0"); err != nil {
+	if err := s.Access().TouchDevice(ctx, "dev_b", later, later.Add(-time.Hour), "18.2", "Happ/3.5.0", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Access().TouchDevice(ctx, "dev_b", later.Add(2*time.Hour), later.Add(time.Hour), "", ""); err != nil {
+	if err := s.Access().TouchDevice(ctx, "dev_b", later.Add(2*time.Hour), later.Add(time.Hour), "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	var seen int64
@@ -488,6 +488,7 @@ func TestLinkDevicesFeedFetchTimeAndTouch(t *testing.T) {
 	if seen != later.Add(2*time.Hour).Unix() || osVersion != "18.2" || client != "Happ/3.5.0" {
 		t.Fatalf("touched device = %d %q %q", seen, osVersion, client)
 	}
+	touchFormats(t, s, "dev_b", later.Add(2*time.Hour))
 }
 
 // Only the first HWID of a person takes the shared device over: once a device with a HWID exists, the shared device that

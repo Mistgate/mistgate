@@ -567,7 +567,7 @@ func TestIdleDeviceUsedAgainBeforeInsertKeepsItsPlace(t *testing.T) {
 	_, err := s.Access().EnsureLinkDevice(ctx, linkDevice("usr_l", "h03", hwidOf("usr_l", 3)), 2, linkNow, func(deviceID string, have map[string]bool) ([]AccessCred, error) {
 		if !touched {
 			touched = true
-			if err := s.Access().TouchDevice(ctx, "dev_h01", linkNow, linkNow.Add(time.Second), "", ""); err != nil {
+			if err := s.Access().TouchDevice(ctx, "dev_h01", linkNow, linkNow.Add(time.Second), "", "", ""); err != nil {
 				return nil, err
 			}
 		}

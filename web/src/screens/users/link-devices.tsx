@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { useState, type ReactNode } from "react";
 import { DeviceKind } from "@/gen/mistgate/admin/v1/user_pb";
-import { LinkDeviceLimit } from "@/gen/mistgate/admin/v1/subscription_pb";
+import { LinkDeviceLimit, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
@@ -10,6 +10,7 @@ import { devices as devicesApi, users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { useFmt, type Fmt } from "@/lib/format";
 import { badgeOf, openRequestOf } from "@/lib/client-debug";
+import { subFormatLabel, why as whyLeftOut } from "@/screens/profiles/formats";
 import { deviceError, platformLabel } from "./awg-devices";
 import { LogsBadge, type LogsCtl } from "./client-logs";
 import { agoText, lastOnlineOf } from "./format";
@@ -104,16 +105,44 @@ const appLine = (d: { platform?: string; osVersion?: string; client: string }) =
   return [sys, appOf(d.client)].filter(Boolean).join(" · ");
 };
 
+const leftOutShown = 5;
+
 /**
- * What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. A router's
- * card shows its last update itself.
+ * The person's servers that the app does not get because its subscription format does not carry them. `row` is the line under the
+ * app: none when all of them are AmneziaWG, which is so by design in every format but Mihomo, unless the app then has no server at
+ * all (`none`). `details` name the servers one by one.
  */
-function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
+function leftOutOf(d: Device, t: Tx): { row?: string; none: boolean; details: string[] } {
+  const left = d.leftOut ?? [];
+  if (left.length === 0) return { none: false, details: [] };
+  const none = d.leftOutAll;
+  const why = [...new Set(left.map((s) => whyLeftOut(s.note, t)))].join(t("profiles.fmt.sep"));
+  const row = none ? t("users.dev.leftOutAll", { why }) : left.some((s) => s.note !== "awg") ? t.n("users.dev.leftOut", left.length, { why }) : undefined;
+  return {
+    row,
+    none,
+    details: [
+      t("users.dev.leftOutTip", { format: subFormatLabel(d.subFormat, t) }),
+      ...left.slice(0, leftOutShown).map((s) => t("users.dev.leftOutItem", { node: s.nodeName, profile: s.profileName, why: whyLeftOut(s.note, t) })),
+      left.length > leftOutShown && t("users.dev.leftOutMore", { n: left.length - leftOutShown }),
+      t("users.dev.leftOutRules", { page: t("nav.subscriptions"), tab: t("subs.tab.rules") }),
+    ].filter((x): x is string => !!x),
+  };
+}
+
+/**
+ * What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint, then the servers the app
+ * does not get. One fact per line. A router's card shows its last update itself. `active`: the person has access, so an app of theirs
+ * without a known format will have one after its next update.
+ */
+function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number, active?: boolean): string[] {
   const router = isRouter(d);
   return [
     [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), !router && d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),
     t("common.labeled", { label: t("users.dev.traffic"), value: fmt.bytes(d.usedBytes) }),
     d.fingerprint && t(router ? "users.dev.routerFp" : "users.dev.fp", { fp: d.fingerprint }),
+    active && !d.enrolled && d.subFormat === SubFormat.UNSPECIFIED && t("users.dev.formatUnknown"),
+    ...leftOutOf(d, t).details,
   ].filter((x): x is string => !!x);
 }
 
@@ -129,11 +158,11 @@ const Lines = ({ lines }: { lines: string[] }) => (
  * The quiet second line of a row. Its details show on hover and keyboard focus (the row menu repeats them, for a touch
  * screen); a screen reader hears the line and the details at once.
  */
-export function Secondary({ text, details = [] }: { text: ReactNode; details?: string[] }) {
+export function Secondary({ text, details = [], className }: { text: ReactNode; details?: string[]; className?: string }) {
   if (details.length === 0) return <span>{text}</span>;
   return (
     <Tip label={<Lines lines={details} />}>
-      <span tabIndex={0} aria-label={[text, ...details].filter(Boolean).join(". ")} className="cursor-default rounded-sm">
+      <span tabIndex={0} aria-label={[text, ...details].filter(Boolean).join(". ")} className={cx("cursor-default rounded-sm", className)}>
         {text || "—"}
       </span>
     </Tip>
@@ -264,6 +293,12 @@ export function IdleBadge({ d, t }: { d: Pick<Device, "idle" | "idleSinceUnix">;
 /** The line under an inactive device's details: it takes no place (visible, not only in the tooltip). */
 export const IdleNote = ({ d, t }: { d: Pick<Device, "idle">; t: Tx }) => (d.idle ? <span>{t("users.dev.idleNote")}</span> : null);
 
+/** The line under an app that does not get some of the person's servers; its tooltip names them. */
+function LeftOut({ d, t }: { d: Device; t: Tx }) {
+  const { row, none, details } = leftOutOf(d, t);
+  return row ? <Secondary text={row} details={details} className={cx("wraps", none && "warn")} /> : null;
+}
+
 /** What is out of the ordinary about a device, after its name: inactive, connected by a key or its link has changed, its logs asked for. */
 export const DeviceBadges = ({ d, t, logs }: { d: Device; t: Tx; logs?: LogsCtl }) => (
   <>
@@ -284,7 +319,7 @@ type Doing = { what: "rename" | "delete" | "block"; d: Device };
  * the owner on the VPS edition (`logs` is set), a device of the Mistgate app (it holds a key) can also be asked for its logs there.
  * A router is asked about in its own words: the VPN of a whole home hangs on it.
  */
-export function useDeviceActions({ now, onChanged, logs }: { now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
+export function useDeviceActions({ now, active, onChanged, logs }: { now: number; active?: boolean; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
   const t = useTx();
   const fmt = useFmt();
   const toast = useToast();
@@ -314,7 +349,7 @@ export function useDeviceActions({ now, onChanged, logs }: { now: number; onChan
 
   const menu = (d: Device) => {
     const n = deviceName(d, t);
-    const details = detailsOf(d, t, fmt, now);
+    const details = detailsOf(d, t, fmt, now, active);
     const nodes = d.online ? d.onlineNodeIds.length : 0;
     const asked = logs && d.enrolled ? openRequestOf(logs.logs, d.id) : undefined;
     const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : hearsLogs(d) ? [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n, router: isRouter(d) }) }] : [];
@@ -370,12 +405,12 @@ export function useDeviceActions({ now, onChanged, logs }: { now: number; onChan
 /**
  * The apps on the link, one row per device: the tile of its platform, the name over "iOS 18.1 · Happ 3.4.2", and online on
  * which servers (or how long ago) on the right. Since when, all-time traffic and the fingerprint wait in a tooltip and in
- * the menu.
+ * the menu. A line under the app says when its subscription format leaves servers of the person out.
  */
-export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { devices: Device[]; nodeName: (id: string) => string; now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
+export function LinkDeviceRows({ devices, active, nodeName, now, onChanged, logs }: { devices: Device[]; active?: boolean; nodeName: (id: string) => string; now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
   const t = useTx();
   const fmt = useFmt();
-  const { menu, dialogs } = useDeviceActions({ now, onChanged, logs });
+  const { menu, dialogs } = useDeviceActions({ now, active, onChanged, logs });
   return (
     <>
       {devices.map((d) => (
@@ -387,7 +422,8 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
           badge={<DeviceBadges d={d} t={t} logs={logs} />}
           line={
             <>
-              <Secondary text={appLine(d) || platformLabel(d.platform || "other", t)} details={detailsOf(d, t, fmt, now)} />
+              <Secondary text={appLine(d) || platformLabel(d.platform || "other", t)} details={detailsOf(d, t, fmt, now, active)} />
+              <LeftOut d={d} t={t} />
               <IdleNote d={d} t={t} />
             </>
           }

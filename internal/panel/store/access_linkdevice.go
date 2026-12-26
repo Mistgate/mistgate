@@ -251,10 +251,10 @@ func (st *linkDeviceState) birth(dev AccessDevice, limit int, now time.Time, enr
 			guard(linkAdoptGuard, shared.Device.ID, dev.UserID, dev.HWIDHash),
 			{Query: `UPDATE device SET hwid_hash = ?3,
 					platform = coalesce(nullif(?4, ''), platform), model = coalesce(nullif(?5, ''), model),
-					os_version = coalesce(nullif(?6, ''), os_version), client = coalesce(nullif(?7, ''), client),
+					os_version = coalesce(nullif(?6, ''), os_version), client = coalesce(nullif(?7, ''), client), sub_format = ?9,
 					first_seen_at = CASE WHEN first_seen_at = 0 THEN ?8 ELSE first_seen_at END, last_seen_at = max(last_seen_at, ?8)
 				WHERE id = ?1 AND user_id = ?2 AND hwid_hash IS NULL AND kind = 'link' AND revoked_at IS NULL`,
-				Args: []any{shared.Device.ID, dev.UserID, dev.HWIDHash, dev.Platform, dev.Model, dev.OSVersion, dev.Client, unix(now)}},
+				Args: []any{shared.Device.ID, dev.UserID, dev.HWIDHash, dev.Platform, dev.Model, dev.OSVersion, dev.Client, unix(now), dev.SubFormat}},
 		}}, nil
 	}
 	ceiling := linkCeiling(mode, limit, hasHWID)

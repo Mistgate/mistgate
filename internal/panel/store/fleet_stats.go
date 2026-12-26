@@ -207,6 +207,7 @@ type fleetDeviceTouchWrite struct {
 	// OSVersion and Client are what a subscription fetch reports about its device; a node's touch leaves them out.
 	OSVersion string `json:"os_version,omitempty"`
 	Client    string `json:"client,omitempty"`
+	SubFormat string `json:"sub_format,omitempty"` // the same, and a change of it is written even while NotAfter is older than the stored time
 }
 
 // IngestStats commits one StatsBatch in one read batch and one guarded write batch together with node.last_seq
@@ -822,11 +823,13 @@ func deviceTouchStmt(touches []fleetDeviceTouchWrite) (Stmt, error) {
 				THEN CAST(json_extract(touch.value, '$.last_seen_at') AS INTEGER) ELSE device.last_seen_at END,
 			last_connected_at = max(device.last_connected_at, coalesce(CAST(json_extract(touch.value, '$.connected_at') AS INTEGER), 0)),
 			os_version = coalesce(nullif(json_extract(touch.value, '$.os_version'), ''), os_version),
-			client = coalesce(nullif(json_extract(touch.value, '$.client'), ''), client)
+			client = coalesce(nullif(json_extract(touch.value, '$.client'), ''), client),
+			sub_format = coalesce(json_extract(touch.value, '$.sub_format'), sub_format)
 		FROM json_each(?1) AS touch
 		WHERE device.id = json_extract(touch.value, '$.device_id')
 			AND (device.last_seen_at < CAST(json_extract(touch.value, '$.not_after') AS INTEGER)
-				OR device.last_connected_at < coalesce(CAST(json_extract(touch.value, '$.connected_at') AS INTEGER), 0) - ?2)`,
+				OR device.last_connected_at < coalesce(CAST(json_extract(touch.value, '$.connected_at') AS INTEGER), 0) - ?2
+				OR device.sub_format <> json_extract(touch.value, '$.sub_format'))`,
 		Args: []any{string(encoded), int64(deviceUseEvery / time.Second)}}, nil
 }
 
