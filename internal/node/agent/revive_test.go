@@ -365,7 +365,7 @@ func TestRestartCommandDoesNotWaitAfterACrash(t *testing.T) {
 	}
 }
 
-// Only a crash counts: not an apply that failed or panicked, and not a restart of the process between two crashes' worth of them.
+// Only a crash counts: not an apply that failed or panicked, and not a normal restart of the process.
 func TestFailedApplyIsNotACrash(t *testing.T) {
 	s := newReviveStand(t)
 	s.e.applyErr["inb_a"] = errors.New("port is busy")
@@ -382,8 +382,11 @@ func TestFailedApplyIsNotACrash(t *testing.T) {
 	s.now = s.now.Add(crashHold)
 	s.e.applyErr["inb_a"] = errors.New("port is busy")
 	s.want(s.sweep()["inb_a"], stFailed, "port is busy")
-	s.process() // one crash, one failed apply, one normal restart: applied at once
-	s.want(s.a.held["inb_a"].res, stRunning, "")
+	s.process() // one crash, one failed apply, one normal restart: still one crash, and the wait starts anew
+	s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+	s.now = s.now.Add(crashHold)
+	s.want(s.sweep()["inb_a"], stRunning, "")
+	s.noMarkFile()
 }
 
 // The file of an agent before the count holds only what was inside Apply.

@@ -496,5 +496,10 @@ func saveApplyMarkers(dir string, file applyMarkFile) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600)
+	// Renamed, so that a crash in the middle does not lose the count. Not synced: this runs twice in every Apply, and what a
+	// power cut can lose is one count.
+	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
 }

@@ -292,7 +292,7 @@ type Agent struct {
 	applyMarkers       map[string]string // inbound id -> spec hash: inside Apply now
 	applyMarkersLoaded bool
 	crashes            map[string]crashedApply // inbounds whose Apply took an earlier process down, until one succeeds
-	crashUntil         map[string]time.Time    // of them, those of the last process: not applied before this
+	crashHeldTill      time.Time               // the inbounds in crashes are not applied before this
 	revivals           map[string]*revival     // inbounds that failed not long ago (revive.go)
 	clock              func() time.Time        // time.Now; the pauses must not follow the panel's time as now() does
 	// exitProbe reads how the previous run ended from systemd and the journals (nil = the real host; tests replace it).

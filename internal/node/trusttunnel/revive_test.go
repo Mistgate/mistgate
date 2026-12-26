@@ -26,7 +26,7 @@ func TestHTTP3SocketDeathLeavesTCPAndListensAgain(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
 	backend := echoBackend(t)
 	ts := defaultTimings
-	ts.h3Retry = 200 * time.Millisecond // long enough to take the port before the first try
+	ts.h3Retry = time.Second // long enough to take the port before the first try
 	h := newH3Harness(t, []plugin.UserCred{alice.cred}, &testEgress{tcpAddr: backend.listener.Addr().String()}, ts)
 	response, writer := newHTTP2Client(t, h.addr).connect(t, "example.com:80", authValue(t, alice), true)
 	defer writer.Close()

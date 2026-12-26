@@ -14,7 +14,8 @@ const (
 	// reviveCalm: an inbound that ran this long without a failure is healthy again, and the next failure starts from the
 	// quick tries. Longer than the longest pause: one that dies soon after every start must not come back to the quick tries.
 	reviveCalm = 10 * time.Minute
-	// crashHold: the wait after the agent died inside Apply. The crash cut everybody on the node.
+	// crashHold: the wait after the agent died inside Apply, which cut everybody on the node. It starts anew with each start
+	// of the process until an Apply works.
 	crashHold = 5 * time.Minute
 	// crashLimit: crashes in a row on one spec after which only a new spec or a restart command starts the inbound.
 	crashLimit = 2
@@ -80,7 +81,7 @@ func (a *Agent) crashHeld(id, specHash string) string {
 		return ""
 	case c.Count >= crashLimit:
 		return crashStoppedText
-	case a.clock().Before(a.crashUntil[id]):
+	case a.clock().Before(a.crashHeldTill):
 		return crashHeldText
 	}
 	return ""

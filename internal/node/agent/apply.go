@@ -515,15 +515,17 @@ func (a *Agent) loadApplyMarkers() {
 		a.log.Warn("apply crash marker ignored", "code", "apply_crash_marker_read_failed", "err", err)
 	}
 	a.applyMarkers, a.crashes, a.applyMarkersLoaded = map[string]string{}, file.Crashes, true
-	a.crashUntil = make(map[string]time.Time, len(file.Inbounds))
 	for id, hash := range file.Inbounds {
 		c := a.crashes[id]
 		if c.Spec != hash {
 			c = crashedApply{Spec: hash}
 		}
 		c.Count++
-		a.crashes[id], a.crashUntil[id] = c, a.clock().Add(crashHold)
+		a.crashes[id] = c
 		a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", c.Count)
+	}
+	if len(a.crashes) != 0 { // from every start of the process: a restart does not cut the wait short
+		a.crashHeldTill = a.clock().Add(crashHold)
 	}
 	if err != nil || len(file.Inbounds) != 0 {
 		a.saveApplyMarkers("")
