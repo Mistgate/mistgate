@@ -253,7 +253,7 @@ func (w *orderWorld) online(node string) bool {
 	return w.fl.live[node]
 }
 
-// other is a second panel on the same database (the edge has several): it acts in the middle of a pass of the first.
+// midPass plays a pass and lets a second panel on the same database (the edge has several) act in the middle of it.
 func (w *orderWorld) midPass(act func(s *Service)) {
 	other := w.newService(w.pub)
 	done := false
@@ -278,7 +278,6 @@ type orderEvent[W any] struct {
 	name string
 	can  func(w W) bool
 	do   func(w W)
-	mid  bool // it happens inside a pass
 }
 
 // orderPlayed is what the search needs of a world: play an event under the rules, name the state, let it end.
@@ -317,13 +316,13 @@ func orderEvents(nodes ...string) []orderEvent[*orderWorld] {
 			clear(w.rolled) // it does not know of a rollback the old one sent
 			w.restart()
 		}},
-		{name: "owner pauses in the middle of a pass", mid: true, can: running(store.RolloutRunning), do: func(w *orderWorld) {
+		{name: "owner pauses in the middle of a pass", can: running(store.RolloutRunning), do: func(w *orderWorld) {
 			w.midPass(func(s *Service) {
 				_, err := s.pauseByOwner(w.ctx, "")
 				w.paused = err == nil
 			})
 		}},
-		{name: "owner cancels in the middle of a pass", mid: true, can: running(""), do: func(w *orderWorld) {
+		{name: "owner cancels in the middle of a pass", can: running(""), do: func(w *orderWorld) {
 			w.midPass(w.cancel)
 		}},
 	}
@@ -457,6 +456,9 @@ func (w *orderWorld) check(ev orderEvent[*orderWorld], before store.RolloutRow, 
 		if wasActive && before.Status == store.RolloutPaused && before.ID == ro.ID && ro.Status == store.RolloutPaused {
 			w.bad("%s got the update while the rollout was paused", c.node)
 		}
+		if w.cancelled[ro.ID] {
+			w.bad("%s got the update after the owner cancelled", c.node)
+		}
 		if c.node == w.nodes[1] {
 			first, listed := now[ro.ID+"/"+w.nodes[0]]
 			switch {
@@ -529,7 +531,7 @@ func (w *orderWorld) state() string {
 	var b strings.Builder
 	now := w.clk.Now()
 	ago := func(t time.Time) string {
-		if t.IsZero() {
+		if t.IsZero() || t.Unix() == 0 {
 			return "-"
 		}
 		return now.Sub(t).String()
@@ -573,6 +575,7 @@ func TestAgentRolloutInEveryOrder(t *testing.T) {
 		{"just started", sent[:1]},
 		{"the canary has the command", sent},
 		{"the canary is being checked", gate},
+		{"the canary is told to roll back", append(slices.Clone(gate), "time passes", "pass")},
 		{"the canary is healthy", second[:len(second)-1]},
 		{"the last node has the command", second},
 		{"the canary owes an answer to the rollout before", late},

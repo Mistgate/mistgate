@@ -339,6 +339,9 @@ func (w *osOrderWorld) check(ev orderEvent[*osOrderWorld], before store.OsRollou
 		if !again && wasActive && before.Status == store.RolloutPaused && before.ID == ro.ID && ro.Status == store.RolloutPaused {
 			w.bad("%s got a job while the rollout was paused", c.node)
 		}
+		if !again && w.cancelled[ro.ID] {
+			w.bad("%s got a job after the owner cancelled", c.node)
+		}
 		if c.node == w.nodes[1] {
 			first := now[ro.ID+"/"+w.nodes[0]]
 			switch {
