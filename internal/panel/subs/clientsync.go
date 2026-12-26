@@ -322,6 +322,9 @@ func (h *handler) clientSyncAdmit(ctx context.Context, route, deviceID string) (
 	}
 	d, err := h.cfg.Limiter.Record(ctx, budget, "d:"+deviceID)
 	if err != nil {
+		if routerRoute(route) { // a router would keep silent for as long as it is told, and its commands would wait
+			return time.Minute, false
+		}
 		return clientSyncWindow, false
 	}
 	return d.RetryAfter, d.Allowed

@@ -2,8 +2,10 @@ package subs_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/routers"
+	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/routerlink"
@@ -36,13 +39,16 @@ type routerEnv struct {
 	now time.Time
 }
 
-func newRouterEnv(t *testing.T) *routerEnv {
+func newRouterEnv(t *testing.T, more ...func(*subs.Config)) *routerEnv {
 	t.Helper()
 	seed := bytes.Repeat([]byte{5}, 32)
 	e := &routerEnv{key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{6}, 32)), now: time.Now()}
 	e.pub = ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
 	e.syncEnv = newSyncEnvWith(t, func(c *subs.Config, st *store.Store) {
 		c.Router = routers.New(st, seed, routers.PaceVPS, func() time.Time { return e.now })
+		for _, set := range more {
+			set(c)
+		}
 	})
 	_, e.tok = e.person("alice", nil)
 	e.dev = e.enrolOK(e.tok, hwidB2)
@@ -438,5 +444,24 @@ func TestRouterAckStaysBelowAnOpenCommand(t *testing.T) {
 	}
 	if a := e.poll(9, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "done"}, done); a.Ack != 9 {
 		t.Errorf("both ended, ack = %d", a.Ack)
+	}
+}
+
+type deadLimiter struct{ securitylimit.Limiter }
+
+func (l deadLimiter) Record(ctx context.Context, w securitylimit.Window, key string) (securitylimit.Decision, error) {
+	if strings.HasPrefix(w.Name, "subscription-router-") {
+		return securitylimit.Decision{}, errors.New("limiter is down")
+	}
+	return l.Limiter.Record(ctx, w, key)
+}
+
+// A limiter that does not answer costs a router a minute, not the hour an app waits.
+func TestRouterComesBackSoonAfterABrokenLimiter(t *testing.T) {
+	e := newRouterEnv(t, func(c *subs.Config) { c.Limiter = deadLimiter{securitylimit.NewMemory(time.Now, 100)} })
+	for _, path := range []string{routerHello, routerPoll} {
+		if rec := e.send(path, e.dev.Key, nil); rec.Code != 429 || rec.Header().Get("Retry-After") != "60" {
+			t.Errorf("%s = %d, Retry-After %q", path, rec.Code, rec.Header().Get("Retry-After"))
+		}
 	}
 }
