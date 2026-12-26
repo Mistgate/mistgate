@@ -152,19 +152,29 @@ func TestRealityListenerCloseWhileHandshakesFinish(t *testing.T) {
 // outOfFiles is what Accept returns while the process has no free descriptor.
 var outOfFiles error = &net.OpError{Op: "accept", Net: "tcp", Err: syscall.EMFILE}
 
-// failingListener fails its first Accepts with the errors given, then accepts from the listener inside, or fails with last.
+// failingListener answers its first Accepts with errs (nil is a connection), then accepts from the listener inside, or fails
+// with last. After Close it fails with net.ErrClosed.
 type failingListener struct {
 	net.Listener
-	errs  []error
-	last  error
-	calls []time.Time // only for reading after the accept loop ended
+	errs   []error
+	last   error
+	closed atomic.Bool
+	calls  []time.Time // only for reading after the accept loop ended
 }
 
 func (l *failingListener) Accept() (net.Conn, error) {
 	l.calls = append(l.calls, time.Now())
+	if l.closed.Load() {
+		return nil, net.ErrClosed
+	}
 	if len(l.errs) > 0 {
 		err := l.errs[0]
 		l.errs = l.errs[1:]
+		if err == nil {
+			c, peer := net.Pipe()
+			_ = peer.Close()
+			return c, nil
+		}
 		return nil, err
 	}
 	if l.last != nil {
@@ -174,6 +184,7 @@ func (l *failingListener) Accept() (net.Conn, error) {
 }
 
 func (l *failingListener) Close() error {
+	l.closed.Store(true)
 	if l.Listener == nil {
 		return nil
 	}
@@ -219,7 +230,8 @@ func TestRealityListenerOutlivesTransientAcceptErrors(t *testing.T) {
 	}
 }
 
-// Errors in a row are waited out with pauses that double from 5 ms to a second: no busy loop, and no long wait after one error.
+// Errors in a row are waited out with pauses that double from 5 ms to a second: no busy loop. A connection between them starts
+// the pauses from 5 ms again.
 func TestRealityListenerPauses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		permanent := errors.New("the socket is gone")
@@ -227,7 +239,10 @@ func TestRealityListenerPauses(t *testing.T) {
 		for range 10 {
 			inner.errs = append(inner.errs, outOfFiles)
 		}
-		l := xtlsreality.NewListener(inner, &xtlsreality.Config{})
+		inner.errs = append(inner.errs, nil, outOfFiles)
+		l := xtlsreality.NewListener(inner, &xtlsreality.Config{DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return nil, errors.New("no target") // ends the handshake of the connection
+		}})
 		if c, err := l.Accept(); c != nil || err != permanent {
 			t.Fatalf("Accept = (%v, %v), want %v", c, err, permanent)
 		}
@@ -236,7 +251,7 @@ func TestRealityListenerPauses(t *testing.T) {
 			got = append(got, inner.calls[i].Sub(inner.calls[i-1]))
 		}
 		const ms = time.Millisecond
-		want := []time.Duration{5 * ms, 10 * ms, 20 * ms, 40 * ms, 80 * ms, 160 * ms, 320 * ms, 640 * ms, time.Second, time.Second}
+		want := []time.Duration{5 * ms, 10 * ms, 20 * ms, 40 * ms, 80 * ms, 160 * ms, 320 * ms, 640 * ms, time.Second, time.Second, 0, 5 * ms}
 		if !slices.Equal(got, want) {
 			t.Fatalf("pauses = %v, want %v", got, want)
 		}
@@ -260,6 +275,9 @@ func TestRealityListenerCloseEndsAPause(t *testing.T) {
 		}
 		if waited := time.Since(start); waited != 0 {
 			t.Fatalf("the listener ended %v after Close, want at once", waited)
+		}
+		if !inner.closed.Load() {
+			t.Fatal("Close left the inner listener open")
 		}
 	})
 }

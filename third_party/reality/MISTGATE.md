@@ -76,7 +76,7 @@ no synchronisation. The patch adds a `done` channel and never closes `conns`:
 
 Upstream also ends the loop on any error of the inner `Accept`, a transient one too (the process is out of file descriptors). The
 port stays open and nobody is accepted any more: `net/http` under XHTTP (gRPC with REALITY uses this listener too) takes the stored error for a transient one and asks for
-ever, so nothing reports the failure. RAW (TCP) with REALITY does not use this listener. The patch keeps the loop:
+ever, and the engine goes on saying that the inbound runs. RAW (TCP) with REALITY does not use this listener. The patch keeps the loop:
 
 - a transient error (`net.Error` with `Temporary()`: EMFILE, ENFILE) is waited out for 5 ms, doubled for each one in a row up to
   1 s, as `net/http` does, and the loop accepts again; a connection taken resets the pause;
