@@ -19,9 +19,12 @@ const (
 	crashHold = 5 * time.Minute
 	// crashLimit: crashes in a row on one spec after which only a new spec or a restart command starts the inbound.
 	crashLimit = 2
+	// crashSpecs bounds the specs of one inbound the file keeps a count for.
+	crashSpecs = 8
 
-	crashHeldText    = "skipped after a crash while applying it"
-	crashStoppedText = "stopped: the agent crashed twice while applying it; change the profile or restart it"
+	// The panel tells them by the code in front.
+	crashHeldText    = "crash_held: skipped after a crash while applying it"
+	crashStoppedText = "crash_stopped: the agent crashed twice while applying it; change the profile or restart it"
 )
 
 // revivePauses follow the quick tries. A start can take down what still serves on the inbound, writes to the log and can move

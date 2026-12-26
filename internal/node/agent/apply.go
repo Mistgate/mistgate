@@ -99,7 +99,7 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	results := a.reconcile(ctx, next, nil)
 	a.setModel(next)
 	a.persistModel(next, false)
-	a.forgetRemovedCrashes(next)
+	a.trimCrashes(next)
 	res.Status = applyStatus(results)
 	if partial != nil || next.partial {
 		res.Status = pb.ApplyStatus_APPLY_STATUS_PARTIAL
@@ -522,6 +522,12 @@ func (a *Agent) loadApplyMarkers() {
 	if err != nil {
 		a.log.Warn("apply crash marker ignored", "code", "apply_crash_marker_read_failed", "err", err)
 	}
+	stale := err != nil // the file on disk is not what counts from here on
+	if left := len(file.Inbounds) + len(file.Crashes); left != 0 && file.Version != a.cfg.Version {
+		// Another agent, newer or older, may not crash where that one did.
+		a.log.Info("crashes of another agent version forgotten", "was", file.Version, "inbounds", left)
+		file, stale = applyMarkFile{Crashes: map[string]map[string]int{}}, true
+	}
 	a.applyMarkers, a.crashes, a.applyMarkersLoaded = map[string]string{}, file.Crashes, true
 	for id, hash := range file.Inbounds {
 		if a.crashes[id] == nil {
@@ -533,13 +539,13 @@ func (a *Agent) loadApplyMarkers() {
 	if len(a.crashes) != 0 { // from every start of the process: a restart does not cut the wait short
 		a.crashHeldTill = a.clock().Add(crashHold)
 	}
-	if err != nil || len(file.Inbounds) != 0 {
+	if stale || len(file.Inbounds) != 0 {
 		a.saveApplyMarkers("")
 	}
 }
 
 func (a *Agent) saveApplyMarkers(id string) {
-	if err := saveApplyMarkers(a.cfg.StateDir, applyMarkFile{Inbounds: a.applyMarkers, Crashes: a.crashes}); err != nil {
+	if err := saveApplyMarkers(a.cfg.StateDir, applyMarkFile{Version: a.cfg.Version, Inbounds: a.applyMarkers, Crashes: a.crashes}); err != nil {
 		a.log.Error("write apply crash marker", "code", "apply_crash_marker_write_failed", "inbound", id, "err", err)
 	}
 }
@@ -574,15 +580,29 @@ func (a *Agent) forgetCrash(id string) {
 	}
 }
 
-// forgetRemovedCrashes runs once the state without them is on disk: before that, a restart brings them back.
-func (a *Agent) forgetRemovedCrashes(next *model) {
+// trimCrashes forgets the inbounds that are gone, and of one with too many specs all but the spec it has now. It runs once next
+// is on disk: before that, a restart brings the old state back.
+func (a *Agent) trimCrashes(next *model) {
 	a.loadApplyMarkers()
 	if a.stateNeedsPersist() {
 		return
 	}
-	n := len(a.crashes)
-	maps.DeleteFunc(a.crashes, func(id string, _ map[string]int) bool { return next.inbounds[id] == nil })
-	if len(a.crashes) != n {
+	trimmed := false
+	for id, specs := range a.crashes {
+		in := next.inbounds[id]
+		if in != nil && len(specs) <= crashSpecs {
+			continue
+		}
+		trimmed = true
+		if in != nil {
+			now := statehash.Spec(in.spec)
+			maps.DeleteFunc(specs, func(hash string, _ int) bool { return hash != now })
+		}
+		if in == nil || len(specs) == 0 {
+			delete(a.crashes, id)
+		}
+	}
+	if trimmed {
 		a.saveApplyMarkers("")
 	}
 }

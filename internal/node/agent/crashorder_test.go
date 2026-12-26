@@ -24,6 +24,7 @@ type crashWorld struct {
 	bad     map[uint32]bool // specs whose Apply takes the process down
 	cut     bool            // the power goes off inside the next Apply
 	losses  int
+	version string
 	crashes map[uint32]int // in a row, by spec
 	started int64          // the last start of the process
 	disk    map[string][]byte
@@ -51,11 +52,21 @@ var crashEvents = []struct {
 		w.crashes = map[uint32]int{}
 		w.boot()
 	}},
+	{"update of the agent", func(w *crashWorld) {
+		if w.version == "1.0.0" { // or the way back
+			w.version = "1.0.1"
+		} else {
+			w.version = "1.0.0"
+		}
+		w.crashes = map[uint32]int{}
+		w.boot()
+	}},
 	{"five minutes", func(w *crashWorld) { w.wait() }},
 }
 
 func newCrashWorld(t *testing.T) *crashWorld {
-	w := &crashWorld{reviveStand: newReviveStand(t)}
+	w := &crashWorld{reviveStand: newReviveStand(t), version: "1.0.0"}
+	w.cfgMut = func(c *Config) { c.Version = w.version }
 	w.inside = w.insideApply
 	return w
 }

@@ -530,18 +530,52 @@ func TestCrashOnANewSpecIsCountedAcrossTheOldOne(t *testing.T) {
 	}
 }
 
-// The file of an agent before the count holds only what was inside Apply.
-func TestOldCrashFileCountsOnce(t *testing.T) {
+// A crash belongs to the agent that crashed: another version, newer or older, starts with no count. An agent before the
+// count wrote no version.
+func TestAnotherAgentVersionForgetsTheCrashes(t *testing.T) {
+	version := "1.0.0"
 	s := newReviveStand(t)
+	s.cfgMut = func(c *Config) { c.Version = version }
+	s.process()
 	s.apply(fullState(1, inb("inb_a", 0, 0)))
 	hash := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec)
+	for _, next := range []string{"1.0.1", "1.0.0"} { // an update, then the way back
+		s.crash()
+		s.now = s.now.Add(crashHold)
+		s.crash()
+		s.process()
+		s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
+		version = next
+		s.process()
+		s.want(s.a.held["inb_a"].res, stRunning, "")
+		s.noMarkFile()
+	}
+	s.a.beginApplyMarker("inb_a", hash)
+	version = "1.0.2"
+	s.process()
+	s.want(s.a.held["inb_a"].res, stRunning, "")
 	if err := os.WriteFile(filepath.Join(s.dir, fileApplyMark), []byte(`{"inbounds":{"inb_a":"`+hash+`"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.process()
-	s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
-	file, err := loadApplyMarkers(s.dir)
-	if err != nil || len(file.Inbounds) != 0 || file.Crashes["inb_a"][hash] != 1 {
-		t.Fatalf("file = %+v, %v", file, err)
+	s.want(s.a.held["inb_a"].res, stRunning, "")
+	s.noMarkFile()
+}
+
+// An admin who tries one crashing spec after another does not make the file grow, and the spec in force keeps its count.
+func TestCrashFileDoesNotGrow(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	for i := range uint32(3 * crashSpecs) {
+		in := inb("inb_a", 0, 0)
+		in.Spec.Listen.Port = 1000 + i
+		hash := statehash.Spec(mustMerge(t, fullState(1, in)).inbounds["inb_a"].spec)
+		s.a.beginApplyMarker("inb_a", hash) // the push of this spec takes the process down
+		s.process()
+		s.want(s.apply(fullState(uint64(i)+2, in))["inb_a"], stFailed, crashHeldText)
+		file, err := loadApplyMarkers(s.dir)
+		if err != nil || len(file.Crashes["inb_a"]) > crashSpecs || file.Crashes["inb_a"][hash] != 1 {
+			t.Fatalf("after %d specs: %+v, %v", i+1, file, err)
+		}
 	}
 }
