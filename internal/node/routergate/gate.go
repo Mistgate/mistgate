@@ -37,8 +37,8 @@ const (
 
 	maxBrowsers = 16 // of one router at once; the router announces a lower limit of its own
 	// Of one address (an IPv6 one by its /64), so that one stranger does not take all the streams of a router: at once with
-	// one router, and new ones a second with the burst. A browser that speaks HTTP/2 needs one or two at once.
-	browsersEach              = 3
+	// one router, and new ones a second with the burst. A browser that speaks HTTP/2 needs one or two, and an owner has two devices.
+	browsersEach              = 4
 	browserRate, browserBurst = 0.5, 12
 	browserSources            = 4096
 	// Both ways, for one browser connection: a page needs a few MB, and the gate is no tunnel. Not for a login: anybody can
@@ -109,6 +109,18 @@ func (g *Gate) Set(path string, logins []Login) {
 		return
 	}
 	g.path = path
+	g.apply(logins, true)
+}
+
+// Keep cuts every login that is not among logins or has ended by them, moves the ends of the rest, and adds none.
+func (g *Gate) Keep(logins []Login) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.apply(logins, false)
+}
+
+// apply makes logins the open ones, those that are new only with add. g.mu is held.
+func (g *Gate) apply(logins []Login, add bool) {
 	next := map[string]Login{}
 	for _, l := range logins {
 		if g.now().Before(l.Expires) {
@@ -118,29 +130,18 @@ func (g *Gate) Set(path string, logins []Login) {
 	g.cut(func(l *login) bool { n, ok := next[l.Name]; return ok && n.Token == l.Token })
 	for name, n := range next {
 		l := g.logins[name]
-		if l == nil {
+		switch {
+		case l != nil:
+			l.expiry.Stop()
+		case add:
 			l = &login{}
 			g.logins[name] = l
-		} else {
-			l.expiry.Stop()
+		default:
+			continue
 		}
 		l.Login = n
 		l.expiry = time.AfterFunc(n.Expires.Sub(g.now()), func() { g.expire(l) })
 	}
-}
-
-// Keep cuts every login that is not among logins or has ended by them, and adds none.
-func (g *Gate) Keep(logins []Login) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.cut(func(l *login) bool {
-		for _, k := range logins {
-			if k.Name == l.Name && k.Token == l.Token {
-				return g.now().Before(k.Expires)
-			}
-		}
-		return false
-	})
 }
 
 // Close cuts everything; the gate lets nobody in any more.

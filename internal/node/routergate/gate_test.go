@@ -414,6 +414,9 @@ func TestLoginEnds(t *testing.T) {
 		"over, before the rest": func(r *rig) {
 			r.g.Keep([]Login{{r1, hash(tok1), r.g.now().Add(-time.Second)}, {r2, hash(tok2), r.g.now().Add(time.Hour)}})
 		},
+		"over soon, before the rest": func(r *rig) {
+			r.g.Keep([]Login{{r1, hash(tok1), r.g.now().Add(200 * time.Millisecond)}, {r2, hash(tok2), r.g.now().Add(time.Hour)}})
+		},
 		"another token": func(r *rig) {
 			r.g.Set(secret, []Login{{r1, hash("new"), r.g.now().Add(time.Hour)}, {r2, hash(tok2), r.g.now().Add(time.Hour)}})
 		},
@@ -456,6 +459,15 @@ func TestExpiredLoginIsRefusedByTheClock(t *testing.T) {
 	r.now.Store(int64(2 * time.Hour))
 	if _, _, resp := r.knock(secret, tok1, r1); resp.StatusCode != 200 {
 		t.Fatalf("an expired login is let in: %d", resp.StatusCode)
+	}
+}
+
+func TestKeepAddsNothing(t *testing.T) {
+	r := newRig(t, nil)
+	r.g.Set(secret, nil)
+	r.g.Keep([]Login{{r1, hash(tok1), r.g.now().Add(time.Hour)}})
+	if _, _, resp := r.knock(secret, tok1, r1); resp.StatusCode != 200 {
+		t.Fatalf("let in: %d", resp.StatusCode)
 	}
 }
 
