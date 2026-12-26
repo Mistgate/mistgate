@@ -577,6 +577,12 @@
   },
   {
     "type": "index",
+    "name": "router_command_closed",
+    "tbl_name": "router_command",
+    "sql": "CREATE INDEX router_command_closed ON router_command (device_id, closed_at)"
+  },
+  {
+    "type": "index",
     "name": "router_command_device",
     "tbl_name": "router_command",
     "sql": "CREATE INDEX router_command_device ON router_command (device_id, created_at)"

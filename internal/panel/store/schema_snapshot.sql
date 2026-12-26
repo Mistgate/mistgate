@@ -1513,6 +1513,7 @@ CREATE INDEX proposal_node ON proposal (node_id, created_at);
 CREATE UNIQUE INDEX proposal_open ON proposal (kind, subject) WHERE status IN ('awaiting', 'applying');
 CREATE INDEX proposal_status ON proposal (status, created_at);
 CREATE INDEX relay_via ON relay (via_node_id);
+CREATE INDEX router_command_closed ON router_command (device_id, closed_at);
 CREATE INDEX router_command_device ON router_command (device_id, created_at);
 CREATE UNIQUE INDEX router_command_seq ON router_command (device_id, seq) WHERE seq > 0;
 CREATE INDEX scheduled_task_due ON scheduled_task (enabled, next_run_at);

@@ -30,8 +30,8 @@ const (
 )
 
 const (
-	routerOut  = `state IN ('given', 'waiting', 'started')` // with the router
-	routerOpen = `state IN ('queued', 'given', 'waiting', 'started')`
+	routerOut  = `closed_at = 0 AND state IN ('given', 'waiting', 'started')` // with the router
+	routerOpen = `closed_at = 0 AND state IN ('queued', 'given', 'waiting', 'started')`
 )
 
 var (
@@ -138,7 +138,7 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 		{Query: `UPDATE router SET seen_at = ?1, last_seq = MAX(last_seq, ?2), trusted = ?3, level = ?4, remote_login = ?5, acme_account = ?6,
 			state_json = CASE ?7 WHEN '' THEN state_json ELSE ?7 END, state_at = CASE ?7 WHEN '' THEN state_at ELSE ?1 END WHERE device_id = ?8`,
 			Args: []any{at, p.Last, boolInt(p.Trusted), p.Level, boolInt(p.RemoteLogin), p.ACMEAccount, p.State, p.DeviceID}},
-		{Query: `UPDATE router_command SET taken_at = ? WHERE device_id = ? AND taken_at = 0 AND seq BETWEEN 1 AND ?`, Args: []any{at, p.DeviceID, p.Last}},
+		{Query: `UPDATE router_command SET taken_at = ? WHERE device_id = ? AND closed_at = 0 AND taken_at = 0 AND seq BETWEEN 1 AND ?`, Args: []any{at, p.DeviceID, p.Last}},
 	}
 	for _, r := range p.Results {
 		told = append(told, r.Seq)
@@ -146,8 +146,9 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 		if r.Final() { // a result that comes late still tells what became of the command
 			from, closed = `state IN ('given', 'waiting', 'started', 'unknown')`, at
 		}
-		stmts = append(stmts, Stmt{Query: `UPDATE router_command SET state = ?, code = ?, closed_at = ? WHERE device_id = ? AND seq = ? AND act = ? AND ` + from,
-			Args: []any{r.State, r.Code, closed, p.DeviceID, r.Seq, r.Act}})
+		stmts = append(stmts, Stmt{Query: `UPDATE router_command SET state = ?, code = ?, closed_at = ?, taken_at = CASE taken_at WHEN 0 THEN ? ELSE taken_at END
+			WHERE device_id = ? AND seq = ? AND seq > 0 AND act = ? AND ` + from,
+			Args: []any{r.State, r.Code, closed, at, p.DeviceID, r.Seq, r.Act}})
 	}
 	toldJSON, err := json.Marshal(told)
 	if err != nil {
@@ -157,20 +158,21 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 		// The router took it and has nothing to say of it: its memory of the result is gone.
 		Stmt{Query: `UPDATE router_command SET state = 'unknown', closed_at = ? WHERE device_id = ? AND ` + routerOut + `
 			AND (seq <= ? AND seq NOT IN (SELECT value FROM json_each(?)) OR created_at <= ?)`, Args: []any{at, p.DeviceID, p.Last, string(toldJSON), dead}},
-		Stmt{Query: `UPDATE router_command SET state = 'expired', closed_at = ? WHERE device_id = ? AND state = 'queued' AND created_at <= ?`, Args: []any{at, p.DeviceID, dead}})
+		Stmt{Query: `UPDATE router_command SET state = 'expired', closed_at = ? WHERE device_id = ? AND closed_at = 0 AND state = 'queued' AND created_at <= ?`, Args: []any{at, p.DeviceID, dead}})
 	if p.Trusted {
 		stmts = append(stmts,
 			Stmt{Query: `UPDATE router_command SET state = 'given', seq = (SELECT last_seq + 1 FROM router WHERE device_id = ?1)
-				WHERE id = (SELECT id FROM router_command WHERE device_id = ?1 AND state = 'queued' ORDER BY created_at, id LIMIT 1)
-				AND NOT EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND state = 'given')`, Args: []any{p.DeviceID}},
-			Stmt{Query: `UPDATE router SET last_seq = MAX(last_seq, (SELECT COALESCE(MAX(seq), 0) FROM router_command WHERE device_id = ?1)) WHERE device_id = ?1`,
+				WHERE id = (SELECT id FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'queued' ORDER BY created_at, id LIMIT 1)
+				AND NOT EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'given')`, Args: []any{p.DeviceID}},
+			Stmt{Query: `UPDATE router SET last_seq = (SELECT MAX(seq) FROM router_command WHERE device_id = ?1 AND seq > 0)
+				WHERE device_id = ?1 AND last_seq < (SELECT MAX(seq) FROM router_command WHERE device_id = ?1 AND seq > 0)`,
 				Args: []any{p.DeviceID}})
 	}
 	stmts = append(stmts,
-		Stmt{Query: `SELECT ` + routerCommandColumns + ` FROM router_command WHERE device_id = ? AND state = 'given' AND ? ORDER BY seq LIMIT 1`,
+		Stmt{Query: `SELECT ` + routerCommandColumns + ` FROM router_command WHERE device_id = ? AND closed_at = 0 AND state = 'given' AND ? ORDER BY seq LIMIT 1`,
 			Args: []any{p.DeviceID, boolInt(p.Trusted)}, Returning: true},
-		Stmt{Query: `SELECT watch_until, state_json = '' AS no_state, EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1
-			AND (state IN ('queued', 'given', 'started') OR closed_at > ?2)) AS moving FROM router WHERE device_id = ?1`,
+		Stmt{Query: `SELECT watch_until, state_json = '' AS no_state, (EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0
+			AND state IN ('queued', 'given', 'started')) OR EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at > ?2)) AS moving FROM router WHERE device_id = ?1`,
 			Args: []any{p.DeviceID, unix(now.Add(-2 * time.Minute))}, Returning: true})
 	results, err := s.batch(ctx, stmts...)
 	if errors.Is(err, errGuard) {
