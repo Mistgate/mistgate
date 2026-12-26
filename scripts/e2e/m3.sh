@@ -755,8 +755,9 @@ m3_wireguard() {
     [ "$act" != rename ] || body='{"label":"x"}'
     out=$url/devices/$dev/$act
     [ "$act" != add ] || { out=$url/devices body="{\"profile_id\":\"$profile\",\"platform\":\"linux\",\"label\":\"mine\"}"; }
-    code=$(curl -sk -m 20 -b "$WORK/wg.jar" -o "$WORK/wg-call.body" -w '%{http_code}' -X POST "$out" -H 'Content-Type: application/json' -d "$body")
-    [ "$code" = 404 ] && grep -q '"not_found"' "$WORK/wg-call.body" || die "the page call '$act' on the WireGuard key or profile: HTTP $code, want 404 not_found"
+    # the public site gives every 404 the decoy's page (swapErrors), so the code is all there is to read
+    code=$(curl -sk -m 20 -b "$WORK/wg.jar" -o /dev/null -w '%{http_code}' -X POST "$out" -H 'Content-Type: application/json' -d "$body")
+    [ "$code" = 404 ] || die "the page call '$act' on the WireGuard key or profile: HTTP $code, want 404"
   done
   wg_line() { curl -sk -m 15 -A 'Happ/3.0' "$url" | base64 -d 2>/dev/null | grep -q '^hysteria2://'; }
   wait_for 40 "wendy's hysteria2 line" wg_line || die "the subscription has no hysteria2 line: the checks of what it leaves out would prove nothing"
@@ -920,6 +921,12 @@ revive_live_is() { [ "$(revive_live "$1")" = "$2" ]; }
 revive_row() { api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c --arg i "$1" '.inbounds[] | select(.id == $i) | {state, lastError}'; }
 revive_state_is() { [ "$(revive_row "$1" | jq -r .state)" = "$2" ]; }
 revive_err() { [[ $(revive_row "$1" | jq -r '.lastError // ""') == *"$2"* ]]; } # <inbound id> <text in its last error>
+# revive_said <inbound id> <text>: the node itself says which server is down and why (its page and the node list show this)
+revive_said() {
+  local r
+  r=$(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | tee "$WORK/node.json" | jq -c '.node.reason')
+  jq -e --arg i "$1" --arg e "$2" '.code == "inbound_failed" and .params.inbound == $i and (.params.error | startswith($e)) and .params.failed == "1"' <<<"$r" >/dev/null || die "the node does not say its server is stopped: $r"
+}
 revive_start() { start_node; NODE_PID=$LAST_PID; }
 # revive_crashed <seconds>: the agent dies within the time, and by the stand's file (exit 3), not by something of its own
 revive_crashed() {
@@ -965,6 +972,7 @@ m3_revive() {
   held=$(date +%s)
   revive_start
   wait_for 90 "crash_held at the panel" revive_err "$vid" crash_held: || die "after one crash the inbound is not held: $(revive_row "$vid")"
+  revive_said "$vid" crash_held:
   wait_for 60 "the neighbors after the crash" revive_both || die "the neighbors of the held inbound do not work"
   el=$(($(date +%s) - held))
   alive "$NODE_PID" && [ -z "$(ss -Hlun "sport = :$HY2_PLAIN")" ] || die "the held inbound listens on UDP $HY2_PLAIN, or the agent is gone"
@@ -1055,6 +1063,7 @@ m3_revive() {
   revive_start
   wait_for 90 "crash_stopped at the panel" revive_err "$vid" crash_stopped: || die "after two crashes: $(revive_row "$vid")"
   [ "$(jq -r --arg i "$vid" '[.crashes[$i][]] | max' "$NODE_STATE/inbound-crashes.json")" = 2 ] || die "the count file does not hold two crashes: $(cat "$NODE_STATE/inbound-crashes.json")"
+  revive_said "$vid" crash_stopped:
   wait_for 60 "the neighbors after the second crash" revive_both || die "the neighbors of the stopped inbound do not work"
   stop_pid "$NODE_PID" # one more start, the file still there: an Apply of the inbound would take the agent down
   revive_start
