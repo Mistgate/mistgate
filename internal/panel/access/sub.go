@@ -585,7 +585,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		// The owner's switch "AmneziaWG in apps on the link" (NoLinkAWG) is for the other apps of the link: the Mistgate app gets
 		// AmneziaWG on its own terms (its switch, its caps, the profiles it may use), and its peers are never taken by that switch.
 		if rd.dev.ID != "" && now.Sub(rd.dev.LastSeenAt) >= clientTouchEvery {
-			s.touchDevice(rd.dev.ID, now, opt.Device.meta(), clientTouchEvery, returnsIdle(data, rd.dev.ID))
+			s.touchDevice(rd.dev.ID, now, opt.Device.meta(), "", clientTouchEvery, returnsIdle(data, rd.dev.ID))
 		}
 	} else if touch {
 		if len(data.Device.KeyHash) > 0 && hash != nil {
@@ -594,7 +594,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			return v, nil
 		}
 		wasIdle := rd.dev.Idle && len(rd.dev.Protocols) > 0
-		if rd, v.Refusal, err = s.ensureLinkCreds(ctx, u, opt.Device, rd, data); err != nil {
+		if rd, v.Refusal, err = s.ensureLinkCreds(ctx, u, opt.Device, format, rd, data); err != nil {
 			return SubView{}, err
 		}
 		if v.Refusal == "" && wasIdle {
@@ -622,12 +622,13 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			s.notify.StateChanged()
 		}
 		v.SharedPlace = rd.hash == nil && opt.Device.HWID != ""
-		if rd.dev.ID != "" && now.Sub(rd.dev.LastSeenAt) >= deviceTouchEvery {
+		subFormat := subFormatOf(rd.hash, format)
+		if rd.dev.ID != "" && (now.Sub(rd.dev.LastSeenAt) >= deviceTouchEvery || subFormat != rd.dev.SubFormat) {
 			m := opt.Device.meta()
 			if v.SharedPlace {
 				m.OSVersion = "" // the app took the shared place: its OS is not the place's
 			}
-			s.touchDevice(rd.dev.ID, now, m, deviceTouchEvery, returnsIdle(data, rd.dev.ID))
+			s.touchDevice(rd.dev.ID, now, m, subFormat, deviceTouchEvery, returnsIdle(data, rd.dev.ID))
 		}
 	}
 	if opt.Format == plugin.FormatMihomo && opt.NoLinkAWG && opt.EnrolledDevice == nil {
@@ -1035,7 +1036,7 @@ func sharedDevice(devs []store.AccessDevice) store.AccessDevice {
 // user, creates the device, or, in ENFORCE and STRICT, creates it in the place of a device that has been silent for 30 days.
 // In TRACK a user with twice the limit in live devices gets no device for one more HWID: that app takes the shared place, as
 // an app without a HWID does. refusal is a Refusal* reason, "" when the request is served.
-func (s *Service) ensureLinkCreds(ctx context.Context, u store.AccessUser, hint DeviceHint, rd requestDevice, data store.SubscriptionData) (requestDevice, string, error) {
+func (s *Service) ensureLinkCreds(ctx context.Context, u store.AccessUser, hint DeviceHint, format plugin.ClientFormat, rd requestDevice, data store.SubscriptionData) (requestDevice, string, error) {
 	if refusal := s.admit(u, rd, data); refusal != "" {
 		return rd, refusal, nil
 	}
@@ -1048,7 +1049,7 @@ func (s *Service) ensureLinkCreds(ctx context.Context, u store.AccessUser, hint 
 	}
 	m := hint.meta()
 	template := store.AccessDevice{ID: store.NewID("dev_"), UserID: u.ID, HWIDHash: rd.hash, Implicit: rd.hash == nil,
-		Platform: m.Platform, Model: m.Model, OSVersion: m.OSVersion, Client: m.Client}
+		Platform: m.Platform, Model: m.Model, OSVersion: m.OSVersion, Client: m.Client, SubFormat: subFormatOf(rd.hash, format)}
 	res, err := s.st.Access().EnsureLinkDevice(ctx, template, u.DeviceLimit, s.now(), func(deviceID string, have map[string]bool) ([]store.AccessCred, error) {
 		return s.newCreds(u.ID, deviceID, u.AppHapp, u.AppAmnezia, u.AppTelegram, have)
 	})
@@ -1057,7 +1058,7 @@ func (s *Service) ensureLinkCreds(ctx context.Context, u store.AccessUser, hint 
 			return rd, refusal, nil
 		} else if fallback {
 			hint.HWID = ""
-			return s.ensureLinkCreds(ctx, u, hint, requestDevice{}, data)
+			return s.ensureLinkCreds(ctx, u, hint, format, requestDevice{}, data)
 		}
 		return rd, "", err
 	}
@@ -1300,7 +1301,7 @@ func (s *Service) ensureMihomoAWG(ctx context.Context, u store.AccessUser, gs st
 	}
 	m := hint.meta()
 	template := store.AccessDevice{ID: rd.dev.ID, UserID: u.ID, HWIDHash: rd.hash, Implicit: rd.hash == nil,
-		Platform: m.Platform, Model: m.Model, OSVersion: m.OSVersion, Client: m.Client}
+		Platform: m.Platform, Model: m.Model, OSVersion: m.OSVersion, Client: m.Client, SubFormat: subFormatOf(rd.hash, plugin.FormatMihomo)}
 	if template.ID == "" {
 		template.ID = store.NewID("dev_")
 	}
@@ -1348,13 +1349,23 @@ const deviceTouchEvery = time.Hour
 // device keeps last_seen_at current without a write per request.
 const clientTouchEvery = 10 * time.Minute
 
+// subFormatOf is the format a fetch leaves on its device (store.AccessDevice.SubFormat). The shared place (no hash) has none: the
+// apps there differ.
+func subFormatOf(hash []byte, format plugin.ClientFormat) string {
+	if hash == nil {
+		return ""
+	}
+	return string(format)
+}
+
 // touchDevice records a fetch on the device, off the request path and at most once per device at a time. The
 // fetch is read-only by design: it is open to anyone holding a link, and a write per request would queue on the
 // single writer connection that stats ingestion and the admin share. Only a stale last_seen_at (decided from the
-// row the fetch already read) gets here, so a device is written about once an hour; a busy writer delays only
-// this goroutine, never the response.
-func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, every time.Duration, returned bool) {
-	if _, busy := s.touching.LoadOrStore(id, struct{}{}); busy {
+// row the fetch already read) or a new subscription format gets here, so a device is written about once an hour; a busy
+// writer delays only this goroutine, never the response.
+func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, subFormat string, every time.Duration, returned bool) {
+	key := id + " " + subFormat // a second format is not dropped behind the write of the first; of two at the same moment either may stay, until the next fetch
+	if _, busy := s.touching.LoadOrStore(key, struct{}{}); busy {
 		return
 	}
 	hook := s.touchHookForTest
@@ -1363,14 +1374,14 @@ func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, every time
 	}
 	s.afterResponse(func() {
 		defer func() {
-			s.touching.Delete(id)
+			s.touching.Delete(key)
 			if hook != nil {
 				hook(false)
 			}
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := s.st.Access().TouchDevice(ctx, id, now, now.Add(-every), m.OSVersion, m.Client); err != nil {
+		if err := s.st.Access().TouchDevice(ctx, id, now, now.Add(-every), m.OSVersion, m.Client, subFormat); err != nil {
 			s.log.Warn("access: cannot record subscription fetch", "code", "subscription_device_touch_failed", "err", err)
 		} else if returned {
 			s.notify.StateChanged()
@@ -1388,7 +1399,7 @@ func returnsIdle(data store.SubscriptionData, id string) bool {
 // every place is taken, as with access (LinkRefusal): once the access returned the person would be over the limit.
 func (s *Service) touchWithoutAccess(data store.SubscriptionData, id string, limit int, now time.Time, m deviceMeta, every time.Duration) {
 	if !returnsIdle(data, id) || limit <= 0 || data.LimitCount() < limit {
-		s.touchDevice(id, now, m, every, false) // a person without access has no key on any node
+		s.touchDevice(id, now, m, "", every, false) // a person without access has no key on any node
 		return
 	}
 	s.afterResponse(func() {

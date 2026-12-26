@@ -3,7 +3,8 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
-import { DeviceKind } from "@/gen/mistgate/admin/v1/user_pb";
+import { SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
+import { DeviceKind, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { en } from "@/i18n/en";
 import { dayOf } from "@/lib/format";
 import { platformGlyph } from "./link-devices";
@@ -134,6 +135,64 @@ describe("the status on the right of a link device", () => {
     ]);
     expect(seen("Live PC")?.textContent).toContain("online");
     expect(seen("Pixel")?.textContent).toBe("2 h ago");
+  });
+});
+
+describe("servers the app does not get", () => {
+  const out = (node: string, note: string, profileName = "web") => ({ nodeId: `nod_${node}`, nodeName: node, profileName, note });
+  const app = (over: object) => device("d1", "Phone", { client: "SFA/1.12", subFormat: SubFormat.SINGBOX_JSON, leftOut: [], leftOutAll: false, ...over });
+  const line = () => [...(row("Phone")?.querySelectorAll("span[tabindex]") ?? [])].find((s) => /left out|gets no servers/.test(s.textContent ?? ""));
+  const details = () => row("Phone")?.querySelector("span[tabindex][aria-label*='All-time']")?.getAttribute("aria-label") ?? "";
+  const active = { status: UserStatus.ACTIVE };
+
+  it("are counted under the app with the reasons, and named one by one in the tooltips", async () => {
+    await mount([app({ leftOut: [out("de1", "xhttp"), out("nl1", "xhttp"), out("fi1", "awg", "wg")] })], active);
+    expect(line()?.textContent).toBe("3 servers left out: XHTTP, AmneziaWG");
+    expect(line()?.className).not.toContain("warn");
+    for (const said of [line()!.getAttribute("aria-label")!, details()]) {
+      expect(said).toContain("This app takes the subscription as “sing-box JSON”. Left out:");
+      expect(said).toContain("de1 · web: XHTTP");
+      expect(said).toContain("fi1 · wg: AmneziaWG");
+      expect(said).toContain("Subscriptions → Who gets what");
+    }
+  });
+
+  it("make no line when only AmneziaWG is left out: the details still say it", async () => {
+    await mount([app({ subFormat: SubFormat.BASE64_URIS, leftOut: [out("fi1", "awg", "wg")] })], active);
+    expect(line()).toBeUndefined();
+    expect(details()).toContain("fi1 · wg: AmneziaWG");
+  });
+
+  it("make a yellow line when nothing is left, AmneziaWG alone too", async () => {
+    await mount([app({ leftOut: [out("fi1", "awg", "wg")], leftOutAll: true })], active);
+    expect(line()?.textContent).toBe("This app gets no servers: AmneziaWG");
+    expect(line()?.className).toContain("warn");
+  });
+
+  it("are cut at five names", async () => {
+    await mount([app({ leftOut: ["a", "b", "c", "d", "e", "f", "g"].map((n) => out(n, "xhttp")) })], active);
+    expect(details()).toContain("e · web");
+    expect(details()).not.toContain("f · web");
+    expect(details()).toContain("and 2 more");
+  });
+
+  it("say nothing when all fit, and that the format is not known yet only for an app that will tell it", async () => {
+    const unknown = "will be known once the app refreshes it";
+    await mount([app({})], active);
+    expect(line()).toBeUndefined();
+    expect(details()).not.toMatch(/Left out|will be known/);
+    act(() => root?.unmount());
+    host?.remove();
+    await mount([app({ subFormat: SubFormat.UNSPECIFIED })], active);
+    expect(details()).toContain(unknown);
+    act(() => root?.unmount());
+    host?.remove();
+    await mount([app({ subFormat: SubFormat.UNSPECIFIED, enrolled: true })], active);
+    expect(details()).not.toContain(unknown);
+    act(() => root?.unmount());
+    host?.remove();
+    await mount([app({ subFormat: SubFormat.UNSPECIFIED })], { status: UserStatus.DISABLED });
+    expect(details()).not.toContain(unknown);
   });
 });
 

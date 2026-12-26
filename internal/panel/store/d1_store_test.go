@@ -1727,7 +1727,7 @@ func TestD1RewrittenAccessMethods(t *testing.T) {
 				t.Fatalf("SubscriptionData by hash: device %q of %d, %v; want %q", data.Device.ID, len(data.Devices), err, want)
 			}
 		}
-		if err := st.Access().TouchDevice(ctx, "dev_link_b", now.Add(2*time.Hour), now.Add(time.Hour), "18.2", "Happ/4"); err != nil {
+		if err := st.Access().TouchDevice(ctx, "dev_link_b", now.Add(2*time.Hour), now.Add(time.Hour), "18.2", "Happ/4", ""); err != nil {
 			t.Fatal(err)
 		}
 		signals, err := st.HealthSignals(ctx, now)
@@ -1743,6 +1743,7 @@ func TestD1RewrittenAccessMethods(t *testing.T) {
 		if fetched != now.Add(2*time.Hour).Unix() {
 			t.Fatalf("SubscriptionFetchAt = %d, want the touch of the second device %d", fetched, now.Add(2*time.Hour).Unix())
 		}
+		touchFormats(t, st, "dev_link_b", now.Add(2*time.Hour))
 	})
 	t.Run("LinkDeviceBlockAndIdle", func(t *testing.T) {
 		st := openD1Store(t)

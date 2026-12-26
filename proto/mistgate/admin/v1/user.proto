@@ -4,6 +4,7 @@ package mistgate.admin.v1;
 
 import "mistgate/admin/v1/common.proto";
 import "mistgate/admin/v1/profile.proto";
+import "mistgate/admin/v1/subscription.proto";
 
 // Users screen, create-user modal, user detail. Product rules:
 //  - Every user gets Happ and Amnezia by default; Telegram and the official TrustTunnel app are opt-in.
@@ -399,6 +400,23 @@ message Device {
   // The same for a plain WireGuard key with the route "ru-direct": the list of Russian services in the file is not the one the panel has
   // now. The key works. Only GetUser fills it.
   bool route_stale = 29;
+  // The format the app last took the subscription in (BASE64_URIS, MIHOMO_YAML, XRAY_JSON, SINGBOX_JSON). UNSPECIFIED = not known:
+  // it has not fetched since the panel began to remember it, or the device takes no server from the link that a format could
+  // leave out (the shared place, a key, a device connected through the client API, a person without access). Only GetUser fills it.
+  SubFormat sub_format = 30;
+  // The person's servers that sub_format does not carry, by the profiles as they are now, not as they were at the fetch.
+  repeated LeftOutServer left_out = 31;
+  // With left_out: the person has no server that sub_format carries.
+  bool left_out_all = 32;
+}
+
+// A profile on a node that a subscription format does not carry.
+message LeftOutServer {
+  string node_id = 1;
+  string node_name = 2;
+  string profile_name = 3;
+  // Why: the codes of ProfileFormat.note of a format with ok = false.
+  string note = 4;
 }
 
 enum DeviceKind {
