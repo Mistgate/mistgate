@@ -175,7 +175,7 @@ func TestStatusCountsTheStoredFailureOfAStoppedInbound(t *testing.T) {
 	// a list cut at its limit and a new session without statistics do not tell a stopped one from one that runs as before
 	cut := make([]*agentv1.InboundHealth, maxLiveHealth)
 	for i := range cut {
-		cut[i] = &agentv1.InboundHealth{InboundId: "inb_" + strconv.Itoa(i), State: running}
+		cut[i] = &agentv1.InboundHealth{InboundId: "inb_cut_" + strconv.Itoa(i), State: running}
 	}
 	setHealth(e, a.nodeID, cut...)
 	if _, r := reasonOf(t, e, a.nodeID); r != nil {
