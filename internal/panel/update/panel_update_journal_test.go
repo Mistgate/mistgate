@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,6 +30,7 @@ type updateHost struct {
 	broken                    bool // the new panel does not stay up
 	flapping                  bool // it is up at any one look, and systemd restarts it all the time
 	restarts                  int
+	marks                     string // when the minute of a broken new panel ends: at its "start" or during its "stop"
 	steps                     []string
 	cutAt                     int    // the step after which the power goes, -1 = never
 	disk                      string // what was on the disk at that moment: a dead helper runs none of its deferred clean-up
@@ -75,6 +77,11 @@ func (h *updateHost) isNew() bool { return verifyFileSHA256(h.target, h.digest) 
 
 func (h *updateHost) systemctl(args ...string) (string, error) {
 	h.calls = append(h.calls, args)
+	if h.marks == args[0] && h.isNew() {
+		if err := markPanelAlive(h.dataDir); err != nil {
+			h.t.Fatal(err)
+		}
+	}
 	switch args[0] {
 	case "stop":
 		h.active = false
@@ -332,6 +339,89 @@ func TestRecoveryNeverUsesAnEarlierBackup(t *testing.T) {
 	}
 }
 
+// The same with nothing at the binary's place: the power went while the owner was putting a binary there.
+func TestRecoveryWithoutABinaryKeepsTheData(t *testing.T) {
+	h := newUpdateHost(t, false)
+	h.cutAfter("backup written", h.update)
+	if err := os.Remove(h.target); err != nil {
+		t.Fatal(err)
+	}
+	panelUpdateStep = func(string) {} // the host's own step expects a binary at all times
+	previous := h.target + ".prev"
+	if err := os.WriteFile(previous, []byte("damaged"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.boot("boot-2"); err == nil {
+		t.Error("a damaged previous binary was put in place")
+	}
+	if err := os.WriteFile(previous, []byte("previous"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.boot("boot-2"); err != nil {
+		t.Fatal(err)
+	}
+	h.wantSettled(false, "no binary")
+	if got, _ := os.ReadFile(h.target); string(got) != "previous" {
+		t.Errorf("the binary is %q, want the previous one", got)
+	}
+	if got, _ := os.ReadFile(panelUpdateBackupPath(h.dataDir)); string(got) != "earlier copy" {
+		t.Errorf("the earlier copy is %q", got)
+	}
+}
+
+// The helper died with a complete backup and the owner went on with a version of their own choice, one too old to leave a mark.
+func TestRecoveryKeepsTheOwnersBinary(t *testing.T) {
+	h := newUpdateHost(t, false)
+	h.cutAfter("data backed up", h.update)
+	if err := errors.Join(os.WriteFile(h.target, []byte("another version"), 0o755), os.WriteFile(h.database, []byte("weeks of use"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverPanelUpdate(h.dataDir, "mistgate.service", func(...string) (string, error) { return "inactive", nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(h.target); string(got) != "another version" || h.data() != "weeks of use" {
+		t.Errorf("binary %q, data %q", got, h.data())
+	}
+}
+
+// A panel that has been in use keeps its data, also when its binary is a link the owner has made, or is gone.
+func TestRecoveryKeepsDataInUseWhateverTheBinary(t *testing.T) {
+	for _, link := range []bool{true, false} {
+		for _, asked := range []bool{true, false} {
+			h := newUpdateHost(t, false)
+			h.cutAfter("binary replaced", h.update)
+			if err := os.WriteFile(h.database, []byte("weeks of use"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			elsewhere := filepath.Join(t.TempDir(), "mistgate")
+			if err := os.Rename(h.target, elsewhere); err != nil {
+				t.Fatal(err)
+			}
+			if link {
+				if err := os.Symlink(elsewhere, h.target); err != nil {
+					t.Skip("no symbolic links here:", err)
+				}
+			}
+			if !asked {
+				if err := markPanelAlive(h.dataDir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := []string{}
+			err := settlePanelUpdate(h.dataDir, "mistgate.service", asked, func(args ...string) (string, error) {
+				calls = append(calls, args[0])
+				return "active", nil
+			})
+			if err != nil || h.data() != "weeks of use" || slices.Contains(calls, "stop") {
+				t.Errorf("link %v, asked %v: %v, data %q, calls %v", link, asked, err, h.data(), calls)
+			}
+			if _, err := os.Stat(panelUpdateJournalPath(h.dataDir)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("link %v, asked %v: the journal stays (%v)", link, asked, err)
+			}
+		}
+	}
+}
+
 // While the helper of this same boot is at work, the recovery leaves everything to it; the lock of another boot holds nobody.
 func TestUpdateRecoveryAndTheLock(t *testing.T) {
 	h := newUpdateHost(t, false)
@@ -373,6 +463,38 @@ func TestUpdateThatCannotBeRolledBackIsUndoneAtBoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.wantSettled(false, "boot")
+}
+
+// A new version that ran for its minute and then failed the watch is undone, also when the power goes in the middle of that.
+// A cut before the verdict keeps it: it had proved itself.
+func TestPanelUpdateCutAfterAMarkedPanelFailed(t *testing.T) {
+	for marks, unmarked := range map[string]string{"start": "failed panel unmarked", "stop": "failed panel stopped"} {
+		whole := newUpdateHost(t, true)
+		whole.marks = marks
+		if _, err := whole.update(); err == nil {
+			t.Fatal("a panel that does not stay up passed")
+		}
+		whole.wantSettled(false, "uncut")
+		first := slices.Index(whole.steps, unmarked)
+		if first < 0 {
+			t.Fatalf("steps = %v", whole.steps)
+		}
+		if marks == "stop" {
+			first++ // the mark is taken away right after this step
+		}
+		for cut := first; cut < len(whole.steps); cut++ {
+			h := newUpdateHost(t, true)
+			h.marks, h.cutAt = marks, cut
+			if died, err := h.update(); !died {
+				t.Fatalf("not cut after %q: %v", whole.steps[cut], err)
+			}
+			h.steps, h.cutAt, h.marks = nil, -1, ""
+			if _, err := h.boot("boot-2"); err != nil {
+				t.Fatalf("marked at the %s, cut after %q: recovery = %v", marks, whole.steps[cut], err)
+			}
+			h.wantSettled(false, "marked at the "+marks+", cut after "+whole.steps[cut])
+		}
+	}
 }
 
 // With a damaged previous binary or backup nothing is moved: half a rollback is worse than none.

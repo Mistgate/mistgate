@@ -184,7 +184,10 @@ func rollbackPanelUpdate(j panelUpdateJournal) error {
 		return fmt.Errorf("put the previous binary back: %w", err)
 	}
 	panelUpdateStep("binary restored")
-	return closePanelUpdateJournal(j)
+	if err := closePanelUpdateJournal(j); err != nil { // the next look at it finds the previous binary and keeps it
+		fmt.Fprintf(os.Stderr, "panel update rolled back; its journal could not be removed: %v\n", err)
+	}
+	return nil
 }
 
 // settlePanelUpdate ends an update whose helper died. asked: a panel has asked for this helper run, so the one that is
@@ -202,20 +205,28 @@ func settlePanelUpdate(dataDir, service string, asked bool, systemctl systemctlF
 		_, err := systemctl("start", "--no-block", service)
 		return err
 	}
-	if regularRequestExists(j.Target) {
-		if asked {
-			return closePanelUpdateJournal(j)
+	// A panel that asks, or that ran for a minute, has been in use: its data stays, whatever lies at the binary's place now.
+	if asked {
+		return closePanelUpdateJournal(j)
+	}
+	if regularRequestExists(filepath.Join(j.DataDir, panelUpdateAliveName)) {
+		return errors.Join(closePanelUpdateJournal(j), start())
+	}
+	sum, err := fileSHA256(j.Target) // through a link too, if the owner has put one
+	missing := errors.Is(err, os.ErrNotExist)
+	if err != nil && !missing {
+		return fmt.Errorf("panel-update-helper: installed binary: %w", err)
+	}
+	if missing && !j.BackedUp { // the new one never ran, and the data is as it was
+		previous := j.Target + ".prev"
+		if err := errors.Join(verifyFileSHA256(previous, j.OldSHA), placeBinary(previous, j.Target)); err != nil {
+			return fmt.Errorf("panel-update-helper: put the previous binary back: %w", err)
 		}
-		sum, err := fileSHA256(j.Target)
-		if err != nil {
-			return fmt.Errorf("panel-update-helper: installed binary: %w", err)
-		}
-		// Kept: another binary (the new one never got there, is gone again, or the owner has put one), the new one put there by
-		// hand, one that has proved itself, or that does now. The panel is not started for that: its start would wait for this unit.
-		if sum != j.NewSHA || !j.BackedUp || regularRequestExists(filepath.Join(j.DataDir, panelUpdateAliveName)) ||
-			watchPanelService(service, systemctl) == nil {
-			return errors.Join(closePanelUpdateJournal(j), start())
-		}
+	}
+	// Kept: another binary (the new one never got there, is gone again, or the owner has put one), the new one put there by
+	// hand, or one that proves itself now. The panel is not started for that: its start would wait for this unit.
+	if !j.BackedUp || !missing && (sum != j.NewSHA || watchPanelService(service, systemctl) == nil) {
+		return errors.Join(closePanelUpdateJournal(j), start())
 	}
 	// At boot the panel waits for this unit. A panel that systemd keeps restarting has to stop first.
 	if state, err := systemctl("show", "--property=ActiveState", "--value", service); err != nil || state != "inactive" && state != "failed" {

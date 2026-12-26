@@ -544,6 +544,13 @@ func applyPanelUpdate(dataDir, target, service, expectedSHA, arch string, system
 		err = startPanelService(service, systemctlOut)
 	}
 	if err != nil {
+		// It may have run for a minute and still have failed. Off the disk before the stop: a cut after it must undo the update.
+		unmark := func() {
+			_ = os.Remove(alive)
+			syncDirectory(dataDir)
+		}
+		unmark()
+		panelUpdateStep("failed panel unmarked")
 		if stopErr := systemctl("stop", service); stopErr != nil {
 			// the journal stays: the next boot undoes the update, unless this panel proves itself after all
 			return errors.Join(
@@ -551,8 +558,8 @@ func applyPanelUpdate(dataDir, target, service, expectedSHA, arch string, system
 				fmt.Errorf("panel-update-helper: stop failed panel: %w", stopErr),
 			)
 		}
-		_ = os.Remove(alive) // it may have run for a minute while it was being stopped
-		syncDirectory(dataDir)
+		panelUpdateStep("failed panel stopped")
+		unmark() // its minute may have ended while it was being stopped
 		if undoErr := rollbackPanelUpdate(journal); undoErr != nil {
 			return errors.Join(fmt.Errorf("panel update failed: %w", err), fmt.Errorf("panel-update-helper: it could not be rolled back: %w", undoErr))
 		}
