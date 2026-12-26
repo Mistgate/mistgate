@@ -17,6 +17,9 @@ func TestLegacyEventLoggerSessionsRemainAddressKeyed(t *testing.T) {
 	addr := func(s string) net.Addr { a, _ := net.ResolveUDPAddr("udp", s); return a }
 
 	in.Connect(addr("203.0.113.7:40000"), "crd_alice", 0) // the older of alice's two connections
+	if age := time.Since(in.legacySessions["203.0.113.7:40000"].since); age < 0 || age > time.Minute {
+		t.Errorf("the session is %v old: not on the host's clock", age)
+	}
 	now = now.Add(time.Second)
 	in.Connect(addr("198.51.100.9:50000"), "crd_alice", 0)
 	in.Connect(addr("203.0.113.8:41000"), "crd_bob", 0)

@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        a: ["agent 0/1","awg 0/1","hysteria2 0/1","vless 0/1","trusttunnel 0/1","mist 0/1","mtproto 0/1","dnstunnel 0/1","fleet 0/1","old 0/1"]
+        a: ["agent 0/1","awg 0/1","hysteria2 0/1"]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with: { persist-credentials: false, fetch-depth: 20 }
