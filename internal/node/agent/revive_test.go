@@ -65,6 +65,8 @@ type reviveStand struct {
 	now      time.Time
 	inside   func(plugin.InboundSpec) // of the engine of every process
 	upMarker *update.Marker           // the update every process finds unconfirmed
+	killed   bool                     // the next processes find that the last one was killed
+	boot     string                   // the host's boot of the next processes
 }
 
 func newReviveStand(t *testing.T) *reviveStand {
@@ -81,7 +83,7 @@ func (s *reviveStand) process() {
 	s.e = &dyingEngine{fakeEngine: s.eng, tries: map[string]int{}, panics: map[string]bool{}, inside: s.inside}
 	s.a.engines["fake"] = s.e
 	s.a.clock = func() time.Time { return s.now }
-	s.a.upMarker = s.upMarker
+	s.a.upMarker, s.a.prevKilled, s.a.bootID = s.upMarker, s.killed, s.boot
 	s.a.restore(context.Background())
 	s.a.warm = true
 }
@@ -762,6 +764,74 @@ func TestAgentThatDoesNotKnowTheCountsEndsThem(t *testing.T) {
 		}
 	}
 	s.want(s.a.held["inb_a"].res, stRunning, "")
+}
+
+// A kill from outside or a lost host says little about the inbound it was applying: it is tried at once, then with pauses, and
+// never given up. A real crash still counts, and a kill does not end its row.
+func TestKilledInsideApplyIsNoCrash(t *testing.T) {
+	for name, end := range map[string]func(s *reviveStand, killed bool){
+		"killed": func(s *reviveStand, killed bool) { s.killed = killed },
+		"host lost power": func(s *reviveStand, killed bool) {
+			if killed {
+				s.boot += "+"
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.boot = "boot"
+			s.process()
+			s.apply(fullState(1, inb("inb_a", 0, 0)))
+			end(s, true)
+			s.crash()
+			s.want(s.a.held["inb_a"].res, stRunning, "")
+			s.noMarkFile() // the start that worked ended the row
+
+			hash := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec)
+			again := func() { // the start after the kill does not come to an end either
+				s.a.beginApplyMarker("inb_a", hash)
+				end(s, true)
+				s.process()
+			}
+			s.a.crashes["inb_a"] = map[string]int{hash: killedOnce}
+			s.a.saveCrashes()
+			for range 5 {
+				again()
+				s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+				s.now = s.now.Add(crashHold)
+			}
+			// what follows is the inbound's own crash: the first of its row, then a kill between, then the second
+			for i, want := range []string{crashHeldText, crashHeldText, crashStoppedText} {
+				s.a.beginApplyMarker("inb_a", hash)
+				end(s, i == 1)
+				s.process()
+				s.want(s.a.held["inb_a"].res, stFailed, want)
+				s.now = s.now.Add(crashHold)
+			}
+		})
+	}
+}
+
+// The whole start of the process: what systemd says of the last run decides about the inbound it left inside Apply.
+func TestStartReadsHowTheLastRunEnded(t *testing.T) {
+	for signal, want := range map[string]pb.InboundRunState{"KILL": stRunning, "SEGV": stFailed, "": stFailed} {
+		t.Run("signal "+signal, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.apply(fullState(1, inb("inb_a", 0, 0)))
+			if err := os.WriteFile(filepath.Join(s.dir, fileLastVersion), []byte(s.a.cfg.Version+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s.a.beginApplyMarker("inb_a", statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec))
+			s.eng = newFakeEngine("fake")
+			s.a = s.newAgent()
+			s.a.exitProbe = func(context.Context) exitFacts { return exitFacts{Restarts: 1, Signal: signal} }
+			s.a.announceStart(context.Background())
+			s.a.restore(context.Background())
+			if got := s.a.held["inb_a"].res; got.State != want {
+				t.Fatalf("result = %v, want %v", got, want)
+			}
+		})
+	}
 }
 
 // A new build waits for nothing until its update is confirmed: held, the inbound would roll the build back.

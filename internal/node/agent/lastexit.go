@@ -56,6 +56,12 @@ var (
 	reKernelOOM = regexp.MustCompile(`(?i)out of memory: killed process \d+ \(mistgate-node\)|memory cgroup out of memory: killed process \d+ \(mistgate-node\)`)
 )
 
+// hostBootID changes with every boot of the host; "" = not known.
+func hostBootID() string {
+	b, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(b))
+}
+
 // parseExitFacts reads the output of `systemctl show --property=NRestarts,Result <unit>`, the unit's recent journal lines and
 // the kernel's recent lines. The newest line of a kind wins.
 func parseExitFacts(show, unitLog, kernelLog string) exitFacts {
@@ -125,6 +131,7 @@ func (a *Agent) previousExit(ctx context.Context, hadPrevious, updated bool, rea
 	pctx, cancel := context.WithTimeout(ctx, exitProbeLimit)
 	defer cancel()
 	f := probe(pctx)
+	a.prevKilled = f.Signal == "KILL" // nothing in the agent sends it: the kernel out of memory, systemd after a slow stop, a person
 	if f.Restarts >= 0 {
 		params["systemd_restarts"] = strconv.Itoa(f.Restarts)
 	}

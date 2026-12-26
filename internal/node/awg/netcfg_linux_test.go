@@ -59,3 +59,21 @@ func TestPortListeningFiles(t *testing.T) {
 		})
 	}
 }
+
+// A row that one read of the table does not show is not a closed port yet; one that no read shows is.
+func TestPortListeningReadsAgain(t *testing.T) {
+	const head, row = "  sl  local_address rem_address\n", "   1: 00000000:1234 00000000:0000 07\n"
+	for miss, want := range map[int]bool{0: true, 1: true, portReads - 1: true, portReads: false} {
+		reads := 0
+		read := func(string) ([]byte, error) {
+			reads++
+			if reads <= miss {
+				return []byte(head), nil
+			}
+			return []byte(head + row), nil
+		}
+		if got := portListeningFiles(0x1234, read, []string{"4"}); got != want {
+			t.Errorf("hidden from %d reads: %v, want %v", miss, got, want)
+		}
+	}
+}

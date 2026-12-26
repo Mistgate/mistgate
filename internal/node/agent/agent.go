@@ -302,7 +302,10 @@ type Agent struct {
 	clock              func() time.Time          // time.Now; the pauses must not follow the panel's time as now() does
 	// exitProbe reads how the previous run ended from systemd and the journals (nil = the real host; tests replace it).
 	exitProbe exitProbe
-	hopRej    map[string]string // inbound id -> why its hop range was refused (F12), rebuilt by every syncHops
+	// prevKilled: the previous run was ended by SIGKILL, so an inbound that was inside Apply then did not crash it.
+	prevKilled bool
+	bootID     string
+	hopRej     map[string]string // inbound id -> why its hop range was refused (F12), rebuilt by every syncHops
 
 	// L3 (l3.go): inbounds that may not run in this reconcile (id -> why), the failures already reported (one event per
 	// distinct message), and whether the tunnel table and the WARP subnet rules were ever installed (their removal is sent once).
@@ -555,7 +558,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 	journal := newJournal()
 	dbg := newDebugState(cfg.Level, time.Now)
 	a := &Agent{
-		cfg: cfg, configLink: configLink, startedAt: time.Now(), ring: ring, journal: journal, debug: dbg, host: host, meta: id.meta,
+		cfg: cfg, configLink: configLink, startedAt: time.Now(), bootID: hostBootID(), ring: ring, journal: journal, debug: dbg, host: host, meta: id.meta,
 		decoySite:     site,
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),

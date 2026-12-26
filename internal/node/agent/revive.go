@@ -19,6 +19,10 @@ const (
 	crashHold = 5 * time.Minute
 	// crashLimit: crashes in a row on one spec after which only a new spec or a restart command starts the inbound.
 	crashLimit = 2
+	// The process was ended from outside while it was inside Apply: a kill (no memory, a stop that took too long) or a host that
+	// lost power. That says little about the spec: it is tried again at once, after a second time in a row it waits crashHold,
+	// and it is never given up.
+	killedOnce, killedAgain = -1, -2
 	// crashSpecs bounds the specs of one inbound the file keeps a count for.
 	crashSpecs = 8
 
@@ -74,7 +78,7 @@ func (a *Agent) crashHeld(id, specHash string) string {
 	switch n := a.crashes[id][specHash]; {
 	case n >= crashLimit:
 		return crashStoppedText
-	case n > 0 && a.clock().Before(a.crashHeldTill):
+	case (n > 0 || n == killedAgain) && a.clock().Before(a.crashHeldTill):
 		return crashHeldText
 	}
 	return ""

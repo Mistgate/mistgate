@@ -89,12 +89,27 @@ func deleteLink(name string) error {
 	return netlink.LinkDel(l)
 }
 
-// portListening reports whether a UDP socket is bound to the port (any address), from /proc/net/udp{,6}.
+// portReads: see portListening. With 600 sockets on the host and others opened and closed all the time one read in ten missed the
+// row, three in a row still one in 1500.
+const portReads = 5
+
+// portListening reports whether a UDP socket is bound to the port (any address), from /proc/net/udp{,6}. The kernel gives the
+// table in pieces and finds its place again by counting rows, so a socket that closes between two pieces hides the row of
+// another one. A port is missing only when several reads in a row do not show it.
 func portListening(port uint16) bool {
 	return portListeningFiles(port, os.ReadFile, []string{"/proc/net/udp", "/proc/net/udp6"})
 }
 
 func portListeningFiles(port uint16, readFile func(string) ([]byte, error), paths []string) bool {
+	for range portReads {
+		if portInFiles(port, readFile, paths) {
+			return true
+		}
+	}
+	return false
+}
+
+func portInFiles(port uint16, readFile func(string) ([]byte, error), paths []string) bool {
 	want := fmt.Sprintf(":%04X", port)
 	read, unknown := false, false
 	for _, f := range paths {
