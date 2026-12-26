@@ -334,6 +334,7 @@ subs() {
     for c in "${SUB_CLIENTS[@]}"; do
       IFS='|' read -r name ua q <<<"$c"
       f=$d/$user-$name
+      sleep 0.1 # the public listener takes 60 requests at once from one address, then 10 a second
       # the link points at the public listener (TLS, the lab's own certificate)
       curl -sS -m 30 -k -D "$f.hdr" -o "$f.body" -A "$ua" -H "X-HWID: lab-$user" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" \
         "$url$q" 2>"$f.err" || echo "curl failed: $(cat "$f.err")" >"$f.hdr"
@@ -519,7 +520,7 @@ idle_device() {
   local url dev mode set then_s hour code
   url=$(jq -r '.url // empty' "$WORK/cap/prime/sublink-frank.json" 2>/dev/null) || url=""
   [ -n "$url" ] || { note "parking: no subscription link of frank: not seeded"; return 0; }
-  code=$(curl -sS -m 30 -k -o /dev/null -w '%{http_code}' -A "Happ/2.7.0/ios" -H "X-HWID: lab-frank-idle" -H "X-Device-OS: Linux" -H "X-Device-Model: lab-idle" "$url") || true
+  code=$(curl -sS -m 30 -k --retry 5 -o /dev/null -w '%{http_code}' -A "Happ/2.7.0/ios" -H "X-HWID: lab-frank-idle" -H "X-Device-OS: Linux" -H "X-Device-Model: lab-idle" "$url") || true
   dev=$(api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -r 'first(.devices[]? | select(.model == "lab-idle") | .id) // empty')
   [ -n "$dev" ] || { note "parking: the second device of frank did not appear (HTTP $code): not seeded: $(api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -c '[.devices[]? | {model, platform, idle}]')"; return 0; }
   then_s=$(($(date +%s) - 40 * 86400))
