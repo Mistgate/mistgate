@@ -326,9 +326,10 @@ type Agent struct {
 	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
 	hostControlEntry    *nodebridge.Entry
 	hostAgentEntry      *nodebridge.Entry
-	hostMu              sync.Mutex // sh, sm
+	hostMu              sync.Mutex // sh, sm, rg
 	sh                  hostState
 	sm                  mirrorHost // the subscription mirror's site (sub_mirror_site.go)
+	rg                  gateHost   // the router gate (router_gate.go)
 	bridgeDialer        *nodebridge.Dialer
 	bridgeSite          *bridgeSiteServer
 	bridgeServeError    string
@@ -726,6 +727,7 @@ func (a *Agent) closeEngines() {
 		a.hostMu.Lock()
 		a.stopHost("")
 		a.stopMirror("")
+		a.stopGate("")
 		a.hostMu.Unlock()
 		a.hostTeardown()
 		if a.hostEntry != nil {
@@ -1886,11 +1888,13 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 		// inbound hashes match, and the sweep is up to 30 s away. The tunnel firewall follows the switch at once.
 		changed := ack.Settings.GetClientIpv6Disabled() != a.settings.Load().GetClientIpv6Disabled() ||
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
+		gateChanged := !proto.Equal(a.settings.Load().GetRouterGate(), ack.Settings.GetRouterGate())
 		a.keepResolverGiven(ack.Settings) // latched before the store: a switch-off that marks the node leaves no moment without DNS
 		a.settings.Store(ack.Settings)
+		a.cutGateLogins(ack.Settings)
 		a.kickResolverHealth()
 		a.configureNetworks(ack.Settings)
-		if a.mirror.set(ack.Settings.SubMirrorKey, ack.Settings.SubMirror) {
+		if a.mirror.set(ack.Settings.SubMirrorKey, ack.Settings.SubMirror) || gateChanged {
 			a.subHostChanged()
 		}
 		if changed {
@@ -1925,6 +1929,7 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 		}
 	case *pb.ConnectResponse_DesiredState:
 		a.dsIn.Add(1)
+		a.cutGateLogins(m.DesiredState.GetSettings()) // a login that is gone does not wait for the worker
 		if !a.submit(s, job{ds: m.DesiredState}) {
 			a.dsIn.Add(-1)
 		}

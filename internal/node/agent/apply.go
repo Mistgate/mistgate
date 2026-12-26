@@ -226,6 +226,7 @@ func (a *Agent) reconcile(ctx context.Context, next *model, force map[string]boo
 	a.syncFronts(fronts)
 	a.syncHost(ctx, fronts)
 	a.syncMirror(ctx, fronts)
+	a.syncGate(ctx, fronts)
 	now := a.now()
 	results := make([]*pb.InboundResult, 0, len(next.inbounds))
 	for _, id := range next.ids() {

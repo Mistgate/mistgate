@@ -14,6 +14,8 @@ const (
 	SubHostRouteID     = "~sub-host"      // the subscription names: to the panel, over the bridge
 	SubHostSiteRouteID = "~sub-host-site" // the agent's own site, independent of inbounds
 	SubMirrorRouteID   = "~sub-mirror"    // a subscription mirror's own site (SubMirrorRoutesOn)
+	RouterGateRouteID  = "~router-gate"   // the router gate's site, which routers dial (RouterGateRoutesOn)
+	RoutersRouteID     = "~routers"       // the routers' names: to the routers, through the gate
 )
 
 // SubHostPort is the port the host serves the subscription names on.
@@ -173,4 +175,56 @@ func SubMirrorRoutesOn(port uint16, name string, specs []InboundSpec, host []TCP
 	}
 	return []TCPExtraRoute{{Port: port, Route: TCPRoute{ID: SubMirrorRouteID, Protocol: "sub-mirror", Names: []string{name},
 		Site: shareOf(others).Default == ""}}}, ""
+}
+
+// MaxGateRouters bounds the names of a router gate.
+const MaxGateRouters = 64
+
+// RouterGateRoutesOn returns the routes of a router gate (agent.proto "ROUTER GATE") named gate for routers on port (443;
+// another in tests), or why the node cannot be one (the codes of the subscription host's role). specs are the inbounds to run,
+// others the routes of the node's other roles. The gate never answers strangers: its certificate is self-signed, so something
+// else on the port must serve the node's own site (SubHostSiteNameRequired). dropped are the routers left out: a name that is
+// not one, is there twice or belongs to another service. Each is dropped alone, for a route that asks for one name another
+// holds loses all of them (shareOf), and an inbound that asks for a role's name does not run.
+func RouterGateRoutesOn(port uint16, gate string, routers []string, specs []InboundSpec, others []TCPExtraRoute) (routes []TCPExtraRoute, dropped []string, why string) {
+	if !ValidSubMirrorName(gate) {
+		return nil, nil, SubHostNamesInvalid
+	}
+	var there []TCPRoute
+	taken := map[string]bool{}
+	add := func(r TCPRoute) string {
+		there = append(there, r)
+		for _, n := range r.Names {
+			taken[n] = true
+		}
+		return ""
+	}
+	for _, o := range others {
+		if o.Port == port {
+			add(o.Route)
+		}
+	}
+	if why := tcpOnPort(port, specs, add); why != "" {
+		return nil, nil, why
+	}
+	if taken[gate] {
+		return nil, nil, SubHostNameTaken
+	}
+	if shareOf(there).Default == "" {
+		return nil, nil, SubHostSiteNameRequired
+	}
+	taken[gate] = true
+	var names []string
+	for _, n := range routers {
+		if !ValidSubMirrorName(n) || taken[n] || len(names) == MaxGateRouters {
+			dropped = append(dropped, n)
+			continue
+		}
+		taken[n] = true
+		names = append(names, n)
+	}
+	return []TCPExtraRoute{
+		{Port: port, Route: TCPRoute{ID: RouterGateRouteID, Protocol: "router-gate", Names: []string{gate}}},
+		{Port: port, Route: TCPRoute{ID: RoutersRouteID, Protocol: "routers", Names: names}}, // also with no names: it stays while they change
+	}, dropped, ""
 }
