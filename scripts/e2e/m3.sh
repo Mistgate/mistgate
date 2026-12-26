@@ -914,18 +914,32 @@ m3_device_park() {
 # Three ways an inbound fails: its interface is deleted under it, another process holds its port, the agent dies inside its
 # Apply. The last one needs the build of $FAULT_NODE (step 0): while the file crash-<inbound id> is in the state directory, the
 # process exits with code 3 inside Apply of that inbound. There is no systemd here: the stand starts the agent again.
-# What the node does NOW is read from GetNodeRuntime live_state and from a client's traffic. The panel's Inbound.state is not
-# updated by a revival or a restart command yet (a later change): it is only noted.
+# What the node does NOW is read from GetNodeRuntime live_state and from a client's traffic; the panel's Inbound.state follows
+# with the statistics and is only noted.
 revive_live() { api NodeService/GetNodeRuntime "{\"nodeId\":\"$NODE_ID\"}" | jq -r --arg i "$1" '.nodes[0].inbounds[] | select(.inboundId == $i) | .liveState // ""'; }
 revive_live_is() { [ "$(revive_live "$1")" = "$2" ]; }
 revive_row() { api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c --arg i "$1" '.inbounds[] | select(.id == $i) | {state, lastError}'; }
 revive_state_is() { [ "$(revive_row "$1" | jq -r .state)" = "$2" ]; }
 revive_err() { [[ $(revive_row "$1" | jq -r '.lastError // ""') == *"$2"* ]]; } # <inbound id> <text in its last error>
-# revive_said <inbound id> <text>: the node itself says which server is down and why (its page and the node list show this)
-revive_said() {
-  local r
-  r=$(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | tee "$WORK/node.json" | jq -c '.node.reason')
-  jq -e --arg i "$1" --arg e "$2" '.code == "inbound_failed" and .params.inbound == $i and (.params.error | startswith($e)) and .params.failed == "1"' <<<"$r" >/dev/null || die "the node does not say its server is stopped: $r"
+# node_partly <failed> <text> [inbound id]: the node page and the node list both say "works partly": so many of its servers are down,
+# with this reason. The first statistics after a connection bring it, hence the wait.
+node_partly() {
+  node_partly_now() {
+    api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | tee "$WORK/node.json" | jq -c .node >"$WORK/node-said.json" || return 1
+    api NodeService/ListNodes '{}' | jq -c --arg n "$NODE_ID" '.nodes[] | select(.id == $n)' >>"$WORK/node-said.json" || return 1
+    jq -se --arg f "$1" --arg e "$2" --arg i "${3:-}" 'length == 2 and all(.[]; .status == "NODE_STATUS_ONLINE" and .reason.code == "inbound_failed"
+      and (.reason.params | .failed == $f and (.total | tonumber) > ($f | tonumber) and (.profile // "") != "" and (.error | contains($e)) and ($i == "" or .inbound == $i)))' "$WORK/node-said.json"
+  }
+  wait_for 60 "the node to say that $1 of its servers is down" node_partly_now "$@" || die "the node does not say that $1 of its servers is down ($2): $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
+}
+# node_well: neither the node page nor the node list says that a server of it is down
+node_well() {
+  node_well_now() {
+    { api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c .node && api NodeService/ListNodes '{}' | jq -c --arg n "$NODE_ID" '.nodes[] | select(.id == $n)'; } >"$WORK/node-said.json" || return 1
+    jq -se 'length == 2 and all(.[]; .status == "NODE_STATUS_ONLINE" and .reason.code != "inbound_failed")' "$WORK/node-said.json"
+  }
+  wait_for 60 "the node to be well again" node_well_now || die "every server of the node runs and it still says: $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
+  note "the node after the repair: $(jq -c '{status, reason: .reason.code}' "$WORK/node-said.json" | head -1)"
 }
 revive_start() { start_node; NODE_PID=$LAST_PID; }
 # revive_crashed <seconds>: the agent dies within the time, and by the stand's file (exit 3), not by something of its own
@@ -972,7 +986,7 @@ m3_revive() {
   held=$(date +%s)
   revive_start
   wait_for 90 "crash_held at the panel" revive_err "$vid" crash_held: || die "after one crash the inbound is not held: $(revive_row "$vid")"
-  revive_said "$vid" crash_held:
+  node_partly 1 crash_held: "$vid"
   wait_for 60 "the neighbors after the crash" revive_both || die "the neighbors of the held inbound do not work"
   el=$(($(date +%s) - held))
   alive "$NODE_PID" && [ -z "$(ss -Hlun "sport = :$HY2_PLAIN")" ] || die "the held inbound listens on UDP $HY2_PLAIN, or the agent is gone"
@@ -1063,7 +1077,7 @@ m3_revive() {
   revive_start
   wait_for 90 "crash_stopped at the panel" revive_err "$vid" crash_stopped: || die "after two crashes: $(revive_row "$vid")"
   [ "$(jq -r --arg i "$vid" '[.crashes[$i][]] | max' "$NODE_STATE/inbound-crashes.json")" = 2 ] || die "the count file does not hold two crashes: $(cat "$NODE_STATE/inbound-crashes.json")"
-  revive_said "$vid" crash_stopped:
+  node_partly 1 crash_stopped: "$vid"
   wait_for 60 "the neighbors after the second crash" revive_both || die "the neighbors of the stopped inbound do not work"
   stop_pid "$NODE_PID" # one more start, the file still there: an Apply of the inbound would take the agent down
   revive_start
@@ -1080,7 +1094,8 @@ m3_revive() {
   wait_for 30 "the inbound to answer" "$BIN/h3get" "https://127.0.0.1:$HY2_PLAIN/" || die "after the restart command nothing answers on UDP $HY2_PLAIN"
   wait_for 30 "live_state active" revive_live_is "$vid" active || die "it answers and its live_state is '$(revive_live "$vid")'"
   ! grep -qF "$vid" "$NODE_STATE/inbound-crashes.json" 2>/dev/null || die "the count of the crashes is still there: $(cat "$NODE_STATE/inbound-crashes.json")"
-  pass "RestartInbounds: the stopped inbound runs and answers on UDP $HY2_PLAIN, its count of crashes is gone"
+  node_well
+  pass "RestartInbounds: the stopped inbound runs and answers on UDP $HY2_PLAIN, its count of crashes is gone, the node says no more that it works partly"
   note "panel Inbound.state after the restart command: $(revive_row "$vid")"
 
   # ---- as before: the node on its own build, nothing of this step left
@@ -1237,7 +1252,8 @@ NFT
   refused() { inbound_of "$1" | jq -e '.state == "INBOUND_STATE_FAILED" and (.lastError | test("warp"))'; }
   wait_for 60 "the hysteria2 egress=warp inbound to fail without an account" refused "$hp" || die "without a WARP account the hy2 inbound is: $(inbound_of "$hp" | jq -c '{state, lastError}')"
   wait_for 60 "the awg egress=warp inbound to fail without an account" refused "$ap" || die "without a WARP account the awg inbound is: $(inbound_of "$ap" | jq -c '{state, lastError}')"
-  pass "egress=warp without an account: both inbounds FAILED ($(inbound_of "$hp" | jq -r .lastError | head -c 60)), nothing falls back to a direct exit"
+  node_partly 2 warp
+  pass "egress=warp without an account: both inbounds FAILED ($(inbound_of "$hp" | jq -r .lastError | head -c 60)), nothing falls back to a direct exit; the node works partly, on its page and in the list"
 
   # the account: an imported wgcf profile pointing at the fake peer
   local conf
@@ -1254,6 +1270,8 @@ NFT
   api NodeService/ListNodes '{}' | jq -e --arg n "$NODE_NAME" '.nodes[] | select(.name == $n) | .warp.state == "WARP_STATE_UP"' >/dev/null || die "the node list does not show WARP UP"
   pass "ImportWarp (private key not echoed): WARP UP, probe A warp=on and probe B ok, mgwarp, ip rule and nft table in place, the node list shows it"
   wait_for 90 "the WARP inbounds to start" inbounds_active_all || die "inbounds after the account: $(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c '.inbounds[] | select(.state != "INBOUND_STATE_ACTIVE") | {protocol, state, lastError}')"
+  node_well
+  pass "with the account both refused inbounds run and the node says no more that it works partly"
 
   # users: bob leaves through WARP, dave directly (control), erin through AWG into WARP
   local g
