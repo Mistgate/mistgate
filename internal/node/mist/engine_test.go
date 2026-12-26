@@ -21,6 +21,7 @@ import (
 	"github.com/mistgate/mist/pipe"
 	"github.com/mistgate/mist/session"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	panel "github.com/mistgate/mistgate/internal/panel/protocols/mist"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -125,7 +126,7 @@ func newRig(t *testing.T) *rig {
 	roots.AddCert(ts.Certificate())
 	r := &rig{cert: &testCerts{cert: ts.TLS.Certificates[0]}, out: &testEgress{}}
 	ts.Close()
-	r.clock.Store(time.Now().UnixNano())
+	r.clock.Store(enginetest.PanelClock().UnixNano())
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	r.ctx = ctx
 	t.Cleanup(cancel)
@@ -286,6 +287,7 @@ func TestPanelProfileTLSMultiplexAndRotation(t *testing.T) {
 	if len(again.Traffic) != 0 || len(again.Links) != 0 || len(again.Sessions) != 2 {
 		t.Fatal("deltas replayed or sessions lost")
 	}
+	enginetest.HostClock(t, r.e)
 	replaced, newSecret := r.issue(t, "a")
 	if r.apply(t, replaced, b).Restarted {
 		t.Fatal("credential-only apply restarted listener")

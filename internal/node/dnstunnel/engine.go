@@ -144,7 +144,7 @@ func (e *eng) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin
 		return report(false), nil
 	}
 
-	in := &inbound{e: e, spec: spec, specHash: hash, cfg: cfg, creds: accepted, state: plugin.RunStarting, since: e.now()}
+	in := &inbound{e: e, spec: spec, specHash: hash, cfg: cfg, creds: accepted, state: plugin.RunStarting, since: time.Now()}
 	in.idx.Store(next)
 	restarted := false
 	if old != nil {

@@ -106,15 +106,12 @@ func NewWithOptions(env engine.Env, opts Options) (*Engine, error) {
 
 func newEngine(env engine.Env, be awgBackend, st BackendStatus) *Engine {
 	e := &Engine{
-		env: env, log: env.Log, now: env.Now, backend: be, status: st,
+		env: env, log: env.Log, now: time.Now, backend: be, status: st,
 		inbounds: map[string]*inbound{}, byIface: map[string]string{}, retired: map[trafficKey]*plugin.UserTraffic{},
 		kickDelay: kickDelay, portListening: portListening,
 	}
 	if e.log == nil {
 		e.log = slog.Default()
-	}
-	if e.now == nil {
-		e.now = time.Now
 	}
 	return e
 }

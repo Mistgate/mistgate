@@ -689,7 +689,7 @@ func (a *Agent) blockedFail(ctx context.Context, spec plugin.InboundSpec, why st
 
 // awgHealth fills InboundHealth.awg from the awg engine and the UDP counters of the tunnel table. It resets the
 // engine's unknown_peer_events, so it runs exactly once per batch.
-func (a *Agent) awgHealth(ctx context.Context, byInbound map[string]*pb.InboundHealth, off time.Duration) {
+func (a *Agent) awgHealth(ctx context.Context, byInbound map[string]*pb.InboundHealth) {
 	e, ok := a.engines[awg.Protocol].(awg.HealthReporter)
 	if !ok {
 		return
@@ -717,7 +717,7 @@ func (a *Agent) awgHealth(ctx context.Context, byInbound map[string]*pb.InboundH
 			PeersHandshaken: r.PeersHandshaken, PeersOnline: r.PeersOnline, UnknownPeerEvents: r.UnknownPeerEvents,
 		}
 		if r.NewestHandshakeUnix > 0 {
-			h.NewestHandshakeUnix = time.Unix(r.NewestHandshakeUnix, 0).Add(off).Unix()
+			h.NewestHandshakeUnix = a.panelTime(time.Unix(r.NewestHandshakeUnix, 0)).Unix()
 		}
 		if in := m.inbounds[r.InboundID]; in != nil {
 			h.UdpRxPackets = counters[in.spec.Listen.Port]
@@ -732,7 +732,7 @@ func (a *Agent) l3Health(ctx context.Context, b *pb.StatsBatch, off time.Duratio
 	for _, h := range b.Health {
 		byID[h.InboundId] = h
 	}
-	a.awgHealth(ctx, byID, off)
+	a.awgHealth(ctx, byID)
 	if a.cfg.Warp != nil {
 		if h, ok := a.cfg.Warp.Health(); ok {
 			b.Warp = warpHealthToPB(h, off)

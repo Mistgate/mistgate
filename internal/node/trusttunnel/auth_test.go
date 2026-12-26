@@ -17,6 +17,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/decoy"
 	nodeengine "github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/engine/enginetest"
 	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -113,6 +114,16 @@ func TestRemovedCredentialEndsAtOnceOnASharedConnectionAndIsRefusedThere(t *test
 		t.Fatal("bob's tunnel did not finish")
 	}
 	_ = aliceWriter.Close()
+}
+
+func TestSinceIsOnTheHostClock(t *testing.T) {
+	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
+	backend := echoBackend(t)
+	h := newHarnessEnv(t, []plugin.UserCred{alice.cred}, &testEgress{tcpAddr: backend.listener.Addr().String()}, timings{},
+		func(env *nodeengine.Env) { env.Now = enginetest.PanelClock })
+	response, writer := newHTTP2Client(t, h.addr).connect(t, "example.com:80", authValue(t, alice), true)
+	exchange(t, writer, response.Body, "hello")
+	enginetest.HostClock(t, h.e)
 }
 
 // Kick ends one credential's tunnels, not its neighbour's, and keeps that credential off the connection it was kicked from
