@@ -283,6 +283,14 @@ describe("an online node with a reason", () => {
     expect(text()).toContain("2 of 3 profiles failed to start");
     expect(text()).toContain("hy2 · 8443: ");
   });
+
+  it("with one that refused a change and runs as before: the server does not count it, nor does the block", async () => {
+    const failed = (id: string, port: number) => inbound({ id, profileName: `hy2 · ${port}`, port, state: InboundState.FAILED, lastError: "x" });
+    const reason = { code: "inbound_failed", params: { inbound: "inb_a", profile: "hy2 · 8443", error: "x", failed: "1", total: "2" } };
+    await mount(data({ reason }, { inbounds: [failed("inb_a", 8443), failed("inb_b", 4443)] }));
+    expect(text()).toContain("“hy2 · 8443” failed to start");
+    expect(text()).not.toContain("2 of 2 profiles");
+  });
 });
 
 describe("the header", () => {
