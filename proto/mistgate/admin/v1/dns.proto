@@ -437,8 +437,9 @@ message AdblockList {
   // When the stored copy was downloaded; 0 = no copy.
   int64 updated_unix = 4;
   AdblockListState state = 5;
-  // Set with FAILED: "unreachable", "http_status", "too_large", "unreadable", "too_few_names" (an empty answer too),
-  // "canary" (it blocks a name that no list may block), "shrunk" (it lost more than half of the stored copy's names),
+  // Set with FAILED: "unreachable", "http_status", "too_large" (or more than twice the stored copy's names), "unreadable",
+  // "too_few_names" (an empty answer too), "canary" (it blocks a name that no list may block),
+  // "shrunk" (it lost more than half of the stored copy's names),
   // "build_failed", "store_failed".
   string error_code = 6;
   // When the download is tried again; 0 = no retry is set.

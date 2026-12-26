@@ -245,6 +245,17 @@ func filler(n int) string {
 	return b.String()
 }
 
+// A canary has to be written as a node looks names up, or it holds nothing.
+func TestCanariesAreNames(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range canaries {
+		if name, ok := normalize(c); !ok || name != c || tooWide(c) || seen[c] {
+			t.Errorf("%q is not a name a rule can block, or is there twice", c)
+		}
+		seen[c] = true
+	}
+}
+
 func TestRefused(t *testing.T) {
 	full := filler(minBlocking)
 	l, err := Parse("test", strings.NewReader(full+"||a.example^$popup\n"))
@@ -266,6 +277,11 @@ func TestRefused(t *testing.T) {
 		{"akamai", full + "||akamaiedge.net^", "blocks akamaiedge.net"},
 		{"fastly", full + "||fastly.net^", "blocks fastly.net"},
 		{"traffic manager", full + "||trafficmanager.net^", "blocks trafficmanager.net"},
+		{"the internet check of phones", full + "||connectivitycheck.gstatic.com^", "blocks connectivitycheck.gstatic.com"},
+		{"push of iPhones by its parent", full + "||push.apple.com^", "push.apple.com"},
+		{"push of Android", full + "||mtalk.google.com^", "blocks mtalk.google.com"},
+		{"a bank by its parent", full + "||sberbank.ru^", "blocks online.sberbank.ru"},
+		{"a public service by its parent", full + "||irs.gov^", "blocks www.irs.gov"},
 	} {
 		if _, err := Parse("test", strings.NewReader(c.text)); err == nil || !strings.Contains(err.Error(), c.err) {
 			t.Errorf("%s: got %v, want %q", c.name, err, c.err)
@@ -350,6 +366,10 @@ func TestKeepOld(t *testing.T) {
 		{200_000, 99_999, 7*day + time.Second, false},
 		{200_000, 100_000, day, false}, // exactly half is not more than half
 		{200_000, 300_000, day, false},
+		{200_000, 400_000, day, false}, // exactly twice is not more than twice
+		{200_000, 400_001, day, true},
+		{200_000, 400_001, 7 * day, true},
+		{200_000, 400_001, 7*day + time.Second, false},
 		{0, 100_000, day, false},
 	} {
 		if got := KeepOld(c.old, c.new, c.age); got != c.keep {
