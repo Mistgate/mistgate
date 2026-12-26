@@ -58,7 +58,7 @@ test("the status page replaces the M2 roadmap page in both languages", () => {
 
 const css = readFileSync(join(siteRoot, "src", "assets", "status.css"), "utf8");
 test("the status page draws its roadmap block as a rail of phases, a filter and rows, listed and searchable", () => {
-  for (const [lang, base, phases, card] of [["en", "", ["Released", "Now", "Next", "Later", "Road to 1.0"], "Subscription mirrors"], ["ru", "/ru", ["Выпущено", "Сейчас", "Дальше", "Позже", "Путь к 1.0"], "Зеркала подписки"]]) {
+  for (const [lang, base, phases, card] of [["en", "", ["Released", "Now", "Next", "Later", "Road to 1.0"], "A shared map of blocks"], ["ru", "/ru", ["Выпущено", "Сейчас", "Дальше", "Позже", "Путь к 1.0"], "Общая карта блокировок"]]) {
     const html = page(lang, "roadmap/status");
     assert.ok(!html.includes("language-roadmap") && !html.includes("status: released"), `${lang}: the block is drawn, not shown as code`);
     assert.deepEqual([...html.matchAll(/<section class="st-ph" data-status="(\w+)">/g)].map((m) => m[1]), ["released", "now", "next", "later", "goal"]);
