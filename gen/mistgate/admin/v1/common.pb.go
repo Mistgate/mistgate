@@ -555,7 +555,9 @@ type Inbound struct {
 	// What the node runs this server with; only GetProfile fills it. For AmneziaWG it is what the server itself runs on.
 	Engine *EngineVersion `protobuf:"bytes,25,opt,name=engine,proto3" json:"engine,omitempty"`
 	// As ProfileSummary.awg_version: "3.1", "2.0" or "wg"; empty for the other protocols.
-	AwgVersion    string `protobuf:"bytes,26,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
+	AwgVersion string `protobuf:"bytes,26,opt,name=awg_version,json=awgVersion,proto3" json:"awg_version,omitempty"`
+	// Protocol "trusttunnel" only: why HTTP/3 does not listen while TCP serves; "" = it listens, or nothing is known.
+	Http3Error    string `protobuf:"bytes,27,opt,name=http3_error,json=http3Error,proto3" json:"http3_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -768,6 +770,13 @@ func (x *Inbound) GetEngine() *EngineVersion {
 func (x *Inbound) GetAwgVersion() string {
 	if x != nil {
 		return x.AwgVersion
+	}
+	return ""
+}
+
+func (x *Inbound) GetHttp3Error() string {
+	if x != nil {
+		return x.Http3Error
 	}
 	return ""
 }
@@ -1962,7 +1971,7 @@ const file_mistgate_admin_v1_common_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"A\n" +
 	"\rProtocolCount\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x14\n" +
-	"\x05users\x18\x02 \x01(\rR\x05users\"\xc8\a\n" +
+	"\x05users\x18\x02 \x01(\rR\x05users\"\xe9\a\n" +
 	"\aInbound\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1994,7 +2003,9 @@ const file_mistgate_admin_v1_common_proto_rawDesc = "" +
 	"\x0eaddress_hidden\x18\x18 \x01(\bR\raddressHidden\x128\n" +
 	"\x06engine\x18\x19 \x01(\v2 .mistgate.admin.v1.EngineVersionR\x06engine\x12\x1f\n" +
 	"\vawg_version\x18\x1a \x01(\tR\n" +
-	"awgVersion\"s\n" +
+	"awgVersion\x12\x1f\n" +
+	"\vhttp3_error\x18\x1b \x01(\tR\n" +
+	"http3Error\"s\n" +
 	"\rEngineVersion\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
