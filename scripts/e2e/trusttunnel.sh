@@ -88,6 +88,10 @@ tt_reap() {
   [ -z "$TTD" ] || rm -rf "$TTD"
 }
 
+# tt_node_back: the agent is connected again. The guard also cuts what the panel's own checks fetch through the node, so after two
+# rounds of them the node of this stand is NO_TRAFFIC, which only a connected node can be.
+tt_node_back() { case $(node_status) in NODE_STATUS_ONLINE | NODE_STATUS_NO_TRAFFIC) ;; *) return 1 ;; esac; }
+
 # tt_guard: nothing leaves the lab. The run's namespace has the internet (the build needs it); from here on the node, the panel and
 # everything else in it may only talk to loopback, the lab's private ranges and documentation space. A name of ours that went
 # to a real ACME server or a real resolver would be a leak, so it is refused (and fails at once, instead of timing out).
@@ -615,7 +619,7 @@ tt_e9_e11() {
   NODE_PID=$LAST_PID
   local t0=$SECONDS
   if tt_wait_works tta 60 e11; then tt_ok E11 "after the agent restart the client reached whoami again in $((SECONDS - t0)) s (limit 30)"; [ $((SECONDS - t0)) -le 30 ] || { TT_TABLE[${#TT_TABLE[@]}-1]="E11|FAIL|came back after $((SECONDS - t0)) s, limit 30"; TT_FAILS=$((TT_FAILS + 1)); }; else tt_no E11 "the client did not come back within 60 s of the agent restart"; fi
-  wait_for 90 "node ONLINE" node_online || { tail -n 6 "$WORK/node.log" | cut -c1-240; die "the node did not come back (status $(node_status))"; }
+  wait_for 90 "node connected" tt_node_back || { tail -n 6 "$WORK/node.log" | cut -c1-240; die "the node did not come back (status $(node_status))"; }
 }
 
 # E14: our tt:// through their setup_wizard
@@ -774,7 +778,7 @@ tt_fresh_agent() {
   stop_pid "$NODE_PID"
   start_node
   NODE_PID=$LAST_PID
-  wait_for 90 "node ONLINE" node_online
+  wait_for 90 "node connected" tt_node_back
   tt_inbound_up() { inbound_of "$TT_PROFILE" | jq -e '.state == "INBOUND_STATE_ACTIVE"' >/dev/null; }
   wait_for 60 "the TrustTunnel inbound" tt_inbound_up
   sleep 8
