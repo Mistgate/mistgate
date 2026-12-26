@@ -3,8 +3,8 @@ syntax = "proto3";
 package mistgate.admin.v1;
 
 // Routers with Mistgate (the device is a router and runs it). The router asks the panel itself, over a signed channel of the client
-// API; the panel keeps what it said last. Nothing here carries a key, a link or a config, which is why tokens may use it while
-// DeviceService is closed to them.
+// API; the panel keeps what it said last. Nothing here carries a key, a link or a config, unlike
+// DeviceService.
 service RouterService {
   // What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
   // report more often. Reading only, no key and no secret.

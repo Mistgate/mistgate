@@ -141,7 +141,7 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "router-other-sub", state: "other-sub", title: "It works by another subscription", w: 1440, h: 620 },
   { id: "router-connecting", state: "connecting", title: "The VPN is connecting", w: 1440, h: 620 },
   { id: "router-vpn-error", state: "vpn-error", title: "The VPN did not connect, the check says why", w: 1440, h: 620 },
-  { id: "router-blocked", state: "blocked", title: "No VPN and the internet is closed; a reason the panel does not know", w: 1440, h: 620 },
+  { id: "router-blocked", state: "blocked", title: "The VPN failed; a reason the panel does not know", w: 1440, h: 620 },
   { id: "router-sparse", state: "sparse", title: "Fields the router did not tell", w: 1440, h: 620 },
   { id: "router-no-state", state: "no-state", title: "It is known, its state has not come", w: 1440, h: 620 },
   { id: "router-absent", state: "absent", title: "It never talked to the panel: what the subscription knows", w: 1440, h: 620 },

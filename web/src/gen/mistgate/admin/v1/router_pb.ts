@@ -398,8 +398,8 @@ export const RouterCheckSchema: GenMessage<RouterCheck> = /*@__PURE__*/
 
 /**
  * Routers with Mistgate (the device is a router and runs it). The router asks the panel itself, over a signed channel of the client
- * API; the panel keeps what it said last. Nothing here carries a key, a link or a config, which is why tokens may use it while
- * DeviceService is closed to them.
+ * API; the panel keeps what it said last. Nothing here carries a key, a link or a config, unlike
+ * DeviceService.
  *
  * @generated from service mistgate.admin.v1.RouterService
  */

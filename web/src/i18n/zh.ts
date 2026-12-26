@@ -289,7 +289,7 @@ const core: CoreMessages = {
   "err.stale_user": "此用户刚刚在别处被修改（已停用、已延期或已编辑）。请刷新页面，检查后再重复这次修改。",
   "err.router_not_linked": "此路由器尚未向面板请求过命令。",
   "err.router_untrusted": "路由器尚未信任此面板的密钥。需要在路由器上接受该密钥。",
-  "err.router_level": "路由器的主人不允许面板执行此操作。只能在路由器上更改。",
+  "err.router_level": "路由器未允许面板执行此操作。只能在路由器上更改。",
   "err.router_unsupported": "此路由器上的 Mistgate 版本不支持该命令。",
   "err.router_command_open": "该命令已发出，请等待结果。",
   "err.router_command_given": "路由器已收到该命令，无法取消。",

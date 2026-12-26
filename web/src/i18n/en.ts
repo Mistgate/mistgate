@@ -301,7 +301,7 @@ const core = {
   "err.stale_user": "This person was changed somewhere else a moment ago (switched off, extended or edited). Reload the page, check the person and repeat the change.",
   "err.router_not_linked": "This router has not asked the panel for commands yet.",
   "err.router_untrusted": "The router does not trust this panel’s key yet. The key is accepted on the router itself.",
-  "err.router_level": "The router’s owner does not let the panel do this. Only the router itself can change that.",
+  "err.router_level": "The router does not allow the panel to do this. Only the router itself can change that.",
   "err.router_unsupported": "The version of Mistgate on this router does not know this command.",
   "err.router_command_open": "This command is already on its way. Wait for its result.",
   "err.router_command_given": "The router already has this command, so it cannot be cancelled.",

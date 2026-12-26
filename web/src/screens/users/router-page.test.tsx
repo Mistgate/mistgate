@@ -37,7 +37,7 @@ const state = (over: object = {}) => ({
   model: "Keenetic KN-1012", os: "KeeneticOS 5.1.8", app: "0.3.2", acts: [], startedUnix: now - 120 - 12 * D - 6 * 3600, cpu: 23, memMb: 512, memFreeMb: 230,
   vpn: "connected", nodeId: "nod_nl1", protocol: "awg", killSwitch: true, via: "vpn", refreshedUnix: now - 44 * 60, check: { ok: true, code: "", atUnix: now - 4 * 60 }, ...over,
 });
-const status = (over: object = {}, st: object | null = state()) => ({ seenUnix: now - 120, online: true, trusted: true, level: "full", remoteLogin: false, stateUnix: st ? now : 0, state: st ?? undefined, ...over });
+const status = (over: object = {}, st: object | null = state()) => ({ seenUnix: st ? now : now - 120, online: true, trusted: true, level: "full", remoteLogin: false, stateUnix: st ? now : 0, state: st ?? undefined, ...over });
 const little = state({ startedUnix: 0, cpu: undefined, memMb: 0, memFreeMb: 0, vpn: "", nodeId: "", protocol: "", killSwitch: undefined, via: "", check: undefined });
 
 beforeAll(() => {
@@ -94,7 +94,7 @@ describe("the page of a router", () => {
     expect(api.getRouter.mock.calls[0]![0]).toEqual({ deviceId: "dev_rt" });
     expect(host!.querySelector("h1")!.textContent).toBe("Granny");
     expect(pills()).toEqual(["Online through VPN, nl1", "Full access"]);
-    expect([...host!.querySelector(".up-meta")!.children].map((x) => x.textContent)).toEqual(["Keenetic KN-1012", "KeeneticOS 5.1.8", "Mistgate 0.3.2", "was online 2 min ago"]);
+    expect([...host!.querySelector(".up-meta")!.children].map((x) => x.textContent)).toEqual(["Keenetic KN-1012", "KeeneticOS 5.1.8", "Mistgate 0.3.2", "was online just now"]);
     expect(asOf()).toBe("data as of 14:24");
     expect(tiles()).toEqual({
       Server: "nl1|AmneziaWG",
@@ -102,7 +102,7 @@ describe("the page of a router", () => {
       Memory: "282 MB|of 512 MB",
       Check: "Connection works|14:20",
       "Without VPN": "Block the internet",
-      "Subscription updated": "today at 13:40",
+      "Subscription updated": "today at 14:00",
     });
     expect(note()).toBeUndefined();
     const back = host!.querySelector<HTMLElement>(".up-back")!;
@@ -150,7 +150,7 @@ describe("the page of a router", () => {
     await page(status({ level }, little));
     expect(pills()[0]).toBe("Online");
     expect(host!.querySelector(".rt-few")!.textContent).toBe(why);
-    expect(tiles()).toEqual({ Server: "nl1|as the nodes see it", "Subscription updated": "today at 13:40" });
+    expect(tiles()).toEqual({ Server: "nl1|as the nodes see it", "Subscription updated": "today at 14:00" });
   });
 
   it("does not explain the level where the router says everything", async () => {
@@ -159,7 +159,7 @@ describe("the page of a router", () => {
   });
 
   it("not reached: since when, and that the data are the last ones", async () => {
-    await page(status({ online: false, seenUnix: now - 22 * 60, stateUnix: now - 22 * 60 }));
+    await page(status({ online: false, seenUnix: now - 22 * 60, stateUnix: now - 22 * 60 }), { online: false, onlineNodeIds: [] });
     expect(pills()[0]).toBe("Offline since 14:02");
     expect(asOf()).toBe("last data, 14:02");
     expect(host!.querySelector(".rt-st")!.classList).toContain("old");
@@ -169,7 +169,7 @@ describe("the page of a router", () => {
   });
 
   it("not reached since another day: the day is said too", async () => {
-    await page(status({ online: false, seenUnix: now - 3 * D, stateUnix: now - 3 * D }));
+    await page(status({ online: false, seenUnix: now - 3 * D, stateUnix: now - 3 * D }), { online: false, onlineNodeIds: [] });
     expect(pills()[0]).toMatch(/^Offline since .*24.*14:24$/);
   });
 
@@ -202,9 +202,25 @@ describe("the page of a router", () => {
     expect(tiles()).toEqual({ Server: "nl1|as the nodes see it", "Subscription updated": "today at 14:00" });
   });
 
-  it("only gave its key: it has not been online yet", async () => {
-    await page(status({ online: false, seenUnix: 0 }, null));
-    expect(pills()[0]).toBe("Not online yet");
+  it("only gave its key: it has not been online yet, and nothing is said of an access it has not told", async () => {
+    await page(status({ online: false, seenUnix: 0, level: "unset" }, null), { online: false, onlineNodeIds: [] });
+    expect(pills()).toEqual(["Not online yet"]);
+    expect(host!.textContent).not.toContain(en["rtr.fewUnset"]);
+  });
+
+  it("does not say by which way it is reached when the last request brought no state", async () => {
+    await page(status({ seenUnix: now, stateUnix: now - 600 }));
+    expect(pills()[0]).toBe("Online");
+  });
+
+  it("stopped asking the panel, but the nodes see it: that is no lost router", async () => {
+    await page(status({ online: false, seenUnix: now - 86_400, stateUnix: now - 86_400 }), { online: true, onlineNodeIds: ["nod_nl1"] });
+    expect(pills()[0]).toBe("Online through VPN, nl1");
+  });
+
+  it("takes the later time of the subscription: the state may be an hour old", async () => {
+    await page(status({}, state({ refreshedUnix: now - 7200 })));
+    expect(tiles()["Subscription updated"]).toBe("today at 14:00");
   });
 
   it.each([
@@ -340,6 +356,23 @@ describe("the page of a router", () => {
     seen.mockReturnValue("hidden");
     await wait(65_000);
     expect(api.getRouter).toHaveBeenCalledTimes(2);
+    // the panel stops answering: the last state stays, "online" does not
+    expect(pills()[0]).toBe("Online through VPN, nl1");
+    api.getRouter.mockImplementation(() => Promise.reject(new ConnectError("no", Code.Unavailable)));
+    seen.mockReturnValue("visible");
+    await wait(31_000);
+    expect(pills()).toEqual(["Full access"]);
+    expect(tiles().Server).toBe("nl1|AmneziaWG");
+    // the router is told of again, but not the person: what the nodes see may be over
+    api.getRouter.mockImplementation(() => Promise.resolve({ router: status({ seenUnix: now + 200, stateUnix: now + 200 }), commands: [] }));
+    api.getUser.mockImplementation(() => Promise.reject(new ConnectError("no", Code.Unavailable)));
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["users"] })));
+    await wait(31_000);
+    expect(pills()).toEqual(["Full access"]);
+    api.getUser.mockImplementation(() => Promise.resolve(person()));
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["users"] })));
+    await wait(31_000);
+    expect(pills()[0]).toBe("Online through VPN, nl1");
     seen.mockRestore();
   });
 });

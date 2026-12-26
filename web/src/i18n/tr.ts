@@ -288,7 +288,7 @@ const core: CoreMessages = {
   "err.stale_user": "Bu kişi az önce başka bir yerde değiştirildi (kapatıldı, uzatıldı veya düzenlendi). Sayfayı yenile, kişiyi kontrol et ve değişikliği tekrarla.",
   "err.router_not_linked": "Bu yönlendirici henüz panelden komut istemedi.",
   "err.router_untrusted": "Yönlendirici bu panelin anahtarına henüz güvenmiyor. Anahtar yönlendiricinin kendisinde kabul edilir.",
-  "err.router_level": "Yönlendiricinin sahibi panelin bunu yapmasına izin vermiyor. Bu yalnızca yönlendiricide değiştirilebilir.",
+  "err.router_level": "Yönlendirici panelin bunu yapmasına izin vermiyor. Bu yalnızca yönlendiricide değiştirilebilir.",
   "err.router_unsupported": "Bu yönlendiricideki Mistgate sürümü bu komutu bilmiyor.",
   "err.router_command_open": "Bu komut zaten gönderildi. Sonucunu bekle.",
   "err.router_command_given": "Yönlendirici bu komutu zaten aldı, iptal edilemez.",
