@@ -6,12 +6,19 @@ import (
 	"testing"
 	"time"
 
+	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// restored starts the panel on the database as a restore leaves it; hold false is the database as the backup had it.
-func (e *env) restored(hold bool) {
+func (e *env) commandCount() int {
+	return len(e.fl.sent()) + len(e.fl.rolledBack()) + len(e.fl.osJobs())
+}
+
+// restored starts the panel on the database as a restore leaves it; hold false is the database as the backup had it, an ordinary
+// restart. It returns how many commands had been sent before that start.
+func (e *env) restored(hold bool) int {
 	e.t.Helper()
+	before := e.commandCount()
 	if hold {
 		for range 2 { // a second run changes nothing
 			if err := e.st.HoldRestoredWork(e.ctx, e.clk.Now()); err != nil {
@@ -21,20 +28,19 @@ func (e *env) restored(hold bool) {
 	}
 	e.restart()
 	e.s.recoverOs(e.ctx)
+	return before
 }
 
-// commands plays three hours of passes and counts what was sent to nodes meanwhile.
-func (e *env) commands() int {
+// commands plays three hours of passes and counts what was sent to nodes, from the start of the panel on.
+func (e *env) commands(before int) int {
 	e.t.Helper()
-	count := func() int { return len(e.fl.sent()) + len(e.fl.rolledBack()) + len(e.fl.osJobs()) }
-	before := count()
 	for range 180 {
 		e.clk.Advance(time.Minute)
 		e.s.processScheduledNodeUpdates(e.ctx)
 		e.tick()
 		e.osTick()
 	}
-	return count() - before
+	return e.commandCount() - before
 }
 
 // A backup made at any moment of a rollout, an OS update or before a schedule sends nothing to the nodes once it is restored.
@@ -100,8 +106,7 @@ func TestRestoredPanelSendsNothingByItself(t *testing.T) {
 				e := newEnv(t)
 				e.defaultBundle()
 				setUp(e)
-				e.restored(hold)
-				if n := e.commands(); (n == 0) != hold {
+				if n := e.commands(e.restored(hold)); (n == 0) != hold {
 					t.Errorf("held %v: %d commands were sent to the nodes", hold, n)
 				}
 			}
@@ -223,5 +228,36 @@ func TestRestoredOsUpdateWaitsForTheOwner(t *testing.T) {
 		e.osTick()
 		e.wantOsRollout(store.RolloutCancelled, "")
 		e.wantOsStep(id, store.OsStepFailed, errNoAnswer)
+	}
+}
+
+// A run that only reboots has nothing to say that it was done: the node's boot id has to. One that rebooted after the backup is
+// left alone, one that did not gets the command.
+func TestRestoredRebootIsNotRepeated(t *testing.T) {
+	for _, rebooted := range []bool{true, false} {
+		e := newEnv(t)
+		id := e.osNode("de1")
+		ro := e.startOs(id, store.OsModeRebootOnly, store.OsRebootAlways)
+		e.osTick()
+		e.wantOsStep(id, store.OsStepSent, "")
+		e.restored(true)
+		if rebooted {
+			e.osStatus(id, func(s *agentv1.OsStatus) { s.BootIdHash = "fedcba9876543210" })
+		}
+		if _, err := e.s.resumeOs(e.ctx, ro.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		e.osTick()
+		want, jobs := store.OsStepSent, 2
+		if rebooted {
+			want, jobs = store.OsStepSkipped, 1
+		}
+		x := e.osStep(id)
+		if got := len(e.fl.osJobs()); x.State != want || got != jobs {
+			t.Errorf("rebooted %v: the step is %s after %d commands, want %s after %d", rebooted, x.State, got, want, jobs)
+		}
+		if x.State == store.OsStepSent && x.Params[store.OsRestoredBoot] != "" {
+			t.Error("the old boot id outlives the new command")
+		}
 	}
 }

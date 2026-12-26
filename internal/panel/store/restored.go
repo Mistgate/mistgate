@@ -20,7 +20,8 @@ const PauseRestored = "restored"
 //     check of long ago. After Resume each node is looked at anew, and one that has the update is skipped;
 //   - a cancelled rollout that waited for its last nodes ends: they get no more commands, and what they did is not known (no_answer);
 //   - a schedule of a node update reads as missed: it does not start by itself;
-//   - an SSH install is cancelled the way the owner's cancel does it, the panel ends it at start (RequeueNodeProvisionJobs);
+//   - an SSH install is cancelled the way the owner's cancel does it, the panel ends it at start (RequeueNodeProvisionJobs): one
+//     that only waited in the queue did not touch the server, of the others it is not known;
 //   - a proposal being applied ends as interrupted, and a plan of an agent that waited for a yes, or had it, expires.
 func (s *Store) HoldRestoredWork(ctx context.Context, now time.Time) error {
 	at := unix(now)
@@ -40,16 +41,19 @@ func (s *Store) HoldRestoredWork(ctx context.Context, now time.Time) error {
 		Stmt{Query: `UPDATE os_step SET state = 'failed', error_key = 'no_answer', finished_at = ?
 			WHERE state IN ('sent', 'rebooting', 'gating') AND rollout_id IN ` + fmt.Sprintf(cancelling, "os_rollout"), Args: []any{at}},
 		// A queued step loses its wait for a retry too: two hours from long ago would skip the node. What the run was to do and
-		// that the owner has used the one retry of a failed step stay (a null in a merge patch is no key).
+		// that the owner has used the one retry of a failed step stay, and the boot a command found (OsRestoredBoot); a null in a
+		// merge patch is no key.
 		Stmt{Query: `UPDATE os_step SET state = 'pending', job_id = '', sends = 0, acked_at = 0, phase = '', phase_at = 0, boot_before = 0,
 			kernel_from = '', kernel_to = '', pre_failed_json = '[]', sent_at = 0, reboot_at = 0, back_at = 0, finished_at = 0,
 			error_key = '', params_json = json_patch('{}', json_object('mode', json_extract(params_json, '$.mode'),
-				'retry_count', json_extract(params_json, '$.retry_count')))
+				'retry_count', json_extract(params_json, '$.retry_count'), '` + OsRestoredBoot + `',
+				json_extract(params_json, CASE state WHEN 'pending' THEN '$.` + OsRestoredBoot + `' ELSE '$.boot_hash' END)))
 			WHERE state IN ('pending', 'sent', 'rebooting', 'gating') AND rollout_id IN ` + fmt.Sprintf(open, "os_rollout")},
 		Stmt{Query: `UPDATE os_rollout SET status = 'paused', pause_key = '` + PauseRestored + `', pause_params_json = '{}' WHERE status = 'running'`},
 
 		Stmt{Query: `UPDATE node_update_schedule SET missed_at = ? WHERE missed_at = 0`, Args: []any{at}},
-		Stmt{Query: `UPDATE node_provision_job SET state = 'cancel_requested', phase = 'cancelling', error_code = 'cancel_requested', updated_at = ?
+		Stmt{Query: `UPDATE node_provision_job SET state = 'cancel_requested', phase = 'cancelling', updated_at = ?,
+				error_code = CASE WHEN state = 'queued' AND attempt = 0 THEN 'cancelled_before_start' ELSE 'cancel_requested' END
 			WHERE state IN ('queued', 'running')`, Args: []any{at}},
 		Stmt{Query: `UPDATE proposal SET status = 'failed', outcome_code = 'interrupted', outcome_params = '{}', applied_at = ? WHERE status = 'applying'`,
 			Args: []any{at}},

@@ -40,10 +40,12 @@ func TestRestoreHoldsUnfinishedWork(t *testing.T) {
 		{`INSERT INTO update_rollout (id, status, to_version, to_built, manifest, signature, batch_size, created_at) VALUES ('rol_1', 'running', 'v2', 2, X'00', X'00', 1, 1)`, nil},
 		{`INSERT INTO update_step (rollout_id, node_id, node_name, stage, state, sent_at, request_id) VALUES ('rol_1', 'nod_1', 'de1', 0, 'sent', 5, 'req_1')`, nil},
 		{`INSERT INTO os_rollout (id, status, mode, reboot, created_at) VALUES ('osr_1', 'running', 'security', 'always', 1)`, nil},
-		{`INSERT INTO os_step (rollout_id, node_id, node_name, stage, state, job_id, sends, params_json) VALUES ('osr_1', 'nod_1', 'de1', 0, 'rebooting', 'osj_1', 1, '{"boot_hash":"b","mode":"reboot","retry_count":"1"}')`, nil},
+		{`INSERT INTO os_step (rollout_id, node_id, node_name, stage, state, job_id, sends, params_json) VALUES ('osr_1', 'nod_1', 'de1', 0, 'rebooting', 'osj_1', 1, '{"boot_hash":"b","mode":"reboot_only","retry_count":"1"}')`, nil},
 		{`INSERT INTO node_update_schedule (node_id, to_version, to_built, scheduled_at, timezone_offset_minutes, created_at) VALUES ('nod_1', 'v2', 2, 4000000000, 0, 1)`, nil},
 		{`INSERT INTO node_provision_job (id, node_id, name, address, ssh_host, ssh_port, host_fingerprint, secret, state, phase, created_by, created_at, updated_at)
 			VALUES ('job_1', 'nod_2', 'nl1', 'nl1.example', 'nl1.example', 22, 'SHA256:x', ?, 'running', 'connecting', 'adm_1', 1, 1)`, []any{sealed}},
+		{`INSERT INTO node_provision_job (id, node_id, name, address, ssh_host, ssh_port, host_fingerprint, secret, state, phase, created_by, created_at, updated_at)
+			VALUES ('job_2', 'nod_3', 'fi1', 'fi1.example', 'fi1.example', 22, 'SHA256:x', ?, 'queued', 'queued', 'adm_1', 1, 1)`, []any{v.Seal([]byte("login"), store.NodeProvisionCredentialsAAD("job_2"))}},
 		{`INSERT INTO proposal (id, kind, node_id, subject, reason, status, change_json, created_at) VALUES ('prp_1', 'port_move', 'nod_1', 's', 'r', 'applying', '{}', 1)`, nil},
 		{`INSERT INTO proposal (id, kind, node_id, subject, reason, status, change_json, created_at) VALUES ('prp_2', 'port_move', 'nod_1', 'other', 'r', 'awaiting', '{}', 1)`, nil},
 		{`INSERT INTO api_token (id, name, name_key, profile, secret_hash, hint, rate_per_min, created_by, created_at, expires_at) VALUES ('tok_1', 'ops', 'ops', 'operator', X'01', 'x', 60, 'adm_1', 1, 4000000000)`, nil},
@@ -82,9 +84,9 @@ func TestRestoreHoldsUnfinishedWork(t *testing.T) {
 		{"its step", `SELECT state || ' ' || request_id || ' ' || sent_at FROM update_step`, "sent req_1 5", "pending  0"},
 		{"OS update", `SELECT status || ' ' || pause_key FROM os_rollout`, "running ", "paused restored"},
 		{"its step", `SELECT state || ' ' || job_id || ' ' || sends FROM os_step`, "rebooting osj_1 1", "pending  0"},
-		{"what its step was to do", `SELECT params_json FROM os_step`, `{"boot_hash":"b","mode":"reboot","retry_count":"1"}`, `{"mode":"reboot","retry_count":"1"}`},
+		{"what its step was to do", `SELECT params_json FROM os_step`, `{"boot_hash":"b","mode":"reboot_only","retry_count":"1"}`, `{"mode":"reboot_only","retry_count":"1","restored_boot":"b"}`},
 		{"schedule", `SELECT CASE WHEN missed_at > 0 THEN 'off' ELSE 'on' END FROM node_update_schedule`, "on", "off"},
-		{"SSH install", `SELECT state FROM node_provision_job`, "running", "cancel_requested"},
+		{"SSH install", `SELECT state FROM node_provision_job WHERE id = 'job_1'`, "running", "cancel_requested"},
 		{"proposal being applied", `SELECT status || ' ' || outcome_code FROM proposal WHERE id = 'prp_1'`, "applying ", "failed interrupted"},
 		{"proposal waiting for the owner", `SELECT status || ' ' || outcome_code FROM proposal WHERE id = 'prp_2'`, "awaiting ", "awaiting "},
 		{"agent's plan", `SELECT status FROM mcp_plan`, "approved", "expired"},
@@ -107,12 +109,16 @@ func TestRestoreHoldsUnfinishedWork(t *testing.T) {
 	if err := restored.RequeueNodeProvisionJobs(ctx, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
-	var state string
-	var secret []byte
-	if err := restored.R.QueryRowContext(ctx, `SELECT state || ' ' || error_code, secret FROM node_provision_job`).Scan(&state, &secret); err != nil {
-		t.Fatal(err)
-	}
-	if state != "cancelled remote_outcome_unknown" || len(secret) != 0 {
-		t.Errorf("the SSH install after the start: %q, %d bytes of the login kept", state, len(secret))
+	for id, want := range map[string]string{"job_1": "cancelled remote_outcome_unknown", "job_2": "cancelled cancelled_before_start"} {
+		var state, event string
+		var secret []byte
+		if err := restored.R.QueryRowContext(ctx, `SELECT state || ' ' || error_code, secret,
+			(SELECT phase || ' ' || code FROM node_provision_event WHERE job_id = j.id ORDER BY rowid DESC LIMIT 1) FROM node_provision_job j WHERE id = ?`, id).
+			Scan(&state, &secret, &event); err != nil {
+			t.Fatal(err)
+		}
+		if state != want || event != want || len(secret) != 0 {
+			t.Errorf("SSH install %s after the start: %q, event %q, %d bytes of the login kept; want %q", id, state, event, len(secret), want)
+		}
 	}
 }
