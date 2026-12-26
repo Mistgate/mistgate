@@ -376,7 +376,13 @@ func TestRecoveryKeepsTheOwnersBinary(t *testing.T) {
 	if err := errors.Join(os.WriteFile(h.target, []byte("another version"), 0o755), os.WriteFile(h.database, []byte("weeks of use"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if err := recoverPanelUpdate(h.dataDir, "mistgate.service", func(...string) (string, error) { return "inactive", nil }); err != nil {
+	down := func(args ...string) (string, error) { // at boot, before the panel
+		if args[0] == "is-active" {
+			return "", errors.New("inactive")
+		}
+		return "inactive", nil
+	}
+	if err := recoverPanelUpdate(h.dataDir, "mistgate.service", down); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(h.target); string(got) != "another version" || h.data() != "weeks of use" {
