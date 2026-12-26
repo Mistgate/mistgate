@@ -215,7 +215,7 @@ func (s *Service) runRound(ctx context.Context, id string) {
 	switch {
 	case !ok:
 		sc.next = s.now().Add(interval) // skipped: look again at the normal pace
-	case res.failed():
+	case res.failed() || res.retryRelay:
 		sc.next = s.now().Add(s.cfg.FailedEvery) // fast confirm and fast recovery
 	default:
 		sc.next = nextRun(s.now(), id, interval, rand.Float64())

@@ -100,6 +100,7 @@ type Result struct {
 	UDPSent, UDPLost       uint32 // packets the panel's own QUIC client sent and declared lost in the round (Hysteria2; 0 = none)
 	ExitIP, ExitCountry    string
 	ErrorCode, ErrorDetail string
+	retryRelay             bool // the client passed but the relay still needs a usable proof
 }
 
 func (r Result) failed() bool { return r.Status == adminv1.CheckStatus_CHECK_STATUS_FAILED }
