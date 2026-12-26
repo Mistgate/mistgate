@@ -152,6 +152,7 @@ export function StateBanner({ data, tab, onTab, onRestart }: { data: Plain<GetNo
       if (!reason) return null;
       if (reason.code === "inbound_failed") {
         const failed = data.inbounds.filter((i) => i.state === InboundState.FAILED);
+        const count = Number(params.failed) || failed.length; // the server leaves out one that refused a change and runs as before
         const first = data.inbounds.find((i) => i.id === params.inbound) ?? failed[0];
         const profile = first?.profileName ?? params.profile ?? "";
         const error = params.error || first?.lastError || "";
@@ -160,14 +161,14 @@ export function StateBanner({ data, tab, onTab, onRestart }: { data: Plain<GetNo
         return (
           <Banner
             kind="bad"
-            title={failed.length > 1 ? t.n("node.banner.failedMany", failed.length, { total: enabled }) : profile ? t("node.banner.failedOne", { profile }) : st.word(node)}
+            title={count > 1 ? t.n("node.banner.failedMany", count, { total: enabled }) : profile ? t("node.banner.failedOne", { profile }) : st.word(node)}
             actions={
               <Button variant="primary" size="md" onClick={() => onTab("profiles")}>
                 {t("node.banner.openProfiles")}
               </Button>
             }
           >
-            {failed.length > 1 && profile ? t("node.banner.failedFirst", { profile, why }) : why}
+            {count > 1 && profile ? t("node.banner.failedFirst", { profile, why }) : why}
           </Banner>
         );
       }

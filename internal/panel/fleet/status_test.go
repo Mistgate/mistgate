@@ -149,6 +149,11 @@ func TestStatusCountsTheStoredFailureOfAStoppedInbound(t *testing.T) {
 		}
 	}
 
+	setHealth(e, a.nodeID, i1, &agentv1.InboundHealth{InboundId: ids.i2, State: agentv1.InboundRunState_INBOUND_RUN_STATE_STARTING})
+	if _, r := reasonOf(t, e, a.nodeID); r == nil || r.Params["failed"] != "1" {
+		t.Fatalf("on its way, not running yet: %v", r)
+	}
+
 	// the statistics speak of it: once, in their words, or not at all when it runs
 	setHealth(e, a.nodeID, i1, &agentv1.InboundHealth{InboundId: ids.i2, State: agentv1.InboundRunState_INBOUND_RUN_STATE_FAILED, Detail: "bind"})
 	if _, r := reasonOf(t, e, a.nodeID); r == nil || r.Params["failed"] != "1" || r.Params["error"] != "bind" {
