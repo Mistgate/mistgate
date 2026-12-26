@@ -182,12 +182,12 @@ const routerDevices = (state: string) => {
 // apps whose format leaves servers out: some, none left, AmneziaWG alone (no line), a long list, a format not known yet
 const leftOutDevices = () => {
   const out = (node: string, profileName: string, note: string) => ({ nodeId: id(node), nodeName: node, profileName, note });
-  const web = ["de1", "fi1", "nl1", "est1", "msk1", "sg1"].map((n) => out(n, "VLESS XHTTP", "xhttp"));
+  const web = ["de1", "fi1", "nl1", "est1", "msk1", "sg1"].map((n) => out(n, "VLESS", "xhttp"));
   const seen = { usedBytes: 4.2 * GB, firstSeenUnix: NOW - 20 * D, lastSeenUnix: NOW - 20 * 60, lastOnlineUnix: NOW - 3 * H };
   return [
     dev({ ...seen, id: "dev_lo1", platform: "ios", model: "iPhone 15", osVersion: "iOS 19.1", client: "SFI/1.12.4", fingerprint: "a07c42", subFormat: SubFormat.SINGBOX_JSON, leftOut: [web[0], out("nl1", "Hysteria2", "self_signed"), out("de1", "AmneziaWG 3.1", "awg")] }),
     dev({ ...seen, id: "dev_lo2", platform: "android", model: "Pixel 8", osVersion: "Android 16", client: "SFA/1.12.4", fingerprint: "5b9e10", subFormat: SubFormat.SINGBOX_JSON, leftOut: web.slice(0, 2), leftOutAll: true }),
-    dev({ ...seen, id: "dev_lo3", platform: "ios", model: "iPad", osVersion: "iPadOS 19.1", client: "Happ/3.4.2", fingerprint: "77d0c1", subFormat: SubFormat.BASE64_URIS, leftOut: [out("de1", "AmneziaWG 3.1", "awg")] }),
+    dev({ ...seen, id: "dev_lo3", platform: "ios", model: "iPad", osVersion: "19.1", client: "Happ/3.4.2", fingerprint: "77d0c1", subFormat: SubFormat.BASE64_URIS, leftOut: [out("de1", "AmneziaWG 3.1", "awg")] }),
     dev({ ...seen, id: "dev_lo4", platform: "macos", model: "MacBook Air", osVersion: "macOS 26.1", client: "SFM/1.12.4", fingerprint: "c4419b", subFormat: SubFormat.SINGBOX_JSON, leftOut: [...web, out("nl1", "Hysteria2", "self_signed")] }),
     dev({ ...seen, id: "dev_lo5", platform: "windows", model: "Desktop-Alice", osVersion: "Windows 11 24H2", client: "v2rayN/7.16", fingerprint: "3ef1d8" }),
   ];
