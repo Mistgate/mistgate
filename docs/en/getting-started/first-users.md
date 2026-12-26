@@ -90,7 +90,7 @@ Open **Users → New user**:
 | All nodes | on | Every node, including nodes added later. Turn it off to pick nodes. |
 | More → DNS | the group's preset | A DNS preset for this user only. See [DNS](../guide/dns.md). |
 
-Press **Create**. The panel says "Alice created · link copied": the subscription link is already on your clipboard.
+Press **Create**. The panel says "Alice created · link copied": the subscription link is already on your clipboard. The window that stays open shows the link, and its **QR code** button shows the code.
 
 *User page → Subscription link*
 
