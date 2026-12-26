@@ -88,11 +88,12 @@ func leftOut(servers []linkServer, format plugin.ClientFormat) (out []*adminv1.L
 	return out, len(out) > 0 && len(out) == len(servers)
 }
 
-// markLeftOut fills sub_format and left_out of the link devices whose format is known. devs are the stored rows of the devices.
-func (s *Service) markLeftOut(ctx context.Context, u store.AccessUser, gs store.AccessGroups, full []store.AccessInboundFull, devs []store.AccessDevice, out []*adminv1.Device) error {
+// markLeftOut fills sub_format and left_out of the link devices whose format is known. devs are the stored rows of the devices. The
+// list is a hint: when it cannot be made the card opens without it.
+func (s *Service) markLeftOut(ctx context.Context, u store.AccessUser, gs store.AccessGroups, full []store.AccessInboundFull, devs []store.AccessDevice, out []*adminv1.Device) {
 	u, status := currentSubscriptionUser(u, s.now())
 	if status != StatusActive {
-		return nil // there are no servers for another reason
+		return // there are no servers for another reason
 	}
 	formats := map[string]plugin.ClientFormat{}
 	for _, d := range devs {
@@ -101,11 +102,11 @@ func (s *Service) markLeftOut(ctx context.Context, u store.AccessUser, gs store.
 		}
 	}
 	if len(formats) == 0 {
-		return nil
+		return
 	}
 	servers, err := s.linkServers(ctx, u, gs, full)
 	if err != nil {
-		return err
+		s.log.Warn("access: cannot tell which servers the apps do not get", "code", "left_out_servers_failed", "user", u.ID, "err", err)
 	}
 	for _, f := range profileFormatOrder {
 		var left []*adminv1.LeftOutServer
@@ -121,5 +122,4 @@ func (s *Service) markLeftOut(ctx context.Context, u store.AccessUser, gs store.
 			d.SubFormat, d.LeftOut, d.LeftOutAll = f.api, left, all
 		}
 	}
-	return nil
 }

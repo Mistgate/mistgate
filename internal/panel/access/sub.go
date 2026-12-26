@@ -1364,7 +1364,7 @@ func subFormatOf(hash []byte, format plugin.ClientFormat) string {
 // row the fetch already read) or a new subscription format gets here, so a device is written about once an hour; a busy
 // writer delays only this goroutine, never the response.
 func (s *Service) touchDevice(id string, now time.Time, m deviceMeta, subFormat string, every time.Duration, returned bool) {
-	key := id + " " + subFormat // an app that tries one format after another: the last one is not lost behind the write of the first
+	key := id + " " + subFormat // a second format is not dropped behind the write of the first; of two at the same moment either may stay, until the next fetch
 	if _, busy := s.touching.LoadOrStore(key, struct{}{}); busy {
 		return
 	}

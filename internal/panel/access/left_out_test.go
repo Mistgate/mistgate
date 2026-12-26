@@ -169,6 +169,13 @@ func TestLeftOutAWGFollowsTheLinkSwitch(t *testing.T) {
 	if d := e.deviceOf(f.user, phone()); len(d.LeftOut) != 0 || d.LeftOutAll {
 		t.Errorf("with AmneziaWG off the link: %q", leftOutOf(d))
 	}
+	// Settings that cannot be read cost the card this list, not the card.
+	if err := e.st.SetSettings(e.ctx, map[string]string{subsettings.Key: `{`}); err != nil {
+		t.Fatal(err)
+	}
+	if d := e.deviceOf(f.user, phone()); d.SubFormat != adminv1.SubFormat_SUB_FORMAT_BASE64_URIS || len(d.LeftOut) != 0 || d.LeftOutAll {
+		t.Errorf("with unreadable settings: %v %q", d.SubFormat, leftOutOf(d))
+	}
 }
 
 // The format is written with the device, again only when it changes or with the hourly touch, and never by a page view.
