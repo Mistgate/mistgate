@@ -1078,6 +1078,7 @@ CREATE TABLE router_command (
         CHECK (state IN ('queued', 'given', 'waiting', 'started', 'done', 'failed', 'expired', 'cancelled', 'unknown')),
     code       TEXT    NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
+    taken_at   INTEGER NOT NULL DEFAULT 0,
     closed_at  INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE scheduled_task (

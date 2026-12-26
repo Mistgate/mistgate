@@ -2,7 +2,8 @@
 -- device's router and what it said last. The binding is good only while device_key_hash is the device's current key hash: a device
 -- that got a new key has to give its router's key again. last_seq is the greatest command number given or reported; it never goes
 -- back. trusted = 0: the router holds another key of the panel and takes no commands. state_json is routerlink.State ('' = none).
--- router_command are the owner's commands. seq is 0 until the command is handed out for the first time. args_json never holds a
+-- router_command are the owner's commands. seq is 0 until the command is handed out for the first time,
+-- taken_at until the router says it has it. args_json never holds a
 -- secret. No foreign keys, as in client_debug: the retention sweep removes what belongs to a device that is gone.
 
 -- +goose Up
@@ -32,6 +33,7 @@ CREATE TABLE router_command (
         CHECK (state IN ('queued', 'given', 'waiting', 'started', 'done', 'failed', 'expired', 'cancelled', 'unknown')),
     code       TEXT    NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
+    taken_at   INTEGER NOT NULL DEFAULT 0,
     closed_at  INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX router_command_device ON router_command (device_id, created_at);

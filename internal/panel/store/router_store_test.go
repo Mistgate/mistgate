@@ -122,7 +122,12 @@ func routerStoreProof(t *testing.T, st *Store) {
 	if turn := poll(report(r1, 8, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "started"})); seq(turn) != 9 || turn.Command.ID != second {
 		t.Fatalf("after the first was taken: %+v", turn.Command)
 	}
-	state(first, "started/")
+	if c := state(first, "started/"); !c.TakenAt.Equal(now) {
+		t.Fatalf("taken at %v", c.TakenAt)
+	}
+	if c := state(second, "given/"); !c.TakenAt.IsZero() {
+		t.Fatalf("a command on its way was taken at %v", c.TakenAt)
+	}
 	// A result of another act under this number is not this command's.
 	poll(report(r1, 8, routerlink.Result{Seq: 8, Act: "connect", State: "done"}))
 	state(first, "started/")
@@ -157,7 +162,12 @@ func routerStoreProof(t *testing.T, st *Store) {
 	if turn := poll(report(r1, 10, done(10))); seq(turn) != 11 {
 		t.Fatalf("a late result: %+v", turn.Command)
 	}
-	state(third, "done/")
+	if c := state(third, "done/"); !c.TakenAt.Equal(now) {
+		t.Fatalf("taken at %v", c.TakenAt)
+	}
+	if c := state(first, "done/"); !c.TakenAt.Before(now) {
+		t.Fatal("the time of the first moved")
+	}
 	state(fourth, "expired/")
 
 	// Cancelling, and a panel that was restored and is behind its router.

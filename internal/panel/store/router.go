@@ -57,11 +57,13 @@ type Router struct {
 
 // RouterCommand is one command of the owner.
 type RouterCommand struct {
-	ID, DeviceID        string
-	Seq                 int64
-	Act, Args, Actor    string
-	State, Code         string
-	CreatedAt, ClosedAt time.Time
+	ID, DeviceID     string
+	Seq              int64
+	Act, Args, Actor string
+	State, Code      string
+	CreatedAt        time.Time
+	TakenAt          time.Time // when the panel heard that the router has it
+	ClosedAt         time.Time
 }
 
 // Router returns the router of a device, ErrNotFound when none is bound. The caller compares DeviceKeyHash.
@@ -136,6 +138,7 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 		{Query: `UPDATE router SET seen_at = ?1, last_seq = MAX(last_seq, ?2), trusted = ?3, level = ?4, remote_login = ?5, acme_account = ?6,
 			state_json = CASE ?7 WHEN '' THEN state_json ELSE ?7 END, state_at = CASE ?7 WHEN '' THEN state_at ELSE ?1 END WHERE device_id = ?8`,
 			Args: []any{at, p.Last, boolInt(p.Trusted), p.Level, boolInt(p.RemoteLogin), p.ACMEAccount, p.State, p.DeviceID}},
+		{Query: `UPDATE router_command SET taken_at = ? WHERE device_id = ? AND taken_at = 0 AND seq BETWEEN 1 AND ?`, Args: []any{at, p.DeviceID, p.Last}},
 	}
 	for _, r := range p.Results {
 		told = append(told, r.Seq)
@@ -196,13 +199,13 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	return turn, nil
 }
 
-const routerCommandColumns = `id, device_id, seq, act, args_json, actor, state, code, created_at, closed_at`
+const routerCommandColumns = `id, device_id, seq, act, args_json, actor, state, code, created_at, taken_at, closed_at`
 
 func scanRouterCommand(row rowScanner) (RouterCommand, error) {
 	var c RouterCommand
-	var created, closed int64
-	err := row.Scan(&c.ID, &c.DeviceID, &c.Seq, &c.Act, &c.Args, &c.Actor, &c.State, &c.Code, &created, &closed)
-	c.CreatedAt, c.ClosedAt = fromUnix(created), unixTime(closed)
+	var created, taken, closed int64
+	err := row.Scan(&c.ID, &c.DeviceID, &c.Seq, &c.Act, &c.Args, &c.Actor, &c.State, &c.Code, &created, &taken, &closed)
+	c.CreatedAt, c.TakenAt, c.ClosedAt = fromUnix(created), unixTime(taken), unixTime(closed)
 	return c, err
 }
 
