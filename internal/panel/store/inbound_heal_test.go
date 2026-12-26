@@ -67,8 +67,20 @@ func TestIngestStatsHealsAFailedInboundThatStartedAgain(t *testing.T) {
 		t.Fatalf("a switched-off inbound healed: %v", out.Healed)
 	}
 
-	// The certificate of the same batch moves updated_at to the time of the batch: the healing goes first.
+	// The failure was written between the read of the batch and its write: the statement looks again.
 	fail(1)
+	heal, err := inboundHealStmt(f.nodeID, failed, []fleetInboundHealWrite{{InboundID: f.inboundID, StartedAt: failed.Unix()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.batch(ctx, heal); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := state(f.inboundID); got != "failed" {
+		t.Fatalf("a failure newer than the start = %q", got)
+	}
+
+	// The certificate of the same batch moves updated_at to the time of the batch: the healing goes first.
 	out := ingest(4, FleetStatsIn{Running: started(time.Second),
 		Certs: []FleetInboundCert{{InboundID: f.inboundID, Pin: "new-pin", NotAfter: failed.Add(time.Hour)}}})
 	if !reflect.DeepEqual(out.Healed, []string{f.inboundID}) {
