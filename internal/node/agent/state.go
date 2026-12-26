@@ -500,8 +500,12 @@ func saveApplyMarkers(dir string, file applyMarkFile) error {
 	}
 	// Renamed, so that a crash in the middle does not lose the count. Not synced: this runs twice in every Apply, and what a
 	// power cut can lose is one count.
-	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
-		return err
+	err = os.WriteFile(path+".tmp", b, 0o600)
+	if err == nil {
+		err = os.Rename(path+".tmp", path)
 	}
-	return os.Rename(path+".tmp", path)
+	if err != nil && len(file.Inbounds) == 0 {
+		_ = os.Remove(path) // a full disk: the file still says that an Apply runs, and the next start would count a crash that was none
+	}
+	return err
 }

@@ -882,6 +882,7 @@ func (a *Agent) persistModel(m *model, retryOnly bool) {
 	if wasUnsaved {
 		a.log.Info("applied state persisted", "revision", m.revision)
 	}
+	a.trimCrashes(m)
 }
 
 func (a *Agent) stateNeedsPersist() bool {

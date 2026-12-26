@@ -11,6 +11,7 @@ import (
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/update"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 )
@@ -60,9 +61,10 @@ func (e *dyingEngine) Apply(ctx context.Context, spec plugin.InboundSpec, creds 
 // reviveStand runs the agent's passes one by one on a clock of its own: inb_a is the inbound that fails, inb_b its neighbour.
 type reviveStand struct {
 	*harness
-	e      *dyingEngine
-	now    time.Time
-	inside func(plugin.InboundSpec) // of the engine of every process
+	e        *dyingEngine
+	now      time.Time
+	inside   func(plugin.InboundSpec) // of the engine of every process
+	upMarker *update.Marker           // the update every process finds unconfirmed
 }
 
 func newReviveStand(t *testing.T) *reviveStand {
@@ -79,6 +81,7 @@ func (s *reviveStand) process() {
 	s.e = &dyingEngine{fakeEngine: s.eng, tries: map[string]int{}, panics: map[string]bool{}, inside: s.inside}
 	s.a.engines["fake"] = s.e
 	s.a.clock = func() time.Time { return s.now }
+	s.a.upMarker = s.upMarker
 	s.a.restore(context.Background())
 	s.a.warm = true
 }
@@ -561,6 +564,77 @@ func TestAnotherAgentVersionForgetsTheCrashes(t *testing.T) {
 	}
 	s.process()
 	s.want(s.a.held["inb_a"].res, stRunning, "")
+	s.noMarkFile()
+}
+
+// The state cannot be written (a full disk): a removal clears the count when it is written later.
+func TestRemovalWrittenLaterClearsTheCrashes(t *testing.T) {
+	s := newReviveStand(t)
+	b := inb("inb_b", 0, 0)
+	s.apply(fullState(1, inb("inb_a", 0, 0), b))
+	s.crash()
+	s.now = s.now.Add(crashHold)
+	s.crash()
+	path := filepath.Join(s.dir, fileState)
+	if err := errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "x"), 0o700)); err != nil { // nothing can replace it
+		t.Fatal(err)
+	}
+	s.apply(fullState(2, b))
+	if !s.a.stateNeedsPersist() || len(s.a.crashes) != 1 {
+		t.Fatalf("unsaved %v, counts %v", s.a.stateNeedsPersist(), s.a.crashes)
+	}
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	s.a.persistModel(nil, true) // the next pass
+	s.noMarkFile()
+	s.want(s.apply(fullState(3, inb("inb_a", 0, 0), b))["inb_a"], stRunning, "")
+}
+
+// A mark that cannot be taken off the disk would be read as a crash.
+func TestMarkThatCannotBeClearedIsNotACrash(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.crash()
+	s.now = s.now.Add(crashHold)
+	tmp := filepath.Join(s.dir, fileApplyMark+".tmp")
+	s.e.applyErr["inb_a"] = errors.New("port is busy") // the count stays, so the file has to be written again
+	s.e.inside = func(plugin.InboundSpec) {
+		if err := os.MkdirAll(tmp, 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+	s.want(s.sweep()["inb_a"], stFailed, "port is busy")
+	if err := os.RemoveAll(tmp); err != nil {
+		t.Fatal(err)
+	}
+	s.process()
+	s.want(s.a.held["inb_a"].res, stRunning, "")
+}
+
+// A new build waits for nothing until its update is confirmed: held, the inbound would roll the build back.
+func TestCrashInAnUnconfirmedUpdateDoesNotHold(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.upMarker = &update.Marker{FromVersion: "1.0.0", ToVersion: "1.0.1"}
+	s.crash()
+	s.want(s.a.held["inb_a"].res, stRunning, "")
+	hash := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec)
+	s.a.beginApplyMarker("inb_a", hash) // the second crash in a row: the start after the first one died too
+	s.a.crashes["inb_a"] = map[string]int{hash: 1}
+	s.a.saveApplyMarkers("inb_a")
+	s.process()
+	s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
+}
+
+// A restart command ends the count also of an inbound that may not run now.
+func TestRestartOfABlockedInboundEndsTheCount(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.crash()
+	in := s.a.snapshotModel().inbounds["inb_a"]
+	in.applyErr = "engine panic"
+	s.a.applyInbound(context.Background(), in, s.now, true)
 	s.noMarkFile()
 }
 

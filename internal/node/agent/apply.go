@@ -99,7 +99,6 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	results := a.reconcile(ctx, next, nil)
 	a.setModel(next)
 	a.persistModel(next, false)
-	a.trimCrashes(next)
 	res.Status = applyStatus(results)
 	if partial != nil || next.partial {
 		res.Status = pb.ApplyStatus_APPLY_STATUS_PARTIAL
@@ -301,10 +300,10 @@ func (a *Agent) applyInbound(ctx context.Context, in *inbound, now time.Time, fo
 	blocked = blocked && spec.Enabled
 	mayRun := !blocked && in.parseErr == "" && in.applyErr == "" && a.noRun[spec.ID] == ""
 	crashed := ""
+	if force {
+		a.forgetCrash(spec.ID)
+	}
 	if mayRun {
-		if force {
-			a.forgetCrash(spec.ID)
-		}
 		crashed = a.crashHeld(spec.ID, sh)
 	}
 	mayRun = mayRun && crashed == ""
@@ -536,7 +535,10 @@ func (a *Agent) loadApplyMarkers() {
 		a.crashes[id][hash]++
 		a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", a.crashes[id][hash])
 	}
-	if len(a.crashes) != 0 { // from every start of the process: a restart does not cut the wait short
+	// From every start of the process: a restart does not cut the wait short. A new build has no wait until its update is
+	// confirmed: held, the inbound would count as failed until the window closes, and one power cut would roll a good build
+	// back. If the build itself crashes there, the second time stops the inbound and rolls it back.
+	if len(a.crashes) != 0 && a.upMarker == nil {
 		a.crashHeldTill = a.clock().Add(crashHold)
 	}
 	if stale || len(file.Inbounds) != 0 {
@@ -580,16 +582,13 @@ func (a *Agent) forgetCrash(id string) {
 	}
 }
 
-// trimCrashes forgets the inbounds that are gone, and of one with too many specs all but the spec it has now. It runs once next
+// trimCrashes forgets the inbounds that are gone, and of one with too many specs all but the spec it has now. It runs once saved
 // is on disk: before that, a restart brings the old state back.
-func (a *Agent) trimCrashes(next *model) {
+func (a *Agent) trimCrashes(saved *model) {
 	a.loadApplyMarkers()
-	if a.stateNeedsPersist() {
-		return
-	}
 	trimmed := false
 	for id, specs := range a.crashes {
-		in := next.inbounds[id]
+		in := saved.inbounds[id]
 		if in != nil && len(specs) <= crashSpecs {
 			continue
 		}
