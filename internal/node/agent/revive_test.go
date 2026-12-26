@@ -1,0 +1,403 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/plugin"
+	"github.com/mistgate/mistgate/internal/statehash"
+)
+
+const (
+	stRunning = pb.InboundRunState_INBOUND_RUN_STATE_RUNNING
+	stFailed  = pb.InboundRunState_INBOUND_RUN_STATE_FAILED
+)
+
+// dyingEngine is a fakeEngine whose Apply is counted also when it fails, and heals what had stopped by itself when it works.
+type dyingEngine struct {
+	*fakeEngine
+	tries  map[string]int
+	panics map[string]bool
+}
+
+func (e *dyingEngine) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin.UserCred) (engine.ApplyReport, error) {
+	e.tries[spec.ID]++
+	if e.panics[spec.ID] {
+		panic("fake apply failure")
+	}
+	rep, err := e.fakeEngine.Apply(ctx, spec, creds)
+	if err == nil {
+		delete(e.unhealthy, spec.ID)
+	}
+	return rep, err
+}
+
+// reviveStand runs the agent's passes one by one on a clock of its own: inb_a is the inbound that fails, inb_b its neighbour.
+type reviveStand struct {
+	*harness
+	e   *dyingEngine
+	now time.Time
+}
+
+func newReviveStand(t *testing.T) *reviveStand {
+	s := &reviveStand{harness: newHarness(t, harnessOpts{noStart: true}), now: time.Unix(1700000000, 0)}
+	s.process()
+	return s
+}
+
+// process starts the agent's process: an empty engine and nothing remembered but the state directory.
+func (s *reviveStand) process() {
+	s.eng = newFakeEngine("fake")
+	s.eng.unhealthy = map[string]bool{}
+	s.a = s.newAgent()
+	s.e = &dyingEngine{fakeEngine: s.eng, tries: map[string]int{}, panics: map[string]bool{}}
+	s.a.engines["fake"] = s.e
+	s.a.clock = func() time.Time { return s.now }
+	s.a.restore(context.Background())
+	s.a.warm = true
+}
+
+func (s *reviveStand) apply(ds *pb.DesiredState) map[string]*pb.InboundResult {
+	s.t.Helper()
+	r := s.a.applyDesired(context.Background(), ds)
+	if r == nil || r.Error != "" {
+		s.t.Fatalf("applyDesired = %+v", r)
+	}
+	return inboundResults(r.Inbounds)
+}
+
+func (s *reviveStand) sweep() map[string]*pb.InboundResult {
+	return inboundResults(s.a.reconcile(context.Background(), s.a.snapshotModel(), nil))
+}
+
+// triesDuring passes every 30 s for d and returns the seconds, from the first pass, at which inb_a was applied.
+func (s *reviveStand) triesDuring(d time.Duration, before func()) (at []int) {
+	for off := time.Duration(0); off < d; off += 30 * time.Second {
+		if before != nil {
+			before()
+		}
+		n := s.e.tries["inb_a"]
+		s.sweep()
+		if s.e.tries["inb_a"] != n {
+			at = append(at, int(off/time.Second))
+		}
+		s.now = s.now.Add(30 * time.Second)
+	}
+	return at
+}
+
+func (s *reviveStand) events() (out []string) {
+	for _, m := range s.a.out.after(0) {
+		if e := m.GetEvent(); e != nil && e.InboundId == "inb_a" {
+			code := e.Code
+			if r := e.Params["reason"]; r != "" {
+				code += " " + r
+			}
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+func TestInboundThatStopsByItselfIsStartedAgain(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+	s.e.unhealthy["inb_a"] = true
+	if got := s.sweep()["inb_a"]; got.State != stRunning || got.Error != "" {
+		t.Fatalf("after a pass = %v, want running", got)
+	}
+	s.sweep()
+	if s.e.tries["inb_a"] != 2 || s.e.tries["inb_b"] != 1 {
+		t.Fatalf("applies = %v, want one more of inb_a only", s.e.tries)
+	}
+	if got, want := s.events(), []string{"engine_started profile_added", "engine_started recovered"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
+// Every pass for two minutes, then 1, 2, 4 and 5 minutes between the tries, whatever the failure is.
+func TestLastingFailureIsTriedLessAndLessOften(t *testing.T) {
+	want := []int{0, 30, 60, 90, 120, 180, 300, 540, 840, 1140, 1440, 1740}
+	for _, c := range []struct {
+		name string
+		fail func(*reviveStand)
+	}{
+		{"stopped by itself", func(s *reviveStand) {
+			s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+			s.e.unhealthy["inb_a"], s.e.applyErr["inb_a"] = true, errors.New("port is busy")
+		}},
+		{"never started", func(s *reviveStand) {
+			s.e.applyErr["inb_a"] = errors.New("port is busy")
+			s.a.setModel(mustMerge(s.t, fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0))))
+		}},
+		{"panics, and the engine says it runs", func(s *reviveStand) {
+			s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+			s.e.unhealthy["inb_a"], s.e.panics["inb_a"] = true, true
+			s.sweep()
+			delete(s.e.unhealthy, "inb_a")
+			delete(s.a.revivals, "inb_a")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newReviveStand(t)
+			c.fail(s)
+			before := len(s.events())
+			if got := s.triesDuring(30*time.Minute, nil); !slices.Equal(got, want) {
+				t.Fatalf("tries at %v s, want %v", got, want)
+			}
+			if got := s.sweep()["inb_a"]; got.State != stFailed || got.Error == "" {
+				t.Fatalf("result during a pause = %v, want failed with its reason", got)
+			}
+			if got := s.events()[before:]; !slices.Equal(got, []string{"engine_failed"}) {
+				t.Fatalf("events = %v, want one engine_failed", got)
+			}
+			if s.e.tries["inb_b"] != 1 {
+				t.Fatalf("the neighbour was applied %d times", s.e.tries["inb_b"])
+			}
+		})
+	}
+}
+
+func mustMerge(t *testing.T, ds *pb.DesiredState) *model {
+	t.Helper()
+	m, err := merge(newModel(), ds, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// An inbound that dies soon after every start gets the pauses too, and one event for the whole time.
+func TestInboundThatKeepsDyingIsPacedAndToldOnce(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	got := s.triesDuring(time.Hour, func() { s.e.unhealthy["inb_a"] = true })
+	if len(got) != 18 { // eight up to 540 s, then one in five minutes
+		t.Fatalf("%d tries in an hour at %v, want 18", len(got), got)
+	}
+	if got, want := s.events(), []string{"engine_started profile_added", "engine_started recovered"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
+func TestTenHealthyMinutesEndTheStreak(t *testing.T) {
+	for _, c := range []struct {
+		healthy time.Duration
+		want    []int
+	}{
+		{9 * time.Minute, []int{0, 60}},
+		{11 * time.Minute, []int{0, 30, 60, 90, 120}},
+	} {
+		s := newReviveStand(t)
+		s.apply(fullState(1, inb("inb_a", 0, 0)))
+		s.e.unhealthy["inb_a"] = true
+		s.sweep()
+		if got := s.triesDuring(c.healthy, nil); got != nil {
+			t.Fatalf("a healthy inbound was applied at %v", got)
+		}
+		s.e.unhealthy["inb_a"], s.e.applyErr["inb_a"] = true, errors.New("port is busy")
+		if got := s.triesDuring(150*time.Second, nil); !slices.Equal(got, c.want) {
+			t.Fatalf("after %v of health: tries at %v, want %v", c.healthy, got, c.want)
+		}
+	}
+}
+
+// What the panel or an admin changes does not wait for the end of a pause.
+func TestPauseHoldsBackNoChange(t *testing.T) {
+	withCred := inb("inb_a", 0, 0, cred("c1"), cred("c2"))
+	otherSpec := inb("inb_a", 0, 0, cred("c1"))
+	otherSpec.Spec.Listen.Port = 444
+	neighbour := inb("inb_b", 0, 0)
+	neighbour.Spec.Listen.Port = 445
+	delta := func(in *pb.InboundState) *pb.DesiredState {
+		return &pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{in}}
+	}
+	for name, act := range map[string]func(*reviveStand){
+		"credentials":     func(s *reviveStand) { s.apply(delta(withCred)) },
+		"spec":            func(s *reviveStand) { s.apply(delta(otherSpec)) },
+		"another inbound": func(s *reviveStand) { s.apply(delta(neighbour)) },
+		"restart command": func(s *reviveStand) {
+			s.a.restartInbound(context.Background(), &pb.RestartInbound{InboundId: "inb_a"})
+		},
+		"applied anew by the agent": func(s *reviveStand) { delete(s.a.held, "inb_a"); s.sweep() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.apply(fullState(1, inb("inb_a", 0, 0, cred("c1")), inb("inb_b", 0, 0)))
+			s.e.unhealthy["inb_a"], s.e.applyErr["inb_a"] = true, errors.New("port is busy")
+			s.triesDuring(15*time.Minute, nil)
+			n := s.e.tries["inb_a"]
+			s.sweep()
+			if s.e.tries["inb_a"] != n {
+				t.Fatal("no pause to test")
+			}
+			act(s)
+			if got := s.e.tries["inb_a"]; got != n+1 {
+				t.Fatalf("%d tries after the change, want one", got-n)
+			}
+		})
+	}
+}
+
+// A running inbound that refused a change of its people (one of them lost the access) is asked again at every pass.
+func TestRefusedChangeOfARunningInboundDoesNotWait(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0, cred("c1"), cred("c2"))))
+	s.e.applyErr["inb_a"] = errors.New("live update failed")
+	s.apply(&pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{inb("inb_a", 0, 0, cred("c1"))}})
+	if got := s.triesDuring(20*time.Minute, nil); len(got) != 40 {
+		t.Fatalf("%d tries in 40 passes: %v", len(got), got)
+	}
+}
+
+func TestInboundStoppedOnPurposeIsNotRevived(t *testing.T) {
+	for name, stop := range map[string]func(a *Agent, in *inbound){
+		"disabled":    func(_ *Agent, in *inbound) { in.spec.Enabled = false },
+		"blocked":     func(a *Agent, _ *inbound) { a.blocked = map[string]string{"inb_a": "no WARP"} },
+		"no name":     func(a *Agent, _ *inbound) { a.noRun = map[string]string{"inb_a": "the name is taken"} },
+		"parse error": func(_ *Agent, in *inbound) { in.parseErr = "bad listen" },
+		"apply error": func(_ *Agent, in *inbound) { in.applyErr = "engine panic" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.apply(fullState(1, inb("inb_a", 0, 0)))
+			in := s.a.snapshotModel().inbounds["inb_a"]
+			stop(s.a, in)
+			s.a.applyInbound(context.Background(), in, s.now, false) // a disabled one is handed to the engine once
+			s.e.unhealthy["inb_a"] = true
+			n := s.e.tries["inb_a"]
+			for range 40 {
+				s.a.applyInbound(context.Background(), in, s.now, false)
+				s.now = s.now.Add(30 * time.Second)
+			}
+			if s.e.tries["inb_a"] != n || len(s.a.revivals) != 0 {
+				t.Fatalf("applied %d times more, streaks %v", s.e.tries["inb_a"]-n, s.a.revivals)
+			}
+		})
+	}
+}
+
+// crash ends the process as a crash inside Apply of inb_a does, and starts the next one.
+func (s *reviveStand) crash() {
+	s.t.Helper()
+	spec := s.a.snapshotModel().inbounds["inb_a"].spec
+	s.a.beginApplyMarker("inb_a", statehash.Spec(spec))
+	s.process()
+}
+
+func (s *reviveStand) want(res *pb.InboundResult, state pb.InboundRunState, text string) {
+	s.t.Helper()
+	if res == nil || res.State != state || res.Error != text {
+		s.t.Fatalf("result = %v, want %v %q", res, state, text)
+	}
+}
+
+func (s *reviveStand) noMarkFile() {
+	s.t.Helper()
+	if _, err := os.Stat(filepath.Join(s.dir, fileApplyMark)); !errors.Is(err, os.ErrNotExist) {
+		s.t.Fatalf("the crash file is still there: %v", err)
+	}
+}
+
+func TestOneCrashInApplyHoldsTheInboundForFiveMinutes(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0), inb("inb_b", 0, 0)))
+	s.noMarkFile()
+	s.crash()
+	s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+	s.want(s.a.held["inb_b"].res, stRunning, "")
+	// neither a pass nor the panel's push of the same spec ends the hold, with other people in it or not
+	s.want(s.apply(&pb.DesiredState{Revision: 2, BaseRevision: 1, Inbounds: []*pb.InboundState{inb("inb_a", 0, 0, cred("c1"))}})["inb_a"], stFailed, crashHeldText)
+	if got := s.triesDuring(crashHold, nil); got != nil {
+		t.Fatalf("applied during the hold at %v", got)
+	}
+	s.want(s.sweep()["inb_a"], stRunning, "")
+	s.noMarkFile()
+	if got, want := s.events(), []string{"engine_failed", "engine_started recovered"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	s.crash() // the apply that worked ended the count
+	s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+}
+
+func TestSecondCrashInARowStopsTheInbound(t *testing.T) {
+	changed := inb("inb_a", 0, 0)
+	changed.Spec.Listen.Port = 444
+	for name, start := range map[string]func(*reviveStand){
+		"new spec": func(s *reviveStand) { s.apply(fullState(3, changed)) },
+		"restart command": func(s *reviveStand) {
+			s.a.restartInbound(context.Background(), &pb.RestartInbound{InboundId: "inb_a"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newReviveStand(t)
+			s.apply(fullState(1, inb("inb_a", 0, 0)))
+			s.crash()
+			s.now = s.now.Add(crashHold)
+			s.crash()
+			s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
+			if got := s.triesDuring(time.Hour, nil); got != nil {
+				t.Fatalf("applied by the passes at %v", got)
+			}
+			s.process() // a normal restart does not lift it, nor does the panel's full state
+			s.want(s.a.held["inb_a"].res, stFailed, crashStoppedText)
+			s.want(s.apply(fullState(2, inb("inb_a", 0, 0, cred("c1"))))["inb_a"], stFailed, crashStoppedText)
+			start(s)
+			s.want(s.sweep()["inb_a"], stRunning, "")
+			s.noMarkFile()
+		})
+	}
+}
+
+func TestRestartCommandDoesNotWaitAfterACrash(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.crash()
+	if r := s.a.restartInbound(context.Background(), &pb.RestartInbound{InboundId: "inb_a"}); !r.Ok {
+		t.Fatalf("restart right after a crash = %v", r)
+	}
+}
+
+// Only a crash counts: not an apply that failed or panicked, and not a restart of the process between two crashes' worth of them.
+func TestFailedApplyIsNotACrash(t *testing.T) {
+	s := newReviveStand(t)
+	s.e.applyErr["inb_a"] = errors.New("port is busy")
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	s.noMarkFile()
+	delete(s.e.applyErr, "inb_a")
+	s.e.panics["inb_a"] = true
+	s.want(s.sweep()["inb_a"], stFailed, "engine panic: fake apply failure")
+	s.noMarkFile()
+	s.process()
+	s.want(s.a.held["inb_a"].res, stRunning, "")
+
+	s.crash()
+	s.now = s.now.Add(crashHold)
+	s.e.applyErr["inb_a"] = errors.New("port is busy")
+	s.want(s.sweep()["inb_a"], stFailed, "port is busy")
+	s.process() // one crash, one failed apply, one normal restart: applied at once
+	s.want(s.a.held["inb_a"].res, stRunning, "")
+}
+
+// The file of an agent before the count holds only what was inside Apply.
+func TestOldCrashFileCountsOnce(t *testing.T) {
+	s := newReviveStand(t)
+	s.apply(fullState(1, inb("inb_a", 0, 0)))
+	hash := statehash.Spec(s.a.snapshotModel().inbounds["inb_a"].spec)
+	if err := os.WriteFile(filepath.Join(s.dir, fileApplyMark), []byte(`{"inbounds":{"inb_a":"`+hash+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.process()
+	s.want(s.a.held["inb_a"].res, stFailed, crashHeldText)
+	file, err := loadApplyMarkers(s.dir)
+	if err != nil || len(file.Inbounds) != 0 || file.Crashes["inb_a"] != (crashedApply{Spec: hash, Count: 1}) {
+		t.Fatalf("file = %+v, %v", file, err)
+	}
+}

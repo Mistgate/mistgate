@@ -454,38 +454,45 @@ func loadState(dir string, known func(string) bool) (*model, error) {
 	return m, nil
 }
 
-func loadApplyMarkers(dir string) (map[string]string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, fileApplyMark))
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]string{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var file struct {
-		Inbounds map[string]string `json:"inbounds"`
-	}
-	if err := json.Unmarshal(b, &file); err != nil {
-		return nil, err
-	}
-	if file.Inbounds == nil {
-		file.Inbounds = map[string]string{}
-	}
-	return file.Inbounds, nil
+// applyMarkFile: Inbounds are inside Apply now (one found at start took the process down), Crashes counts those that did. An
+// older agent reads Inbounds only.
+type applyMarkFile struct {
+	Inbounds map[string]string       `json:"inbounds"`
+	Crashes  map[string]crashedApply `json:"crashes,omitempty"`
 }
 
-func saveApplyMarkers(dir string, markers map[string]string) error {
+func loadApplyMarkers(dir string) (applyMarkFile, error) {
+	file := applyMarkFile{Inbounds: map[string]string{}, Crashes: map[string]crashedApply{}}
+	b, err := os.ReadFile(filepath.Join(dir, fileApplyMark))
+	if errors.Is(err, os.ErrNotExist) {
+		return file, nil
+	}
+	if err != nil {
+		return file, err
+	}
+	var read applyMarkFile
+	if err := json.Unmarshal(b, &read); err != nil {
+		return file, err
+	}
+	if read.Inbounds != nil {
+		file.Inbounds = read.Inbounds
+	}
+	if read.Crashes != nil {
+		file.Crashes = read.Crashes
+	}
+	return file, nil
+}
+
+func saveApplyMarkers(dir string, file applyMarkFile) error {
 	path := filepath.Join(dir, fileApplyMark)
-	if len(markers) == 0 {
+	if len(file.Inbounds) == 0 && len(file.Crashes) == 0 {
 		err := os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
 		return err
 	}
-	b, err := json.Marshal(struct {
-		Inbounds map[string]string `json:"inbounds"`
-	}{Inbounds: markers})
+	b, err := json.Marshal(file)
 	if err != nil {
 		return err
 	}

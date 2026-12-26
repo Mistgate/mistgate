@@ -289,9 +289,12 @@ type Agent struct {
 	// brought back by this process starting (the reason of engine_started). upMarker is the update marker of a new build.
 	warm               bool
 	upMarker           *update.Marker
-	applyMarkers       map[string]string // last process did not return from Apply for these inbound specs
+	applyMarkers       map[string]string // inbound id -> spec hash: inside Apply now
 	applyMarkersLoaded bool
-	crashSkips         map[string]bool // one startup replay skip per marker, consumed by restore or first desired apply
+	crashes            map[string]crashedApply // inbounds whose Apply took an earlier process down, until one succeeds
+	crashUntil         map[string]time.Time    // of them, those of the last process: not applied before this
+	revivals           map[string]*revival     // inbounds that failed not long ago (revive.go)
+	clock              func() time.Time        // time.Now; the pauses must not follow the panel's time as now() does
 	// exitProbe reads how the previous run ended from systemd and the journals (nil = the real host; tests replace it).
 	exitProbe exitProbe
 	hopRej    map[string]string // inbound id -> why its hop range was refused (F12), rebuilt by every syncHops
@@ -496,6 +499,8 @@ type held struct {
 	place   uint32 // Agent.place of the inbound when it was applied
 	expired int    // credentials withheld because their term ended
 	res     *pb.InboundResult
+	// panicked: Apply ended in a panic, so what the engine says about the inbound means nothing
+	panicked bool
 }
 
 // New loads the identity from cfg.StateDir and builds the engines. The panel is not contacted.
@@ -565,6 +570,8 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		jobs:          make(chan job, 256),
 		model:         newModel(),
 		held:          map[string]*held{},
+		revivals:      map[string]*revival{},
+		clock:         time.Now,
 		linkVolumes:   map[linkCounterKey]linkCounterVolume{},
 		linkWindow:    defaultLinkCounterWindow,
 		backoffMin:    time.Second, backoffMax: time.Minute,
