@@ -909,6 +909,181 @@ m3_device_park() {
     || die "could not restore the device limit settings"
 }
 
+# ================================================================ a failed inbound is started again by the agent
+# Three ways an inbound fails: its interface is deleted under it, another process holds its port, the agent dies inside its
+# Apply. The last one needs the build of $FAULT_NODE (step 0): while the file crash-<inbound id> is in the state directory, the
+# process exits with code 3 inside Apply of that inbound. There is no systemd here: the stand starts the agent again.
+# What the node does NOW is read from GetNodeRuntime live_state and from a client's traffic. The panel's Inbound.state is not
+# updated by a revival or a restart command yet (a later change): it is only noted.
+revive_live() { api NodeService/GetNodeRuntime "{\"nodeId\":\"$NODE_ID\"}" | jq -r --arg i "$1" '.nodes[0].inbounds[] | select(.inboundId == $i) | .liveState // ""'; }
+revive_live_is() { [ "$(revive_live "$1")" = "$2" ]; }
+revive_row() { api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c --arg i "$1" '.inbounds[] | select(.id == $i) | {state, lastError}'; }
+revive_state_is() { [ "$(revive_row "$1" | jq -r .state)" = "$2" ]; }
+revive_err() { [[ $(revive_row "$1" | jq -r '.lastError // ""') == *"$2"* ]]; } # <inbound id> <text in its last error>
+revive_start() { start_node; NODE_PID=$LAST_PID; }
+# revive_crashed <seconds>: the agent dies within the time, and by the stand's file (exit 3), not by something of its own
+revive_crashed() {
+  local rc=0
+  wait_for "$1" "the agent to die inside Apply" not_alive "$NODE_PID" || return 1
+  wait "$NODE_PID" || rc=$?
+  [ "$rc" = 3 ] || { say "the agent exited with code $rc, not the 3 of the stand's file"; return 1; }
+}
+
+m3_revive() {
+  step "tunnels.3e a failed inbound is started again by the agent itself: a deleted interface, a port held by another process, crashes inside Apply"
+  local group uid id31 id20 vid saved held el left ifc idx beat t0 gap src port profile inbound holder wgroup wuid gw out c31 c20
+  [ -n "$FAULT_NODE" ] || die "step 0 built no agent with the crash switch"
+  mk_ns cli12 198.18.67
+  mk_ns cli13 198.18.68
+  mk_ns cli14 198.18.69
+  group=$(make_group e2e-revive "[\"$AWG31\",\"$AWG20\"]")
+  new_user rhea "$group"
+  uid=$U_ID
+  add_device "$uid" "$AWG31" rev31 || die "CreateAwgDevice(3.1) failed"
+  add_device "$uid" "$AWG20" rev20 || die "CreateAwgDevice(2.0) failed"
+  start_awg_client rv31 cli12 "$WORK/dev-rev31.conf" 3.1 "$cli12_GW:$AWG31_PORT" || die "the 3.1 client did not start"
+  c31=$LAST_PID
+  start_awg_client rv20 cli13 "$WORK/dev-rev20.conf" 2.0 "$cli13_GW:$AWG20_PORT" || die "the 2.0 client did not start"
+  c20=$LAST_PID
+  revive_both() { ping_ok "$cli12_PID" "$GW31" && ping_ok "$cli13_PID" "$GW20"; }
+  wait_for 40 "both tunnels" revive_both || die "the 3.1 and 2.0 clients do not both reach the node"
+
+  saved=$NODE_BIN
+  NODE_BIN=$FAULT_NODE
+  restart_node
+  wait_for 60 "both tunnels again" revive_both || die "the tunnels did not come back after the agent restarted on the build with the crash switch"
+  id31=$(inbound_of "$AWG31" | jq -r .id) id20=$(inbound_of "$AWG20" | jq -r .id)
+  vid=$(inbound_of "$PLAIN_ID" | jq -r .id) # the victim of the crashes: the plain Hysteria2 inbound, no neighbor of the checks below
+  "$BIN/h3get" "https://127.0.0.1:$HY2_PLAIN/" >/dev/null 2>&1 || die "precondition: the plain Hysteria2 inbound does not answer on UDP $HY2_PLAIN"
+
+  # ---- the first crash. The other checks run inside the 5 minute hold that follows: a restart of the agent would start it anew.
+  stop_pid "$NODE_PID"
+  : >"$NODE_STATE/crash-$vid"
+  revive_start
+  revive_crashed 60 || die "the agent did not go down inside Apply of the inbound with the crash file"
+  jq -e --arg i "$vid" '.inbounds[$i]' "$NODE_STATE/applying-inbounds.json" >/dev/null || die "the agent left no apply mark of the inbound it died in"
+  held=$(date +%s)
+  revive_start
+  wait_for 90 "crash_held at the panel" revive_err "$vid" crash_held: || die "after one crash the inbound is not held: $(revive_row "$vid")"
+  wait_for 60 "the neighbors after the crash" revive_both || die "the neighbors of the held inbound do not work"
+  el=$(($(date +%s) - held))
+  alive "$NODE_PID" && [ -z "$(ss -Hlun "sport = :$HY2_PLAIN")" ] || die "the held inbound listens on UDP $HY2_PLAIN, or the agent is gone"
+  pass "one crash inside Apply: after the restart that inbound is held (crash_held, nothing on UDP $HY2_PLAIN) and both AWG neighbors pass traffic again $el s after the start"
+
+  # ---- a) the interface of the 3.1 inbound is deleted under it; the 2.0 neighbor is pinged all the time
+  ifc=mgawg$AWG31_PORT
+  [ "$(inbound_of "$AWG31" | jq -r .port)" = "$AWG31_PORT" ] || die "the 3.1 inbound is not on UDP $AWG31_PORT: its interface would not be $ifc"
+  idx=$(ip -o link show dev "$ifc" | cut -d: -f1)
+  [ -n "$idx" ] || die "no interface $ifc for the 3.1 inbound"
+  : >"$WORK/revive-beat.log"
+  spawn nsenter -t "$cli13_PID" -n -- bash -c 'while :; do ping -c1 -W1 "$0" >/dev/null 2>&1 && date +%s; sleep 1; done' "$GW20" >"$WORK/revive-beat.log"
+  beat=$LAST_PID
+  wait_for 10 "the first answer to the 2.0 client" test -s "$WORK/revive-beat.log" || die "the 2.0 neighbor does not answer"
+  t0=$(date +%s)
+  ip link del "$ifc" || die "could not delete $ifc"
+  revive_link() {
+    local i
+    i=$(ip -o link show dev "$ifc" 2>/dev/null | cut -d: -f1)
+    [ -n "$i" ] && [ "$i" != "$idx" ] && [ -n "$(ss -Hlun "sport = :$AWG31_PORT")" ]
+  }
+  wait_for 90 "a new $ifc (the agent looks every 30 s)" revive_link || die "the deleted $ifc did not come back by itself: live_state $(revive_live "$id31"), $(grep -a "$id31" "$WORK/node.log" | tail -n 4 | cut -c1-240)"
+  el=$(($(date +%s) - t0))
+  wait_for 60 "the 3.1 client to get through again" ping_ok "$cli12_PID" "$GW31" || die "$ifc is back and the 3.1 client does not reach the node"
+  src=$(who_from_retry "$cli12_PID" revive31)
+  [ "$src" = "$DIRECT_SRC" ] || die "3.1 after the revival: the fake internet saw '$src', expected $DIRECT_SRC"
+  wait_for 30 "live_state active" revive_live_is "$id31" active || die "3.1 works and its live_state is '$(revive_live "$id31")'"
+  gap=$(awk -v end="$(date +%s)" 'NR > 1 && $1 - p > g {g = $1 - p} {p = $1} END {if (NR == 0) g = 999; else if (end - p > g) g = end - p; print g + 0}' "$WORK/revive-beat.log")
+  [ "$gap" -le 5 ] || die "the 2.0 neighbor had no answer for ${gap} s while the 3.1 inbound was down"
+  stop_pid "$beat"
+  grep -aq "inbound_revive.*$id31" "$WORK/node.log" || die "the node log does not say that the agent started $id31 again"
+  alive "$NODE_PID" || die "the agent is gone $(($(date +%s) - held)) s into the 5 minute hold"
+  pass "ip link del $ifc: the agent made it again in $el s, the 3.1 client passes traffic (no panel action), the 2.0 neighbor answered all along (longest gap ${gap} s)"
+  note "panel Inbound.state of the revived 3.1 inbound: $(revive_row "$id31")"
+
+  # ---- b) another process holds the port of a plain WireGuard inbound. The key is made while the inbound works (a failed one
+  # takes no new device); the inbound is then switched off, the port taken, and it is switched on.
+  port=$(free_port udp)
+  profile=$(make_profile awg e2e-revive-wg "$(awg_settings "$port" '.version = "wg" | del(.obfuscation)')")
+  inbound=$(api ProfileService/CreateInbound "{\"profileId\":\"$profile\",\"nodeId\":\"$NODE_ID\"}" | jq -r .inbound.id)
+  wait_for 90 "the WireGuard inbound ACTIVE" revive_state_is "$inbound" INBOUND_STATE_ACTIVE || die "the WireGuard inbound did not start: $(revive_row "$inbound")"
+  wgroup=$(make_group e2e-revive-wg "[\"$profile\"]")
+  new_user ramon "$wgroup"
+  wuid=$U_ID
+  add_device "$wuid" "$profile" revwg || die "CreateAwgDevice on the WireGuard profile failed"
+  start_wg_client "$cli14_PID" mg3wg14 "$WORK/dev-revwg.conf" "$cli14_GW:$port" || die "the kernel WireGuard client did not take the .conf"
+  gw=$(gw_of "$profile")
+  wait_for 40 "a ping through the WireGuard tunnel" ping_ok "$cli14_PID" "$gw" || die "the WireGuard client cannot ping $gw"
+  mutate ProfileService/UpdateInbound "{\"inboundId\":\"$inbound\",\"enabled\":false}" >/dev/null || die "could not switch the WireGuard inbound off"
+  revive_free() { [ -z "$(ss -Hlun "sport = :$port")" ]; }
+  wait_for 40 "UDP $port free" revive_free || die "the switched off inbound still holds UDP $port"
+  spawn python3 -c 'import socket, sys, time; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("0.0.0.0", int(sys.argv[1]))); time.sleep(900)' "$port"
+  holder=$LAST_PID
+  revive_held() { ss -Hlun "sport = :$port" | grep -q .; }
+  wait_for 10 "the holder bound UDP $port" revive_held || die "the holder never bound UDP $port"
+  mutate ProfileService/UpdateInbound "{\"inboundId\":\"$inbound\",\"enabled\":true}" >/dev/null || die "could not switch the WireGuard inbound on"
+  wait_for 60 "'address already in use' at the panel" revive_err "$inbound" "address already in use" || die "the inbound on the held port: $(revive_row "$inbound")"
+  wait_for 30 "live_state failed" revive_live_is "$inbound" failed || die "the inbound on the held port has live_state '$(revive_live "$inbound")'"
+  sleep 35 # a try of the agent against the held port
+  revive_live_is "$inbound" failed && alive "$holder" && alive "$NODE_PID" || die "with the port still held: live_state '$(revive_live "$inbound")', holder or agent gone"
+  revive_both || die "a neighbor stopped working while the agent retried the held port"
+  stop_pid "$holder"
+  t0=$(date +%s) # the first tries are 30 s apart for two minutes, then 1, 2, 4 and 5 minutes: this release is inside the first two
+  wait_for 100 "the inbound to start by itself" revive_live_is "$inbound" active || die "the port is free and the inbound did not start by itself: live_state '$(revive_live "$inbound")', $(grep -a "$inbound" "$WORK/node.log" | tail -n 4 | cut -c1-240)"
+  el=$(($(date +%s) - t0))
+  wait_for 60 "the WireGuard client to get through again" ping_ok "$cli14_PID" "$gw" || die "live_state is active and the WireGuard client gets nothing"
+  src=$(who_from_retry "$cli14_PID" revivewg)
+  [ "$src" = "$DIRECT_SRC" ] || die "WireGuard after the revival: the fake internet saw '$src'"
+  alive "$NODE_PID" || die "the agent is gone $(($(date +%s) - held)) s into the 5 minute hold"
+  pass "port held by another process: the inbound failed with 'address already in use', the neighbors worked; $el s after the port was freed it ran again and the client passed traffic, with nothing done on the panel"
+  note "panel Inbound.state of the inbound that started by itself: $(revive_row "$inbound")"
+  cns "$cli14_PID" ip link del mg3wg14 || die "could not remove the WireGuard client"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$wuid\"]}" >/dev/null || die "could not delete ramon"
+  api GroupService/DeleteGroup "{\"groupId\":\"$wgroup\"}" >/dev/null || die "could not delete the WireGuard group of this step"
+  api ProfileService/DeleteInbound "{\"inboundId\":\"$inbound\"}" >/dev/null || die "DeleteInbound of the WireGuard inbound failed"
+  api ProfileService/DeleteProfile "{\"profileId\":\"$profile\"}" >/dev/null || die "DeleteProfile of the WireGuard profile failed"
+  revive_gone() { ! ip link show dev "mgawg$port" >/dev/null 2>&1 && revive_free; }
+  wait_for 40 "the WireGuard inbound gone" revive_gone || die "mgawg$port or UDP $port is left after the inbound was deleted"
+
+  # ---- c) the second half: when the hold ends the agent tries the inbound again, dies again, and then leaves it alone
+  alive "$NODE_PID" || die "the agent is gone $(($(date +%s) - held)) s into the 5 minute hold"
+  left=$((held + 360 - $(date +%s)))
+  [ "$left" -gt 0 ] || left=1
+  say "waiting up to $left s for the 5 minute hold to end and the agent to try again"
+  revive_crashed "$left" || die "the agent did not try the held inbound again after the hold: $(revive_row "$vid")"
+  el=$(($(date +%s) - held))
+  [ "$el" -ge 299 ] || die "the agent tried the inbound again after $el s: the hold is 5 minutes"
+  revive_start
+  wait_for 90 "crash_stopped at the panel" revive_err "$vid" crash_stopped: || die "after two crashes: $(revive_row "$vid")"
+  [ "$(jq -r --arg i "$vid" '[.crashes[$i][]] | max' "$NODE_STATE/inbound-crashes.json")" = 2 ] || die "the count file does not hold two crashes: $(cat "$NODE_STATE/inbound-crashes.json")"
+  wait_for 60 "the neighbors after the second crash" revive_both || die "the neighbors of the stopped inbound do not work"
+  stop_pid "$NODE_PID" # one more start, the file still there: an Apply of the inbound would take the agent down
+  revive_start
+  wait_for 60 "the neighbors after the third start" revive_both || die "the neighbors do not work after one more restart"
+  sleep 40 # a pass of the agent's own
+  alive "$NODE_PID" && [ -z "$(ss -Hlun "sport = :$HY2_PLAIN")" ] && revive_err "$vid" crash_stopped: \
+    || die "after one more restart the stopped inbound was tried again: $(revive_row "$vid")"
+  pass "a second crash $el s after the first restart: crash_stopped; one more restart and a pass later the agent runs, the neighbors work and nothing listens on UDP $HY2_PLAIN"
+
+  # ---- the restart command starts it again and ends the count
+  rm -f "$NODE_STATE/crash-$vid"
+  mutate_to out NodeService/RestartInbounds "{\"nodeId\":\"$NODE_ID\",\"inboundId\":\"$vid\"}" || die "RestartInbounds failed: $out"
+  jq -e '.restarted == 1' <<<"$out" >/dev/null || die "RestartInbounds restarted: $out"
+  wait_for 30 "the inbound to answer" "$BIN/h3get" "https://127.0.0.1:$HY2_PLAIN/" || die "after the restart command nothing answers on UDP $HY2_PLAIN"
+  wait_for 30 "live_state active" revive_live_is "$vid" active || die "it answers and its live_state is '$(revive_live "$vid")'"
+  ! grep -qF "$vid" "$NODE_STATE/inbound-crashes.json" 2>/dev/null || die "the count of the crashes is still there: $(cat "$NODE_STATE/inbound-crashes.json")"
+  pass "RestartInbounds: the stopped inbound runs and answers on UDP $HY2_PLAIN, its count of crashes is gone"
+  note "panel Inbound.state after the restart command: $(revive_row "$vid")"
+
+  # ---- as before: the node on its own build, nothing of this step left
+  stop_pid "$c31"
+  stop_pid "$c20"
+  mutate UserService/DeleteUsers "{\"userIds\":[\"$uid\"]}" >/dev/null || die "could not delete rhea"
+  api GroupService/DeleteGroup "{\"groupId\":\"$group\"}" >/dev/null || die "could not delete the group of this step"
+  wait_for 90 "every inbound ACTIVE" inbounds_active_all || die "inbounds after the step: $(revive_row "$vid") $(revive_row "$id31") $(revive_row "$id20")"
+  NODE_BIN=$saved
+  restart_node
+}
+
 # ================================================================ Mihomo
 # mihomo_bin: the Mihomo core, built from the module source (never downloaded) and cached. `go install ...@version` is refused
 # because the go.mod of mihomo has a replace directive, so the module is fetched into the module cache and built from a copy.

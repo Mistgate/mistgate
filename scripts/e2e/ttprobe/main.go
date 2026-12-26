@@ -7,6 +7,9 @@
 //	ttprobe site  <host:port> <server name>                      what an unauthenticated visitor gets over h2, one normalized block per request
 //	ttprobe flood -addr host:port -sni name -creds file [-streams n] [-seconds s] [-h3] [-target host:port]
 //	                                                       one connection per user:password line, n upload streams on each, for s seconds
+//	ttprobe hold  -addr host:port -sni name -creds file [-h3] [-target host:port]
+//	                                                       one tunnel of the first user:password line, an HTTP request through it every second:
+//	                                                       "ok <unix time>" per answer, until the tunnel breaks or it is killed
 //	ttprobe toml  [flags] < path.json                            a Mistgate sync path (protocol trusttunnel) as the client's TOML (SOCKS listener)
 //
 // "site" prints the status, the headers (sorted, Date left out) and a digest of the body for each probe, so two ports of one node can
@@ -61,6 +64,8 @@ func main() {
 		err = cmdTOML(os.Args[2:])
 	case "flood":
 		err = cmdFlood(os.Args[2:])
+	case "hold":
+		err = cmdHold(os.Args[2:])
 	default:
 		usage()
 	}
@@ -71,7 +76,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ttprobe udp|dns|settings|site|toml ... (see the package comment)")
+	fmt.Fprintln(os.Stderr, "usage: ttprobe udp|dns|settings|site|flood|hold|toml ... (see the package comment)")
 	os.Exit(2)
 }
 
@@ -558,4 +563,72 @@ func cmdFlood(args []string) error {
 	wg.Wait()
 	fmt.Printf("flood users=%d streams-open=%d refused=%d written=%d\n", len(creds), opened.Load(), failed.Load(), written.Load())
 	return nil
+}
+
+// ---------------------------------------------------------------- hold: one tunnel, watched
+
+func cmdHold(args []string) error {
+	fs := flag.NewFlagSet("hold", flag.ContinueOnError)
+	addr := fs.String("addr", "", "the node, host:port")
+	sni := fs.String("sni", "", "server name")
+	credsFile := fs.String("creds", "", "file with a user:password line")
+	h3 := fs.Bool("h3", false, "HTTP/3 instead of HTTP/2")
+	target := fs.String("target", "203.0.113.77:8080", "the tunnel's destination: an HTTP/1.1 server that answers POST and keeps the connection")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(*credsFile)
+	if err != nil {
+		return err
+	}
+	first, _, _ := strings.Cut(strings.TrimSpace(string(raw)), "\n")
+	user, pass, _ := strings.Cut(first, ":")
+	var rt func(*http.Request) (*http.Response, error)
+	if *h3 {
+		tr := &http3.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: *sni}, //nolint:gosec // lab node
+			Dial: func(ctx context.Context, _ string, tc *tls.Config, qc *quic.Config) (*quic.Conn, error) {
+				return quic.DialAddr(ctx, *addr, tc, qc)
+			}}
+		defer tr.Close()
+		rt = tr.RoundTrip
+	} else {
+		tr := &http2.Transport{DialTLSContext: func(ctx context.Context, _, _ string, _ *tls.Config) (net.Conn, error) { return dialH2(*addr, *sni) }}
+		defer tr.CloseIdleConnections()
+		rt = tr.RoundTrip
+	}
+	pr, pw := io.Pipe()
+	req := &http.Request{Method: "CONNECT", URL: &url.URL{Scheme: "https", Host: *target}, Host: *target, Header: http.Header{}, Body: pr, ContentLength: -1}
+	req.Header.Set("Proxy-Authorization", basic(user, pass))
+	// An answer that does not come ends the process: a tunnel whose server is gone says nothing for a long time.
+	late := time.AfterFunc(10*time.Second, func() {
+		fmt.Println("lost: no answer")
+		os.Exit(1)
+	})
+	resp, err := rt(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("CONNECT answered %d", resp.StatusCode)
+	}
+	br := bufio.NewReader(resp.Body)
+	for {
+		late.Reset(5 * time.Second)
+		if _, err := io.WriteString(pw, "POST / HTTP/1.1"+crlf+"Host: x"+crlf+"Content-Length: 4"+crlf+crlf+"ping"); err != nil {
+			return fmt.Errorf("lost: %w", err)
+		}
+		answer, err := http.ReadResponse(br, nil)
+		if err != nil {
+			return fmt.Errorf("lost: %w", err)
+		}
+		_, err = io.Copy(io.Discard, answer.Body)
+		_ = answer.Body.Close()
+		if err != nil {
+			return fmt.Errorf("lost: %w", err)
+		}
+		late.Stop()
+		fmt.Println("ok", time.Now().Unix())
+		time.Sleep(time.Second)
+	}
 }

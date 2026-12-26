@@ -37,7 +37,8 @@
 # that serves TrustTunnel over HTTP/2 and HTTP/3, in network namespaces without a way to the internet; their reference endpoint
 # v1.1.0 is the oracle for the cases where our server and their client disagree. Checks E1-E20 of plans/trusttunnel-plan.md and a
 # table of PASS/FAIL/SKIP at the end. --tt-only runs it without the base steps (like --m3-only); with --hold the panel and the node
-# stay up with a test person, a device and its client configuration (the stand's tt-dev.env), for a developer of a client. --tt-dev
+# stay up with a test person, a device and its client configuration (the stand's tt-dev.env), for a developer of a client. The stand
+# ends with R1 and R2 (some 2 minutes): the UDP socket of HTTP/3 and then the TCP listener die under the server and come back. --tt-dev
 # is that without the checks: the panel and the node with a TrustTunnel inbound (HTTP/2 and HTTP/3), two people, a device each, then it
 # waits for Ctrl-C and prints where everything is (work directory kept).
 #
@@ -50,6 +51,8 @@
 # AWG/WARP link, table, rule or route is left.
 # --awg also runs plain WireGuard (a profile of version wg, the kernel's own client in a namespace; needs wg and the wireguard
 # module) and the parking of an idle key at a full device limit (time marks moved in the panel's database; adds some 4 minutes).
+# It ends with the self-healing of the agent (m3_revive, some 8 minutes): a deleted AWG interface, a port another process holds,
+# and two crashes inside Apply of one inbound (the agent restarted by the stand; the 5 minute hold between them is waited out).
 #
 # --vless: three VLESS REALITY inbounds (XHTTP, RAW + Vision, XHTTP packet-up) behind a local TLS 1.3 target
 # (scripts/e2e/tlsdest) and three VLESS TLS inbounds with a self-signed origin behind a CDN that is the node itself
@@ -683,6 +686,59 @@ node_build() {
 # the panel under test trusts key A, a second panel binary (step 2d, the foreign signature) trusts key B
 go build -trimpath -ldflags "$(ldf 0.1.0-e2e-v2 "$B2" "$KEY_A")" -o "$BIN/mistgate" ./cmd/mistgate
 node_build v1 0.1.0-e2e-v1 "$B1" "$KEY_A"
+# The agent of the revive steps (m3.sh m3_revive, trusttunnel.sh tt_revive): the version the node runs when they start, on an
+# overlay with two faults switched on by files in its state directory, so the tree and the release builds carry no test switch.
+# crash-<inbound id>: the process exits (code 3) inside Apply of that inbound, right after its mark is written.
+# h3-kill-<inbound id>: the UDP socket under the inbound's HTTP/3 server is closed once. The node runs it only during those steps.
+FAULT_NODE=""
+if [ -z "$OLD_NODE" ] && [ -n "$M3_AWG$TT" ]; then
+  FLT=$WORK/faults
+  mkdir -p "$FLT"
+  sed 's|^\ta\.beginApplyMarker(spec\.ID, statehash\.Spec(spec))|&\n\tif _, e := os.Stat(filepath.Join(a.cfg.StateDir, "crash-"+spec.ID)); e == nil {\n\t\tos.Exit(3)\n\t}|' \
+    "$REPO/internal/node/agent/apply.go" >"$FLT/apply.go"
+  sed 's|^\tin\.h3Ln = packetConn|&\n\te2eH3Fault(in.spec.ID, packetConn)|' "$REPO/internal/node/trusttunnel/h3.go" >"$FLT/h3.go"
+  ! cmp -s "$FLT/apply.go" "$REPO/internal/node/agent/apply.go" || die "e2e overlay: the crash patch did not apply (applyEngine changed?)"
+  ! cmp -s "$FLT/h3.go" "$REPO/internal/node/trusttunnel/h3.go" || die "e2e overlay: the HTTP/3 socket patch did not apply (startH3 changed?)"
+  cat >"$FLT/h3fault.go" <<GO
+package trusttunnel
+
+import (
+	"net"
+	"os"
+	"sync"
+	"time"
+)
+
+var (
+	e2eSockets sync.Map // inbound id -> the net.PacketConn its HTTP/3 listens on
+	e2eWatch   sync.Once
+)
+
+func e2eH3Fault(id string, pc net.PacketConn) {
+	e2eSockets.Store(id, pc)
+	e2eWatch.Do(func() {
+		go func() {
+			for range time.Tick(200 * time.Millisecond) {
+				e2eSockets.Range(func(k, v any) bool {
+					if os.Remove("$NODE_STATE/h3-kill-"+k.(string)) == nil {
+						_ = v.(net.PacketConn).Close()
+					}
+					return true
+				})
+			}
+		}()
+	})
+}
+GO
+  jq -nc --arg a "$REPO/internal/node/agent/apply.go" --arg b "$FLT/apply.go" --arg c "$REPO/internal/node/trusttunnel/h3.go" --arg d "$FLT/h3.go" \
+    --arg e "$REPO/internal/node/trusttunnel/e2e_fault.go" --arg f "$FLT/h3fault.go" '{Replace: {($a): $b, ($c): $d, ($e): $f}}' >"$FLT/overlay.json"
+  if [ -z "$M3_ONLY" ]; then # after step 2e the node is on v2
+    node_build faults 0.1.0-e2e-v2 "$B2" "$KEY_A" -overlay "$FLT/overlay.json"
+  else
+    node_build faults 0.1.0-e2e-v1 "$B1" "$KEY_A" -overlay "$FLT/overlay.json"
+  fi
+  FAULT_NODE=$WORK/rel/faults/mistgate-node-linux-$ARCH
+fi
 if [ -z "$M3_ONLY" ]; then # (the update builds are for step 2d, which --m3-only skips)
 go build -trimpath -ldflags "$(ldf 0.1.0-e2e-v2 "$B2" "$KEY_B")" -o "$BIN/mistgate-b" ./cmd/mistgate
 node_build v2 0.1.0-e2e-v2 "$B2" "$KEY_A"
@@ -1549,6 +1605,7 @@ if [ -n "$M3_LIVE" ]; then
     m3_awg_signatures
     m3_wireguard
     m3_device_park
+    m3_revive
   fi
   [ -z "$M3_MIHOMO" ] || m3_mihomo
   [ -z "$M3_VLESS" ] || m3_vless
