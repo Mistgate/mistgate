@@ -24,6 +24,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
+	"github.com/mistgate/mistgate/internal/routerlink"
 )
 
 const (
@@ -45,7 +46,8 @@ type ClientAPI interface {
 // A drift between the interface and the service would silently turn the endpoints into the decoy.
 var _ ClientAPI = (*access.Service)(nil)
 
-// clientAPIRoute recognizes the tokenless client endpoints (<prefix>/client/sync, /sealed, /leave, /debug and /debug/decline). They are
+// clientAPIRoute recognizes the tokenless client endpoints (<prefix>/client/sync, /sealed, /leave, /debug, /debug/decline,
+// /router/hello and /router/poll). They are
 // routed before the subscription-token lockout so that a valid device key keeps working from a network whose unknown-token misses are
 // locked out.
 func clientAPIRoute(r *http.Request, prefix string) string {
@@ -64,11 +66,15 @@ func clientAPIRoute(r *http.Request, prefix string) string {
 		return "debug"
 	case "/client/debug/decline":
 		return "debug/decline"
+	case "/client/router/hello":
+		return routeRouterHello
+	case "/client/router/poll":
+		return routeRouterPoll
 	}
 	return ""
 }
 
-// serveClientAPI answers sync, leave, debug and debug/decline. The device key is the only credential; the answers come in this order, and none of
+// serveClientAPI answers sync, leave, debug, debug/decline and the two router routes. The device key is the only credential; the answers come in this order, and none of
 // them is given before the key is known to be a device's: a missing, malformed or unknown key (and a wrong method) is the
 // decoy and a miss, as an unknown subscription token is, and the decoy is exactly the one of any other path (no header of
 // ours before it); a key that is a device's, live or not, is counted in the budget of the device, 429 beyond it; then the key of
@@ -82,7 +88,7 @@ func (h *handler) serveClientAPI(w http.ResponseWriter, r *http.Request, route, 
 	ctx := r.Context()
 	locked := client != "" && h.blocked(ctx, client)
 	key, ok := bearerKey(r)
-	if !ok || h.client == nil || (route == "sync" && r.Method != http.MethodGet) || (route != "sync" && r.Method != http.MethodPost) {
+	if !ok || h.client == nil || (routerRoute(route) && h.cfg.Router == nil) || (route == "sync" && r.Method != http.MethodGet) || (route != "sync" && r.Method != http.MethodPost) {
 		h.clientAPIMiss(w, r, client, locked) // no database call for what cannot be a key
 		return
 	}
@@ -110,7 +116,7 @@ func (h *handler) serveClientAPI(w http.ResponseWriter, r *http.Request, route, 
 	if refusal == "" {
 		budget = "d:" + dev.ID
 	}
-	if retry, admitted := h.clientSyncAdmit(ctx, budget); !admitted {
+	if retry, admitted := h.clientSyncAdmit(ctx, route, budget); !admitted {
 		tooManyWrites(w, retry)
 		return
 	}
@@ -132,6 +138,9 @@ func (h *handler) serveClientAPI(w http.ResponseWriter, r *http.Request, route, 
 		return
 	case "debug", "debug/decline":
 		h.serveClientDebug(w, r, dev, route)
+		return
+	case routeRouterHello, routeRouterPoll:
+		h.serveClientRouter(w, r, dev, route)
 		return
 	}
 	h.serveClientSync(w, r, dev, keyHash[:], client, locked)
@@ -188,7 +197,8 @@ func (h *handler) serveClientSync(w http.ResponseWriter, r *http.Request, dev st
 		h.clientAPIRetry(w, "sync", err)
 		return
 	}
-	in := clientSyncInput{DeviceID: dev.ID, View: view, Mirrors: mirrors, Brand: h.brand(ctx), Settings: set, ProbeOn: h.probeOn(ctx)}
+	in := clientSyncInput{DeviceID: dev.ID, View: view, Mirrors: mirrors, Brand: h.brand(ctx), Settings: set, ProbeOn: h.probeOn(ctx),
+		RouterOn: h.cfg.Router != nil && protocols.HasCapability(caps, "router", "1")}
 	if n := access.ParseClientNotify(caps); h.cfg.ClientEvents != nil && (n.Events || n.Notify != "") {
 		events, err := h.cfg.ClientEvents(ctx, dev, h.cfg.Now(), n)
 		if err != nil { // the rest of the answer is still good: the events come with the next sync
@@ -302,10 +312,17 @@ func (h *handler) clientAPIFailed(w http.ResponseWriter, code string, err error)
 	jsonError(w, http.StatusInternalServerError, "internal", "")
 }
 
-// clientSyncAdmit counts one request of the device against its hourly budget. A limiter that does not answer refuses ("later",
-// not a free pass).
-func (h *handler) clientSyncAdmit(ctx context.Context, deviceID string) (time.Duration, bool) {
-	d, err := h.cfg.Limiter.Record(ctx, securitylimit.Window{Name: "subscription-client-sync", Limit: clientSyncPerHour, Span: clientSyncWindow}, "d:"+deviceID)
+// clientSyncAdmit counts one request of the device against its hourly budget; a router's polls have one of their own, so that they
+// never take the place of a sync. A limiter that does not answer refuses ("later", not a free pass).
+func (h *handler) clientSyncAdmit(ctx context.Context, route, deviceID string) (time.Duration, bool) {
+	budget := securitylimit.Window{Name: "subscription-client-sync", Limit: clientSyncPerHour, Span: clientSyncWindow}
+	switch route {
+	case routeRouterHello:
+		budget.Name, budget.Limit = "subscription-router-hello", routerHelloPerHour
+	case routeRouterPoll:
+		budget.Name, budget.Limit = "subscription-router-poll", routerPollPerHour
+	}
+	d, err := h.cfg.Limiter.Record(ctx, budget, "d:"+deviceID)
 	if err != nil {
 		return clientSyncWindow, false
 	}
@@ -494,6 +511,8 @@ type clientSyncAnswer struct {
 	// Mirrors are there in every answer to a client that announced "mirrors=2" while the owner has a mirror, whatever the person's
 	// status: an answer without them says there are none.
 	Mirrors *clientSyncMirrors `json:"mirrors,omitempty"`
+	// Router is there for a client that announced "router=1": this panel takes POST <base>/router/hello and /router/poll.
+	Router *clientSyncRouter `json:"router,omitempty"`
 
 	// Reason is why an active person gets no servers although they have access: "app_disabled", the Mistgate app is switched off for
 	// them. Absent otherwise.
@@ -512,6 +531,7 @@ type clientSyncInput struct {
 	DNS          *dns.Preset             // the preset of the link apps; nil = none (the field is then absent)
 	Events       []store.UserAppEvent    // the notices for the app of a client that asked for them
 	Mirrors      *clientSyncMirrors      // nil = none, or the client does not know them
+	RouterOn     bool                    // the client is a router that can talk to the panel
 }
 
 // buildClientSync makes the body of an answer. A person without access (disabled, expired, over the quota) gets the status, the
@@ -553,6 +573,9 @@ func buildClientSync(in clientSyncInput) clientSyncAnswer {
 	}
 	answer.Events = in.Events
 	answer.Mirrors = in.Mirrors
+	if in.RouterOn {
+		answer.Router = &clientSyncRouter{V: routerlink.Version}
+	}
 	return answer
 }
 

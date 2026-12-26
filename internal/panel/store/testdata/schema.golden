@@ -577,6 +577,18 @@
   },
   {
     "type": "index",
+    "name": "router_command_device",
+    "tbl_name": "router_command",
+    "sql": "CREATE INDEX router_command_device ON router_command (device_id, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "router_command_seq",
+    "tbl_name": "router_command",
+    "sql": "CREATE UNIQUE INDEX router_command_seq ON router_command (device_id, seq) WHERE seq \u003e 0"
+  },
+  {
+    "type": "index",
     "name": "scheduled_task_due",
     "tbl_name": "scheduled_task",
     "sql": "CREATE INDEX scheduled_task_due ON scheduled_task (enabled, next_run_at)"
@@ -1360,6 +1372,18 @@
     "name": "relay",
     "tbl_name": "relay",
     "sql": "CREATE TABLE relay ( id TEXT PRIMARY KEY, inbound_id TEXT NOT NULL REFERENCES inbound (id) ON DELETE CASCADE, via_node_id TEXT NOT NULL REFERENCES node (id) ON DELETE CASCADE, network TEXT NOT NULL CHECK (network IN ('tcp', 'udp')), port INTEGER NOT NULL CHECK (port = 443 OR port BETWEEN 1024 AND 65535), enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)), state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'active', 'failed')), last_error TEXT NOT NULL DEFAULT '', to_ip TEXT NOT NULL DEFAULT '', applied_at INTEGER NOT NULL DEFAULT 0, check_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(check_json)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, mode TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto', 'dnat', 'reverse')), active_mode TEXT NOT NULL DEFAULT 'dnat' CHECK (active_mode IN ('dnat', 'reverse')), mode_changed_at INTEGER NOT NULL DEFAULT 0, mode_reason TEXT NOT NULL DEFAULT '', leg TEXT NOT NULL DEFAULT 'auto' CHECK (leg IN ('auto', 'ipv4', 'ipv6')), active_leg TEXT NOT NULL DEFAULT '4' CHECK (active_leg IN ('4', '6')), leg_return INTEGER NOT NULL DEFAULT 0 CHECK (leg_return IN (0, 1)), leg_moved_at INTEGER NOT NULL DEFAULT 0, UNIQUE (inbound_id, via_node_id), UNIQUE (via_node_id, network, port) ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "router",
+    "tbl_name": "router",
+    "sql": "CREATE TABLE router ( device_id TEXT PRIMARY KEY, device_key_hash BLOB NOT NULL CHECK (length(device_key_hash) = 32), public_key BLOB NOT NULL CHECK (length(public_key) = 32), bound_at INTEGER NOT NULL, seen_at INTEGER NOT NULL DEFAULT 0, last_seq INTEGER NOT NULL DEFAULT 0, trusted INTEGER NOT NULL DEFAULT 1 CHECK (trusted IN (0, 1)), level TEXT NOT NULL DEFAULT 'unset' CHECK (level IN ('full', 'consent', 'subscription', 'unset')), remote_login INTEGER NOT NULL DEFAULT 0 CHECK (remote_login IN (0, 1)), acme_account TEXT NOT NULL DEFAULT '', state_json TEXT NOT NULL DEFAULT '' CHECK (state_json = '' OR json_valid(state_json)), state_at INTEGER NOT NULL DEFAULT 0, watch_until INTEGER NOT NULL DEFAULT 0 ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "router_command",
+    "tbl_name": "router_command",
+    "sql": "CREATE TABLE router_command ( id TEXT PRIMARY KEY, device_id TEXT NOT NULL, seq INTEGER NOT NULL DEFAULT 0, act TEXT NOT NULL, args_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(args_json)), actor TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'given', 'waiting', 'started', 'done', 'failed', 'expired', 'cancelled', 'unknown')), code TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, closed_at INTEGER NOT NULL DEFAULT 0 ) STRICT"
   },
   {
     "type": "table",

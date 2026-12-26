@@ -37,6 +37,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
 	"github.com/mistgate/mistgate/internal/panel/pubaddr"
+	"github.com/mistgate/mistgate/internal/panel/routers"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
@@ -200,6 +201,15 @@ type subParts struct {
 	cfg   subs.Config
 }
 
+// routers is the panel's half of the talk with the routers that run Mistgate.
+func (b base) routers() *routers.Service {
+	pace := routers.PaceVPS
+	if b.edge {
+		pace = routers.PaceEdge
+	}
+	return routers.New(b.st, b.vlt.Derive(routers.KeyLabel), pace, b.c.Clock)
+}
+
 // newSubParts builds them. migrate says whether this Worker owns the data migrations of the settings (the admin and the VPS
 // process do; a public Worker only reads).
 func (b base) newSubParts(migrate bool) subParts {
@@ -220,6 +230,7 @@ func (b base) newSubParts(migrate bool) subParts {
 		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
 			return userapp.Sync(ctx, b.st, now, dev, n)
 		},
+		Router: b.routers(),
 	}
 	return p
 }

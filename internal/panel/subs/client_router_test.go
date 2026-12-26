@@ -1,0 +1,289 @@
+package subs_test
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/json"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/routers"
+	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/subs"
+	"github.com/mistgate/mistgate/internal/routerlink"
+)
+
+const (
+	routerHello = "/client/router/hello"
+	routerPoll  = "/client/router/poll"
+)
+
+// routerEnv is a panel that talks to routers, and one router of alice's with its own key.
+type routerEnv struct {
+	*syncEnv
+	svc *routers.Service
+	pub ed25519.PublicKey // the panel's
+	key ed25519.PrivateKey
+	dev enrolled
+	tok string
+	now time.Time
+}
+
+func newRouterEnv(t *testing.T) *routerEnv {
+	t.Helper()
+	seed := bytes.Repeat([]byte{5}, 32)
+	e := &routerEnv{key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{6}, 32)), now: time.Now()}
+	e.pub = ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
+	e.syncEnv = newSyncEnvWith(t, func(c *subs.Config, st *store.Store) {
+		e.svc = routers.New(st, seed, routers.PaceVPS, func() time.Time { return e.now })
+		c.Router = e.svc
+	})
+	_, e.tok = e.person("alice", nil)
+	e.dev = e.enrolOK(e.tok, hwidB2)
+	return e
+}
+
+func (e *routerEnv) send(path, key string, body []byte, hdr ...string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	req := httptest.NewRequest("POST", path, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Authorization", bearer(key))
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return rec
+}
+
+var testNonce = routerlink.Text(bytes.Repeat([]byte{7}, 16))
+
+func (e *routerEnv) helloBody(by ed25519.PrivateKey, device string) []byte {
+	return must(routerlink.Seal(by, routerlink.LabelHello, map[string]any{"v": 1, "device_id": device, "key": routerlink.Text(by.Public().(ed25519.PublicKey)), "n": testNonce}))
+}
+
+func (e *routerEnv) pollBody(by ed25519.PrivateKey, last int64, mut func(map[string]any)) []byte {
+	m := map[string]any{"v": 1, "device_id": e.dev.DeviceID, "panel_key": routerlink.Text(e.pub), "n": testNonce, "last": last, "level": "full", "remote_login": false}
+	if mut != nil {
+		mut(m)
+	}
+	return must(routerlink.Seal(by, routerlink.LabelPoll, m))
+}
+
+// opened checks the panel's signature and reads the answer.
+func (e *routerEnv) opened(rec *httptest.ResponseRecorder, label string, v any) {
+	e.t.Helper()
+	body := rec.Body.Bytes()
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/octet-stream" || rec.Header().Get("Cache-Control") != "no-store, no-transform" {
+		e.t.Fatalf("answer = %d %v %.200q", rec.Code, rec.Header(), body)
+	}
+	if !ed25519.Verify(e.pub, append([]byte(label+"\n"), body[64:]...), body[:64]) {
+		e.t.Fatalf("the panel did not sign %.200q as %s", body[64:], label)
+	}
+	if err := json.Unmarshal(body[64:], v); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *routerEnv) poll(last int64, results ...routerlink.Result) routerlink.Answer {
+	e.t.Helper()
+	var a routerlink.Answer
+	e.opened(e.send(routerPoll, e.dev.Key, e.pollBody(e.key, last, func(m map[string]any) {
+		if len(results) > 0 {
+			m["results"] = results
+		}
+	})), routerlink.LabelAnswer, &a)
+	if a.V != 1 || a.N != testNonce || a.To != routerlink.Text(e.key.Public().(ed25519.PublicKey)) {
+		e.t.Fatalf("not the answer to this poll: %+v", a)
+	}
+	return a
+}
+
+func (e *routerEnv) bind() {
+	e.t.Helper()
+	var a routerlink.HelloAnswer
+	e.opened(e.send(routerHello, e.dev.Key, e.helloBody(e.key, e.dev.DeviceID)), routerlink.LabelHelloAnswer, &a)
+	if a.PanelKey != routerlink.Text(e.pub) || a.N != testNonce || a.To != routerlink.Text(e.key.Public().(ed25519.PublicKey)) || a.EveryS != 5 {
+		e.t.Fatalf("hello answer = %+v", a)
+	}
+}
+
+func (e *routerEnv) refused(what string, rec *httptest.ResponseRecorder, status int, code string) {
+	e.t.Helper()
+	var b struct{ Error string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || rec.Code != status || b.Error != code {
+		e.t.Errorf("%s = %d %.200q, want %d %s", what, rec.Code, rec.Body.String(), status, code)
+	}
+}
+
+// Only a client that says it is such a router hears of it: the answer of any other, and its ETag, stay as they were.
+func TestSyncOffersTheRouterTalk(t *testing.T) {
+	e := newRouterEnv(t)
+	plain := e.request("GET", "/client/sync", e.dev.Key)
+	if plain.Code != 200 || strings.Contains(plain.Body.String(), `"router"`) {
+		t.Fatalf("an app was told of routers: %d %s", plain.Code, plain.Body.String())
+	}
+	if rec := e.request("GET", "/client/sync", e.dev.Key, "X-Mistgate-Caps", syncCaps+"; router=1"); !strings.HasSuffix(rec.Body.String(), `,"router":{"v":1}}`) {
+		t.Errorf("a router was not told: %s", rec.Body.String())
+	}
+	old := newSyncEnv(t, nil) // a panel without it
+	_, tok := old.person("alice", nil)
+	dev := old.enrolOK(tok, hwidB2)
+	if rec := old.request("GET", "/client/sync", dev.Key, "X-Mistgate-Caps", syncCaps+"; router=1"); rec.Code != 200 || strings.Contains(rec.Body.String(), `"router"`) {
+		t.Errorf("a panel without it offers it: %s", rec.Body.String())
+	}
+	e.syncEnv = old
+	if rec := e.send(routerPoll, dev.Key, nil); rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
+		t.Errorf("a panel without it answers %d %s, want the decoy", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRouterTakesACommand(t *testing.T) {
+	e := newRouterEnv(t)
+	e.refused("a poll before hello", e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, nil)), 409, "hello_needed")
+	e.bind()
+	e.bind() // the answer to the first was lost
+	if a := e.poll(0); a.Cmd != nil || a.EveryS != 180 || !a.Watch || a.Ack != 0 {
+		t.Fatalf("nothing to do: %+v", a)
+	}
+	id, err := e.svc.Refresh(e.ctx, e.dev.DeviceID, "adm_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the answer with the command was lost
+		if a := e.poll(0); a.Cmd == nil || a.Cmd.Seq != 1 || a.Cmd.Act != "subs.refresh" || string(a.Cmd.Args) != "{}" || a.EveryS != 5 {
+			t.Fatalf("the command: %+v", a)
+		}
+	}
+	if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "started"}); a.Cmd != nil || a.Ack != 0 || a.EveryS != 5 {
+		t.Fatalf("started: %+v", a)
+	}
+	for range 2 { // the answer with the ack was lost
+		if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "done"}); a.Cmd != nil || a.Ack != 1 {
+			t.Fatalf("done: %+v", a)
+		}
+	}
+	list, err := e.st.RouterCommands(e.ctx, e.dev.DeviceID, 10, e.now)
+	if err != nil || len(list) != 1 || list[0].ID != id || list[0].State != "done" || list[0].Actor != "adm_1" {
+		t.Fatalf("commands = %+v, %v", list, err)
+	}
+	e.now = e.now.Add(3 * time.Minute)
+	if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "waiting"}); a.EveryS != 30 {
+		t.Errorf("while a person is asked: %+v", a)
+	}
+	if err := e.st.WatchRouter(e.ctx, e.dev.DeviceID, e.now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	state := e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 1, func(m map[string]any) {
+		m["state"] = map[string]any{"model": "BE3600", "home": "secret"}
+	}))
+	var a routerlink.Answer
+	if e.opened(state, routerlink.LabelAnswer, &a); a.EveryS != 30 || !a.Watch {
+		t.Errorf("while the page is open: %+v", a)
+	}
+	if r := must(e.st.Router(e.ctx, e.dev.DeviceID)); r.State != `{"model":"BE3600"}` {
+		t.Errorf("state = %s", r.State)
+	}
+	e.now = e.now.Add(2 * time.Minute)
+	if a := e.poll(1); a.EveryS != 180 || a.Watch {
+		t.Errorf("nobody looks: %+v", a)
+	}
+}
+
+// A router that holds the key of another panel may be the victim of whoever stands between: it gets no command.
+func TestRouterThatTrustsAnotherPanelGetsNoCommand(t *testing.T) {
+	e := newRouterEnv(t)
+	e.bind()
+	if _, err := e.svc.Refresh(e.ctx, e.dev.DeviceID, "adm_1"); err != nil {
+		t.Fatal(err)
+	}
+	var a routerlink.Answer
+	e.opened(e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) { m["panel_key"] = "other" })), routerlink.LabelAnswer, &a)
+	if a.Cmd != nil || a.EveryS != 600 {
+		t.Errorf("answer = %+v", a)
+	}
+	if r := must(e.st.Router(e.ctx, e.dev.DeviceID)); r.Trusted {
+		t.Error("the panel does not know it")
+	}
+	if a := e.poll(0); a.Cmd == nil {
+		t.Error("the command is gone")
+	}
+}
+
+func TestRouterRefusals(t *testing.T) {
+	e := newRouterEnv(t)
+	other := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, 32))
+	forged := must(routerlink.Seal(other, routerlink.LabelHello, map[string]any{"v": 1, "device_id": e.dev.DeviceID, "key": routerlink.Text(e.key.Public().(ed25519.PublicKey)), "n": testNonce}))
+	e.refused("a hello signed by another", e.send(routerHello, e.dev.Key, forged), 403, "bad_signature")
+	e.refused("a hello for another device", e.send(routerHello, e.dev.Key, e.helloBody(e.key, "dev_other")), 400, "bad_request")
+	if n := e.count(`SELECT COUNT(*) FROM router`); n != 0 {
+		t.Fatalf("%d routers bound by refused hellos", n)
+	}
+	e.bind()
+	good := e.pollBody(e.key, 0, nil)
+	e.refused("another router", e.send(routerHello, e.dev.Key, e.helloBody(other, e.dev.DeviceID)), 409, "key_bound")
+	e.refused("a poll of another router", e.send(routerPoll, e.dev.Key, e.pollBody(other, 0, nil)), 403, "bad_signature")
+	e.refused("a hello as a poll", e.send(routerPoll, e.dev.Key, e.helloBody(e.key, e.dev.DeviceID)), 403, "bad_signature")
+	e.refused("a poll for another device", e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) { m["device_id"] = "dev_other" })), 400, "bad_request")
+	e.refused("a level nobody knows", e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) { m["level"] = "root" })), 400, "bad_request")
+	e.refused("a long poll", e.send(routerPoll, e.dev.Key, bytes.Repeat([]byte{1}, routerlink.MaxPoll+1)), 413, "too_large")
+	e.refused("a long hello", e.send(routerHello, e.dev.Key, bytes.Repeat([]byte{1}, routerlink.MaxHello+1)), 413, "too_large")
+	e.refused("JSON", e.send(routerPoll, e.dev.Key, good, "Content-Type", "application/json"), 415, "unsupported_media_type")
+	e.refused("a browser page", e.send(routerPoll, e.dev.Key, good, "Origin", "https://example.net"), 403, "cross_origin")
+	for what, rec := range map[string]*httptest.ResponseRecorder{
+		"nobody's key": e.send(routerPoll, newKey(), good), "GET": e.request("GET", routerPoll, e.dev.Key)} {
+		if rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
+			t.Errorf("%s = %d %s, want the decoy", what, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Through a mirror the node would read the device key: the decoy, and nothing is written.
+	before := must(e.st.Router(e.ctx, e.dev.DeviceID))
+	e.now = e.now.Add(time.Minute)
+	req := httptest.NewRequest("POST", routerPoll, bytes.NewReader(good))
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Authorization", bearer(e.dev.Key))
+	req = req.WithContext(auth.ContextWithMirrorClient(req.Context(), "nod_1", netip.MustParseAddr(enrolIP)))
+	rec := httptest.NewRecorder()
+	if e.h.ServeHTTP(rec, req); rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
+		t.Errorf("through a mirror = %d %s, want the decoy", rec.Code, rec.Body.String())
+	}
+	if after := must(e.st.Router(e.ctx, e.dev.DeviceID)); !after.SeenAt.Equal(before.SeenAt) {
+		t.Error("a poll through a mirror was taken")
+	}
+
+	// The device gets a new key: the router has to come again, and then another router may.
+	old := e.dev.Key
+	e.dev = e.enrolWith(e.tok, hwidB2, newKey(), "Authorization", bearer(old))
+	e.refused("a poll with the new device key", e.send(routerPoll, e.dev.Key, good), 409, "hello_needed")
+	e.key = other
+	e.bind()
+	e.poll(0)
+
+	e.exec(`UPDATE device SET revoked_at = 5 WHERE id = ?`, e.dev.DeviceID)
+	e.refused("a removed device", e.send(routerPoll, e.dev.Key, good), 401, "device_removed")
+}
+
+// A router that polls all the time still gets its subscription.
+func TestRouterPollsHaveTheirOwnBudget(t *testing.T) {
+	e := newRouterEnv(t)
+	for i := range 11 {
+		rec := e.send(routerHello, e.dev.Key, nil)
+		if want := 400; i < 10 && rec.Code != want || i == 10 && rec.Code != 429 {
+			t.Fatalf("hello %d = %d", i, rec.Code)
+		}
+	}
+	for i := range 901 {
+		rec := e.send(routerPoll, e.dev.Key, nil)
+		if i < 900 && rec.Code != 409 || i == 900 && (rec.Code != 429 || rec.Header().Get("Retry-After") == "") {
+			t.Fatalf("poll %d = %d", i, rec.Code)
+		}
+	}
+	if rec := e.request("GET", "/client/sync", e.dev.Key); rec.Code != 200 {
+		t.Errorf("sync = %d", rec.Code)
+	}
+}

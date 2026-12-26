@@ -1,0 +1,233 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/mistgate/mistgate/internal/routerlink"
+)
+
+// routerStoreProof runs on SQLite (router_test.go) and on D1 (d1_limits_test.go).
+func routerStoreProof(t *testing.T, st *Store) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Unix(1_800_000_000, 0).UTC()
+	k1, k2 := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32) // keys of the device
+	r1, r2 := bytes.Repeat([]byte{3}, 32), bytes.Repeat([]byte{4}, 32) // keys of two routers
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.W.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	is := func(what string, got, want error) {
+		t.Helper()
+		if !errors.Is(got, want) {
+			t.Fatalf("%s: %v, want %v", what, got, want)
+		}
+	}
+	exec(`INSERT INTO user_group (id, name, created_at) VALUES ('grp_r', 'g', 1)`)
+	exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_r', 'alice', 'grp_r', 1, x'01', x'02', 1)`)
+	device := func(id string, key []byte) {
+		exec(`INSERT INTO device (id, user_id, kind, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at) VALUES (?, 'usr_r', 'link', ?, ?, ?, 1, 1, 1)`, id, bytes.Repeat([]byte(id[4:5]), 32), key, bytes.Repeat([]byte{8}, 32))
+	}
+	device("dev_r", k1)
+
+	report := func(key []byte, last int64, results ...routerlink.Result) RouterReport {
+		return RouterReport{DeviceID: "dev_r", PublicKey: key, Last: last, Trusted: true, Level: "full", Results: results}
+	}
+	poll := func(p RouterReport) RouterTurn {
+		t.Helper()
+		turn, err := st.TakeRouterPoll(ctx, p, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return turn
+	}
+	seq := func(turn RouterTurn) int64 {
+		if turn.Command == nil {
+			return 0
+		}
+		return turn.Command.Seq
+	}
+	n := 0
+	add := func(act string) string {
+		t.Helper()
+		n++
+		id := fmt.Sprintf("rcm_%d", n)
+		if err := st.AddRouterCommand(ctx, RouterCommand{ID: id, DeviceID: "dev_r", Act: act, Args: `{"a":1}`, Actor: "adm_1"}, now); err != nil {
+			t.Fatalf("add %s: %v", act, err)
+		}
+		return id
+	}
+	state := func(id, want string) RouterCommand {
+		t.Helper()
+		list, err := st.RouterCommands(ctx, "dev_r", 200, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range list {
+			if c.ID == id {
+				if got := c.State + "/" + c.Code; got != want {
+					t.Fatalf("%s is %s, want %s", id, got, want)
+				}
+				if open := c.State == RouterQueued || c.State == RouterGiven || c.State == routerlink.ResultStarted || c.State == routerlink.ResultWaiting; open != c.ClosedAt.IsZero() {
+					t.Fatalf("%s is %s and closed at %v", id, c.State, c.ClosedAt)
+				}
+				return c
+			}
+		}
+		t.Fatalf("no command %s", id)
+		return RouterCommand{}
+	}
+	done := func(seq int64) routerlink.Result {
+		return routerlink.Result{Seq: seq, Act: "subs.refresh", State: "done"}
+	}
+
+	// Binding.
+	is("no router yet", st.AddRouterCommand(ctx, RouterCommand{ID: "x", DeviceID: "dev_r", Act: "a", Args: "{}"}, now), ErrNotFound)
+	is("the device has another key", st.BindRouter(ctx, "dev_r", k2, r1, now), ErrNotFound)
+	is("bind", st.BindRouter(ctx, "dev_r", k1, r1, now), nil)
+	if r, err := st.Router(ctx, "dev_r"); err != nil || !r.SeenAt.IsZero() || !r.WatchUntil.IsZero() || !r.BoundAt.Equal(now) || r.Level != "unset" {
+		t.Fatalf("a new router: %+v, %v", r, err)
+	}
+
+	// A command is given with the next number, again and again until the router has it; the one behind it waits.
+	first, second := add("subs.refresh"), add("login.open")
+	is("the same command twice", st.AddRouterCommand(ctx, RouterCommand{ID: "x", DeviceID: "dev_r", Act: "subs.refresh", Args: "{}"}, now), ErrRouterCommandOpen)
+	untrusted := report(r1, 7)
+	untrusted.Trusted = false
+	if turn := poll(untrusted); turn.Command != nil || !turn.NoState {
+		t.Fatalf("a router with another key of the panel got %+v", turn)
+	}
+	state(first, "queued/")
+	for range 3 {
+		turn := poll(report(r1, 7))
+		if seq(turn) != 8 || turn.Command.ID != first || turn.Command.Args != `{"a":1}` || !turn.Moving {
+			t.Fatalf("turn = %+v, command %+v; want the first command as number 8", turn, turn.Command)
+		}
+	}
+	is("the same hello again", st.BindRouter(ctx, "dev_r", k1, r1, now.Add(time.Hour)), nil)
+	if r, _ := st.Router(ctx, "dev_r"); !r.BoundAt.Equal(now) || r.Level != "full" || r.LastSeq != 8 {
+		t.Fatalf("a repeated hello changed the router: %+v", r)
+	}
+	state(first, "given/")
+	if ok, err := st.CancelRouterCommand(ctx, "dev_r", first, now); ok || err != nil {
+		t.Fatalf("a given command was cancelled: %v", err)
+	}
+	if turn := poll(report(r1, 8, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "started"})); seq(turn) != 9 || turn.Command.ID != second {
+		t.Fatalf("after the first was taken: %+v", turn.Command)
+	}
+	state(first, "started/")
+	// A result of another act under this number is not this command's.
+	poll(report(r1, 8, routerlink.Result{Seq: 8, Act: "connect", State: "done"}))
+	state(first, "started/")
+	poll(report(r1, 8, done(8)))
+	state(first, "done/")
+	poll(report(r1, 8, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "failed", Code: "failed"})) // it is over
+	state(first, "done/")
+
+	// The router has the number and says nothing of it; what it says later still counts.
+	poll(report(r1, 9))
+	state(second, "unknown/")
+	poll(report(r1, 9, routerlink.Result{Seq: 9, Act: "login.open", State: "failed", Code: "busy"}))
+	state(second, "failed/busy")
+	if turn := poll(report(r1, 9)); turn.Command != nil || !turn.Moving {
+		t.Fatalf("nothing waits, a command ended just now: %+v", turn)
+	}
+
+	// Time.
+	now = now.Add(time.Hour)
+	if turn := poll(report(r1, 9)); turn.Moving {
+		t.Fatal("still moving an hour after")
+	}
+	third, fourth := add("subs.refresh"), add("login.open")
+	poll(report(r1, 9))
+	now = now.Add(RouterCommandTTL)
+	state(third, "unknown/") // before any poll says so
+	state(fourth, "expired/")
+	fifth := add("subs.refresh")
+	if turn := poll(report(r1, 9)); seq(turn) != 11 || turn.Command.ID != fifth {
+		t.Fatalf("after a day: %+v", turn.Command)
+	}
+	if turn := poll(report(r1, 10, done(10))); seq(turn) != 11 {
+		t.Fatalf("a late result: %+v", turn.Command)
+	}
+	state(third, "done/")
+	state(fourth, "expired/")
+
+	// Cancelling, and a panel that was restored and is behind its router.
+	sixth := add("login.open")
+	if ok, err := st.CancelRouterCommand(ctx, "dev_r", sixth, now); !ok || err != nil {
+		t.Fatalf("cancel: %v, %v", ok, err)
+	}
+	state(sixth, "cancelled/")
+	poll(report(r1, 11, done(11)))
+	seventh := add("subs.refresh")
+	if turn := poll(report(r1, 40)); seq(turn) != 41 {
+		t.Fatalf("the router has seen 40: %+v", turn.Command)
+	}
+	eighth := add("login.open")
+
+	// State: kept while it is not sent.
+	withState := report(r1, 40)
+	withState.State, withState.RemoteLogin, withState.ACMEAccount = `{"model":"m"}`, true, "acct"
+	if turn := poll(withState); turn.NoState {
+		t.Error("the state was not kept")
+	}
+	at := now
+	now = now.Add(time.Minute)
+	poll(report(r1, 40))
+	if r, err := st.Router(ctx, "dev_r"); err != nil || r.State != `{"model":"m"}` || !r.StateAt.Equal(at) || !r.SeenAt.Equal(now) || r.RemoteLogin || r.LastSeq != 41 {
+		t.Fatalf("router = %+v, %v", r, err)
+	}
+	for _, until := range []time.Duration{time.Hour, time.Minute} {
+		is("watch", st.WatchRouter(ctx, "dev_r", now.Add(until)), nil)
+	}
+	if turn := poll(report(r1, 40)); !turn.WatchUntil.Equal(now.Add(time.Hour)) {
+		t.Errorf("watched until %v", turn.WatchUntil)
+	}
+
+	// Another router: only once the device itself has a new key. The commands of the one before end, the numbers go on.
+	is("another router", st.BindRouter(ctx, "dev_r", k1, r2, now), ErrRouterBound)
+	exec(`UPDATE device SET key_hash = ? WHERE id = 'dev_r'`, k2)
+	is("a command for an old binding", st.AddRouterCommand(ctx, RouterCommand{ID: "x", DeviceID: "dev_r", Act: "connect", Args: "{}"}, now), ErrNotFound)
+	is("another router, new device key", st.BindRouter(ctx, "dev_r", k2, r2, now), nil)
+	state(seventh, "unknown/")
+	state(eighth, "cancelled/")
+	_, err := st.TakeRouterPoll(ctx, report(r1, 41), now)
+	is("a poll of the router before", err, ErrNotFound)
+	add("subs.refresh")
+	if turn := poll(report(r2, 0)); seq(turn) != 42 || !turn.NoState {
+		t.Fatalf("the new router: %+v, %+v", turn, turn.Command)
+	}
+
+	// Pruning: old commands, more than 200 of a router, and everything of a removed device.
+	for i := range 203 {
+		exec(`INSERT INTO router_command (id, device_id, act, state, created_at, closed_at) VALUES (?, 'dev_r', 'x', 'done', ?, 1)`, fmt.Sprintf("old_%03d", i), now.Unix()-1000+int64(i))
+	}
+	exec(`INSERT INTO router_command (id, device_id, act, state, created_at, closed_at) VALUES ('ancient', 'dev_two', 'x', 'done', 5, 5), ('fresh', 'dev_two', 'x', 'done', ?, 5), ('orphan', 'dev_gone', 'x', 'done', ?, 5)`, now.Unix(), now.Unix())
+	device("dev_two", bytes.Repeat([]byte{9}, 32))
+	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := st.RouterCommands(ctx, "dev_r", 300, now); err != nil || len(list) != 200 || list[0].State != RouterGiven {
+		t.Fatalf("%d commands kept, %v", len(list), err)
+	}
+	for id, want := range map[string]int{"dev_two": 1, "dev_gone": 0} {
+		if list, err := st.RouterCommands(ctx, id, 9, now); err != nil || len(list) != want {
+			t.Fatalf("%s: %+v, %v", id, list, err)
+		}
+	}
+	exec(`UPDATE device SET revoked_at = 5 WHERE id = 'dev_r'`)
+	is("bind to a removed device", st.BindRouter(ctx, "dev_r", k2, r2, now), ErrNotFound)
+	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.Router(ctx, "dev_r")
+	is("the router of a removed device", err, ErrNotFound)
+}
