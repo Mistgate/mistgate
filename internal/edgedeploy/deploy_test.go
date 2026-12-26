@@ -2217,6 +2217,43 @@ func TestDeployDecoyTimeoutStillPrintsTheLink(t *testing.T) {
 	}
 }
 
+// A panel that answers but does not start is a failed deploy, not a certificate that is late. One that starts in time is fine.
+func TestDeployFailsWhenThePanelDoesNotStart(t *testing.T) {
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
+		fake, opts, _ := setupDeploy(t, "v1.2.3")
+		fake.decoyStatus = status
+		var out bytes.Buffer
+		err := Deploy(context.Background(), opts, &out)
+		if err == nil {
+			t.Fatalf("HTTP %d: the deploy succeeded: %s", status, out.String())
+		}
+		for _, want := range []string{"migration", fmt.Sprintf("HTTP %d", status), "mistgate-edge-admin", "--rollback"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("HTTP %d: the error does not say %q: %v", status, want, err)
+			}
+		}
+		if strings.Contains(out.String(), "certificate") || strings.Contains(out.String(), "finished") {
+			t.Errorf("HTTP %d: the output blames the certificate: %s", status, out.String())
+		}
+		if state := mustState(t, opts.StatePath); !strings.Contains(out.String(), setupLink(state)) {
+			t.Errorf("HTTP %d: no setup link: %s", status, out.String())
+		}
+	}
+
+	fake, opts, _ := setupDeploy(t, "v1.2.3")
+	fake.decoyStatus = http.StatusServiceUnavailable
+	opts.PollAttempts = 3
+	opts.Sleep = func(_ context.Context, d time.Duration) error {
+		if d != domainReachabilityWarmup { // the migrations took longer than the first answer
+			fake.mu.Lock()
+			fake.decoyStatus = http.StatusOK
+			fake.mu.Unlock()
+		}
+		return nil
+	}
+	mustDeploy(t, opts)
+}
+
 func TestSetupLinkReadsOnlyTheLocalFile(t *testing.T) {
 	fake, opts, _ := setupDeploy(t, "v1.2.3")
 	mustDeploy(t, opts)
