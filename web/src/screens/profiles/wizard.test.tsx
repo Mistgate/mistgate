@@ -23,6 +23,8 @@ import { glyphs, taskGroups, tasks } from "./wizard-model";
 const createProfile = vi.fn();
 const createInbound = vi.fn();
 const updateGroup = vi.fn();
+const updateInbound = vi.fn();
+const restartInbounds = vi.fn();
 const createGroup = vi.fn();
 const getProfile = vi.fn();
 const listUsers = vi.fn();
@@ -64,11 +66,11 @@ vi.mock("@/lib/api", async (orig) => ({
     createProfile: (...a: unknown[]) => createProfile(...a),
     createInbound: (...a: unknown[]) => createInbound(...a),
     getProfile: (...a: unknown[]) => getProfile(...a),
-    updateInbound: () => Promise.resolve({}),
+    updateInbound: (...a: unknown[]) => updateInbound(...a),
   },
   groups: { listGroups: () => Promise.resolve({ groups: groupList }), updateGroup: (...a: unknown[]) => updateGroup(...a), createGroup: (...a: unknown[]) => createGroup(...a) },
   users: { listUsers: (...a: unknown[]) => listUsers(...a) },
-  nodes: { listNodes: () => Promise.resolve({ nodes: nodeList }) },
+  nodes: { listNodes: () => Promise.resolve({ nodes: nodeList }), restartInbounds: (...a: unknown[]) => restartInbounds(...a) },
   relays: { listRelays: () => Promise.resolve({ relays: [] }) },
   health: { getChecks: () => Promise.resolve({ nowUnix: 0, intervalS: 300, columns: [], rows: [], countryChecks: [] }) },
   awg: { generateObfuscation: (...a: unknown[]) => generateObfuscation(...a), listMimicryPresets: () => Promise.resolve({ presets: [], domains: [] }) },
@@ -122,6 +124,7 @@ beforeEach(() => {
   createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Hysteria2 · 443", protocol: "hysteria2" } });
   createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean; portOverride?: number }) => Promise.resolve({ inbound: { id: `inb_${r.nodeId}`, port: r.portOverride || 443 }, warnings: [], freePort: 0 }));
   updateGroup.mockResolvedValue({});
+  updateInbound.mockResolvedValue({ inbound: { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.PENDING } });
   createGroup.mockResolvedValue({ group: group("grp_all", "Everyone", 23, ["prf_new"]) });
   listUsers.mockResolvedValue({ users: [{ id: "usr_alice", name: "alice", devicesUsed: 1, deviceLimit: 3 }], counts: { all: 1 }, nextPageToken: "" });
   getProfile.mockResolvedValue({ profile: { id: "prf_new" }, settingsJson: "{}", inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.ACTIVE, port: 443 }] });
@@ -130,7 +133,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [createProfile, createInbound, updateGroup, createGroup, getProfile, listUsers, generateObfuscation, away]) m.mockReset();
+  for (const m of [createProfile, createInbound, updateInbound, restartInbounds, updateGroup, createGroup, getProfile, listUsers, generateObfuscation, away]) m.mockReset();
 });
 
 const settle = async () => {
@@ -586,6 +589,88 @@ describe("step 4 and 5, the people and the run", () => {
     await settle();
     expect(text()).toContain("Runs on 2 nodes of 2");
     expect(document.querySelector(".pw-dn-b")).toBeNull();
+    expect(updateInbound).toHaveBeenCalledWith({ inboundId: "inb_nod_2", portOverride: 8443, enabled: true, allowLossyPort: undefined });
+    expect(restartInbounds).not.toHaveBeenCalled(); // the change is what starts it
+  });
+
+  it("a read that began before the try again of another row does not bring that row's old failure back", async () => {
+    const failed = (n: number) => ({ id: `inb_nod_${n}`, nodeId: `nod_${n}`, state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" });
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [failed(1), failed(2)] });
+    await toPeople();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+    let late: (v: unknown) => void = () => {};
+    getProfile.mockReturnValueOnce(new Promise((r) => (late = r))); // the read after the first try again
+    getProfile.mockReturnValue(new Promise(() => {}));
+    await click(button("Retry: de1"));
+    await settle();
+    await click(button("Retry: de2"));
+    await settle();
+    await act(async () => late({ profile: { id: "prf_new" }, inbounds: [{ ...failed(1), state: InboundState.ACTIVE }, failed(2)] }));
+    await settle();
+    expect(document.querySelector(".pw-dn-b .bad")).toBeNull(); // de2 waits for a read of its own
+  });
+
+  describe("a try again with the port and the domain as they were", () => {
+    const failed = { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" };
+    const why = () => document.querySelector(".pw-dn-b .bad > span")?.textContent;
+    // the panel holds the old failure until the node's next report, so every read says it, before and after the restart
+    const again = async () => {
+      getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, failed] });
+      updateInbound.mockResolvedValue({ inbound: failed }); // nothing changed: the panel wrote nothing
+      await toPeople();
+      await click(button("Create and put on 2 nodes"));
+      await settle();
+      expect(why()).toContain("443");
+      await click(button("Retry: de2"));
+      await settle();
+    };
+
+    it("starts the server again on its node and believes the node, not the old failure the panel still holds", async () => {
+      restartInbounds.mockResolvedValue({ restarted: 1 });
+      await again();
+      expect(restartInbounds.mock.calls).toEqual([[{ nodeId: "nod_2", inboundId: "inb_nod_2" }]]);
+      expect(text()).toContain("Runs on 2 nodes of 2");
+    });
+
+    it("waits for the node's answer: it is not done, nor failed, before that", async () => {
+      let answer: (v: unknown) => void = () => {};
+      restartInbounds.mockReturnValue(new Promise((r) => (answer = r)));
+      await again();
+      expect(text()).not.toContain("Runs on 2 nodes of 2");
+      expect(document.querySelector(".pw-dn-b .bad")).toBeNull();
+      await act(async () => answer({ restarted: 1 }));
+      await settle();
+      expect(text()).toContain("Runs on 2 nodes of 2");
+    });
+
+    it("says why it did not start this time, with what mends that", async () => {
+      restartInbounds.mockRejectedValue(new ConnectError("the agent could not restart: inb_nod_2: sni_shadowed: vpn.example.com", Code.Internal));
+      await again();
+      expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
+      expect(why()).toMatch(/name/i);
+      expect(document.querySelector(".pw-dn-f input")?.getAttribute("placeholder")).toBe("vpn.example.com");
+      expect(button("Retry: de2")).toBeTruthy();
+    });
+
+    it("keeps the row's reason when the node was never given the server or started nothing", async () => {
+      restartInbounds.mockRejectedValueOnce(new ConnectError("the agent could not restart: unknown inbound inb_nod_2", Code.Internal));
+      restartInbounds.mockResolvedValueOnce({ restarted: 0 });
+      await again();
+      const first = why();
+      expect(first).toContain("443");
+      await click(button("Retry: de2"));
+      await settle();
+      expect(why()).toBe(first);
+      expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
+    });
+
+    it("says that the node is off line", async () => {
+      restartInbounds.mockRejectedValue(new ConnectError("node offline", Code.FailedPrecondition));
+      await again();
+      expect(why()).not.toContain("443");
+      expect(text()).toContain("Runs on 1 node of 2: de2 — failed");
+    });
   });
 
   it("says that the profile itself was refused, and 'Fix' goes back to the settings", async () => {
