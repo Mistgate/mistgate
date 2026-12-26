@@ -1,5 +1,6 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { plain } from "@/lib/plain";
 import { fromJson } from "@bufbuild/protobuf";
 import { GetNodeResponseSchema } from "@/gen/mistgate/admin/v1/node_pb";
 import realHeld from "./real-held.json";
@@ -386,7 +387,7 @@ export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | 
   };
 
   if (extra.crash) {
-    const real = fromJson(GetNodeResponseSchema, (location.search.includes("real=held") ? realHeld : realStopped) as never, { ignoreUnknownFields: true });
+    const real = plain(fromJson(GetNodeResponseSchema, (location.search.includes("real=held") ? realHeld : realStopped) as never, { ignoreUnknownFields: true }));
     Object.assign(data, { inbounds: real.inbounds });
     Object.assign(node, { name: "stand", status: real.node!.status, reason: real.node!.reason, protocols: ["hysteria2", "awg"] });
   }
