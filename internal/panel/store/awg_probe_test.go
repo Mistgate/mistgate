@@ -861,7 +861,7 @@ func TestAWGDeviceScopeAndConfigRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	scope, err := s.Access().AWGDeviceScope(ctx, "dev_scope")
+	scope, err := s.Access().AWGDeviceScope(ctx, "dev_scope", time.Unix(1000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
