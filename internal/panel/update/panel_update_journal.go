@@ -216,7 +216,11 @@ func settlePanelUpdate(dataDir, service string, asked bool, systemctl systemctlF
 	}
 	if missing && !j.BackedUp { // the new one never ran, and the data is as it was
 		previous := j.Target + ".prev"
-		if err := errors.Join(verifyFileSHA256(previous, j.OldSHA), placeBinary(previous, j.Target)); err != nil {
+		err := verifyFileSHA256(previous, j.OldSHA)
+		if err == nil {
+			err = placeBinary(previous, j.Target)
+		}
+		if err != nil {
 			return fmt.Errorf("panel-update-helper: put the previous binary back: %w", err)
 		}
 	}

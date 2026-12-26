@@ -354,8 +354,9 @@ func TestRecoveryWithoutABinaryKeepsTheData(t *testing.T) {
 	if err := os.WriteFile(previous, []byte("damaged"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.boot("boot-2"); err == nil {
-		t.Error("a damaged previous binary was put in place")
+	_, err := h.boot("boot-2")
+	if _, statErr := os.Lstat(h.target); err == nil || !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("recovery with a damaged previous binary = %v; it must not be put in place (%v)", err, statErr)
 	}
 	if err := os.WriteFile(previous, []byte("previous"), 0o755); err != nil {
 		t.Fatal(err)
