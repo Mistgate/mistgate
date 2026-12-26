@@ -37,7 +37,8 @@ the upstream rule turns away:
 
 Files:
 
-- `mistgate_compat.go` (new): `legacyPeerPub` (the older rule) and `SetRejectClassical(func(*Config) bool)`.
+- `mistgate_compat.go` (new): `legacyPeerPub` (the older rule) and `SetRejectClassical(func(*Config) bool)`; also the listener's
+  `acceptRetry` (below).
 - `tls.go`, in `serverHandshake`'s hello loop:
 
   ```diff
@@ -68,12 +69,22 @@ afterwards sends on a closed channel: a panic that the `recover` swallows in pro
 `chansend`) that the race detector reports, and a finished connection that nobody ever closes. `Accept` also read `l.err` with
 no synchronisation. The patch adds a `done` channel and never closes `conns`:
 
-- the accept loop writes `l.err`, then `close(l.done)` (once: it returns right after);
+- the accept loop, when it ends, writes `l.err`, then `close(l.done)` (once: it returns right after);
 - a finished handshake does `select { case l.conns <- c: case <-l.done: c.Close() }`;
 - `Accept` is a `select` over `conns` and `done` and returns `l.err` after the close, so a caller (xray-core) sees the same error
   as before, every time it asks. `l.err` is read only after `done` is closed, which orders it after the write.
 
-Nothing else changes. It is three small edits in `tls.go` (the `done` field, `Accept`, the accept loop in `NewListener`); the
+Upstream also ends the loop on any error of the inner `Accept`, a transient one too (the process is out of file descriptors). The
+port stays open and nobody is accepted any more: `net/http` under XHTTP (gRPC with REALITY uses this listener too) takes the stored error for a transient one and asks for
+ever, so nothing reports the failure. RAW (TCP) with REALITY does not use this listener. The patch keeps the loop:
+
+- a transient error (`net.Error` with `Temporary()`: EMFILE, ENFILE) is waited out for 5 ms, doubled for each one in a row up to
+  1 s, as `net/http` does, and the loop accepts again; a connection taken resets the pause;
+- `net.ErrClosed` and any other error end the listener as before;
+- `Close` ends a pause at once and does not wait for the loop; `Accept` then returns `net.ErrClosed`.
+
+The rule is `acceptRetry` in `mistgate_compat.go`. Nothing else changes. It is three small edits in `tls.go` (the `done` and
+`retry` fields, `Accept`, the accept loop in `NewListener`); the
 upstream text of each is in `internal/vendorcheck/reality_test.go` (`tlsHunks`), which fails if any of them is missing or
 occurs twice, or if `tls.go` differs from upstream anywhere else.
 
@@ -86,6 +97,8 @@ occurs twice, or if `tls.go` differs from upstream anywhere else.
   REALITY clients wait to be accepted while the inner listener is closed; the test wants every undelivered connection closed,
   `Accept` to return the listener's error on every call, and no goroutine of the listener left. On upstream's `NewListener` it
   fails under `-race` (`closechan` against `chansend`) and hangs on the unclosed connections.
+- The same file, `TestRealityListenerOutlivesTransientAcceptErrors` (a real client gets through after errors in a row),
+  `TestRealityListenerPauses` (their pauses), `TestRealityListenerCloseEndsAPause` and `TestRealityListenerEndsOnAPermanentError`.
 - `TestRealityHelloKexPerKey` and `scripts/e2e/m3.sh` (`m3_vless_oldclients` and the steps after it) run real clients of older
   releases against a node.
 

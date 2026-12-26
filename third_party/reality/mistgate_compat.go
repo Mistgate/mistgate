@@ -1,4 +1,5 @@
-// Mistgate patch: the key-share rule of REALITY before 2026-11. This file is not part of upstream REALITY; see MISTGATE.md.
+// Mistgate patch: the key-share rule of REALITY before 2026-11, and the listener's retry of a transient accept error.
+// This file is not part of upstream REALITY; see MISTGATE.md.
 //
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 // distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
@@ -7,7 +8,11 @@ package reality
 
 import (
 	"crypto/mlkem"
+	"errors"
+	"net"
+	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // rejectClassical is the way to turn the compatibility off. The zero value is the default: on.
@@ -44,4 +49,41 @@ func legacyPeerPub(config *Config, shares []keyShare) []byte {
 		}
 	}
 	return nil
+}
+
+// The pauses after transient accept errors in a row, as in net/http: the first one, doubled up to the last one.
+const (
+	acceptRetryFirst = 5 * time.Millisecond
+	acceptRetryMax   = time.Second
+)
+
+// acceptRetry is what the accept loop of NewListener does with an error of the inner listener.
+type acceptRetry struct {
+	closing chan struct{} // closed by the listener's Close: ends a pause
+	once    sync.Once
+	pause   time.Duration // the last pause, 0 after a connection; only the accept goroutine touches it
+}
+
+// after takes an error of the inner listener's Accept. A transient error (out of file descriptors) is waited out and
+// gives nil: accept again. Any other error, and a Close during the pause, gives the error that ends the listener.
+func (r *acceptRetry) after(err error) error {
+	var ne net.Error
+	if errors.Is(err, net.ErrClosed) || !errors.As(err, &ne) || !ne.Temporary() {
+		return err
+	}
+	r.pause = min(max(2*r.pause, acceptRetryFirst), acceptRetryMax)
+	t := time.NewTimer(r.pause)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-r.closing:
+		return net.ErrClosed
+	}
+}
+
+// Close closes the inner listener and ends a pause of the accept loop. It does not wait for the loop.
+func (l *listener) Close() error {
+	l.retry.once.Do(func() { close(l.retry.closing) })
+	return l.Listener.Close()
 }
