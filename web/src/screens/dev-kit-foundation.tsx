@@ -436,7 +436,7 @@ function Feedback() {
       </div>
       <Card className="flex flex-wrap items-center gap-2 p-5">
         <Button onClick={() => toast("Saved")}>Toast: a note</Button>
-        <Button onClick={() => toast("User removed", { undo: () => {} })}>Toast: with Undo</Button>
+        <Button onClick={() => toast("User removed", { undo: () => toast("Restored") })}>Toast: with Undo</Button>
         <Button onClick={() => toast.error("The node is not connected")}>Toast: an error</Button>
       </Card>
     </div>

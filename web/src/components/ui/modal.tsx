@@ -43,7 +43,7 @@ export function Modal({ open, onOpenChange, onClosed, title, description, childr
     <Dialog.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(o) => !o && onClosed?.()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-(--scrim) transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <Dialog.Viewport className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto md:items-center md:p-4">
+        <Dialog.Viewport data-window className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto md:items-center md:p-4">
           <Dialog.Popup
             data-shot={shot}
             className={cx(

@@ -521,6 +521,25 @@
   }
 }
 
+/* While a window is open (data-window on its Dialog.Viewport) the toasts stand over its backdrop, 61: over the highest window (the
+   profiles', 60), and clear of its buttons. On a phone the window is a sheet, and they are above its foot. On a desktop its foot may
+   be at any height, so they are at the top, no wider than what leaves the x of the narrowest window free, in the middle of the window and not of
+   the page beside the menu. The attribute is doubled to beat the bulk bars. */
+body:has([data-window][data-open]) [data-toast-viewport][data-toast-viewport] {
+  bottom: 120px;
+  z-index: 61;
+}
+@media (width >= 45rem) {
+  body:has([data-window][data-open]) [data-toast-viewport][data-toast-viewport] {
+    top: 16px;
+    bottom: auto;
+    padding-inline-start: 16px;
+  }
+  body:has([data-window][data-open]) [data-toast-viewport] > * {
+    max-width: 340px;
+  }
+}
+
 /* While the assistant's button is there, what sticks to the foot of the window stands 8px over it: the button's bottom (104, 32 from
    720px) + 56 + 8. It says bottom: var(--over-fab, <its place without the button>). */
 body:has(.cat-fab) {
