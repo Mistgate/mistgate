@@ -804,7 +804,7 @@ func buildFleetLive(state SessionState, st *agentv1.StatsBatch, traffic []store.
 	view := liveJSONView{
 		IntervalEndUnix:   end,
 		LinkViaNodeID:     state.LinkViaNodeID,
-		Health:            make([]liveJSONHealth, 0, min(len(st.Health), 64)),
+		Health:            make([]liveJSONHealth, 0, min(len(st.Health), maxLiveHealth)),
 		RunningInboundIDs: make([]string, 0, min(len(st.Health), maxLiveRunningInbounds)),
 		Online:            make([]liveJSONOnline, 0, min(len(st.Sessions), 2000)),
 		UserDownBPS:       make(map[string]uint64),
@@ -840,7 +840,7 @@ func buildFleetLive(state SessionState, st *agentv1.StatsBatch, traffic []store.
 				view.RunningInboundIDs = append(view.RunningInboundIDs, id)
 			}
 		}
-		if len(view.Health) < 64 {
+		if len(view.Health) < maxLiveHealth {
 			view.Health = append(view.Health, liveJSONHealth{InboundID: clip(h.InboundId, 64), RunState: runState(h.State), Detail: clip(h.Detail, 256)})
 		}
 	}
@@ -898,7 +898,10 @@ func buildFleetLive(state SessionState, st *agentv1.StatsBatch, traffic []store.
 
 const maxFleetLiveJSONBytes = 1_500_000
 
-const maxLiveRunningInbounds = 256
+const (
+	maxLiveRunningInbounds = 256
+	maxLiveHealth          = 64
+)
 
 // maxNodeSentBytes is where the node_sent digest of a node is warned about: under D1's 2 MB per row, with the room a
 // few more devices need. On the VPS edition the row has no such limit and the warning only says how big it has grown.

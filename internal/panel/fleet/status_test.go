@@ -57,7 +57,7 @@ func setHealth(e *env, id string, h ...*agentv1.InboundHealth) {
 		e.t.Fatalf("load node live projection: rows=%+v err=%v", rows, err)
 	}
 	view := decodeLiveView(rows[0])
-	view.Health = make([]liveJSONHealth, 0, len(h))
+	view.Health, view.IntervalEndUnix = make([]liveJSONHealth, 0, len(h)), e.f.now().Unix()
 	for _, health := range h {
 		if health != nil {
 			view.Health = append(view.Health, liveJSONHealth{InboundID: clip(health.InboundId, 64), RunState: runState(health.State), Detail: clip(health.Detail, 256)})
@@ -117,6 +117,81 @@ func TestStatusCountsTheProfilesOfANode(t *testing.T) {
 	setHealth(e, a.nodeID)
 	if _, r = reasonOf(t, e, a.nodeID); r == nil || r.Code != "no_profiles" {
 		t.Fatalf("only disabled profiles: %v", r)
+	}
+}
+
+// A server the agent keeps stopped is not in its statistics, so the stored failure says it (reasonOf also checks that the node page,
+// the list and the Overview agree).
+func TestStatusCountsTheStoredFailureOfAStoppedInbound(t *testing.T) {
+	e := newEnv(t)
+	a := e.enroll("nodea")
+	connectFull(a, "inst1")
+	ids := e.fixture(a.nodeID)
+	stored := func(inbound, state, lastError string) {
+		e.exec(`UPDATE inbound SET state = ?, last_error = ? WHERE id = ?`, state, lastError, inbound)
+	}
+	running := agentv1.InboundRunState_INBOUND_RUN_STATE_RUNNING
+	i1 := &agentv1.InboundHealth{InboundId: ids.i1, State: running}
+	i2 := &agentv1.InboundHealth{InboundId: ids.i2, State: running}
+	setHealth(e, a.nodeID, i1)
+	for _, why := range []string{
+		"crash_stopped: the agent crashed twice while applying it; change the profile or restart it",
+		"crash_held: skipped after a crash while applying it",
+		"egress warp: not configured on this node",
+		"warp routing: exit status 2",
+		"sni_shadowed: the name a.example.com is served by inbound inb_x",
+	} {
+		stored(ids.i2, "failed", why)
+		st, r := reasonOf(t, e, a.nodeID)
+		if st != adminv1.NodeStatus_NODE_STATUS_ONLINE || r == nil || r.Code != "inbound_failed" || r.Params["inbound"] != ids.i2 || r.Params["profile"] != "p2" ||
+			r.Params["error"] != why || r.Params["failed"] != "1" || r.Params["total"] != "2" {
+			t.Fatalf("%s: %v %v", why, st, r)
+		}
+	}
+
+	setHealth(e, a.nodeID, i1, &agentv1.InboundHealth{InboundId: ids.i2, State: agentv1.InboundRunState_INBOUND_RUN_STATE_STARTING})
+	if _, r := reasonOf(t, e, a.nodeID); r == nil || r.Params["failed"] != "1" {
+		t.Fatalf("on its way, not running yet: %v", r)
+	}
+
+	// the statistics speak of it: once, in their words, or not at all when it runs
+	setHealth(e, a.nodeID, i1, &agentv1.InboundHealth{InboundId: ids.i2, State: agentv1.InboundRunState_INBOUND_RUN_STATE_FAILED, Detail: "bind"})
+	if _, r := reasonOf(t, e, a.nodeID); r == nil || r.Params["failed"] != "1" || r.Params["error"] != "bind" {
+		t.Fatalf("failed in both: %v", r)
+	}
+	setHealth(e, a.nodeID, i1, i2)
+	if _, r := reasonOf(t, e, a.nodeID); r != nil {
+		t.Fatalf("it runs: %v", r)
+	}
+
+	// both are stopped: the first by id, the same on every read
+	setHealth(e, a.nodeID)
+	stored(ids.i1, "failed", "one")
+	stored(ids.i2, "failed", "two")
+	if _, r := reasonOf(t, e, a.nodeID); r == nil || r.Params["inbound"] != min(ids.i1, ids.i2) || r.Params["failed"] != "2" {
+		t.Fatalf("two stopped: %v", r)
+	}
+
+	// a list cut at its limit and a new session without statistics do not tell a stopped one from one that runs as before
+	cut := make([]*agentv1.InboundHealth, maxLiveHealth)
+	for i := range cut {
+		cut[i] = &agentv1.InboundHealth{InboundId: "inb_" + strconv.Itoa(i), State: running}
+	}
+	setHealth(e, a.nodeID, cut...)
+	if _, r := reasonOf(t, e, a.nodeID); r != nil {
+		t.Fatalf("a cut list: %v", r)
+	}
+	e.exec(`INSERT OR REPLACE INTO node_live (node_id, session) SELECT node_id, session FROM node_live WHERE node_id = ?`, a.nodeID)
+	if _, r := reasonOf(t, e, a.nodeID); r != nil {
+		t.Fatalf("no statistics yet: %v", r)
+	}
+
+	// switched off by a person, and one that has not been applied yet, are no failure
+	setHealth(e, a.nodeID)
+	e.exec(`UPDATE inbound SET enabled = 0 WHERE id = ?`, ids.i2)
+	stored(ids.i1, "pending", "")
+	if _, r := reasonOf(t, e, a.nodeID); r != nil {
+		t.Fatalf("switched off: %v", r)
 	}
 }
 
