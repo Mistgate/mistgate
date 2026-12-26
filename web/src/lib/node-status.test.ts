@@ -91,6 +91,11 @@ describe("truthful statuses", () => {
     const local = n(NodeStatus.ONLINE, "inbound_failed", { profile: "vless", error: "reality_target: local", failed: "1", total: "1" });
     expect(statusLine(t as never, local)).toBe(`“vless” failed to start: ${en["node.inbound.err.targetLocal"]}`);
   });
+  it("words a profile the agent crashed on, instead of the agent's code", () => {
+    const line = (error: string) => statusLine(t as never, n(NodeStatus.ONLINE, "inbound_failed", { profile: "vless", error, failed: "1", total: "1" }));
+    expect(line("crash_stopped: the agent crashed twice while applying it; change the profile or restart it")).toBe(`“vless” failed to start: ${en["node.inbound.err.crashStopped"]}`);
+    expect(line("crash_held: skipped after a crash while applying it")).toBe(`“vless” failed to start: ${en["node.inbound.err.crashHeld"]}`);
+  });
   it("a pending node says it waits for the install and how long the command works, or that it expired", () => {
     const pending = n(NodeStatus.PENDING, "enrollment_pending", { expires_in_minutes: "57", expires_unix: "1790000000" });
     expect(nodeKind(pending)).toBe("off");

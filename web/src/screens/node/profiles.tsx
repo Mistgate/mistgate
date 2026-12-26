@@ -26,7 +26,7 @@ import { useEdition } from "@/lib/edition";
 import { errorText } from "@/lib/errors";
 import { useFmt, type Fmt } from "@/lib/format";
 import { cellLook, checksQuery, doctorQuery } from "@/lib/health";
-import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-error";
+import { http3ErrorText, inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-error";
 import { portNotes, withNotes } from "@/lib/port-check";
 import { agentLinked } from "@/lib/node-status";
 import { protocolName, shownAs } from "@/lib/series";
@@ -232,6 +232,8 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
           const dns = isDnsTunnel(i.protocol);
           const cs = cells(t, fmt, i, now, checked && (tcp ? tcpPill(t, checked.verdict) : verdictPill(t, checked as never)), dns ? i.dnsZone : "");
           const kind = i.lastError ? inboundErrorKind(i.lastError) : null;
+          // TrustTunnel serves over TCP with its HTTP/3 down: a note under a server that runs, not a failure
+          const http3 = i.state === InboundState.ACTIVE ? i.http3Error : "";
           const cell = checkRow?.cells.find((c) => c.deployed && c.inboundId === i.id);
           const look = cell && checkRow ? cellLook(t, fmt, cell, checkRow.nodeStatus) : undefined;
           const ticks = nodeTicks(cell ? { cells: [cell] } : undefined);
@@ -311,11 +313,12 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
                   )}
                 </div>
               </div>
-              {(i.awg || conn?.supported || i.lastError) && (
+              {(i.awg || conn?.supported || i.lastError || http3) && (
                 <div className="flex flex-col gap-2.5 px-6 pb-4 max-[720px]:px-4">
                   {i.awg && <AwgStatusLine awg={i.awg} />}
                   {conn?.supported && <ConnLine x={connOf.get(i.id)} />}
                   {i.lastError && <InboundErrorNote inbound={i} process={holders[i.id]} />}
+                  {http3 && <p className="text-xs leading-snug break-words text-warn-text">{t("node.inbound.http3Down", { reason: http3ErrorText(t, http3, i.port) })}</p>}
                 </div>
               )}
               <dl className="m-0 grid grid-cols-4 gap-4 border-t border-line px-6 py-3.5 max-[1200px]:grid-cols-2 max-[720px]:px-4">

@@ -112,6 +112,16 @@ func inboundRunStateChanged(previous []store.FleetInboundRow, applied []store.In
 	return false
 }
 
+// relaysHealed tells the entries that servers of the node run again (IngestStats): their forwards were held back.
+func (c *SessionCore) relaysHealed(ctx context.Context, nodeID string) {
+	if has, err := c.f.st.HasRelaysOnNode(ctx, nodeID); err != nil {
+		c.f.log.Warn("read relays of a healed node", "code", "heal_relays_read_failed", "node", nodeID, "err", err)
+		c.f.StateChanged() // the row will not be healed twice
+	} else if has {
+		c.f.StateChanged()
+	}
+}
+
 func (c *SessionCore) relaysApplied(ctx context.Context, nodeID string, r *agentv1.ApplyResult, current, inboundsReported, inboundStateChanged bool, now time.Time) {
 	if current && len(r.Relays) > 0 {
 		rs := make([]store.RelayApplied, 0, len(r.Relays))

@@ -659,6 +659,38 @@ describe("a profile that did not start", () => {
   });
 });
 
+describe("a TrustTunnel server whose HTTP/3 is down", () => {
+  const tt = {
+    id: "inb_t",
+    profileId: "prf_t",
+    profileName: "tt",
+    protocol: "trusttunnel",
+    state: InboundState.ACTIVE,
+    port: 443,
+    tlsServerName: "tt.example.com",
+    certNotAfterUnix: 1_900_000_000,
+    certPinSha256: "",
+    lastError: "",
+    http3Error: "listen udp :443: bind: address already in use",
+  };
+
+  it("says why under the server, which still runs over TCP", async () => {
+    await mount(data({ inbounds: [tt, { ...tt, id: "inb_u", port: 8443, http3Error: "quic: TLS config has no certificate" }] }));
+    expect(text()).toContain("HTTP/3 is down: port udp/443 is taken by another program. People connect over TCP.");
+    expect(text()).toContain("HTTP/3 is down: quic: TLS config has no certificate. People connect over TCP.");
+    expect(text().split("Running")).toHaveLength(3);
+    expect(text()).not.toContain("Failed to start");
+    expect(button("Change port")).toBeUndefined();
+  });
+
+  it("says nothing when HTTP/3 works, nor of a server that does not run", async () => {
+    const states = [InboundState.FAILED, InboundState.PENDING, InboundState.DISABLED];
+    await mount(data({ inbounds: [{ ...tt, http3Error: "" }, ...states.map((state) => ({ ...tt, id: `inb_${state}`, port: 9000 + state, state }))] }));
+    expect(text()).toContain("tcp/443");
+    expect(text()).not.toContain("HTTP/3");
+  });
+});
+
 describe("removing a profile from the node", () => {
   it("says how many users lose the node at the next subscription update", async () => {
     listProfiles.mockResolvedValue({ profiles: [{ id: "prf_1", name: "test", protocol: "hysteria2", userCount: 12 }] });

@@ -97,6 +97,7 @@ type SessionState struct {
 	PeerCertNotAfter       time.Time                 `json:"ce,omitzero"`
 	Pending                map[string]PendingRequest `json:"pr,omitempty"`
 	L3                     l3MemoState               `json:"m,omitzero"`
+	Failing                map[string]failingInbound `json:"fi,omitempty"` // inbounds the statistics reported as failed (inbound_failing.go)
 	Disconnected           bool                      `json:"z,omitempty"`
 	// Seal is a sealed session's keys (agentlink.SealKeys) and SealUp/SealDown the next frame number of the agent's and
 	// the panel's direction. Only the edge keeps them here (Link opens and seals); the VPS keeps them in agentlink.Link.
@@ -613,6 +614,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	if g.rejected > 0 {
 		c.rejectStats(ctx, tr.state, g, now)
 	}
+	trackFailing(tr.state, st.Health, now)
 	projectionState := *tr.state
 	projectionTooLarge := false
 	in := store.FleetStatsIn{NodeID: tr.state.NodeID, Instance: tr.state.InstanceID, Session: tr.state.OwnerGeneration,
@@ -636,6 +638,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	}
 	in.Certs = certStats(st, now)
 	in.Keys = keyStats(st)
+	in.Running = runningStats(st, now)
 	in.Host = hostSample(st, stale)
 	if st.ResolverCounters != nil && store.CapabilityPresent(tr.state.AgentCaps, agentcap.NodeResolverStandby) {
 		in.Resolver = resolverCounts(st)
@@ -694,6 +697,9 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 		if out.Returned {
 			c.f.StateChanged() // it took a free place: the devices that lost it are parked before the nodes are told
 		}
+		if len(out.Healed) > 0 {
+			c.relaysHealed(ctx, tr.state.NodeID)
+		}
 		if c.f.cfg.OnUsage != nil && len(out.Users) > 0 {
 			tr.Effects = append(tr.Effects, SessionEffect{Kind: EffectUsage, Users: slices.Clone(out.Users)})
 		}
@@ -713,6 +719,8 @@ type liveJSONView struct {
 	Online            []liveJSONOnline  `json:"online"`
 	UserDownBPS       map[string]uint64 `json:"user_down_bps"`
 	UploadBPS         uint64            `json:"upload_bps"`
+	// Inbounds that failed while they ran, or did not long ago (inbound_failing.go).
+	Failing []store.InboundFailing `json:"failing,omitempty"`
 }
 
 type liveJSONMetrics struct {
@@ -816,9 +824,13 @@ func buildFleetLive(state SessionState, st *agentv1.StatsBatch, traffic []store.
 		projection.CPUPct = int64(math.Round(cpu))
 	}
 	runningInboundIDs := make(map[string]struct{}, min(len(st.Health), maxLiveRunningInbounds))
+	failingWhy := make(map[string]string, len(state.Failing))
 	for _, h := range st.Health {
 		if h == nil {
 			continue
+		}
+		if f, ok := state.Failing[clip(h.InboundId, 64)]; ok && f.Up == 0 {
+			failingWhy[clip(h.InboundId, 64)] = store.CleanClip(h.Detail, 256)
 		}
 		if (h.State == agentv1.InboundRunState_INBOUND_RUN_STATE_RUNNING || h.State == agentv1.InboundRunState_INBOUND_RUN_STATE_STARTING) &&
 			h.InboundId != "" && len(view.RunningInboundIDs) < maxLiveRunningInbounds {
@@ -870,6 +882,10 @@ func buildFleetLive(state SessionState, st *agentv1.StatsBatch, traffic []store.
 	}
 	view.UserDownBPS = topRates(view.UserDownBPS, 2000)
 	view.UploadBPS = min(view.UploadBPS, maxRate)
+	for id, f := range state.Failing {
+		view.Failing = append(view.Failing, store.InboundFailing{ID: id, Since: f.Since, Up: f.Up, Detail: failingWhy[id]})
+	}
+	slices.SortFunc(view.Failing, func(a, b store.InboundFailing) int { return cmp.Compare(a.ID, b.ID) })
 	usersJSON, _ := json.Marshal(users)
 	devicesJSON, _ := json.Marshal(devices)
 	encoded, _ := json.Marshal(view)
