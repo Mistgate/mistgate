@@ -123,7 +123,7 @@ stop_pid() {
   wait "$pid" 2>/dev/null || true
 }
 cleanup() {
-  local rc=$? p
+  local rc=$? p n
   trap - ERR
   set +e
   for ((p = ${#PIDS[@]} - 1; p >= 0; p--)); do stop_pid "${PIDS[$p]}"; done
@@ -133,9 +133,9 @@ cleanup() {
   printf '%s\n' "${RESULTS[@]}"
   # exit 0 before the last stage ran (a stray signal, an exit inside a stage) is not a pass
   if [ "$rc" = 0 ] && [ -z "${FINISHED:-}" ]; then rc=1; echo "UPGRADE LAB INTERRUPTED: the script exited before its last stage"; fi
-  printf 'findings: %s
-' "$(printf '%s
-' "${RESULTS[@]}" | grep -c '^FIND')"
+  n=$(printf '%s\n' "${RESULTS[@]}" | grep -c '^FIND')
+  echo "findings: $n"
+  [ "$rc" != 0 ] || [ "$n" = 0 ] || rc=1
   [ "$rc" = 0 ] && echo "UPGRADE LAB DONE in $(($(date +%s) - T0)) s" || echo "UPGRADE LAB FAILED (exit $rc)"
   exit "$rc"
 }
@@ -323,7 +323,7 @@ cap() {
 }
 
 # subs <label>: every person's subscription link fetched as the apps do. One file per person and client: the headers (sorted,
-# without the clock) and the body.
+# without the clock) and the body. The panel takes a device id of 10 to 64 characters; with a shorter one the app gets the shared place.
 SUB_CLIENTS=("browser|Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36|"
   "curl|curl/8.5.0|" "happ|Happ/2.7.0/ios|" "mihomo|mihomo/1.19.31|" "xrayjson|v2rayNG/1.9.0|?format=xray-json" "singbox|sing-box/1.12.0|?format=sing-box")
 subs() {
@@ -337,7 +337,7 @@ subs() {
       f=$d/$user-$name
       sleep 0.1 # the public listener takes 60 requests at once from one address, then 10 a second
       # the link points at the public listener (TLS, the lab's own certificate)
-      curl -sS -m 30 -k -D "$f.hdr" -o "$f.body" -A "$ua" -H "X-HWID: lab-$user" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" \
+      curl -sS -m 30 -k -D "$f.hdr" -o "$f.body" -A "$ua" -H "X-HWID: lab-hwid-$user" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" \
         "$url$q" 2>"$f.err" || echo "curl failed: $(cat "$f.err")" >"$f.hdr"
       # the headers without the date, sorted: they are part of what an app sees
       sed -i 's/\r$//; /^[Dd]ate:/d; /^[Cc]ontent-[Ll]ength:/d' "$f.hdr"
@@ -687,13 +687,22 @@ PY
   if [ "$parked" = 0 ]; then ok "A: no device was parked by the start of the new panel${PARK_DEV:+ (frank has one silent for 40 days and no free place)}"; else finding "A: $parked device(s) parked right after the upgrade"; fi
 }
 
-# formats: how many devices the panel knows the subscription format of (migration 00188)
-formats() { db "select count(*) from device where sub_format <> ''"; }
-# formats_kept: the devices of the old release have no format until their app comes again, and the captures were such a visit
+# formats: the devices whose subscription format the panel knows (migration 00188), "id=format" each
+formats() { db "select id || '=' || sub_format from device where sub_format <> '' order by id"; }
+# formats_kept: a device of the old release gets the format its app fetches, and the next one when the app changes
 formats_kept() {
   if ! has_column device sub_format; then note "A: formats: skipped, this new release does not keep the format of a device"; return 0; fi
-  some() { [ "$(formats)" -gt 0 ]; }
-  if wait_for 20 "the format of a device" some; then ok "A: the new panel wrote the subscription format of $(formats) devices of the old release"; else finding "A: no device got its subscription format after the apps came to the new panel"; fi
+  local url dev c want ua q
+  url=$(jq -r .url "$WORK/cap/post/sublink-alice.json")
+  dev=$(db "select id from device where user_id = ? and kind = 'link' and hwid_hash is not null and model = 'lab'" "$ALICE")
+  [ -n "$dev" ] || { finding "A: formats: alice has no device of her own from the old release"; return 0; }
+  sleep 11 # a fetch repeated within 10 s is answered from memory and leaves nothing on the device: the captures have just made these
+  for c in "mihomo-yaml|mihomo/1.19.31|" "singbox|sing-box/1.12.0|?format=sing-box"; do
+    IFS='|' read -r want ua q <<<"$c"
+    curl -sS -m 30 -k -o /dev/null -A "$ua" -H "X-HWID: lab-hwid-alice" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" "$url$q" || true
+    format_is() { [ "$(db "select sub_format from device where id = ?" "$dev")" = "$want" ]; }
+    if wait_for 20 "alice's device in $want" format_is; then ok "A: a device of the old release is kept with the format its app took: $want"; else finding "A: alice's app took $want and her device has '$(db "select sub_format from device where id = ?" "$dev")'"; fi
+  done
 }
 
 stage_upgrade() {
@@ -790,7 +799,7 @@ stage_parking() {
   step "A. a simulated day after the upgrade: the silent device of frank and the node's reports"
   ensure_new_panel
   if ! has_column device parked_at; then note "parking: skipped, this new release does not park devices"; return 0; fi
-  if [ -z "$PARK_DEV" ]; then note "parking: skipped, the seed made no silent device"; return 0; fi
+  if [ -z "$PARK_DEV" ]; then finding "A: parking is NOT proven: the seed made no silent device"; return 0; fi
   stop_node
   start_node old
   wait_for 90 "the old agent connected" node_connected || die "the old agent does not connect"
@@ -803,7 +812,7 @@ stage_parking() {
   sleep 75
   if parked; then finding "A: a day of reports after the upgrade is enough to park a device that was silent before it"; else ok "A: a day after the upgrade (simulated) the silent device is still not parked"; fi
   db "update node set stats_blind_at = 0 where id = ?" "$DE1"
-  if wait_for 90 "the control: the device parked" parked; then ok "A: control: without stats_blind_at the same device is parked"; else note "A: parking is NOT proven: the control (no stats_blind_at) parked nothing either"; fi
+  if wait_for 90 "the control: the device parked" parked; then ok "A: control: without stats_blind_at the same device is parked"; else finding "A: parking is NOT proven: the control (no stats_blind_at) parked nothing either"; fi
   db "update node set stats_blind_at = ?, stats_gap_at = ? where id = ?" "$blind" "$gap" "$DE1"
   db "update device set parked_at = 0 where id = ?" "$PARK_DEV"
   stop_node
@@ -984,7 +993,10 @@ PY
   PANEL_PID=$LAST_PID
   if wait_for 60 "the new panel again" panel_up && login && api UserService/ListUsers '{}' | jq -e '[.users[].name] | index("zed") != null' >/dev/null; then
     ok "$label: the new panel starts again on the database the old binary wrote to, and shows what the old binary added"
-    [ -z "$had" ] || { [ "$had" -gt 0 ] && [ "$(formats)" -ge "$had" ] && ok "$label: the formats of $had devices are still there"; } || finding "$label: the formats of the devices: $had before the old binary, $(formats) after"
+    if has_column device sub_format; then
+      if [ -n "$had" ] && [ "$(formats)" = "$had" ]; then ok "$label: every device has the format it had before the old binary ($(wc -l <<<"$had") devices)"
+      else finding "$label: the formats of the devices: before the old binary '$(tr '\n' ' ' <<<"$had")', after '$(formats | tr '\n' ' ')'"; fi
+    fi
   else
     finding "$label: the new panel does not come back on the database the old binary wrote to"
   fi

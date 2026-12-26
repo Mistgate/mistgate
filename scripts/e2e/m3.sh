@@ -939,6 +939,8 @@ node_well() {
     jq -se 'length == 2 and all(.[]; .status == "NODE_STATUS_ONLINE" and .reason.code != "inbound_failed")' "$WORK/node-said.json"
   }
   wait_for 60 "the node to be well again" node_well_now || die "every server of the node runs and it still says: $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
+  sleep 15 # the next statistics (every 10 s) say the same
+  node_well_now >/dev/null || die "the node was well for a moment only: $(jq -c '{status, reason}' "$WORK/node-said.json" | tr '\n' ' ')"
   note "the node after the repair: $(jq -c '{status, reason: .reason.code}' "$WORK/node-said.json" | head -1)"
 }
 revive_start() { start_node; NODE_PID=$LAST_PID; }

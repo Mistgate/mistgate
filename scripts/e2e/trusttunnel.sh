@@ -1004,7 +1004,7 @@ tt_revive() {
     n=$(date +%s)
     : >"$NODE_STATE/h3-kill-$iid"
     if ! wait_for 10 "the server to lose its UDP socket" tt_logged trusttunnel_h3_serve_failed "$before"; then
-      tt_skip R1 "not verified: the UDP socket did not die (no trusttunnel_h3_serve_failed in the node log)"
+      tt_no R1 "not verified: the UDP socket did not die (no trusttunnel_h3_serve_failed in the node log)"
       rm -f "$NODE_STATE/h3-kill-$iid"
     elif ! wait_for 90 "HTTP/3 on a new UDP socket" tt_new_sock u "$u0"; then
       tt_no R1 "the UDP socket died and HTTP/3 did not listen again in 90 s"
@@ -1055,14 +1055,14 @@ PY
       n=$(date +%s)
       # shellcheck disable=SC2086 # one argument per inode
       if ! python3 "$WORK/tt-killtcp.py" "$NODE_PID" $t0 >"$WORK/tt-killtcp.log" 2>&1; then
-        tt_skip R2 "not verified: the TCP listener could not be shut down ($(tail -n 1 "$WORK/tt-killtcp.log" | cut -c1-160))"
+        tt_no R2 "not verified: the TCP listener could not be shut down ($(tail -n 1 "$WORK/tt-killtcp.log" | cut -c1-160))"
       elif ! wait_for 10 "the server to lose its TCP listener" tt_logged trusttunnel_serve_failed "$before"; then
-        tt_skip R2 "not verified: the TCP listener did not die (no trusttunnel_serve_failed in the node log)"
+        tt_no R2 "not verified: the TCP listener did not die (no trusttunnel_serve_failed in the node log)"
       elif ! wait_for 90 "a new TCP listener (the agent looks every 30 s)" tt_new_sock t "$t0"; then
         tt_no R2 "the TCP listener died and did not come back in 90 s"
       else
         g=$(($(date +%s) - n))
-        sleep 2
+        sleep 5 # longer than the gap tt_held allows: TCP can be back at once, and a hung HTTP/3 tunnel must show
         alive "$h2" && say "the HTTP/2 tunnel that was open when the listener died is still there" || say "the HTTP/2 tunnel that was open when the listener died is gone"
         stop_pid "$h2"
         tt_hold_start h2
