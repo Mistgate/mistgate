@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"regexp"
@@ -149,7 +150,7 @@ func (st nodeStatus) problem() bool {
 // liveRelayEntries is the entry nodes of the enabled relays that lead to a usable server: one that failed itself, or whose exit is
 // off, failed or gone, brings nobody to its entry. A pending relay counts: it is being switched on. Only a node without a profile needs the answer (enabled is store.FleetEnabledInbounds), so a fleet
 // where every node has one costs no read: the Overview is polled every 10 seconds.
-func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, enabled map[string]map[string]string) (map[string]bool, error) {
+func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, enabled map[string]map[string]store.EnabledInbound) (map[string]bool, error) {
 	if !slices.ContainsFunc(nodes, func(n store.NodeRow) bool { return len(enabled[n.ID]) == 0 }) {
 		return nil, nil
 	}
@@ -168,18 +169,18 @@ func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, ena
 
 // inboundsOf is the node's part of store.FleetEnabledInbounds. A node without enabled inbounds gets an empty map (known:
 // none), never nil (nil tells statusOf that the caller did not look).
-func inboundsOf(all map[string]map[string]string, nodeID string) map[string]string {
+func inboundsOf(all map[string]map[string]store.EnabledInbound, nodeID string) map[string]store.EnabledInbound {
 	if m := all[nodeID]; m != nil {
 		return m
 	}
-	return map[string]string{}
+	return map[string]store.EnabledInbound{}
 }
 
 // statusOf derives the status shown in the UI from the stored state, its live projection and time. enabled is the node's
-// enabled inbounds (inbound id -> profile name); nil when the caller needs the status alone, and then the reasons that
+// enabled inbounds (inbound id -> its profile and stored failure); nil when the caller needs the status alone, and then the reasons that
 // count profiles (no_profiles, the profile and the counts of inbound_failed) are left out.
 // health is the node's entry of Health.NodeHealthSummaries, which the caller reads once per request.
-func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, enabled map[string]string, hasRelayEntry bool, now time.Time, health store.NodeHealthSummary) nodeStatus {
+func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, enabled map[string]store.EnabledInbound, hasRelayEntry bool, now time.Time, health store.NodeHealthSummary) nodeStatus {
 	switch n.State {
 	case "retired":
 		return nodeStatus{status: adminv1.NodeStatus_NODE_STATUS_RETIRED}
@@ -203,10 +204,21 @@ func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.No
 		st := nodeStatus{status: adminv1.NodeStatus_NODE_STATUS_ONLINE}
 		drift := live.Drift
 		var failed []liveJSONHealth
+		told := map[string]bool{}
 		for _, h := range view.Health {
 			_, known := enabled[h.InboundID]
 			if h.RunState == "failed" && (enabled == nil || known) {
 				failed = append(failed, h)
+			}
+			told[h.InboundID] = h.RunState == "failed" || h.RunState == "active"
+		}
+		// A server the agent keeps stopped is not in the statistics. One that refused a change and runs as before is, and works:
+		// before the first batch of a session, or in a list cut at its limit, the two look the same and nothing is said.
+		if view.IntervalEndUnix > 0 && len(view.Health) < maxLiveHealth {
+			for _, id := range slices.Sorted(maps.Keys(enabled)) {
+				if in := enabled[id]; in.Failed && !told[id] {
+					failed = append(failed, liveJSONHealth{InboundID: id, Detail: in.Error})
+				}
 			}
 		}
 		switch {
@@ -215,7 +227,7 @@ func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.No
 			first := failed[0]
 			st.reason = reason("inbound_failed", "inbound", first.InboundID, "error", first.Detail)
 			if enabled != nil {
-				st.reason.Params["profile"] = enabled[first.InboundID]
+				st.reason.Params["profile"] = enabled[first.InboundID].Profile
 				st.reason.Params["failed"] = fmt.Sprint(len(failed))
 				st.reason.Params["total"] = fmt.Sprint(max(len(enabled), len(failed)))
 			}
@@ -341,7 +353,7 @@ func (f *Fleet) nodeCardAfterWrite(ctx context.Context, n store.NodeRow) *adminv
 
 // nodeMsg builds the Node message. protos, todayBytes, enabled and live are looked up by the caller once per
 // request.
-func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, todayBytes, relayTodayBytes uint64, enabled map[string]string, hasRelayEntry bool, now time.Time, live store.NodeLiveRow, panelBundle *decoy.Bundle, health store.NodeHealthSummary, d6 store.IPv6Doctor, share store.NodeShare) *adminv1.Node {
+func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, todayBytes, relayTodayBytes uint64, enabled map[string]store.EnabledInbound, hasRelayEntry bool, now time.Time, live store.NodeLiveRow, panelBundle *decoy.Bundle, health store.NodeHealthSummary, d6 store.IPv6Doctor, share store.NodeShare) *adminv1.Node {
 	view := decodeLiveView(live)
 	st := f.statusOfLive(ctx, n, live, enabled, hasRelayEntry, now, health)
 	out := &adminv1.Node{
@@ -568,10 +580,10 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	var protos []string
 	seen := map[string]bool{}
-	enabled := map[string]string{}
+	enabled := map[string]store.EnabledInbound{}
 	for _, in := range inbounds {
 		if in.Enabled {
-			enabled[in.ID] = in.ProfileName
+			enabled[in.ID] = store.EnabledInbound{Profile: in.ProfileName, Failed: in.State == "failed", Error: in.LastError}
 		}
 		if shown := protocols.ShownAs(in.Protocol, []byte(in.Settings)); in.Enabled && !seen[shown] {
 			seen[shown] = true
@@ -638,7 +650,7 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	view := decodeLiveView(live)
 	panelBundle, _ := f.panelDecoyBundle()
-	relayEntries, err := f.liveRelayEntries(ctx, []store.NodeRow{n}, map[string]map[string]string{n.ID: enabled})
+	relayEntries, err := f.liveRelayEntries(ctx, []store.NodeRow{n}, map[string]map[string]store.EnabledInbound{n.ID: enabled})
 	if err != nil {
 		return nil, internalErr(f.log.Error, "node relay entries", err)
 	}

@@ -96,6 +96,17 @@ describe("truthful statuses", () => {
     expect(line("crash_stopped: the agent crashed twice while applying it; change the profile or restart it")).toBe(`“vless” failed to start: ${en["node.inbound.err.crashStopped"]}`);
     expect(line("crash_held: skipped after a crash while applying it")).toBe(`“vless” failed to start: ${en["node.inbound.err.crashHeld"]}`);
   });
+  it("words what keeps a profile from being started, instead of a code with an internal id", () => {
+    const line = (error: string) => statusLine(t as never, n(NodeStatus.ONLINE, "inbound_failed", { profile: "vless", error, failed: "1", total: "1" }));
+    for (const [error, key] of [
+      ["agent_too_old: the agent lacks mist/1", "err.agent_too_old"],
+      ["share_agent_old: the agent cannot share a port", "node.inbound.err.shareOld"],
+      ["sni_shadowed: the name a.example.com is served by inbound inb_x", "node.inbound.err.shadowed"],
+      ["egress warp: not configured on this node", "node.inbound.err.warp"],
+      ["warp routing: exit status 2", "node.inbound.err.warp"],
+    ] as const)
+      expect(line(error)).toBe(`“vless” failed to start: ${en[key]}`);
+  });
   it("a pending node says it waits for the install and how long the command works, or that it expired", () => {
     const pending = n(NodeStatus.PENDING, "enrollment_pending", { expires_in_minutes: "57", expires_unix: "1790000000" });
     expect(nodeKind(pending)).toBe("off");

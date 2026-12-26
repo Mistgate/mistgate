@@ -221,3 +221,35 @@ func TestInboundThatStoppedWhileItRanShowsOnTheNode(t *testing.T) {
 		t.Errorf("the stored state is the last apply's: %+v, %v", row, err)
 	}
 }
+
+// A failure ends by a start the node reports after it, so the start must be on the panel's clock. An agent older than
+// v0.2.4-dev.4 corrected it twice: on a node whose clock is wrong it is off by the skew once more. A clock that is slow puts
+// the start ahead, and the failure stays until that time has come; a clock that is fast puts it before the failure, and the
+// failure stays until the next apply or start.
+func TestStoredFailureEndsByAStartOnThePanelClock(t *testing.T) {
+	for _, skew := range []time.Duration{0, -24 * time.Hour, -10 * time.Minute, 10 * time.Minute, 24 * time.Hour} {
+		e := newEnv(t)
+		a := e.enroll("nodea")
+		ids := e.fixture(a.nodeID)
+		c, _, _ := connectFull(a, "inst1")
+		now := time.Now()
+		e.exec(`UPDATE inbound SET state = 'failed', last_error = 'bind', updated_at = ? WHERE id = ?`, now.Add(-time.Minute).Unix(), ids.i1)
+		started := now.Add(-30 * time.Second)
+		report := func(seq uint64, at time.Time) string {
+			t.Helper()
+			c.send(seq, healthBatch(&agentv1.InboundHealth{InboundId: ids.i1, State: agentv1.InboundRunState_INBOUND_RUN_STATE_RUNNING, StartedAtUnix: at.Unix()}))
+			c.sync(seq + 1)
+			in, err := e.st.FleetInbound(e.ctx, ids.i1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return in.State
+		}
+		if got := report(1, started.Add(skew)); (got == "failed") != (skew != 0) {
+			t.Errorf("the start is off by %v: the inbound is %q", skew, got)
+		}
+		if got := report(3, started); got != "active" {
+			t.Errorf("the start on the panel's clock after one off by %v: the inbound is %q", skew, got)
+		}
+	}
+}

@@ -269,6 +269,7 @@ describe("an online node with a reason", () => {
     await mount(data({ reason: { code: "inbound_failed", params: { inbound: "inb_8", error: "listen udp :8443: bind: address already in use" } } }, { inbounds: [inbound(), failed] }));
     expect(text()).toContain("“hy2 · WARP · 8443” failed to start");
     expect(text()).toContain("Port udp/8443 is taken by another program");
+    expect(text()).not.toContain("8443: Port"); // the title has the name already
     // the tabs say where the problems are
     const tab = [...document.querySelectorAll("[role=tab]")].find((x) => x.textContent?.startsWith("Profiles"));
     expect(tab?.textContent).toBe("Profiles1");
@@ -280,6 +281,15 @@ describe("an online node with a reason", () => {
     const reason = { code: "inbound_failed", params: { inbound: "inb_a", profile: "hy2 · 8443", error: "x", failed: "2", total: "3" } };
     await mount(data({ reason }, { inbounds: [inbound(), failed("inb_a", 8443), failed("inb_b", 4443), off] }));
     expect(text()).toContain("2 of 3 profiles failed to start");
+    expect(text()).toContain("hy2 · 8443: ");
+  });
+
+  it("with one that refused a change and runs as before: the server does not count it, nor does the block", async () => {
+    const failed = (id: string, port: number) => inbound({ id, profileName: `hy2 · ${port}`, port, state: InboundState.FAILED, lastError: "x" });
+    const reason = { code: "inbound_failed", params: { inbound: "inb_a", profile: "hy2 · 8443", error: "x", failed: "1", total: "2" } };
+    await mount(data({ reason }, { inbounds: [failed("inb_a", 8443), failed("inb_b", 4443)] }));
+    expect(text()).toContain("“hy2 · 8443” failed to start");
+    expect(text()).not.toContain("2 of 2 profiles");
   });
 });
 
