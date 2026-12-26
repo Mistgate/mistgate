@@ -84,11 +84,13 @@ function Last({ node, fmt }: { node: NodeUpdate; fmt: Fmt }) {
   const t = useT();
   const v = lastUpdateView(t, node.lastUpdate);
   const at = node.lastUpdate?.atUnix;
+  // off before its time has come: the panel was restored from a backup, and nothing that waited in it starts by itself
+  const held = node.scheduledMissed && node.scheduledUnix > Date.now() / 1000;
   return (
     <>
       {node.scheduledUnix > 0 && (
         <span className={cx("uq-lw", node.scheduledMissed && "miss")}>
-          {t(node.scheduledMissed ? "up.schedule.missedRow" : "up.schedule.row", {
+          {t(held ? "up.schedule.heldRow" : node.scheduledMissed ? "up.schedule.missedRow" : "up.schedule.row", {
             version: node.scheduledVersion,
             at: updateDateTimeAtOffset(node.scheduledUnix, node.scheduledTimezoneOffsetMinutes),
             timezone: updateTimezoneName(node.scheduledTimezoneOffsetMinutes),

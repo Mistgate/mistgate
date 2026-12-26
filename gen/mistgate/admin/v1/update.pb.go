@@ -1079,7 +1079,7 @@ type OsRollout struct {
 	FinishedUnix int64           `protobuf:"varint,6,opt,name=finished_unix,json=finishedUnix,proto3" json:"finished_unix,omitempty"`
 	// Set while PAUSED: "os.pause.<code>": step_failed (the node refused or the job failed), reboot_held (installed, but the
 	// node would not reboot), not_back (did not return 15 minutes after the reboot), gate_failed (it returned but a check
-	// failed). pause_params {node, reason: the step's error_key, code: the node's code, mode: security | reboot_only}.
+	// failed), restored (the panel was restored from a backup made during the run: it waits for the owner). pause_params {node, reason: the step's error_key, code: the node's code, mode: security | reboot_only}.
 	PauseKey    string            `protobuf:"bytes,7,opt,name=pause_key,json=pauseKey,proto3" json:"pause_key,omitempty"`
 	PauseParams map[string]string `protobuf:"bytes,8,rep,name=pause_params,json=pauseParams,proto3" json:"pause_params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Steps       []*OsStep         `protobuf:"bytes,9,rep,name=steps,proto3" json:"steps,omitempty"`
@@ -2262,6 +2262,7 @@ type NodeUpdate struct {
 	ScheduledTimezoneOffsetMinutes int32 `protobuf:"varint,16,opt,name=scheduled_timezone_offset_minutes,json=scheduledTimezoneOffsetMinutes,proto3" json:"scheduled_timezone_offset_minutes,omitempty"`
 	// The schedule could not start within 2 hours of its time (the node was offline, another update was running, the
 	// bundle changed): it is kept, marked missed, and never starts by itself. Schedule again or cancel it.
+	// Set before its time in a panel restored from a backup.
 	ScheduledMissed bool `protobuf:"varint,17,opt,name=scheduled_missed,json=scheduledMissed,proto3" json:"scheduled_missed,omitempty"`
 	// The caller is an API token the owner has not allowed to see node addresses: address is left empty.
 	AddressHidden bool `protobuf:"varint,18,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
@@ -2604,7 +2605,8 @@ type Rollout struct {
 	// code in pause_params.reason); gate_failed (a node came back but failed the gate, or never came back);
 	// bundle_changed (the bundle directory now holds another release than the one being rolled out: cancel and
 	// start again); panel_restart_ambiguous (the panel restarted while a step was in flight and the node had not
-	// reported by its deadline: check the node).
+	// reported by its deadline: check the node); restored (the panel was restored from a backup made during the rollout:
+	// nothing goes on until the owner resumes or cancels).
 	PauseKey string `protobuf:"bytes,8,opt,name=pause_key,json=pauseKey,proto3" json:"pause_key,omitempty"`
 	// {node: name, reason: step error code} for gate_failed / step_failed.
 	PauseParams   map[string]string `protobuf:"bytes,9,rep,name=pause_params,json=pauseParams,proto3" json:"pause_params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
