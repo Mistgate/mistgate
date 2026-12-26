@@ -427,10 +427,10 @@ func Deploy(ctx context.Context, opts Options, out io.Writer) (retErr error) {
 	// The certificate is fine when an answer comes, and these two are the Workers' own: the panel did not start (503) or broke on
 	// the request after it had started (500). The first new Worker that starts runs the migrations of D1, so a failed one is a 503.
 	if answer == http.StatusInternalServerError {
-		return fmt.Errorf("the Workers are uploaded and the panel starts, but it fails to answer: %s answers HTTP 500. To see the reason, open the live logs of the Workers %s and %s on the Cloudflare dashboard, then the Admin URL, and look for \"panel request failed\". If a version before this one worked, --rollback puts its Workers back", state.PublicURL, state.Scripts["public"].Name, state.Scripts["admin"].Name)
+		return fmt.Errorf("the Workers are uploaded and the panel starts, but it fails to answer: %s answers HTTP 500. To see the reason, open the live logs of the Workers %s and %s on the Cloudflare dashboard, then %s and the Admin URL, and look for \"panel request failed\". If a version before this one worked, --rollback puts its Workers back", state.PublicURL, state.Scripts["public"].Name, state.Scripts["admin"].Name, state.PublicURL)
 	}
 	if answer == http.StatusServiceUnavailable {
-		return fmt.Errorf("the Workers are uploaded, but the panel does not start: %s answers HTTP %d. Most often a migration of the D1 database failed. To see the reason, open the live logs of the Worker %s on the Cloudflare dashboard, then the Admin URL, and look for \"panel init failed\". If a version before this one worked, --rollback puts its Workers back", state.PublicURL, answer, state.Scripts["admin"].Name)
+		return fmt.Errorf("the Workers are uploaded, but the panel does not start: %s answers HTTP %d. Most often a migration of the D1 database failed. To see the reason, open the live logs of the Workers %s and %s on the Cloudflare dashboard, then %s and the Admin URL, and look for \"panel init failed\". If a version before this one worked, --rollback puts its Workers back", state.PublicURL, answer, state.Scripts["public"].Name, state.Scripts["admin"].Name, state.PublicURL)
 	}
 	if !ready {
 		fmt.Fprintf(out, "Note: %s did not answer HTTP 200 yet; Cloudflare may still be issuing the domain's certificate. The deploy is finished: open the link in a few minutes.\n", state.PublicURL)

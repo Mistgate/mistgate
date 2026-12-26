@@ -2237,7 +2237,7 @@ func TestDeployFailsWhenThePanelDoesNotStart(t *testing.T) {
 		if strings.Contains(err.Error(), "migration") != (status == http.StatusServiceUnavailable) {
 			t.Errorf("HTTP %d: only a panel that does not start points at a migration: %v", status, err)
 		}
-		for _, want := range []string{reason, fmt.Sprintf("HTTP %d", status), "mistgate-edge-admin", "--rollback"} {
+		for _, want := range []string{reason, fmt.Sprintf("HTTP %d", status), "mistgate-edge-public and mistgate-edge-admin", "then https://panel.example.com and the Admin URL", "--rollback"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("HTTP %d: the error does not say %q: %v", status, want, err)
 			}
