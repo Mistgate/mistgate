@@ -516,12 +516,12 @@ PYZ
 # frank's second device, silent for 40 days, and his one place taken by the first, which the captures keep fetching. "Silent for
 # 40 days" and hours of traffic cannot be made through the API: they are written into the database (as the volume stage does).
 idle_device() {
-  local url dev mode set then_s hour
+  local url dev mode set then_s hour code
   url=$(jq -r '.url // empty' "$WORK/cap/prime/sublink-frank.json" 2>/dev/null) || url=""
   [ -n "$url" ] || { note "parking: no subscription link of frank: not seeded"; return 0; }
-  curl -sS -m 30 -k -o /dev/null -A "Happ/2.7.0/ios" -H "X-HWID: lab-frank-idle" -H "X-Device-OS: Linux" -H "X-Device-Model: lab-idle" "$url" || true
+  code=$(curl -sS -m 30 -k -o /dev/null -w '%{http_code}' -A "Happ/2.7.0/ios" -H "X-HWID: lab-frank-idle" -H "X-Device-OS: Linux" -H "X-Device-Model: lab-idle" "$url") || true
   dev=$(api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -r 'first(.devices[]? | select(.model == "lab-idle") | .id) // empty')
-  [ -n "$dev" ] || { note "parking: the second device of frank did not appear: not seeded"; return 0; }
+  [ -n "$dev" ] || { note "parking: the second device of frank did not appear (HTTP $code): not seeded: $(api UserService/GetUser "{\"userId\":\"$FRANK\"}" | jq -c '[.devices[]? | {model, platform, idle}]')"; return 0; }
   then_s=$(($(date +%s) - 40 * 86400))
   db "update device set created_at = ?, last_seen_at = ? where id = ?" "$then_s" "$then_s" "$dev"
   ! has_column device last_connected_at || db "update device set last_connected_at = 0 where id = ?" "$dev"
@@ -1032,7 +1032,7 @@ use_new_features() {
     WG=""
     note "B2: no plain WireGuard profile: $(mask <"$WORK/wg.err" | cut -c1-200)"
   fi
-  mutate_ok GroupService/UpdateGroup "$(jq -nc --arg g "$GRP1" --arg p "$TT" --arg w "$WG" --arg a "$HY2" --arg b "$VLESS" --arg c "$AWG31" --arg d "$MTP" '{groupId:$g, profileIds:{ids:([$a,$b,$c,$d,$p,$w]|map(select(length>0)))}}')"
+  mutate_ok GroupService/UpdateGroup "$(jq -nc --arg g "$GRP1" --arg p "$TT" --arg w "$WG" --arg a "$HY2" --arg b "$VLESS" --arg c "$AWG31" --arg d "$MTP" '{groupId:$g, profileIds:{values:([$a,$b,$c,$d,$p,$w]|map(select(length>0)))}}')"
   mutate_ok UserService/UpdateUser "$(jq -nc --arg u "$ALICE" '{userId:$u, deviceLimit:6, apps:{happ:true, amnezia:true, telegram:true, trustTunnel:true}}')"
   set=$(api SubscriptionService/GetSubscriptionSettings '{}' | jq -c --arg g "$GRP1" '.settings
     | .responseHeaders = [{name:"x-lab-name", value:"Lab", formats:[]}]
