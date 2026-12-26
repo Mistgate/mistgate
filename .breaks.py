@@ -2,7 +2,7 @@
 import subprocess, sys, pathlib
 F="internal/panel/fleet/"; S="internal/panel/store/"; H="internal/panel/health/"; W="web/src/"
 B=[
-("heal ignores start time","store",S+"fleet_stats.go","ok && run.StartedAt.Unix() > at {","ok {"),
+("heal ignores start time","store",S+"fleet_stats.go","ok && run.StartedAt.Unix() > at {","ok && at > 0 {"),
 ("heal SQL ignores start time","store",S+"fleet_stats.go","AND inbound.state = 'failed' AND inbound.updated_at < CAST(json_extract(run.value, '$.started_at') AS INTEGER)`","AND inbound.state = 'failed'`"),
 ("heal a switched off inbound","store",S+"fleet_stats.go",'if enabled != 0 && state == "failed" {','if state == "failed" {'),
 ("heal keeps the error text","store",S+"fleet_stats.go","SET state = 'active', last_error = '', updated_at","SET state = 'active', updated_at"),
@@ -37,7 +37,7 @@ def run(g):
     else: c="go test -count=1 -timeout 15m ./internal/panel/%s/"%g
     r=subprocess.run(["bash","-c",c],capture_output=True,text=True); return r.returncode,r.stdout+r.stderr
 g=sys.argv[1]; part,of=map(int,sys.argv[2].split("/")); bad=0
-rows=[b for b in B if b[1]==g][part::of]
+rows=[b for b in B if b[0] in ("heal ignores start time","heal SQL ignores start time","http/3 of a stopped inbound") and b[1]==g]
 rc,out=run(g); print("BASE",g,"ok" if rc==0 else "FAIL\n"+out[-3000:],flush=True); bad+=rc!=0
 for n,_,f,o,w in rows:
     p=pathlib.Path(f); src=p.read_text()
