@@ -251,13 +251,15 @@ func TestRouterRefusals(t *testing.T) {
 	// Through a mirror the node would read the device key: the decoy, and nothing is written.
 	before := must(e.st.Router(e.ctx, e.dev.DeviceID))
 	e.now = e.now.Add(time.Minute)
-	req := httptest.NewRequest("POST", routerPoll, bytes.NewReader(good))
-	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Authorization", bearer(e.dev.Key))
-	req = req.WithContext(auth.ContextWithMirrorClient(req.Context(), "nod_1", netip.MustParseAddr(enrolIP)))
-	rec := httptest.NewRecorder()
-	if e.h.ServeHTTP(rec, req); rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
-		t.Errorf("through a mirror = %d %s, want the decoy", rec.Code, rec.Body.String())
+	for _, route := range []string{routerHello, routerPoll} {
+		req := httptest.NewRequest("POST", route, bytes.NewReader(good))
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set("Authorization", bearer(e.dev.Key))
+		req = req.WithContext(auth.ContextWithMirrorClient(req.Context(), "nod_1", netip.MustParseAddr(enrolIP)))
+		rec := httptest.NewRecorder()
+		if e.h.ServeHTTP(rec, req); rec.Code == 200 || strings.Contains(rec.Body.String(), "error") {
+			t.Errorf("%s through a mirror = %d %s, want the decoy", route, rec.Code, rec.Body.String())
+		}
 	}
 	if after := must(e.st.Router(e.ctx, e.dev.DeviceID)); !after.SeenAt.Equal(before.SeenAt) {
 		t.Error("a poll through a mirror was taken")
@@ -414,5 +416,18 @@ func TestRouterCommandFromTheAdmin(t *testing.T) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM audit WHERE action IN ('router_command_sent', 'router_command_cancelled')`); n != 3 {
 		t.Errorf("%d audit rows, want 3", n)
+	}
+}
+
+// The router forgets every result up to ack: a later command that ended first must not make it forget an earlier one.
+func TestRouterAckStaysBelowAnOpenCommand(t *testing.T) {
+	e := newRouterEnv(t)
+	e.bind()
+	done := routerlink.Result{Seq: 9, Act: "subs.refresh", State: "done"}
+	if a := e.poll(9, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "started"}, done); a.Ack != 0 {
+		t.Errorf("8 is going on, ack = %d", a.Ack)
+	}
+	if a := e.poll(9, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "done"}, done); a.Ack != 9 {
+		t.Errorf("both ended, ack = %d", a.Ack)
 	}
 }

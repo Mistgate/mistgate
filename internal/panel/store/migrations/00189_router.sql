@@ -3,8 +3,8 @@
 -- that got a new key has to give its router's key again. last_seq is the greatest command number given or reported; it never goes
 -- back. trusted = 0: the router holds another key of the panel and takes no commands. state_json is routerlink.State ('' = none).
 -- router_command are the owner's commands. seq is 0 until the command is handed out for the first time,
--- taken_at until the router says it has it. args_json never holds a
--- secret. No foreign keys, as in client_debug: the retention sweep removes what belongs to a device that is gone.
+-- taken_at until the router says it has it, closed_at until it ends: closed_at = 0 is an open command, and a poll reads only those,
+-- not the history. args_json never holds a secret. No foreign keys, as in client_debug: the retention sweep removes what belongs to a device that is gone.
 
 -- +goose Up
 CREATE TABLE router (
@@ -37,10 +37,12 @@ CREATE TABLE router_command (
     closed_at  INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX router_command_device ON router_command (device_id, created_at);
+CREATE INDEX router_command_closed ON router_command (device_id, closed_at);
 CREATE UNIQUE INDEX router_command_seq ON router_command (device_id, seq) WHERE seq > 0;
 
 -- +goose Down
 DROP INDEX router_command_seq;
+DROP INDEX router_command_closed;
 DROP INDEX router_command_device;
 DROP TABLE router_command;
 DROP TABLE router;

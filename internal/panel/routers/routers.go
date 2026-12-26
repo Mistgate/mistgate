@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"time"
 
@@ -130,11 +131,16 @@ func (s *Service) Poll(ctx context.Context, dev store.AccessDevice, body []byte)
 	if now.Before(turn.WatchUntil) {
 		a.EveryS, a.Watch = s.pace.Watched, true
 	}
+	// The router forgets every result up to ack, so ack stays below a command that is still going on.
+	open := int64(math.MaxInt64)
 	for _, res := range p.Results {
-		if res.Final() {
+		if !res.Final() {
+			a.EveryS, open = s.pace.Watched, min(open, res.Seq)
+		}
+	}
+	for _, res := range p.Results {
+		if res.Final() && res.Seq < open {
 			a.Ack = max(a.Ack, res.Seq)
-		} else {
-			a.EveryS = s.pace.Watched
 		}
 	}
 	if turn.Moving {
