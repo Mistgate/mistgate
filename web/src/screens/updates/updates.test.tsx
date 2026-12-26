@@ -483,7 +483,7 @@ describe("the Updates screen", () => {
   it("says that a schedule of a restored panel will not start, before its time has come", async () => {
     const later = Math.floor(Date.now() / 1000) + 86_400;
     await mount(page({ nodes: [node({ scheduledUnix: later, scheduledVersion: "0.2.0-bbb", scheduledBuilt: 200, scheduledMissed: true })] }));
-    expect(text()).toContain("Will not start by itself: 0.2.0-bbb");
+    expect(text()).toContain("Will not start by itself: the panel was restored");
     expect(text()).toContain("restored from a backup");
     expect(text()).not.toContain("within 2 hours");
   });
