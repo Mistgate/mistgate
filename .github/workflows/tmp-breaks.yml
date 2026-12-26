@@ -21,4 +21,6 @@ jobs:
         with: { package_json_file: web/package.json }
       - run: cd web && pnpm install --frozen-lockfile
         if: startsWith(matrix.a, 'web')
+      - run: cd web && pnpm typecheck && pnpm lint
+        if: startsWith(matrix.a, 'web')
       - run: python3 .breaks.py ${{ matrix.a }}

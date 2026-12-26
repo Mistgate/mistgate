@@ -17,7 +17,7 @@ B=[
 ("the banner does not name the profile","web","web/src/screens/node/banner.tsx","{count > 1 && profile ?","{false && profile ?"),
 ]
 def run(g):
-    if g=="web": c="cd web && pnpm exec vitest run src/lib/inbound-error.test.ts src/lib/node-status.test.ts src/screens/node/profiles.test.tsx src/screens/node/profiles-tab.test.tsx"
+    if g=="web": c="cd web && pnpm exec vitest run"
     else: c="go test -count=1 -timeout 15m ./internal/panel/%s/"%g
     r=subprocess.run(["bash","-c",c],capture_output=True,text=True); return r.returncode,r.stdout+r.stderr
 g=sys.argv[1]; part,of=map(int,sys.argv[2].split("/")); bad=0
