@@ -47,6 +47,7 @@ func RunPanelUpdateHelper(args []string) error {
 	restore := fs.Bool("restore", false, "swap in the confirmed, verified restore directory")
 	deleteKept := fs.Bool("delete-kept", false, "delete the confirmed kept data directory")
 	auto := fs.Bool("auto", false, "select the mode from the single confirmed request file")
+	recoverUpdate := fs.Bool("recover", false, "finish or undo a panel update that was cut short")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -59,7 +60,7 @@ func RunPanelUpdateHelper(args []string) error {
 		}
 		*fetchLatest, *restore, *deleteKept = updateExists, restoreExists, deleteExists
 	}
-	if fs.NArg() != 0 || *dataDir == "" || !unitPattern.MatchString(*service) || countTrue(*fetchLatest, *restore, *deleteKept) != 1 {
+	if fs.NArg() != 0 || *dataDir == "" || !unitPattern.MatchString(*service) || countTrue(*fetchLatest, *restore, *deleteKept, *recoverUpdate) != 1 {
 		return errors.New("panel-update-helper: invalid arguments")
 	}
 	absDataDir, err := filepath.Abs(*dataDir)
@@ -68,6 +69,9 @@ func RunPanelUpdateHelper(args []string) error {
 	}
 	systemctl := func(args ...string) (string, error) {
 		return runCommandWithTimeout("systemctl", 90*time.Second, args...)
+	}
+	if *recoverUpdate {
+		return recoverPanelUpdate(absDataDir, *service, systemctl)
 	}
 	kind := "update"
 	var restoreMetadata *PanelRestoreRequest
@@ -85,6 +89,9 @@ func RunPanelUpdateHelper(args []string) error {
 	}
 	defer lock.release()
 	removeRestoreProbe(absDataDir) // left by a helper that died
+	if err := settlePanelUpdate(absDataDir, *service, true, systemctl); err != nil {
+		return err
+	}
 	if err := recoverPanelRestoreJournal(absDataDir, *service, systemctl); err != nil {
 		return err
 	}
@@ -469,23 +476,23 @@ func applyPanelUpdate(dataDir, target, service, expectedSHA, arch string, system
 		return errors.New("panel-update-helper: installed executable is not a regular executable file")
 	}
 	previous := target + ".prev"
-	if prevInfo, err := os.Lstat(previous); err == nil {
-		if !prevInfo.Mode().IsRegular() {
-			return errors.New("panel-update-helper: previous binary path is not a regular file")
-		}
-		if err := os.Remove(previous); err != nil {
-			return fmt.Errorf("panel-update-helper: remove old previous binary: %w", err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if prevInfo, err := os.Lstat(previous); err == nil && !prevInfo.Mode().IsRegular() {
+		return errors.New("panel-update-helper: previous binary path is not a regular file")
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("panel-update-helper: inspect previous binary: %w", err)
 	}
+	oldSHA, err := fileSHA256(target)
+	if err != nil {
+		return fmt.Errorf("panel-update-helper: installed binary: %w", err)
+	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(target), ".mistgate-update-*")
+	newBinary := panelUpdateNewBinary(target)
+	_ = os.Remove(newBinary) // left by a helper that died before its journal
+	defer os.Remove(newBinary)
+	tmp, err := os.OpenFile(newBinary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("panel-update-helper: prepare replacement: %w", err)
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
 	if err := copyVerifiedPanelBinary(tmp, stage, expectedSHA, oldInfo.Mode().Perm()); err != nil {
 		_ = tmp.Close()
 		return err
@@ -493,75 +500,75 @@ func applyPanelUpdate(dataDir, target, service, expectedSHA, arch string, system
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("panel-update-helper: close replacement: %w", err)
 	}
+	if err := placeBinary(target, previous); err != nil {
+		return fmt.Errorf("panel-update-helper: keep previous binary: %w", err)
+	}
+	panelUpdateStep("previous binary kept")
+	journal := panelUpdateJournal{Version: panelUpdateJournalVersion, DataDir: dataDir, Service: service, Target: target,
+		OldSHA: oldSHA, NewSHA: expectedSHA, BootID: currentBootID()}
+	if err := installPanelUpdateRecovery(journal, systemctlOut); err != nil {
+		// the update is as safe as it was before there was a recovery; a server like this must not be stuck on its version
+		fmt.Fprintf(os.Stderr, "panel update: a power loss during this update will not be repaired at boot: %v\n", err)
+	}
+	if err := writePanelUpdateJournal(journal); err != nil {
+		return fmt.Errorf("panel-update-helper: write update journal: %w", err)
+	}
+	panelUpdateStep("journal written")
 	if err := systemctl("stop", service); err != nil {
-		return fmt.Errorf("panel-update-helper: stop panel before backup: %w", err)
+		return errors.Join(fmt.Errorf("panel-update-helper: stop panel before backup: %w", err), closePanelUpdateJournal(journal))
 	}
-	backup, err := backupDataDirectory(dataDir)
-	if err != nil {
-		startErr := systemctl("start", service)
-		return errors.Join(fmt.Errorf("panel-update-helper: back up panel data: %w", err), startErr)
+	// until the new binary is in place there is nothing to undo
+	giveUp := func(cause error) error {
+		return errors.Join(cause, closePanelUpdateJournal(journal), systemctl("start", service))
 	}
-	if err := os.Rename(target, previous); err != nil {
-		startErr := systemctl("start", service)
-		_ = os.Remove(backup)
-		return errors.Join(fmt.Errorf("panel-update-helper: keep previous binary: %w", err), startErr)
+	alive := filepath.Join(dataDir, panelUpdateAliveName)
+	if err := os.Remove(alive); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return giveUp(fmt.Errorf("panel-update-helper: prepare panel data: %w", err))
 	}
-	if err := os.Rename(tmpName, target); err != nil {
-		restoreErr := os.Rename(previous, target)
-		var startErr error
-		if restoreErr == nil {
-			startErr = systemctl("start", service)
-		} else {
-			startErr = promotePanelBackup(dataDir, backup)
-		}
-		return errors.Join(fmt.Errorf("panel-update-helper: replace binary: %w", err), restoreErr, startErr)
+	if err := errors.Join(syncDirectoryDurable(dataDir), backupDataDirectory(dataDir, panelUpdateBackupPath(dataDir))); err != nil {
+		return giveUp(fmt.Errorf("panel-update-helper: back up panel data: %w", err))
 	}
-	syncDirectory(filepath.Dir(target))
+	journal.BackedUp = true
+	if err := writePanelUpdateJournal(journal); err != nil {
+		return giveUp(fmt.Errorf("panel-update-helper: write update journal: %w", err))
+	}
+	panelUpdateStep("data backed up")
+	if err := os.Rename(newBinary, target); err != nil {
+		return giveUp(fmt.Errorf("panel-update-helper: replace binary: %w", err))
+	}
+	panelUpdateStep("binary replaced")
 
-	if err := startPanelService(service, systemctlOut); err != nil {
+	// on the disk before the new panel migrates the data: the previous binary must not come back alone
+	err = syncDirectoryDurable(filepath.Dir(target))
+	if err == nil {
+		err = startPanelService(service, systemctlOut)
+	}
+	if err != nil {
+		// It may have run for a minute and still have failed. Off the disk before the stop: a cut after it must undo the update.
+		unmark := func() {
+			_ = os.Remove(alive)
+			syncDirectory(dataDir)
+		}
+		unmark()
+		panelUpdateStep("failed panel unmarked")
 		if stopErr := systemctl("stop", service); stopErr != nil {
-			backupErr := promotePanelBackup(dataDir, backup)
-			syncDirectory(filepath.Dir(target))
+			// the journal stays: the next boot undoes the update, unless this panel proves itself after all
 			return errors.Join(
 				fmt.Errorf("panel update failed and rollback could not stop the panel: %w", err),
 				fmt.Errorf("panel-update-helper: stop failed panel: %w", stopErr),
-				backupErr,
 			)
 		}
-		failed := target + ".failed"
-		_ = os.Remove(failed)
-		moveErr := os.Rename(target, failed)
-		restoreErr := os.Rename(previous, target)
-		var dataErr, backupErr, restartErr error
-		if restoreErr == nil {
-			dataErr = restoreDataDirectory(dataDir, backup)
+		panelUpdateStep("failed panel stopped")
+		unmark() // its minute may have ended while it was being stopped
+		if undoErr := rollbackPanelUpdate(journal); undoErr != nil {
+			return errors.Join(fmt.Errorf("panel update failed: %w", err), fmt.Errorf("panel-update-helper: it could not be rolled back: %w", undoErr))
 		}
-		if restoreErr == nil && dataErr == nil {
-			backupErr = promotePanelBackup(dataDir, backup)
-			restartErr = systemctl("start", service)
-		} else {
-			backupErr = promotePanelBackup(dataDir, backup)
-		}
-		syncDirectory(filepath.Dir(target))
-		return errors.Join(fmt.Errorf("panel update failed and was rolled back: %w", err), moveErr, restoreErr, dataErr, backupErr, restartErr)
+		return errors.Join(fmt.Errorf("panel update failed and was rolled back: %w", err), systemctl("start", service))
 	}
-	_ = os.Remove(stage)
-	syncDirectory(dataDir)
-	if err := promotePanelBackup(dataDir, backup); err != nil {
-		fmt.Fprintf(os.Stderr, "panel update succeeded; data backup remains at %s: %v\n", backup, err)
+	panelUpdateStep("new panel healthy")
+	if err := closePanelUpdateJournal(journal); err != nil {
+		fmt.Fprintf(os.Stderr, "panel update succeeded; its journal could not be removed: %v\n", err)
 	}
-	return nil
-}
-
-func promotePanelBackup(dataDir, backup string) error {
-	backupPath := dataDir + ".panel-update-backup.tar.gz"
-	if err := os.Remove(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.Rename(backup, backupPath); err != nil {
-		return err
-	}
-	syncDirectory(filepath.Dir(backupPath))
 	return nil
 }
 
@@ -595,20 +602,31 @@ func copyVerifiedPanelBinary(dst *os.File, source, expectedSHA string, mode os.F
 }
 
 func verifyFileSHA256(path, expected string) error {
-	f, err := os.Open(path)
+	sum, err := fileSHA256(path)
 	if err != nil {
 		return err
+	}
+	if sum != expected {
+		return errors.New("staged binary SHA-256 mismatch")
+	}
+	return nil
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
 	}
 	defer f.Close()
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, panelUpdateMaxSize+1))
 	if err != nil {
-		return err
+		return "", err
 	}
-	if n <= 0 || n > panelUpdateMaxSize || hex.EncodeToString(h.Sum(nil)) != expected {
-		return errors.New("staged binary SHA-256 mismatch")
+	if n <= 0 || n > panelUpdateMaxSize {
+		return "", errors.New("binary is empty or too large")
 	}
-	return nil
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // startPanelService starts the replaced panel and waits for it to prove itself before the rollback path is deleted. A
@@ -619,6 +637,11 @@ func startPanelService(service string, systemctl systemctlFunc) error {
 	if _, err := systemctl("start", service); err != nil {
 		return err
 	}
+	return watchPanelService(service, systemctl)
+}
+
+// watchPanelService is that wait, for a panel that has been started.
+func watchPanelService(service string, systemctl systemctlFunc) error {
 	restarts, err := systemctl("show", "--property=NRestarts", "--value", service)
 	if err != nil {
 		return err
@@ -642,20 +665,21 @@ func startPanelService(service string, systemctl systemctlFunc) error {
 	}
 }
 
-func backupDataDirectory(dataDir string) (string, error) {
+// backupDataDirectory writes the data of the stopped panel to dst; an earlier copy is replaced only by a complete one.
+func backupDataDirectory(dataDir, dst string) error {
 	info, err := os.Lstat(dataDir)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("panel data path must be a real directory")
+		return errors.New("panel data path must be a real directory")
 	}
-	parent, base := filepath.Dir(dataDir), filepath.Base(dataDir)
-	f, err := os.CreateTemp(parent, "."+base+"-panel-backup-*")
+	path := dst + ".new"
+	_ = os.Remove(path) // left by a helper that died
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return "", err
+		return err
 	}
-	path := f.Name()
 	failed := true
 	defer func() {
 		if failed {
@@ -664,7 +688,7 @@ func backupDataDirectory(dataDir string) (string, error) {
 	}()
 	if err := f.Chmod(0o600); err != nil {
 		_ = f.Close()
-		return "", err
+		return err
 	}
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
@@ -718,37 +742,57 @@ func backupDataDirectory(dataDir string) (string, error) {
 	syncErr := f.Sync()
 	closeFileErr := f.Close()
 	if err := errors.Join(err, closeTarErr, closeGzipErr, syncErr, closeFileErr); err != nil {
-		return "", err
+		return err
+	}
+	panelUpdateStep("backup written")
+	if err := os.Rename(path, dst); err != nil {
+		return err
 	}
 	failed = false
-	return path, nil
+	return syncDirectoryDurable(filepath.Dir(dst))
 }
 
+// restoreDataDirectory puts the backup in the data directory's place. It can be cut anywhere and run again: the backup stays, and
+// the data directory is exchanged in one step (where the file system cannot, a second run finds the half done and goes on).
 func restoreDataDirectory(dataDir, backup string) error {
-	restoreDir, err := os.MkdirTemp(filepath.Dir(dataDir), "."+filepath.Base(dataDir)+"-restore-*")
-	if err != nil {
+	restoreDir, failedDir := dataDir+".panel-update-restore", dataDir+".panel-update-failed"
+	parent := filepath.Dir(dataDir)
+	if _, err := os.Lstat(dataDir); errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(failedDir, dataDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if err := errors.Join(os.RemoveAll(restoreDir), os.Mkdir(restoreDir, 0o700)); err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(restoreDir) }()
-	if err := extractDataBackup(backup, restoreDir); err != nil {
+	if err := errors.Join(extractDataBackup(backup, restoreDir), syncDirectoryDurable(parent)); err != nil {
+		_ = os.RemoveAll(restoreDir)
 		return err
 	}
-	failedDir := fmt.Sprintf("%s.failed-%d", dataDir, time.Now().UnixNano())
-	if _, err := os.Lstat(failedDir); err == nil {
-		return errors.New("panel-update-helper: rollback staging path already exists")
-	} else if !errors.Is(err, os.ErrNotExist) {
+	panelUpdateStep("backup unpacked")
+	if _, err := os.Lstat(dataDir); errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(restoreDir, dataDir); err != nil {
+			return err
+		}
+	} else if err := restoreRenameExchange(restoreDir, dataDir); err != nil {
+		if !renameExchangeUnsupported(err) {
+			return err
+		}
+		if err := errors.Join(os.RemoveAll(failedDir), os.Rename(dataDir, failedDir)); err != nil {
+			return err
+		}
+		panelUpdateStep("data set aside")
+		if err := os.Rename(restoreDir, dataDir); err != nil {
+			return errors.Join(err, os.Rename(failedDir, dataDir))
+		}
+	}
+	if err := syncDirectoryDurable(parent); err != nil {
 		return err
 	}
-	if err := os.Rename(dataDir, failedDir); err != nil {
-		return err
-	}
-	if err := os.Rename(restoreDir, dataDir); err != nil {
-		restoreErr := os.Rename(failedDir, dataDir)
-		return errors.Join(err, restoreErr)
-	}
+	panelUpdateStep("data exchanged")
+	_ = os.RemoveAll(restoreDir)
 	_ = os.RemoveAll(failedDir)
-	syncDirectory(filepath.Dir(dataDir))
-	return nil
+	return syncDirectoryDurable(parent)
 }
 
 func extractDataBackup(backup, target string) error {
@@ -815,17 +859,12 @@ func extractDataBackup(backup, target string) error {
 				return err
 			}
 			_, copyErr := io.CopyN(out, tr, header.Size)
-			syncErr := out.Sync()
-			closeErr := out.Close()
-			if err := errors.Join(copyErr, syncErr, closeErr); err != nil {
-				return err
-			}
+			var chownErr error
 			if runtime.GOOS != "windows" {
-				if err := os.Chown(path, header.Uid, header.Gid); err != nil {
-					return err
-				}
+				chownErr = out.Chown(header.Uid, header.Gid)
 			}
-			if err := os.Chmod(path, os.FileMode(header.Mode).Perm()); err != nil {
+			// the owner and the mode before the sync: with the update's journal gone nobody would set them again
+			if err := errors.Join(copyErr, chownErr, out.Chmod(os.FileMode(header.Mode).Perm()), out.Sync(), out.Close()); err != nil {
 				return err
 			}
 		default:
@@ -856,6 +895,12 @@ func extractDataBackup(backup, target string) error {
 		rel := filepath.FromSlash(header.Name)
 		path := filepath.Join(target, filepath.Clean(rel))
 		if err := os.Symlink(header.Linkname, path); err != nil {
+			return err
+		}
+	}
+	// the names, owners and modes on the disk before the exchange; the files are
+	for _, dir := range append(dirs, dirMode{path: target}) {
+		if err := syncDirectoryDurable(dir.path); err != nil {
 			return err
 		}
 	}
