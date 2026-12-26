@@ -2061,9 +2061,9 @@ func TestInboundStoppedWhileItRanRaisesNotStartedAfterAMinute(t *testing.T) {
 	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 60, Up: e.clock.Now().Unix()}}})
 	want(t, e.active(), "check_failed/de1/"+a)
 	// a session that has just connected knows nothing of it
+	e.pass(a)
 	e.failing("de1", liveState{unheard: true})
 	want(t, e.active(), "check_failed/de1/"+a)
-	e.pass(a)
 	e.failing("de1", liveState{})
 	want(t, e.active())
 }
@@ -2081,6 +2081,37 @@ func TestInboundStoppedForLessThanAMinuteKeepsItsCheckAlert(t *testing.T) {
 	if got := e.active()["check_failed/de1/"+a]; got.WhyKey != "health.alert.check_failed.why.tls" {
 		t.Errorf("the open alert was judged within the minute: %+v", e.active())
 	}
+}
+
+// The people of a node are told of its NO_TRAFFIC only: a server that stopped while it ran counts for it as any failing one.
+func TestStoppedInboundCountsForNoTraffic(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a := e.inbound("de1", 443)
+	e.pass(a)
+	since := e.clock.Now().Unix()
+	down := func(ago int64) liveState {
+		return liveState{failing: []store.InboundFailing{{ID: a, Since: since - ago, Detail: "bind"}}}
+	}
+	e.failing("de1", down(0))
+	e.fail(a, "timeout")
+	e.fail(a, "timeout")
+	want(t, e.active(), "no_traffic/de1/")
+	e.failing("de1", down(60))
+	want(t, e.active(), "no_traffic/de1/", "check_failed/de1/"+a)
+	e.failing("de1", liveState{})
+	e.pass(a)
+	want(t, e.active())
+}
+
+func TestInboundThatRunsAgainOpensNothing(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	a := e.inbound("de1", 443)
+	e.pass(a)
+	now := e.clock.Now().Unix()
+	e.failing("de1", liveState{failing: []store.InboundFailing{{ID: a, Since: now - 90, Up: now - 40}}})
+	want(t, e.active())
 }
 
 func TestStoppedInboundLeftAloneWhenSwitchedOffOrWarpIsDead(t *testing.T) {

@@ -367,6 +367,7 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 	byNode := map[string][]probed{}
 	var connected []store.NodeRow
 	var downs []cond
+	quiet := map[string]bool{}   // inbounds whose own alert the statistics decide: the checks count for the node's NO_TRAFFIC alone
 	staleOn := map[string]bool{} // nodes with an inbound whose last result is older than the probe cadence allows
 	downProviders := map[string]bool{}
 	activeNodes := 0
@@ -409,15 +410,13 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 			k := key{kCheckFailed, n.ID, t.in.ID}
 			// it stopped while it ran: the stored state is the last apply's, only the node's statistics say so
 			f, stopped := failing[t.in.ID]
-			stopped = stopped && t.in.Enabled && t.in.State != "failed"
+			stopped = stopped && t.in.State != "failed"
 			// a session without statistics yet (just connected) knows of nothing that stopped before it
 			unheard := nodeLive.SampleAt == 0 && t.in.Enabled && t.in.State != "failed" && activeAlerts[k].WhyKey == whyNotStarted
-			if stopped && !f.Down(now) || unheard { // it may be back by itself: nothing opens and nothing ends
+			quiet[t.in.ID] = stopped || unheard
+			if stopped && !f.Down(now) || unheard { // it may be back by itself: its alert neither opens nor ends
 				d.holdKeys[k] = true
-				continue
-			}
-			// the node could not start it, or it stopped and stays so: no round will ever say so
-			if t.in.Enabled && (t.in.State == "failed" || stopped) {
+			} else if t.in.Enabled && (t.in.State == "failed" || stopped) { // the node could not start it, or it stopped and stays so
 				if warpDead && t.err == nil && t.spec.Egress == "warp" {
 					d.superseded[k] = true // the doctor's warp_path alert says it
 				} else {
@@ -428,7 +427,7 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 					add(c)
 				}
 			}
-			if stopped || s.skipReason(t, live[t.node.ID]) != "" {
+			if s.skipReason(t, live[t.node.ID]) != "" {
 				continue
 			}
 			c := s.cellOf(ctx, t.in.ID)
@@ -560,6 +559,9 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 				// the doctor already says the node's WARP is dead: its WARP profiles failing is the same news, said once
 				warpDead := !d.holdDoctor[n.ID] && failsCheck(docs[n.ID], "warp_path")
 				for _, f := range judgedFailing {
+					if quiet[f.t.in.ID] {
+						continue
+					}
 					variant := whyVariant(f, ps)
 					if panelPath(f) {
 						variant = panelUDPPathVariant
