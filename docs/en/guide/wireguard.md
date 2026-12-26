@@ -14,6 +14,8 @@ meta:
 
 This is WireGuard as it is, with no obfuscation. It is not an [AmneziaWG](amneziawg.md) profile with a switch: the two are different profiles and cannot be turned into each other.
 
+Plain WireGuard is only in the trial v0.2.4-dev.4 so far; the stable v0.2.3 does not have it. An older panel does not know WireGuard profiles and cannot build their servers: delete these profiles before going back to it.
+
 *When to take it*
 
 ## WireGuard or AmneziaWG

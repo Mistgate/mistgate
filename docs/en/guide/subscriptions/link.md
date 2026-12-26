@@ -81,6 +81,8 @@ The Xray `Auto` config holds every server and sends traffic through a `leastPing
 
 A mirror is a node that answers subscription requests instead of the panel when the panel’s address is blocked or the panel is down. Turn it on in advance: **Settings → Domains → Subscription mirrors**. A mirror needs a name of its own, such as `m1.example.net`, with a DNS record that points at the node. It answers on TCP port 443. There can be up to 8 mirrors.
 
+Mirrors are only in the trial builds of v0.2.4 so far; the stable v0.2.3 does not have them. This screen is new in v0.2.4-dev.4.
+
 While the panel is reachable, the node passes the request on to it, and the answer is always fresh. When it is not, the node serves the last list the same device received, if it is no more than 14 days old. A new device gets a list only once the panel answers again. The subscription page needs a working panel too.
 
 Apps added by link do not switch to a mirror by themselves. Give the person a second link: it is on their page in the panel. Whoever controls the node’s server can read the subscriptions that pass through it and the password typed on the subscription page.

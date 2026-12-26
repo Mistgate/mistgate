@@ -70,7 +70,7 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
       points:
         - "[Users and groups](../guide/users-and-groups.md): traffic quotas with periods, terms, [devices by device ID](../guide/users-and-groups.md#devices-and-the-device-limit) with a limit in three modes, speed per person and per device; a group also decides which nodes its people reach."
         - "The People tab sorted by any column, with device counts, and bulk actions on several users at once."
-        - "A device that has not connected for 30 days frees its place in the limit (v0.1.88). The period is set in **Subscriptions**, from 7 to 365 days, or switched off; the device is not deleted and its keys stay valid."
+        - "A device that has not connected for 30 days frees its place in the limit (v0.1.88). The period is set in **Subscriptions**, from 7 to 365 days, or switched off; the device is not deleted and its keys stay valid (in the trial v0.2.4-dev.4, in **Limit** and **Strict** they do not work while every place is taken)."
     - title: Subscriptions
       section: subscriptions
       points:
@@ -90,7 +90,7 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
         - "[Response time through an open tunnel and connect time apart from it](../operations/health/checks.md#what-the-numbers-mean), and a [notice when the panel's host loses UDP](../operations/health/checks.md#when-the-panels-server-loses-udp)."
         - "[Alerts](../operations/health/alerts.md) in the admin and in Telegram."
         - "The [panel watcher](../operations/panel-watcher.md): a Cloudflare Worker checks the panel every minute and writes to Telegram when it does not answer."
-        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [25 checks](../operations/health/doctor.md#the-checks) (26 in the trial v0.2.4-dev.3), among them CPU steal, connection tracking and the agent's open files."
+        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [25 checks](../operations/health/doctor.md#the-checks) (26 in the trial v0.2.4-dev.4), among them CPU steal, connection tracking and the agent's open files."
     - title: Updates
       section: updates
       points:
@@ -122,19 +122,24 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
         - "[Panel logs, retention, export and metrics](../operations/troubleshooting.md#panel-logs-retention-export-and-metrics) for the owner, and the reveal animation (on by default, switched off per device in **Settings → Interface**)."
 - status: now
   title: Now
-  meta: v0.1.34 – v0.2.4-dev.3
+  meta: v0.1.34 – v0.2.4-dev.4
   lead: "Released, and still being proven: first the trial release of the panel (not for production panels) and the trial versions of the Windows app, then what is new in v0.2.3, the experimental parts of v0.2.0 and the Windows app (a separate project), then what earlier releases added."
   cards:
     - title: Trial release of the panel
       section: updates
-      release: v0.2.4-dev.3
+      release: v0.2.4-dev.4
       tag: Trial release
       text: "Not for a production panel. Update the panel first, then the nodes, and make a backup before: the database migrations only go forward, and an older panel may not work with the new database. This is what the trial release has on top of v0.2.3. Before you update, read the notes of [v0.2.4-dev.2](https://github.com/Mistgate/mistgate/releases/tag/v0.2.4-dev.2): they name a file to check on the panel's server."
       points:
+        - "**Plain WireGuard** for routers, NAS and TV boxes: a profile of its own, a `.conf` file or a QR code per device; only the owner and helpers issue the keys. Not yet tried on a live panel or on real devices. See [WireGuard](../guide/wireguard.md)."
+        - "**Subscription mirrors** are switched on in **Settings → Domains**, and the person's card has a second link. The panel refuses a change to a node that would stop the mirror on it. See [Subscription mirrors](../guide/subscriptions/link.md#subscription-mirrors)."
+        - "**A person's link and QR code** are in one window; the page password is changed and removed from the menu of its block."
+        - "**Inactive devices.** In **Limit** and **Strict**, the keys of a long silent device do not work while every place of the person is taken; an open connection and traffic from the device count as use. See [Device limit](../guide/subscriptions/apps.md#device-limit-for-apps-on-the-link)."
+        - "**Updates and restore.** A refusal says its reason in the language of the admin; an OS update with a job still on a node holds other updates also after a pause or a cancel; an interrupted restore from a backup says how it ended; where a restore cannot be done safely, the panel refuses in advance. See [Backups](../operations/backups.md)."
         - "**Profiles.** The list shows which version of Hysteria, Xray or Mist a profile's nodes run; a **What to fix** block gathers what needs attention; the new-profile wizard asks what the profile is for. See [Profiles](../guide/profiles.md)."
         - "**Several exits through one entry.** The entry node's page makes the relays in one step (**Carry more nodes…**): you pick the exits, and the app's Auto group still chooses the fastest path. Requested in [#47](https://github.com/Mistgate/mistgate/issues/47). See [Relays](../guide/relays.md)."
         - "**Forged DNS answers.** A node asks again over TCP when told there is no such site, and Mihomo and sing-box subscriptions look up the node's own address over TCP or through the preset's DoH."
-        - "**The node's own DNS resolver.** Off on every node by default. It is now being tried on one live node, so do not give it to people yet. See [DNS](../guide/dns.md#mistgate-resolver)."
+        - "**The node's own DNS resolver.** Off on every node by default. When on, it also looks up the site names that apps send; the addresses for manual setup are shown in the panel. In Russia it is switched on only on a node with an agent of v0.2.4-dev.4 or newer. It is now being tried on one live node, so do not give it to people yet. See [DNS](../guide/dns.md#mistgate-resolver)."
         - "**The person's page and the subscription.** Devices are grouped by kind of key, a TrustTunnel key has its own window, the owner can show a node's name and address (off by default); the link list is compressed for apps that accept it. See [User page](../guide/user-page.md)."
         - "**The AmneziaWG key \"Russian services direct\"** keeps to the DNS you chose. People who already have such a key should download it and import it again."
         - "**API tokens do not see node addresses** until the owner allows it; the assistant has a switch of its own. The outside sources of node checks can be switched off one by one. See [API](../reference/api.md)."
@@ -269,9 +274,6 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
     - title: A Telegram bot beyond alerts
       section: integrations
       text: "Today the admin bot sends alerts, links an admin's chat and shows the owner the cards of drafts of notices to people, with buttons; a separate bot for people exists (see [Notifications to people](../guide/notifications.md)). Later: running the fleet from Telegram. See [Telegram alerts](../operations/telegram-alerts.md)."
-    - title: Subscription mirrors
-      section: subscriptions
-      text: "Copies of the subscription at other addresses, so that apps still get it when the panel's address is unreachable."
     - title: A shared map of blocks
       section: reachability
       text: "Panels whose owners opt in send short anonymous reports of what fails (country, big operator, kind of protocol, what failed), and the project publishes weekly open summaries anyone can mirror. No addresses, names, ports or people ever leave the panel; reports show failures only and are labelled as unverified. Off by default. Not being built yet: first a local preview of what would be sent."

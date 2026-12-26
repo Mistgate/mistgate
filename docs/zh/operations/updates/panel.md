@@ -21,6 +21,25 @@ description: VPS 上的面板在签名验证通过时会自行安装较新的正
 
 面板停止后、首次运行新二进制之前，会创建数据备份。如果新面板未能通过 45 秒检查，可能已升级的数据库会被该备份替换，因此旧二进制不会在不兼容的数据库结构上运行；新面板在这几秒内写入的内容会丢失。以后如需手动回滚，请停止面板，从 `<data-dir>.panel-update-backup.tar.gz` 恢复数据目录，放回 `<binary>.prev` 并启动面板；更新后所做的所有更改都会丢失。
 
+如果更新过程中断电，服务器会在下次启动时、面板启动之前自行完成收尾：新版本若已运行满一分钟则保留，否则恢复之前的二进制文件和数据备份。如果在新版本运行的第一分钟内断电，更新会被撤销，需要重新开始。
+
+这项保护从 v0.2.4-dev.4 开始提供，并从下一次更新起生效：升级到 v0.2.4-dev.4 本身由之前的版本执行，它还不具备此功能。无需修改服务文件。
+
+如果辅助程序中断而服务器仍在运行，恢复会在下次启动时，或面板下一次请求辅助程序时开始。如需立即开始，请以 root 身份运行：
+
+```sh
+systemctl start mistgate-panel-update-recover.service
+journalctl -u mistgate-panel-update-recover.service
+```
+
+如果没有未完成的更新，该命令不会改变任何内容。该服务在 v0.2.4-dev.4 或更高版本第一次执行更新时出现；在此之前，systemd 会提示没有这个单元。
+
+从服务器上移除面板之前，请在服务文件仍存在时停用该服务，否则 systemd 中会留下两个指向已删除文件的链接：
+
+```sh
+systemctl disable mistgate-panel-update-recover.service
+```
+
 ## 为非 root 面板服务启用更新
 
 对于使用 `User=mistgate` 的 systemd 面板单元，请安装由 root 所有的辅助单元及其受限 PolicyKit 规则。该规则只允许此账户启动 `mistgate-panel-update.service`；不会授予通用 systemd 控制权限或 root shell。面板单元可以保留 `NoNewPrivileges=yes`。辅助单元只会更新标准目录结构：二进制 `/usr/local/bin/mistgate`、数据目录 `/var/lib/mistgate` 和服务 `mistgate.service`。如果非 root 面板安装在其他位置，选择**更新面板**时会显示包含这些路径的错误；请手动更新。

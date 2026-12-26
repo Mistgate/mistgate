@@ -174,7 +174,7 @@ With this preset an app learns the addresses of sites not from Cloudflare or Goo
 
 Nobody has the preset until you give it out, and the resolver is off on every node by default.
 
-The resolver is only in the trial v0.2.4-dev.3; the stable v0.2.3 does not have it. It is still being tried on one live node. Try it yourself, but do not give it to people yet. Leave for later the steps below that give the preset to other people.
+The resolver is only in the trial builds of v0.2.4; the stable v0.2.3 does not have it. It is still being tried on one live node. Try it yourself, but do not give it to people yet. Leave for later the steps below that give the preset to other people.
 
 ### How to start
 
@@ -185,6 +185,8 @@ The resolver is only in the trial v0.2.4-dev.3; the stable v0.2.3 does not have 
 5. If everything opens, switch the resolver on at the other nodes and give the preset to the other people.
 
 Switch the resolver on at a node in Russia after the first good check abroad. Normally the node finds the addresses itself, and then intercepted queries to well-known DNS servers do not affect it. It checks a suspicious answer with Quad9 and Cloudflare over encrypted DNS. Leave **DNS resolvers for this node** at the server's own resolver: with its own list the node asks only that. The resolver cannot recognise a forgery that looks exactly like a real answer. It does not open sites blocked by name or IP.
+
+In Russia the resolver is switched on only on a node with an agent of v0.2.4-dev.4 or newer: with an older one the panel answers that the agent is too old. Update the panel first, then the agent of that node. If the resolver is already on there, the panel does not switch it off: update the agent, because an older one does not check a forged "no such name" answer.
 
 In the app and in the `.conf` file the node's address looks like `192.0.2.53`, and with ad blocking like `192.0.2.54`. It is the same on all nodes and answers only inside the VPN.
 

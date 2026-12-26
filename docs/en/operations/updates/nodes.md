@@ -46,7 +46,7 @@ sequenceDiagram
 **Update** in a node's row opens a dialog with two choices:
 
 - **Update now** starts the update of this node at once. While another update runs with the same release, the choice reads **Add to current rollout**: the node becomes the next stage and starts after the current one passes its checks. A paused rollout, or one with another release, has to be resumed, finished or cancelled first.
-- **Choose a date and time** saves a schedule. The time is entered in the fixed UTC offset of **Settings → System → Time zone for new schedules**; UTC is the default (installations made before this default keep UTC+03:00, which was the default then). Changing the setting does not move existing schedules: each keeps the exact instant and offset shown when it was saved. The earliest time is a minute from now; **Cancel schedule** removes it.
+- **Choose a date and time** saves a schedule. The time is entered in the fixed UTC offset of **Settings → System → Time zone for new schedules**; UTC is the default (installations made before this default keep UTC+03:00, which was the default then). Changing the setting does not move existing schedules: each keeps the exact instant and offset shown when it was saved. The earliest time is a minute from now, the latest a year ahead; **Cancel schedule** removes it.
 
 Each update is pinned to a release:
 

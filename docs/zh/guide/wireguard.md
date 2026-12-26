@@ -14,6 +14,8 @@ meta:
 
 这是原本的 WireGuard，没有混淆。它不是带开关的 [AmneziaWG](amneziawg.md) 协议配置：两者是不同的协议配置，不能互相转换。
 
+原版 WireGuard 目前仅在试用版本 v0.2.4-dev.4 中提供，稳定版 v0.2.3 没有。更旧的面板不认识 WireGuard 协议配置，也无法生成它们的服务器：回退到旧版本之前请先删除这些协议配置。
+
 *何时使用*
 
 ## WireGuard 还是 AmneziaWG

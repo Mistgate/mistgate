@@ -79,6 +79,10 @@ flowchart TD
 
 Everything changed after the backup was made is gone, the sessions too: sign in with the password and passkeys of the backup. The section then shows the result, "Restored from a backup" or "The restore failed; the panel runs on its previous data"; the audit log has `backup.restore_started` in the old data and `backup.restored` in the restored. **Data from before a restore** lists the directories moved aside, with their size; each stays until **Delete** (the owner, with a step-up). To go back by hand, stop the service and swap the directories.
 
+If a restore is interrupted (the server restarts or the helper is killed), the panel reads from the disk how it ended and says so: restored from the backup, or running on its previous data. The next restore then starts as usual.
+
+A restored panel does not go on by itself with what it was doing to nodes when the backup was made: they may have changed since. Agent rollouts and OS updates are paused, scheduled node updates do not start by themselves, installs are cancelled, and plans that waited for a confirmation have expired. Check the nodes, then resume or cancel the rollout on the Updates page. If the backup was made in the middle of reboots, choose **Cancel**: after a resume a node may reboot once more.
+
 The button needs a file system that can swap two directories in one step, so that a power loss never leaves the server without its data. ext4, XFS, Btrfs, F2FS and ZFS 2.2 or newer can; ZFS 2.1 and older, NFS, 9p, JFS and a data directory that is a mount of its own cannot. There the panel refuses before anything is uploaded or changed. Restore on another server, or on the same one by hand, as **Restore on a new panel** below shows: into a new directory, with the service pointed at it. The installer's command does not work on a server that already has a panel.
 
 One restore runs at a time, and never during a backup, a panel update or a node rollout. A panel that cannot update itself cannot restore itself either (the same helper does both): the window says so, and the way below works.

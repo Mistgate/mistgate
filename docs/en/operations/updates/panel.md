@@ -31,6 +31,25 @@ The new panel must stay active for 45 seconds without systemd restarting it (wit
 
 The data backup is taken while the panel is stopped, before the new binary first runs. If the new panel fails its 45-second check, the database it may already have migrated forward is replaced by that backup, so the previous binary never runs on a schema it does not know; whatever the new panel wrote in those seconds is lost. To go back later by hand, stop the panel, restore the data directory from `<data-dir>.panel-update-backup.tar.gz`, put `<binary>.prev` back and start it; everything changed since the update is lost.
 
+If the power goes during an update, the server finishes it at the next boot, before the panel starts: it keeps the new version if that has already run for a minute, otherwise it puts back the previous binary and the copy of the data. If the power goes within the new version's first minute, the update is undone and has to be started again.
+
+This protection exists since v0.2.4-dev.4 and works from the next update on: the update to v0.2.4-dev.4 itself is done by the version before it, which cannot do this. No unit files need to be changed.
+
+If the helper was cut off while the server kept running, the recovery starts at the next boot or at the panel's next request to the helper. To start it at once, as root:
+
+```sh
+systemctl start mistgate-panel-update-recover.service
+journalctl -u mistgate-panel-update-recover.service
+```
+
+With no unfinished update the command changes nothing. The service appears with the first update done by v0.2.4-dev.4 or later; before that systemd answers that there is no such unit.
+
+Before you remove the panel from a server, disable this service while its file is still there. Otherwise two links to a deleted file stay in systemd:
+
+```sh
+systemctl disable mistgate-panel-update-recover.service
+```
+
 *A service without root*
 
 ## Enable updates for a non-root panel service
