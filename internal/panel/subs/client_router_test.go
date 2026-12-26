@@ -127,8 +127,13 @@ func TestSyncOffersTheRouterTalk(t *testing.T) {
 	if plain.Code != 200 || strings.Contains(plain.Body.String(), `"router"`) {
 		t.Fatalf("an app was told of routers: %d %s", plain.Code, plain.Body.String())
 	}
-	if rec := e.request("GET", "/client/sync", e.dev.Key, "X-Mistgate-Caps", syncCaps+"; router=1"); !strings.HasSuffix(rec.Body.String(), `,"router":{"v":1}}`) {
-		t.Errorf("a router was not told: %s", rec.Body.String())
+	if rec := e.request("GET", "/client/sync", e.dev.Key, "If-None-Match", plain.Header().Get("ETag")); rec.Code != 304 {
+		t.Errorf("an app's own ETag = %d, want 304", rec.Code)
+	}
+	// A router that was an older version until now still holds the plain ETag: a 304 would hide the field from it.
+	rec := e.request("GET", "/client/sync", e.dev.Key, "X-Mistgate-Caps", syncCaps+"; router=1", "If-None-Match", plain.Header().Get("ETag"))
+	if rec.Code != 200 || !strings.HasSuffix(rec.Body.String(), `,"router":{"v":1}}`) {
+		t.Errorf("a router was not told: %d %s", rec.Code, rec.Body.String())
 	}
 	old := newSyncEnv(t, nil) // a panel without it
 	_, tok := old.person("alice", nil)
@@ -166,6 +171,10 @@ func TestRouterTakesACommand(t *testing.T) {
 		if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "done"}); a.Cmd != nil || a.Ack != 1 {
 			t.Fatalf("done: %+v", a)
 		}
+	}
+	// The router restarted before it wrote that the command ended: the first result stands, the second is only confirmed.
+	if a := e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "failed", Code: "interrupted"}); a.Ack != 1 {
+		t.Fatalf("a second result: %+v", a)
 	}
 	list, err := e.st.RouterCommands(e.ctx, e.dev.DeviceID, 10, e.now)
 	if err != nil || len(list) != 1 || list[0].ID != id || list[0].State != "done" || list[0].Actor != "adm_1" {
@@ -279,9 +288,9 @@ func TestRouterPollsHaveTheirOwnBudget(t *testing.T) {
 			t.Fatalf("hello %d = %d", i, rec.Code)
 		}
 	}
-	for i := range 901 {
+	for i := range 1801 {
 		rec := e.send(routerPoll, e.dev.Key, nil)
-		if i < 900 && rec.Code != 409 || i == 900 && (rec.Code != 429 || rec.Header().Get("Retry-After") == "") {
+		if i < 1800 && rec.Code != 409 || i == 1800 && (rec.Code != 429 || rec.Header().Get("Retry-After") == "") {
 			t.Fatalf("poll %d = %d", i, rec.Code)
 		}
 	}

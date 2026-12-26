@@ -21,8 +21,9 @@ const (
 	routeRouterPoll  = "router/poll"
 
 	routerHelloPerHour = 10
-	// routerPollPerHour leaves room for an hour of the fastest pace (every 5 seconds, less a fifth).
-	routerPollPerHour = 900
+	// routerPollPerHour leaves room for an hour of the fastest pace (every 5 seconds), each poll sent twice: a router whose way through
+	// the VPN fails asks again without it.
+	routerPollPerHour = 1800
 )
 
 // Router answers the routers; *routers.Service implements it. A *routers.Refusal is an answer, any other error is a 500.
