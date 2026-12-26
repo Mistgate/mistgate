@@ -132,7 +132,7 @@ export const en = {
   "os.pause.not_back": "{node} did not come back within 15 minutes after the reboot. Open your provider's console; if the server hangs, choose the previous kernel in the GRUB menu.",
   "os.pause.gate_failed": "{node} came back but failed the check after the update.",
   "os.pause.node_lost": "{node} dropped off the network while the panel was checking it after the update. Look at the server: open your provider's console if it does not answer.",
-  "os.pause.restored": "The panel was restored from a backup made during this update. Servers may have been updated after that backup: check them, then resume or cancel.",
+  "os.pause.restored": "The panel was restored from a backup made during this update. Servers may have been updated after that backup: check them, then continue or cancel.",
   "os.step.err.offline": "The node was offline, so it was skipped.",
   "os.step.err.unsupported": "This system is not supported, so it was skipped.",
   "os.step.err.panel_host": "This is the panel's own server, so it was skipped.",
