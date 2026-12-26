@@ -17,10 +17,13 @@ const (
 	panelKeptDeleteRequestName    = "panel-kept-delete.request"
 	PanelRestoreResultFileName    = "panel-restore.result"
 	PanelKeptDeleteResultFileName = "panel-kept-delete.result"
+	// The panel writes it once it has run for panelAliveAfter. The helper removes it while the panel is stopped for an update, so
+	// after the swap only the new panel can have written it (panel_update_journal.go).
+	panelUpdateAliveName = "panel-update.alive"
 )
 
 var panelHelperFiles = []string{panelUpdateRequestName, panelRestoreRequestName, panelKeptDeleteRequestName, PanelRestoreResultFileName, PanelKeptDeleteResultFileName,
-	"panel-update.new"}
+	"panel-update.new", panelUpdateAliveName, panelUpdateAliveName + ".new"}
 
 // The marker, and the temporary files of the others: a helper cut while it writes one leaves a file of root's.
 var panelHelperPrefixes = []string{PanelRestoreMarkerPrefix, ".panel-update-", ".panel-restore-", ".panel-kept-delete-"}
