@@ -1,0 +1,49 @@
+name: tmp-breaks
+on:
+  push:
+    branches: [tmp/clock-check]
+permissions:
+  contents: read
+jobs:
+  b:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        a: ["agent 0/1","awg 0/1","hysteria2 0/1","vless 0/1","trusttunnel 0/1","mist 0/1","mtproto 0/1","dnstunnel 0/1","fleet 0/1","old 0/1"]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false, fetch-depth: 20 }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { package_json_file: web/package.json }
+      - run: cd web && pnpm install --frozen-lockfile
+        if: startsWith(matrix.a, 'web')
+      - run: cd web && pnpm typecheck && pnpm lint
+        if: startsWith(matrix.a, 'web')
+      - run: python3 .breaks.py ${{ matrix.a }}
+        if: "!startsWith(matrix.a, 'old')"
+      - if: startsWith(matrix.a, 'old')
+        run: |
+          for f in $(git diff --name-only 0088baec3~1 0088baec3 | grep -v _test.go | grep -v enginetest); do git checkout -q 0088baec3~1 -- $f; done
+          cat > internal/node/agent/zz_old_test.go <<'G'
+          package agent
+          import ("context";"testing";"time"; pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"; "github.com/mistgate/mistgate/internal/plugin")
+          func TestOldCodeProof(t *testing.T) {
+            for _, skew := range []time.Duration{-24*time.Hour, -10*time.Minute, 10*time.Minute, 24*time.Hour} {
+              h := newHarness(t, harnessOpts{noStart: true})
+              _, _ = h.eng.Apply(context.Background(), plugin.InboundSpec{ID:"i1",Protocol:"fake",Enabled:true}, []plugin.UserCred{{CredID:"c1"}})
+              h.eng.setEmit(true)
+              h.a.onHelloAck(&pb.HelloAck{ServerTimeUnix: time.Now().Add(skew).Unix()})
+              h.eng.since = h.a.now() // what Env.Now gives an engine
+              b := h.a.buildBatch(context.Background(), h.a.now(), h.a.now())
+              panel := time.Now().Add(skew).Unix()
+              t.Logf("OLD skew %v: start reported %d s from the panel's now, session %d s", skew, b.Health[0].StartedAtUnix-panel, b.Sessions[0].ConnectedAtUnix-panel)
+            }
+          }
+          G
+          go test -count=1 -v -run 'TestOldCodeProof' ./internal/node/agent/ | grep OLD
+          for p in awg hysteria2 vless trusttunnel mist mtproto dnstunnel; do go test -count=1 ./internal/node/$p/ 2>&1 | grep -E '^ok|--- FAIL|not on the host|want|build failed' | sed "s/^/OLD $p /" | cut -c1-250 | head -12; done
