@@ -32,6 +32,7 @@
 #   parking    A: the old agent reports to the new panel, a day is simulated: the silent device is still not parked (about 3 min).
 #   resolver   D: the node resolver on a node with the old agent: in Russia it cannot be switched on, what was on stays.
 #   rollback   B: the old binary on a migrated database (a copy), as an owner would start it after a failed update.
+#              An old release that keeps the subscription format itself (from v0.2.4-dev.4 on) must go on keeping it there.
 #   restore    C: the backup the old panel made, restored by the new binary (command line) and checked by the new panel.
 #   prefix     A: a default install (the admin under a secret path): does the owner's session survive?
 #   volume     A: the new panel on a copy of the data with millions of event and audit rows: how long the migrations take.
@@ -689,19 +690,19 @@ PY
 
 # formats: the devices whose subscription format the panel knows (migration 00188), "id=format" each
 formats() { db "select id || '=' || sub_format from device where sub_format <> '' order by id"; }
-# formats_kept: a device of the old release gets the format its app fetches, and the next one when the app changes
+# formats_kept <label> <capture>: a device of the old release gets the format its app fetches, and the next one when the app changes
 formats_kept() {
-  if ! has_column device sub_format; then note "A: formats: skipped, this new release does not keep the format of a device"; return 0; fi
-  local url dev c want ua q
-  url=$(jq -r .url "$WORK/cap/post/sublink-alice.json")
+  local label=$1 url dev c want ua q
+  if ! has_column device sub_format; then note "$label: formats: skipped, this new release does not keep the format of a device"; return 0; fi
+  url=$(jq -r .url "$WORK/cap/$2/sublink-alice.json")
   dev=$(db "select id from device where user_id = ? and kind = 'link' and hwid_hash is not null and model = 'lab'" "$ALICE")
-  [ -n "$dev" ] || { finding "A: formats: alice has no device of her own from the old release"; return 0; }
+  [ -n "$dev" ] || { finding "$label: formats: alice has no device of her own from the old release"; return 0; }
   sleep 11 # a fetch repeated within 10 s is answered from memory and leaves nothing on the device: the captures have just made these
   for c in "mihomo-yaml|mihomo/1.19.31|" "singbox|sing-box/1.12.0|?format=sing-box"; do
     IFS='|' read -r want ua q <<<"$c"
     curl -sS -m 30 -k -o /dev/null -A "$ua" -H "X-HWID: lab-hwid-alice" -H "X-Device-OS: Linux" -H "X-Device-Model: lab" "$url$q" || true
     format_is() { [ "$(db "select sub_format from device where id = ?" "$dev")" = "$want" ]; }
-    if wait_for 20 "alice's device in $want" format_is; then ok "A: a device of the old release is kept with the format its app took: $want"; else finding "A: alice's app took $want and her device has '$(db "select sub_format from device where id = ?" "$dev")'"; fi
+    if wait_for 20 "alice's device in $want" format_is; then ok "$label: a device of the old release is kept with the format its app took: $want"; else finding "$label: alice's app took $want and her device has '$(db "select sub_format from device where id = ?" "$dev")'"; fi
   done
 }
 
@@ -733,7 +734,7 @@ PY
   echo "--- differences between what the old panel showed and what the new one shows"
   compare_caps old post | tee "$WORK/report-A.txt"
   parked_nothing "${t0%.*}"
-  formats_kept
+  formats_kept A post
   # the scheduled task of the old panel runs on the new one
   local tid out
   tid=$(api TasksService/ListTasks '{}' | jq -r '.tasks[0].id // empty')
@@ -933,7 +934,9 @@ rollback_try() {
   local label=$1 src=$2 d=$WORK/data-$1 t0 t1 v
   rm -rf "$d"
   cp -a "$src" "$d"
-  local saved=$DATA had=""
+  local saved=$DATA had="" writes=""
+  DATA=$WORK/data-old
+  ! has_column device sub_format || writes=1 # the old release keeps the format itself: it changes with what the app takes there
   DATA=$d
   ! has_column device sub_format || had=$(formats)
   : >"$WORK/panel-old-$label.log"
@@ -953,6 +956,10 @@ print(sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True).execute("select
 PY
 )"
   grep -iE 'level=(WARN|ERROR)' "$WORK/panel-old-$label.log" | grep -v 'api.github.com\|GitHub\|sub.html' | mask | cut -c1-260 | sed 's/^/    log: /' | head -10 || true
+  if [ -n "$writes" ]; then
+    if [ -n "$had" ] && [ "$(formats)" = "$had" ]; then ok "$label: the old binary starts with the formats the new one kept"
+    else finding "$label: the formats of the devices: the new panel left '$(tr '\n' ' ' <<<"$had")', the old binary starts with '$(formats | tr '\n' ' ')'"; fi
+  fi
   login || { finding "$label: cannot sign in to the old binary on the migrated database"; stop_pid "$PANEL_PID"; PANEL_PID=""; DATA=$saved; return 0; }
   # what the old binary shows, against what it showed before
   capture_all "rb-$label" "$DATA" 2>"$WORK/cap-rb-$label.err" || note "$label: some captures failed: $(mask <"$WORK/cap-rb-$label.err" | head -3 | tr '\n' ' ' | cut -c1-300)"
@@ -986,7 +993,9 @@ print("    integrity_check:", c.execute("pragma integrity_check").fetchone()[0],
       "; goose max version:", c.execute("select max(version_id) from goose_db_version").fetchone()[0])
 PY
   stop_node
+  [ -z "$writes" ] || formats_kept "$label" "rb-$label"
   stop_pid "$PANEL_PID"; PANEL_PID=""
+  [ -z "$writes" ] || had=$(formats) # what the old binary leaves is what the new one must find
   # and forward again: the new panel on what the old binary wrote
   : >"$WORK/panel-new-$label.log"
   spawn env MISTGATE_HEALTH_BLIP_WINDOW=3s "$BIN/new/mistgate" serve --data-dir "$DATA" --listen "127.0.0.1:$PUB"     --tls-cert "$WORK/pub.crt" --tls-key "$WORK/pub.key" --agent-addr "127.0.0.1:$PUB" >>"$WORK/panel-new-$label.log" 2>&1
@@ -994,8 +1003,8 @@ PY
   if wait_for 60 "the new panel again" panel_up && login && api UserService/ListUsers '{}' | jq -e '[.users[].name] | index("zed") != null' >/dev/null; then
     ok "$label: the new panel starts again on the database the old binary wrote to, and shows what the old binary added"
     if has_column device sub_format; then
-      if [ -n "$had" ] && [ "$(formats)" = "$had" ]; then ok "$label: every device has the format it had before the old binary ($(wc -l <<<"$had") devices)"
-      else finding "$label: the formats of the devices: before the old binary '$(tr '\n' ' ' <<<"$had")', after '$(formats | tr '\n' ' ')'"; fi
+      if [ -n "$had" ] && [ "$(formats)" = "$had" ]; then ok "$label: every device has the format it had when the old binary stopped ($(wc -l <<<"$had") devices)"
+      else finding "$label: the formats of the devices: when the old binary stopped '$(tr '\n' ' ' <<<"$had")', on the new one '$(formats | tr '\n' ' ')'"; fi
     fi
   else
     finding "$label: the new panel does not come back on the database the old binary wrote to"
