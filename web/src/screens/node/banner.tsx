@@ -155,6 +155,7 @@ export function StateBanner({ data, tab, onTab, onRestart }: { data: Plain<GetNo
         const first = data.inbounds.find((i) => i.id === params.inbound) ?? failed[0];
         const profile = first?.profileName ?? params.profile ?? "";
         const error = params.error || first?.lastError || "";
+        const why = inboundErrorText(t, error, { port: first?.port, protocol: first?.protocol, awgVersion: first?.awgVersion, process: first ? holders[first.id] : undefined });
         // "of how many" counts the enabled profiles, as the server's reason does: one switched off is not missed
         return (
           <Banner
@@ -166,7 +167,7 @@ export function StateBanner({ data, tab, onTab, onRestart }: { data: Plain<GetNo
               </Button>
             }
           >
-            {inboundErrorText(t, error, { port: first?.port, protocol: first?.protocol, awgVersion: first?.awgVersion, process: first ? holders[first.id] : undefined })}
+            {failed.length > 1 && profile ? t("node.banner.failedFirst", { profile, why }) : why}
           </Banner>
         );
       }
