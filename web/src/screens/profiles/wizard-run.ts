@@ -7,7 +7,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { markFresh } from "@/components/fx/registry";
-import { InboundState } from "@/gen/mistgate/admin/v1/common_pb";
+import { type Inbound, InboundState } from "@/gen/mistgate/admin/v1/common_pb";
 import { PrepareAwgOutcome } from "@/gen/mistgate/admin/v1/node_pb";
 import { groups as groupsApi, nodes as nodesApi, profiles } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -139,6 +139,12 @@ export function useRun(onCreated: (profileId: string) => void) {
     }
   }
 
+  /** Why a server did not start, in words, and what the row can be mended with. */
+  const failure = (error: string, port: number, protocol: string, awgVersion: string): Pick<RunNode, "text" | "mend"> => {
+    const kind = error ? inboundErrorKind(error) : "other";
+    return { text: t("wiz.run.failed", { why: inboundErrorText(t, error, { port, protocol, awgVersion }) }), mend: kind === "port" ? "port" : nameFixes(kind) ? "domain" : "" };
+  };
+
   /** Reads the profile's inbounds once: a node that runs is "ok", one that failed says why. Returns whether any row still waits. */
   async function follow(profileId: string, protocol: string): Promise<boolean> {
     // a read that failed is no news: the rows wait on, and are let go after PATIENCE_MS like any other. Signed out, or the
@@ -156,10 +162,8 @@ export function useRun(onCreated: (profileId: string) => void) {
       if (n.phase !== "apply") continue;
       const i = got?.inbounds.find((x) => x.nodeId === n.id);
       if (i?.state === InboundState.ACTIVE) row(n.id, { phase: "ok", text: t("wiz.run.ok") });
-      else if (i?.state === InboundState.FAILED) {
-        const kind = i.lastError ? inboundErrorKind(i.lastError) : "other";
-        row(n.id, { phase: "bad", inboundId: i.id, text: t("wiz.run.failed", { why: inboundErrorText(t, i.lastError, { port: i.port, protocol, awgVersion: i.awgVersion }) }), mend: kind === "port" ? "port" : nameFixes(kind) ? "domain" : "" });
-      } else if (Date.now() - n.since > PATIENCE_MS) row(n.id, { phase: "off", text: t("wiz.run.slow") });
+      else if (i?.state === InboundState.FAILED) row(n.id, { phase: "bad", inboundId: i.id, ...failure(i.lastError, i.port, protocol, i.awgVersion) });
+      else if (Date.now() - n.since > PATIENCE_MS) row(n.id, { phase: "off", text: t("wiz.run.slow") });
     }
     return live.current.nodes.some((n) => n.phase === "apply");
   }
@@ -222,7 +226,24 @@ export function useRun(onCreated: (profileId: string) => void) {
     if (id && live.current.nodes.length > 0) await watch(id, inp.protocol);
   }
 
-  /** One row again: an inbound that failed on the node is changed (its port, its domain), one that was refused is asked for again. */
+  /**
+   * A server that failed and has nothing changed in it: the panel sends the node nothing for that, so the node is asked to start it again.
+   * The node's answer is the result: the panel keeps the old failure until the node's next report, and a read now would show it again.
+   */
+  async function restart(n: RunNode, i: Inbound, protocol: string) {
+    try {
+      const { restarted } = await nodesApi.restartInbounds({ nodeId: n.id, inboundId: i.id });
+      row(n.id, restarted > 0 ? { phase: "ok", text: t("wiz.run.ok"), mend: "" } : { phase: "bad", text: n.text });
+    } catch (e) {
+      const ce = ConnectError.from(e);
+      const why = /^the agent could not restart: (?:inb_\S+: )?([^]*)$/.exec(ce.rawMessage)?.[1];
+      // a node that does not know the server was never given it: the row's reason (its agent is too old, say) stands
+      if (why?.startsWith("unknown inbound")) row(n.id, { phase: "bad", text: n.text });
+      else row(n.id, { phase: "bad", ...(why ? failure(why, i.port, protocol, i.awgVersion) : { text: errorText(e, t) }) });
+    }
+  }
+
+  /** One row again: an inbound that failed on the node is changed (its port, its domain) or started again as it is, one that was refused is asked for again. */
   async function retry(nodeId: string, fix: Fix) {
     const inp = input.current;
     const n = live.current.nodes.find((x) => x.id === nodeId);
@@ -231,8 +252,10 @@ export function useRun(onCreated: (profileId: string) => void) {
     if (n.inboundId) {
       row(nodeId, { phase: "put", text: "", since: Date.now(), fix });
       try {
-        await profiles.updateInbound({ inboundId: n.inboundId, ...(fix.port && { portOverride: Number(fix.port) }), ...(fix.sni && { tlsServerNameOverride: fix.sni.trim() }), enabled: true, ...(fix.anyway && { allowLossyPort: true }) });
-        row(nodeId, { phase: "apply", text: "" });
+        const { inbound: i } = await profiles.updateInbound({ inboundId: n.inboundId, ...(fix.port && { portOverride: Number(fix.port) }), ...(fix.sni && { tlsServerNameOverride: fix.sni.trim() }), enabled: true, ...(fix.anyway && { allowLossyPort: true }) });
+        // a change makes it pending; one that is still failed had none
+        if (i?.state === InboundState.FAILED) await restart(n, i, inp.protocol);
+        else row(nodeId, { phase: "apply", text: "" });
       } catch (e) {
         const ref = refusalOf(e, t, inp.nodes.find((x) => x.id === nodeId) ?? { name: n.name, address: "" }, inp.protocol);
         row(nodeId, { phase: "bad", text: ref.text, mend: ref.kind === "port" ? "port" : ref.kind === "domain" || ref.kind === "share" ? "domain" : "" });

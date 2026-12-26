@@ -88,9 +88,13 @@ function useCheckWalk(okIds: readonly string[], frozen: "" | "walk" | "flash") {
   return { step, flash: flash && step === 0, flashing: flash, start, phase, busy: step > 0 };
 }
 
+/** The server runs with what was saved; a check from outside that fails does not undo that. */
+const applied = (r: ServerRow) => r.kind === "ok" || r.kind === "part";
+
 /**
  * The course of an apply (the board's .pp-apply): while some server of the profile is starting after the profile was saved, a card says
- * "Applying on N nodes · k of N" with a line that fills and a row for each node; when the last one is up it says so for six seconds.
+ * "Applying on N nodes · k of N" with a line that fills and a row for each node; when none is starting any more the rows stay for six
+ * seconds, under "Applied on all nodes" only when that is so (`all`).
  */
 function useApply(rows: readonly ServerRow[], frozen: "" | "run" | "done") {
   // a node that is being updated starts its servers again too, but nothing of the profile is being applied there
@@ -114,8 +118,9 @@ function useApply(rows: readonly ServerRow[], frozen: "" | "run" | "done") {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids that are starting now, as a key
   }, [busyIds.join(",")]);
   const list = rows.filter((r) => ids.includes(r.inbound.id));
-  const upN = list.filter((r) => r.kind !== "busy").length;
-  return { on: frozen === "run" || busyIds.length > 0 || done, done: busyIds.length === 0 && done, list, upN };
+  const upN = list.filter(applied).length;
+  const over = busyIds.length === 0 && done;
+  return { on: frozen === "run" || busyIds.length > 0 || (done && list.length > 0), done: over, all: over && upN === list.length, list, upN };
 }
 
 export function ServersTab(ctx: TabCtx) {
@@ -205,15 +210,17 @@ export function ServersTab(ctx: TabCtx) {
     <div className="col pp-col">
       {apply.on && (
         <section className="card pp-apply" aria-live="polite">
-          <div className="pp-aph">
-            <b>{apply.done ? t("ps.ap.done") : t.n("ps.ap.run", apply.list.length, { k: apply.upN, m: apply.list.length })}</b>
-            <i className="rw-pg" style={{ ["--w" as string]: `${apply.list.length ? Math.round((apply.upN / apply.list.length) * 100) : 100}%` }} aria-hidden />
-          </div>
+          {(!apply.done || apply.all) && (
+            <div className="pp-aph">
+              <b>{apply.done ? t("ps.ap.done") : t.n("ps.ap.run", apply.list.length, { k: apply.upN, m: apply.list.length })}</b>
+              <i className="rw-pg" style={{ ["--w" as string]: `${apply.list.length ? Math.round((apply.upN / apply.list.length) * 100) : 100}%` }} aria-hidden />
+            </div>
+          )}
           {apply.list.map((r) => (
             <div key={r.inbound.id} className={r.kind !== "busy" ? "done" : ""}>
-              <Gl k={r.kind === "busy" ? "busy" : r.kind === "bad" ? "bad" : "ok"} />
+              <Gl k={applied(r) ? "ok" : r.gl} />
               <span className="mono">{r.nodeName}</span>
-              <span>{r.kind === "busy" ? t("ps.ap.busy") : r.kind === "bad" ? t("pf.st.fail") : t("ps.ap.did")}</span>
+              <span>{r.kind === "busy" ? t("ps.ap.busy") : applied(r) ? t("ps.ap.did") : stateWord(r.kind, t)}</span>
             </div>
           ))}
         </section>
