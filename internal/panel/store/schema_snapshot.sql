@@ -104,7 +104,7 @@ CREATE TABLE assistant_memory_count (
 ) STRICT;
 CREATE TABLE assistant_memory_state (
     admin_id   TEXT PRIMARY KEY,
-    state_enc  BLOB NOT NULL,
+    state_enc  BLOB NOT NULL CHECK (length(state_enc) > 0),
     rev        INTEGER NOT NULL CHECK (rev > 0),
     purge_at   INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL

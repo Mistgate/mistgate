@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,11 @@ import (
 func newMemoryOverStore(t *testing.T, f *assistantFixture, model quipuembed.Model) (*quipuembed.Memory, memoryStore) {
 	t.Helper()
 	st := memoryStore{st: f.st, vault: f.vault, now: time.Now}
+	return newMemory(t, st, model), st
+}
+
+func newMemory(t *testing.T, st quipuembed.Store, model quipuembed.Model) *quipuembed.Memory {
+	t.Helper()
 	memory, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: st, Model: model,
 		// the first call compiles the core; a slow runner must not turn that into a failure
 		Limits: quipuembed.Limits{Learn: time.Minute, Recall: time.Minute}})
@@ -27,7 +33,7 @@ func newMemoryOverStore(t *testing.T, f *assistantFixture, model quipuembed.Mode
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = memory.Close() })
-	return memory, st
+	return memory
 }
 
 // remembers is a model that proposes the whole message as a note.
@@ -103,16 +109,35 @@ func TestMemoryRecordIsSealedForItsAdmin(t *testing.T) {
 	}
 }
 
-// Two conversations of one admin learn at once: the one that saves second reads again, and both notes stay.
+// meetingStore holds the first two saves until both have come: by then each has read the record without the other's note.
+type meetingStore struct {
+	memoryStore
+	saves   atomic.Int32
+	both    chan struct{}
+	refused atomic.Int32
+}
+
+func (m *meetingStore) Save(ctx context.Context, adminID, data string, rev int64, purgeAt time.Time) (bool, error) {
+	if m.saves.Add(1) == 2 {
+		close(m.both)
+	}
+	select {
+	case <-m.both:
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+	ok, err := m.memoryStore.Save(ctx, adminID, data, rev, purgeAt)
+	if err == nil && !ok {
+		m.refused.Add(1)
+	}
+	return ok, err
+}
+
+// Two conversations of one admin learn at once: the one that saves second is refused, reads again, and both notes stay.
 func TestMemoryOfTwoConversationsAtOnce(t *testing.T) {
 	f := newAssistantFixture(t)
-	var both sync.WaitGroup
-	both.Add(2)
-	memory, _ := newMemoryOverStore(t, f, func(ctx context.Context, r quipuembed.ModelRequest) (quipuembed.ModelReply, error) {
-		both.Done()
-		both.Wait() // each has read the record before the other saves
-		return remembers(ctx, r)
-	})
+	st := &meetingStore{memoryStore: memoryStore{st: f.st, vault: f.vault, now: time.Now}, both: make(chan struct{})}
+	memory := newMemory(t, st, remembers)
 	alice := memoryOf(t, memory, "adm_alice")
 	var wg sync.WaitGroup
 	for _, message := range []string{"nl1 is the test node", "I never restart de1 by day"} {
@@ -125,6 +150,9 @@ func TestMemoryOfTwoConversationsAtOnce(t *testing.T) {
 	wg.Wait()
 	if got := noteTexts(t, alice); len(got) != 2 {
 		t.Fatalf("notes = %q, want both", got)
+	}
+	if st.refused.Load() == 0 {
+		t.Fatal("the two never met: the test proves nothing")
 	}
 }
 
@@ -152,7 +180,9 @@ func TestMemoryForgottenWhileLearning(t *testing.T) {
 				t.Fatal(got.Err)
 			}
 			during = func(ctx context.Context) error { return act(ctx, alice) }
-			alice.Learn(t.Context(), quipuembed.LearnInput{Message: "de1 is mine", From: "c1"})
+			if got := alice.Learn(t.Context(), quipuembed.LearnInput{Message: "de1 is mine", From: "c1"}); got.Err != nil || len(got.Changes) != 0 {
+				t.Errorf("the learn it interrupted = %+v", got)
+			}
 			if got := noteTexts(t, alice); len(got) != 0 {
 				t.Fatalf("notes = %q, want none", got)
 			}

@@ -6,11 +6,13 @@
 -- memory_audience says who uses the new memory: 1 the owner only, 2 everybody the assistant is open to. moved_id marks a note of the
 -- old table that was carried over: the id it got in the new memory, 0 not yet, -1 refused (it looks like a secret).
 -- The Cloudflare edition has the tables and leaves them empty.
+--
+-- Going down deletes the new notes and forgets which old ones were carried over; the old notes stay.
 
 -- +goose Up
 CREATE TABLE assistant_memory_state (
     admin_id   TEXT PRIMARY KEY,
-    state_enc  BLOB NOT NULL,
+    state_enc  BLOB NOT NULL CHECK (length(state_enc) > 0),
     rev        INTEGER NOT NULL CHECK (rev > 0),
     purge_at   INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
