@@ -233,8 +233,9 @@ func (e *eng) Collect(ctx context.Context) (engine.Collected, error) {
 	}
 	kept := e.retired[:0]
 	for _, cs := range e.retired {
+		held := cs.held.Load() > 0 // before the counters: what is counted between the two stays for the next Collect
 		flush(cs)
-		if cs.conns.Load() > 0 {
+		if held {
 			kept = append(kept, cs)
 		}
 	}

@@ -34,7 +34,7 @@ type credState struct {
 	limit      atomic.Pointer[ratelimit.Limiter]
 	person     atomic.Pointer[ratelimit.Limiter]
 	up, down   atomic.Uint64
-	conns      atomic.Int32 // open connections to the internet made for this credential
+	held       atomic.Int32 // connections to the internet and calls that may still count traffic for this credential
 	removed    atomic.Bool
 }
 
