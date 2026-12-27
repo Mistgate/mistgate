@@ -31,11 +31,11 @@ const (
 )
 
 const (
-	// Seven browser connections that stopped reading must leave room for the eighth on the router's connection.
+	maxBrowsers = 16 // of one router at once; the router announces a limit of its own, which may be lower
+	// Every browser connection but one may stop reading: what waits for them must leave room for the last on the router's connection.
 	streamWindow = 32 << 10
-	linkWindow   = 256 << 10
+	linkWindow   = maxBrowsers * streamWindow
 
-	maxBrowsers = 16 // of one router at once; the router announces a lower limit of its own
 	// Of one address (an IPv6 one by its /64), so that one stranger does not take all the streams of a router: at once with
 	// one router, and new ones a second with the burst. A browser that speaks HTTP/2 needs one or two, and an owner has two devices.
 	browsersEach              = 4

@@ -83,7 +83,7 @@ func newRig(t *testing.T, tune func(*timing)) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, addr: ln.Addr().String(), streams: 8}
+	r := &rig{t: t, addr: ln.Addr().String(), streams: maxBrowsers}
 	r.g = New(func() time.Time { return time.Now().Add(time.Duration(r.now.Load())) })
 	if tune != nil {
 		tune(&r.g.timing)
@@ -570,10 +570,10 @@ func TestUnreadBrowsersDoNotBlockAnother(t *testing.T) {
 		}
 		fmt.Fprint(w, "through")
 	}))
-	for range 7 {
+	for range maxBrowsers - 1 {
 		r.hello(r1)
 	}
-	r.wait("seven browsers", func() bool { return r.g.Stats().Browsers == 7 })
+	r.wait("all but one", func() bool { return r.g.Stats().Browsers == maxBrowsers-1 })
 	time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
 	big.Store(false)
 	c, _ := r.hello(r1)
@@ -585,8 +585,9 @@ func TestUnreadBrowsersDoNotBlockAnother(t *testing.T) {
 
 func TestRouterLimitsItsBrowsers(t *testing.T) {
 	r := newRig(t, nil)
+	r.streams = 8
 	r.router(r1, tok1, page(t, r1))
-	for range 8 { // MaxConcurrentStreams of the router
+	for range r.streams {
 		if _, who := r.browser(r1); who != r1 {
 			t.Fatalf("answered by %s", who)
 		}
