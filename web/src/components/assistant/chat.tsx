@@ -1,13 +1,14 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { Tip } from "@/components/ui/tooltip";
-import { ChatRole } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { ChatRole, MemoryChange_Kind, type MemoryWait } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { useT } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { assistant } from "@/lib/api";
-import { accessQuery, assistantErrorKey, followUpPoll, type Context, type FollowUp, type LiveMsg, type LiveTool, type Msg, type Note, type Plan, type Tool } from "@/lib/assistant";
+import { accessQuery, assistantErrorKey, followUpPoll, type Context, type FollowUp, type LiveMsg, type LiveTool, type Msg, type Note, type NoteChange, type Plan, type Tool } from "@/lib/assistant";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { lazyWindow } from "@/lib/lazy-window";
@@ -31,12 +32,14 @@ type ChatState = {
   error: MessageKey | string | null;
   /** the follow-ups the assistant set in this conversation that have not run yet */
   followUps: FollowUp[];
+  /** the memory writes before the answer: the person asked to remember or to forget */
+  memoryWait?: MemoryWait;
 };
 
 const empty: ChatState = { conversationId: "", messages: [], running: false, live: false, error: null, followUps: [] };
 
 const newMessage = (role: ChatRole, text: string, context?: Context): Msg =>
-  ({ id: `local-${Math.random().toString(36).slice(2)}`, role, text, createdUnix: Math.floor(Date.now() / 1000), context, tools: [], plans: [], remembered: [], end: "", ...(role === ChatRole.ASSISTANT ? { t0: Date.now() } : {}) }) as unknown as Msg;
+  ({ id: `local-${Math.random().toString(36).slice(2)}`, role, text, createdUnix: Math.floor(Date.now() / 1000), context, tools: [], plans: [], remembered: [], memoryChanges: [], end: "", ...(role === ChatRole.ASSISTANT ? { t0: Date.now() } : {}) }) as unknown as Msg;
 
 /** The conversation, its turn stream and the actions on its plans and notes. */
 export function useChat() {
@@ -47,6 +50,7 @@ export function useChat() {
   const [s, setS] = useState<ChatState>(empty);
   const abort = useRef<AbortController | null>(null);
   const convRef = useRef("");
+  const forgetting = useRef(new Set<string>());
 
   const patchLast = useCallback((f: (m: Msg) => Msg) => {
     setS((cur) => {
@@ -71,6 +75,7 @@ export function useChat() {
     try {
       for await (const res of assistant.chat({ conversationId: convRef.current, text: body, context: context ?? undefined, provider: turn?.provider ?? 0, effort: turn?.effort ?? 0 }, { signal: ctl.signal })) {
         const ev = res.event;
+        setS((cur) => (cur.memoryWait && ev.case !== "memoryWait" ? { ...cur, memoryWait: undefined } : cur));
         switch (ev.case) {
           case "started":
             convRef.current = ev.value.conversationId;
@@ -109,6 +114,15 @@ export function useChat() {
             void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
             break;
           }
+          case "memoryWait":
+            setS((cur) => ({ ...cur, memoryWait: ev.value }));
+            break;
+          case "memoryChanged": {
+            const change = plain(ev.value) as NoteChange;
+            patchLast((m) => ({ ...m, memoryChanges: [...m.memoryChanges, change] }));
+            void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
+            break;
+          }
           case "followUp": {
             const fu = plain(ev.value) as FollowUp;
             setS((cur) => ({ ...cur, followUps: [...cur.followUps.filter((x) => x.id !== fu.id), fu] }));
@@ -133,7 +147,7 @@ export function useChat() {
     } finally {
       abort.current = null;
       patchLast((m) => ((m as LiveMsg).t0 && (m as LiveMsg).workedMs === undefined ? ({ ...m, workedMs: Date.now() - (m as LiveMsg).t0! } as LiveMsg) : m));
-      setS((cur) => ({ ...cur, running: false, live: false }));
+      setS((cur) => ({ ...cur, running: false, live: false, memoryWait: undefined }));
       void qc.invalidateQueries({ queryKey: ["assistant", "conversations"] });
       void qc.invalidateQueries({ queryKey: ["assistant", "access"] });
     }
@@ -210,12 +224,54 @@ export function useChat() {
   }
 
   async function forget(noteId: string) {
-    await assistant.deleteMemory({ id: noteId }).catch(() => {});
-    setS((cur) => ({ ...cur, messages: cur.messages.map((m) => ({ ...m, remembered: m.remembered.filter((n) => n.id !== noteId) })) }));
+    if (forgetting.current.has(noteId)) return; // a second press: its "not found" would take the way back away
+    forgetting.current.add(noteId);
+    try {
+      const { undoId } = await assistant.deleteMemory({ id: noteId }).catch((e: unknown) => {
+        // forgotten already: by a second press, or on the page. An old "mem_…" may live on under a number, so there the error is said
+        if (ConnectError.from(e).code === Code.NotFound && /^\d+$/.test(noteId)) return { undoId: "" };
+        throw e;
+      });
+      setS((cur) => ({
+        ...cur,
+        messages: cur.messages.map((m) => {
+          const note = m.remembered.find((n) => n.id === noteId);
+          if (!note) return m;
+          const forgotten = undoId ? [{ kind: MemoryChange_Kind.FORGOTTEN, note, undoId } as NoteChange] : [];
+          return { ...m, remembered: m.remembered.filter((n) => n.id !== noteId), memoryChanges: [...m.memoryChanges, ...forgotten] };
+        }),
+      }));
+    } catch (e) {
+      setS((cur) => ({ ...cur, error: assistantErrorKey(e) ?? errorText(e, t) }));
+    }
+    forgetting.current.delete(noteId);
     void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
   }
 
-  return { ...s, send, stop, open, refresh, reset, apply, dismiss, forget, cancelFollowUp };
+  /** Takes a change of the memory back: a forgotten note is remembered again, a corrected one has its old words. */
+  async function bringBack(undoId: string) {
+    const patch = (f: (c: NoteChange) => { changes: NoteChange[]; notes?: Note[] }) =>
+      setS((cur) => ({
+        ...cur,
+        messages: cur.messages.map((m) => {
+          const c = m.memoryChanges.find((x) => x.undoId === undoId);
+          if (!c) return m;
+          const r = f(c);
+          return { ...m, memoryChanges: m.memoryChanges.flatMap((x) => (x === c ? r.changes : [x])), remembered: [...m.remembered, ...(r.notes ?? [])] };
+        }),
+      }));
+    try {
+      const { note } = await assistant.undoMemory({ undoId });
+      patch((c) => ({ changes: [], notes: note && c.kind === MemoryChange_Kind.FORGOTTEN ? [plain(note) as Note] : [] }));
+    } catch (e) {
+      const key = assistantErrorKey(e);
+      if (key === "ai.err.undo_gone") patch((c) => ({ changes: [{ ...c, gone: true }] }));
+      else setS((cur) => ({ ...cur, error: key ?? errorText(e, t) }));
+    }
+    void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
+  }
+
+  return { ...s, bringBack, send, stop, open, refresh, reset, apply, dismiss, forget, cancelFollowUp };
 }
 
 export type ChatApi = ReturnType<typeof useChat>;

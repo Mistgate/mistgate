@@ -1336,6 +1336,26 @@ button.as-rs[aria-expanded="true"] .as-i {
 .as-rm button:hover {
   text-decoration: underline;
 }
+/* a change of the memory is read before it is taken back: its words are whole */
+.as-rm.ch > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.as-rm em {
+  flex: none;
+  max-width: 50%;
+  font-style: normal;
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .as-rm {
+    min-height: 44px;
+  }
+  .as-rm button {
+    margin: -14px -8px;
+    padding: 14px 8px;
+  }
+}
 /* the cards that open a page, take a secret (the thread's own, like the plan: a title, a line, a button) */
 .as-cd {
   display: flex;

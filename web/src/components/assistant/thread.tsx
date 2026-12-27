@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
-import { ChatRole, PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { ChatRole, MemoryChange_Kind, MemoryWait, PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { InlineApproval } from "./inline-approval";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { useT } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
-import { accessQuery, followUpReasonKey, splitText, type FollowUp, type LiveMsg, type LiveTool, type Msg, type Note } from "@/lib/assistant";
+import { accessQuery, followUpReasonKey, splitText, type FollowUp, type LiveMsg, type LiveTool, type Msg, type Note, type NoteChange } from "@/lib/assistant";
 import { cx } from "@/lib/cx";
 import { dayLabel, minutesText, useFmt } from "@/lib/format";
 import { nodesQuery } from "@/lib/queries";
@@ -43,7 +43,7 @@ function endText(end: string): MessageKey | null {
 }
 
 /** The assistant's own words, tools, cards or notes: what makes its bubble (a follow-up that did not run has none of them). */
-const hasAnswer = (m: Msg) => !!m.text || m.tools.length > 0 || m.plans.length > 0 || m.remembered.length > 0;
+const hasAnswer = (m: Msg) => !!m.text || m.tools.length > 0 || m.plans.length > 0 || m.remembered.length > 0 || m.memoryChanges.length > 0;
 
 const hasContent = (m: Msg) => m.role === ChatRole.USER || hasAnswer(m) || !!endText(m.end) || !!m.followUp?.outcome;
 
@@ -206,6 +206,26 @@ function Remembered({ note, onForget }: { note: Note; onForget: () => void }) {
   );
 }
 
+/** A note the assistant corrected or forgot, with the way back while there is one. */
+function Changed({ change, onBack }: { change: NoteChange; onBack: () => void }) {
+  const t = useT();
+  return (
+    <div className="as-rm ch">
+      <I g="bookmark" />
+      <span>{t(change.kind === MemoryChange_Kind.CORRECTED ? "ai.mem.corrected" : "ai.mem.forgot", { text: change.note?.text ?? "" })}</span>
+      {change.gone ? (
+        <em role="status">{t("ai.err.undo_gone")}</em>
+      ) : (
+        change.undoId && (
+          <button type="button" onClick={onBack}>
+            {t("ai.mem.back")}
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
 function UserBubble({ m }: { m: Msg }) {
   const t = useT();
   const fmt = useFmt();
@@ -269,6 +289,9 @@ function AssistantBubble({ m, first, running, owner, chat, onNavigate }: { m: Ms
       {m.remembered.map((n) => (
         <Remembered key={n.id} note={n} onForget={() => void chat.forget(n.id)} />
       ))}
+      {m.memoryChanges.map((c, i) => (
+        <Changed key={c.undoId || i} change={c} onBack={() => void chat.bringBack(c.undoId)} />
+      ))}
     </div>
   );
 }
@@ -287,7 +310,7 @@ function Trouble({ error, owner, onNavigate, avatar }: { error: string; owner: b
     <div data-slot="trouble" className="as-a">
       {avatar && <Header time={fmt.clock(now)} />}
       <div role="alert" data-slot="error" className="as-er">
-        <b>{error === "ai.err.budget_reached" ? t("as.err.budgetT") : known ? t(error as MessageKey) : error}</b>
+        <b>{error === "ai.err.budget_reached" ? t("as.err.budgetT") : known ? t(error as MessageKey, { n: 200 }) : error}</b>
         {error === "ai.err.budget_reached" && <span>{t("as.err.budget")}</span>}
         {owner && mendable.has(error) && (
           <Link to="/ai" onClick={onNavigate} className={buttonClass("secondary", "md")}>
@@ -337,7 +360,7 @@ export function Thread({ chat, owner, onNavigate }: { chat: ChatApi; owner: bool
       {(chat.followUps ?? []).map((f) => (
         <PendingFollowUp key={f.id} f={f} tz={tz} onCancel={() => void chat.cancelFollowUp?.(f.id)} />
       ))}
-      {typing && <Typing avatar={lastShown?.role !== ChatRole.ASSISTANT} label={openTool ? <CheckingLabel tool={openTool.tool} /> : t("ai.chat.typing")} />}
+      {typing && <Typing avatar={lastShown?.role !== ChatRole.ASSISTANT} label={openTool ? <CheckingLabel tool={openTool.tool} /> : t(chat.memoryWait === MemoryWait.REMEMBER ? "ai.mem.waitRemember" : chat.memoryWait === MemoryWait.FORGET ? "ai.mem.waitForget" : "ai.chat.typing")} />}
       {chat.error && <Trouble error={chat.error} owner={owner} onNavigate={onNavigate} avatar={lastShown?.role !== ChatRole.ASSISTANT} />}
     </>
   );

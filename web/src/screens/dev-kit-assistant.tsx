@@ -8,7 +8,7 @@ import { LangToggle, ThemeToggle } from "@/components/prefs";
 import { StepUpProvider } from "@/components/step-up";
 import { PageTitle } from "@/components/ui/bits";
 import { ToastProvider } from "@/components/ui/toast";
-import { AssistantEffort, AssistantProvider, ChatRole, PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { AssistantEffort, AssistantProvider, ChatRole, MemoryChange_Kind, MemoryWait, PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { isLang, setLang, useLang, useT } from "@/i18n";
@@ -67,7 +67,7 @@ const MIDNIGHT = (() => {
 })();
 const today = (minutesAgo: number) => Math.max(NOW - minutesAgo * MIN, MIDNIGHT + 30);
 const yesterday = (hoursBeforeMidnight: number) => MIDNIGHT - hoursBeforeMidnight * H;
-const msg = (m: Partial<LiveMsg> & Pick<Msg, "role" | "text">): Msg => ({ id: `m-${m.role}-${m.createdUnix ?? 0}-${m.text.length}`, createdUnix: NOW, tools: [], plans: [], remembered: [], end: "", ...m }) as Msg;
+const msg = (m: Partial<LiveMsg> & Pick<Msg, "role" | "text">): Msg => ({ id: `m-${m.role}-${m.createdUnix ?? 0}-${m.text.length}`, createdUnix: NOW, tools: [], plans: [], remembered: [], memoryChanges: [], end: "", ...m }) as Msg;
 const tool = (id: string, name: string, args: string, over: Partial<LiveTool> = {}): LiveTool => ({ id, tool: name, argsJson: args, done: true, ok: true, count: 0, error: "", ...over }) as LiveTool;
 
 /** What the model said, in the language of the question: the board's Russian for ru, English for the rest. */
@@ -225,6 +225,24 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
       }),
     ];
   }
+  if (mods.has("memory")) {
+    const note = (id: string, en: string, ru: string) => ({ id, text: say(en, ru), createdUnix: NOW, updatedUnix: NOW, byAssistant: true, conversationId: "cnv_a" });
+    return [
+      msg({ role: ChatRole.USER, createdUnix: at(5), text: say("nl1 is no longer a test node, and forget about the quota of alice", "nl1 больше не тестовая, а про квоту alice забудь") }),
+      msg({
+        role: ChatRole.ASSISTANT,
+        createdUnix: at(4),
+        text: say("Done.", "Готово."),
+        remembered: [note("3", "de1 is for the family", "de1 для семьи")],
+        memoryChanges: [
+          { kind: MemoryChange_Kind.CORRECTED, note: note("1", "nl1 is in use by everybody", "nl1 теперь для всех"), undoId: "7" },
+          { kind: MemoryChange_Kind.FORGOTTEN, note: note("2", "do not touch the quota of alice", "квоту alice не трогать"), undoId: "8" },
+          { kind: MemoryChange_Kind.FORGOTTEN, note: note("4", "sg1 is slow", "sg1 медленная"), undoId: "9", gone: true },
+        ] as never,
+        end: "end",
+      }),
+    ];
+  }
   if (mods.has("install")) {
     return [
       msg({ role: ChatRole.USER, createdUnix: at(5), text: say("Add the node de2 at 203.0.113.9", "Добавь ноду de2 на 203.0.113.9") }),
@@ -255,6 +273,8 @@ const fakeChat = (view: View, mods: ReadonlySet<string>, say: Say, page: string)
     live: running,
     error: view === "err" ? "ai.err.budget_reached" : null,
     followUps,
+    memoryWait: mods.has("memory-wait") ? MemoryWait.REMEMBER : undefined,
+    bringBack: none,
     send: none,
     stop: none,
     open: none,
@@ -415,6 +435,8 @@ export const frames: Frame[] = [
   f("rej", "answer.rej", "Отклонено: the card quiets down, the line says nothing was changed"),
   f("fu", "empty.fu", "Follow-ups: one answered, one missed, one waits"),
   f("cards", "empty.cards", "A page to open, a secure field, a remembered note"),
+  f("memory", "empty.memory", "The new memory: a note remembered, corrected, forgotten, and one that cannot be brought back"),
+  f("memory-wait", "think.memory-wait", "The person asked to remember something: the memory writes first"),
   f("install", "empty.install", "A node install: the owner confirms right under the card"),
   f("warn", "empty.warn", "A key typed into the box: the warning"),
   f("nopage", "empty.nopage", "The page let go: the plus brings it back"),

@@ -24,8 +24,10 @@ type messageBody struct {
 	Tools      []*adminv1.ToolCall   `json:"tools,omitempty"`
 	Plans      []*adminv1.PlanCard   `json:"plans,omitempty"`
 	Remembered []*adminv1.MemoryNote `json:"remembered,omitempty"`
-	End        string                `json:"end,omitempty"`
-	Transcript []json.RawMessage     `json:"transcript,omitempty"`
+	// MemoryChanges: notes corrected or forgotten in the turn
+	MemoryChanges []*adminv1.MemoryChange `json:"memory_changes,omitempty"`
+	End           string                  `json:"end,omitempty"`
+	Transcript    []json.RawMessage       `json:"transcript,omitempty"`
 	// FollowUp marks the messages of a follow-up's turn, and the note of one that did not run
 	FollowUp *adminv1.FollowUpTurn `json:"follow_up,omitempty"`
 }
@@ -286,7 +288,7 @@ func (s *Service) GetConversation(ctx context.Context, req *connect.Request[admi
 				}
 			}
 		}
-		resp.Messages = append(resp.Messages, &adminv1.ChatMessage{Id: row.id, Role: role, Text: body.Text, CreatedUnix: row.created, Context: body.Context, Tools: body.Tools, Plans: body.Plans, Remembered: body.Remembered, End: body.End, FollowUp: body.FollowUp})
+		resp.Messages = append(resp.Messages, &adminv1.ChatMessage{Id: row.id, Role: role, Text: body.Text, CreatedUnix: row.created, Context: body.Context, Tools: body.Tools, Plans: body.Plans, Remembered: body.Remembered, MemoryChanges: body.MemoryChanges, End: body.End, FollowUp: body.FollowUp})
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err

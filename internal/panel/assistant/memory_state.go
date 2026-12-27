@@ -5,6 +5,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	quipuembed "github.com/limeflash/quipu-embed/go"
@@ -21,6 +22,16 @@ type memoryStore struct {
 
 var _ quipuembed.Store = memoryStore{}
 
+// errMemoryDamaged: the record is there and does not open; asking again does not help.
+var errMemoryDamaged = errors.New("assistant memory record does not open")
+
+// memoryBusy tells a failure of the moment (the database, the time, the core itself) from a record that cannot be read: a damaged
+// one, or one this core does not fit. What is not known to be the second is the first: nothing is thrown away for it.
+func memoryBusy(err error) bool {
+	return err != nil && !errors.Is(err, errMemoryDamaged) &&
+		!slices.Contains([]quipuembed.Code{quipuembed.CodeState, quipuembed.CodeNewer, quipuembed.CodeContract}, quipuembed.CodeOf(err))
+}
+
 // Load gives nil, nil only when there is no record. One that does not open is an error: taken for "no notes yet", it would be written
 // over by the next save.
 func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
@@ -33,7 +44,7 @@ func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Reco
 	}
 	data, err := m.vault.Open(state.Sealed, MemoryStateAAD(adminID))
 	if err != nil {
-		return nil, errors.New("assistant memory record does not open")
+		return nil, errMemoryDamaged
 	}
 	return &quipuembed.Record{Data: string(data), Rev: state.Rev}, nil
 }

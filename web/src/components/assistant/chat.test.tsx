@@ -1,9 +1,11 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
-import { ChatRole, PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { AssistantErrorSchema, ChatRole, MemoryChange_Kind, MemoryWait, PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { setLang } from "@/i18n";
 import type { Msg } from "@/lib/assistant";
 import { useChat, type ChatApi } from "./chat";
@@ -13,6 +15,7 @@ const chat = vi.fn();
 const applyPlan = vi.fn();
 const dismissPlan = vi.fn();
 const deleteMemory = vi.fn();
+const undoMemory = vi.fn();
 const approve = vi.fn();
 const setProviderKey = vi.fn();
 let approvalList: unknown[] = [];
@@ -27,6 +30,7 @@ vi.mock("@/lib/api", async (orig) => ({
     applyPlan: (...a: unknown[]) => applyPlan(...a),
     dismissPlan: (...a: unknown[]) => dismissPlan(...a),
     deleteMemory: (...a: unknown[]) => deleteMemory(...a),
+    undoMemory: (...a: unknown[]) => undoMemory(...a),
     stopTurn: async () => ({}),
     setProviderKey: (...a: unknown[]) => setProviderKey(...a),
     listConversations: async () => ({ conversations: [] }),
@@ -235,6 +239,136 @@ describe("the assistant's chat", () => {
     expect(text()).toContain("DeepSeek · deepseek-v4.1-flash · Thorough");
   });
 
+  const remembered = { id: "3", text: "de1 is for the family", createdUnix: 0n, updatedUnix: 0n, byAssistant: true, conversationId: "cnv_2" };
+  const undoGone = () => new ConnectError("no", Code.FailedPrecondition, undefined, [{ desc: AssistantErrorSchema, value: create(AssistantErrorSchema, { code: "undo_gone" }) }]);
+
+  it("shows what the memory corrected and forgot, and brings a note back while it can", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("memoryChanged", { kind: MemoryChange_Kind.CORRECTED, note: { ...remembered, id: "1", text: "nl1 is in use" }, undoId: "7" });
+      yield ev("memoryChanged", { kind: MemoryChange_Kind.FORGOTTEN, note: remembered, undoId: "8" });
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("Forget it");
+    expect(text()).toContain("Corrected a note: nl1 is in use");
+    expect(text()).toContain("Forgot: de1 is for the family");
+    const back = (words: string) => [...document.querySelectorAll(".as-rm")].find((l) => l.textContent?.includes(words))?.querySelector("button");
+    undoMemory.mockRejectedValueOnce(undoGone());
+    await click(back("Corrected"));
+    await settle();
+    expect(undoMemory).toHaveBeenLastCalledWith({ undoId: "7" });
+    expect(text()).toContain("This note can no longer be brought back");
+    expect(back("Corrected")).toBeNull();
+    undoMemory.mockResolvedValueOnce({ note: remembered });
+    await click(back("Forgot"));
+    await settle();
+    expect(undoMemory).toHaveBeenLastCalledWith({ undoId: "8" });
+    expect(text()).toContain("Remembered: de1 is for the family");
+    expect(text()).not.toContain("Forgot:");
+  });
+
+  it("a note forgotten by its button can be brought back; a failure is said and the note stays", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", remembered);
+      yield ev("remembered", remembered); // noted twice in one turn
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    deleteMemory.mockRejectedValueOnce(new ConnectError("down", Code.Unavailable));
+    await click(button("Forget"));
+    await settle();
+    expect(text()).toContain("Remembered: de1 is for the family");
+    expect(document.querySelector("[data-slot=error]")).not.toBeNull();
+    deleteMemory.mockResolvedValueOnce({ undoId: "9" });
+    await click(button("Forget"));
+    await settle();
+    expect(text()).toContain("Forgot: de1 is for the family");
+    expect(button("Bring back")).toBeDefined();
+    expect(text()).not.toContain("Remembered:");
+    undoMemory.mockRejectedValueOnce(new ConnectError("no", Code.ResourceExhausted, undefined, [{ desc: AssistantErrorSchema, value: create(AssistantErrorSchema, { code: "too_many_notes" }) }]));
+    await click(button("Bring back"));
+    await settle();
+    expect(text()).toContain("There are 200 notes already");
+  });
+
+  it("a note that is gone already loses its line, without an error", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", remembered);
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    await click(button("Forget"));
+    await settle();
+    expect(text()).not.toContain("Remembered:");
+    expect(document.querySelector("[data-slot=error]")).toBeNull();
+  });
+
+  it("a second press of Forget asks nothing and leaves the way back", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", remembered);
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    let answer: (r: { undoId: string }) => void = () => {};
+    deleteMemory.mockClear();
+    deleteMemory.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    await click(button("Forget"));
+    await click(button("Forget"));
+    await settle();
+    answer({ undoId: "9" });
+    await settle();
+    expect(deleteMemory).toHaveBeenCalledTimes(1);
+    expect(button("Bring back")).toBeDefined();
+    deleteMemory.mockReset();
+  });
+
+  it("a note of the old memory that is not found keeps its line: it may live on in the new one", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", { ...remembered, id: "mem_1" });
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    await click(button("Forget"));
+    await settle();
+    expect(text()).toContain("Remembered:");
+    expect(document.querySelector("[data-slot=error]")).not.toBeNull();
+  });
+
+  it("says that the memory writes until the answer begins", async () => {
+    let release: () => void = () => {};
+    const hold = () => new Promise<void>((r) => (release = r));
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_4", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("memoryWait", MemoryWait.FORGET);
+      await hold();
+      yield ev("toolStarted", { id: "t1", tool: "nodes_list", argsJson: "{}", done: false, ok: false, count: 0, error: "" });
+      yield ev("toolFinished", { id: "t1", tool: "nodes_list", argsJson: "{}", done: true, ok: true, count: 3, error: "" });
+      await hold();
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("Forget that");
+    const typing = () => document.querySelector("[data-slot=typing]")?.textContent;
+    expect(typing()).toContain("Forgetting…");
+    await act(async () => release());
+    await settle();
+    expect(typing()).toContain("Assistant is thinking…");
+    await act(async () => release());
+    await settle();
+  });
+
   it("types while the first token is awaited and names the tool that runs", async () => {
     let release: () => void = () => {};
     chat.mockImplementation(async function* () {
@@ -259,7 +393,7 @@ const ts = (daysAgo: number, minute = 0) => {
   return Math.floor(d.getTime() / 1000) - daysAgo * 86400;
 };
 const message = (role: ChatRole, createdUnix: number, body: string, extra: Record<string, unknown> = {}) =>
-  ({ id: `m-${Math.random()}`, role, text: body, createdUnix, tools: [], plans: [], remembered: [], end: "", ...extra }) as unknown as Msg;
+  ({ id: `m-${Math.random()}`, role, text: body, createdUnix, tools: [], plans: [], remembered: [], memoryChanges: [], end: "", ...extra }) as unknown as Msg;
 const fakeChat = (messages: Msg[], running = false) => ({ conversationId: "c", messages, running, error: null, send: async () => {}, stop: async () => {}, open: async () => {}, reset: () => {}, apply: async () => {}, dismiss: async () => {}, forget: async () => {} }) as unknown as ChatApi;
 
 async function mountThread(c: ChatApi) {

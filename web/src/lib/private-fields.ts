@@ -47,7 +47,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
     updateBlock rebootBlock updateBlockAll updateChannel updateDownloadSources updatedNodeIds userId userMessageId variant verdict version versions
     viaCountry viaNodeId virt vpn warpFlag whyKey titleKey worstLossGroup zh ipv6Verdict senderVerdict tspuVantageId tspuVerdict 
     unknownRunningInboundIds dns serving dark probeNodeId
-    attentionReason resolution followUpCancelled `,
+    attentionReason resolution followUpCancelled undoId `,
   ),
   ...by(
     "code",

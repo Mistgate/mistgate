@@ -114,8 +114,8 @@ assistant act, a chat that reaches anything its human cannot.
     once, and gets the notes, the tools and the learning of one memory, never of both. `memory_save` is not offered with the new one.
   - **The old notes** come over at the first use, in one import and with their dates. Each old row is then marked with the number its
     note got (`moved_id`): a stop between the two makes no copies, for the module knows its notes, also the deleted ones, by their
-    words. -1 is a note the module refused (a password, too long, or deleted there before): it stays in the old table and the
-    assistant no longer reads it. -2 is one whose copy the panel took away because the old notes were changed: it comes over again.
+    words. -1 is a note the module refused (a password, too long): it stays in the old table, the assistant no longer reads it, and the
+    page lists it under "Not carried over". -3 is one that was deleted or corrected there before its row was gone: nobody sees it. -2 is one whose copy the panel took away because the old notes were changed, or one written on the old memory: it comes over even if the new one forgot the same words.
     What finds no place waits. What is forgotten or corrected in the new memory is deleted in the old one too, and the other way
     round, so a switch brings nothing back. "Forget everything" waits for a move under way and empties the old table first. If the
     move fails, the turn uses the old notes and the next one tries again.
@@ -126,7 +126,13 @@ assistant act, a chat that reaches anything its human cannot.
   - **Budget:** it counts like any call, and it is skipped when it would leave less than the running answers need. An answer that finds
     the budget held by it waits for its end and asks again.
   - **Failures** cost the note, never the answer. The log has the module's codes, not the text.
-  - **Cleaning** runs once an hour: a forgotten note stays about a day for an undo.
+  - **Undo:** `UndoMemory` takes back one change (a deletion or a correction, by a person, by the model or in the chat) by its number
+    in the admin's own record, while the new memory is on and the hourly cleaning has not erased it (about a day). "Forget everything"
+    erases what waits for an undo too. The old row does not come back. No tool offers an undo: only a person brings a note back.
+  - **With the new memory off** the old one shows a carried note only while its
+    copy is in the new one with the same words: a row that could not be removed does not bring a deleted note back.
+  - **In the chat:** "Remembering…" or "Forgetting…" while a direct request is written, and a line for every note remembered, corrected
+    or forgotten. The lines are part of the sealed conversation, so the text of a forgotten note stays there until it is deleted.
 
 ### Limits
 

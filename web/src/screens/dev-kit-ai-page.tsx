@@ -6,7 +6,7 @@ import { LangToggle, ThemeToggle } from "@/components/prefs";
 import { StepUpProvider } from "@/components/step-up";
 import { PageTitle } from "@/components/ui/bits";
 import { ToastProvider } from "@/components/ui/toast";
-import { AssistantAudience, AssistantEffort, AssistantProvider } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { AssistantAudience, AssistantEffort, AssistantMemoryAudience, AssistantProvider } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { ApprovalState, TokenChannel, TokenProfile } from "@/gen/mistgate/admin/v1/integrations_pb";
@@ -77,7 +77,7 @@ export function settingsData(mods: ReadonlySet<string>) {
   const key = mods.has("key");
   const on = (p: AssistantProvider, hint: string, over: Status = {}) => status(p, { connected: !noProv, keyHint: hint, addedUnix: NOW - 3 * D, ...over });
   return {
-    settings: { enabled: !mods.has("off"), provider: AssistantProvider.ANTHROPIC, fallbackProvider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.NORMAL, audience: AssistantAudience.ADMINS, panelNotes: "nl1 is the test node for new profiles; msk1 sits in Moscow and is only for people in Russia.", retentionDays: 90, nodeAddresses: mods.has("adr") },
+    settings: { enabled: !mods.has("off"), provider: AssistantProvider.ANTHROPIC, fallbackProvider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.NORMAL, audience: AssistantAudience.ADMINS, panelNotes: "nl1 is the test node for new profiles; msk1 sits in Moscow and is only for people in Russia.", retentionDays: 90, memoryAudience: AssistantMemoryAudience.OWNER, nodeAddresses: mods.has("adr") },
     providers: [
       on(AssistantProvider.ANTHROPIC, "Qx7d", { choice: { provider: AssistantProvider.ANTHROPIC, model: "claude-sonnet-5-5", budgetUsdMonth: 20 }, spentUsdMonth: bud ? 20 : 3.41, lastErrorCode: key ? "bad_key" : "" }),
       on(AssistantProvider.DEEPSEEK, "k3Rt"),
@@ -98,10 +98,14 @@ const models = [
 
 // ---- memory
 export function memoryData(mods: ReadonlySet<string>) {
-  if (mods.has("empty")) return { notes: [], conversations: [] };
+  // "new": the new memory; "left": notes it did not take over
+  const newMemory = mods.has("new");
+  if (mods.has("empty")) return { newMemory, notes: [], notCarried: [], conversations: [] };
   const note = (id: string, text: string, byAssistant: boolean, ago: number) => ({ id, text, createdUnix: NOW - ago, updatedUnix: NOW - ago, byAssistant, conversationId: byAssistant ? "cnv_1" : "" });
   const conv = (id: string, title: string, ago: number, messages: number, over: Record<string, unknown> = {}) => ({ id, title, createdUnix: NOW - ago - 600, updatedUnix: NOW - ago, messages, taskId: "", unread: false, followUpUnix: 0, ...over });
   return {
+    newMemory,
+    notCarried: mods.has("left") ? [note("mem_8", "The password of the old router is not-a-real-one-7Qx", false, 60 * D)] : [],
     notes: [
       note("mem_1", "nl1 is a test node, its UDP alerts can be muted for a day.", false, 9 * D),
       note("mem_2", "Alice and Bob are friends of the owner: do not touch their quota without a request.", true, 5 * D),
@@ -115,6 +119,8 @@ export function memoryData(mods: ReadonlySet<string>) {
     ],
   };
 }
+
+const memoryOf = ({ notes, notCarried, newMemory }: ReturnType<typeof memoryData>) => ({ notes, notCarried, newMemory });
 
 // ---- tasks
 const run = (id: string, taskId: string, st: RunStatus, ago: number, took: number, over: Record<string, unknown> = {}) => ({
@@ -275,15 +281,16 @@ export function fakeCalls(p: Parsed, data: { settings: unknown; memory: ReturnTy
   set(assistantApi, {
     getAssistantSettings: () => answer(data.settings, "as"),
     listProviderModels: () => Promise.resolve({ models }),
-    listMemory: () => answer({ notes: data.memory.notes }, "mem"),
+    listMemory: () => answer(memoryOf(data.memory), "mem"),
     listConversations: () => answer({ conversations: data.memory.conversations }, "mem"),
     getAssistantAccess: () => Promise.resolve({ available: true, timezoneOffsetMinutes: 180, choices: [] }),
     updateAssistantSettings: async () => (await sleep(700), data.settings),
     setProviderKey: async () => (await sleep(900), {}),
     setAssistantNodeAddresses: async () => (await sleep(600), {}),
     removeProviderKey: async () => (await sleep(600), {}),
-    saveMemory: async (r: { id: string; text: string }) => (await sleep(400), { note: { id: r.id || "mem_new" } }),
-    deleteMemory: async () => (await sleep(300), {}),
+    saveMemory: async (r: { id: string; text: string }) => (await sleep(400), { note: { id: r.id || "mem_new", text: r.text }, undoId: r.id && data.memory.newMemory ? "7" : "" }),
+    deleteMemory: async () => (await sleep(300), { undoId: data.memory.newMemory ? "8" : "" }),
+    undoMemory: async () => (await sleep(300), { note: data.memory.notes[0] }),
     forgetAll: async () => (await sleep(300), {}),
     deleteConversation: async () => (await sleep(300), {}),
     deleteAllConversations: async () => (await sleep(300), {}),
@@ -342,7 +349,7 @@ export function seeded(state: string, role: Role, fleet = 4, issues = 1) {
     for (const s of data.settings.providers) c.setQueryData(["assistant", "models", (s as { provider: number }).provider], models as never);
   }
   if (seedTab("mem")) {
-    c.setQueryData(memoryQuery.queryKey, data.memory.notes as never);
+    c.setQueryData(memoryQuery.queryKey, memoryOf(data.memory) as never);
     c.setQueryData(conversationsQuery("").queryKey, data.memory.conversations as never);
   }
   c.setQueryData(accessQuery.queryKey, { available: true, timezoneOffsetMinutes: 180, choices: [] } as never);
@@ -428,6 +435,8 @@ export const frames: Frame[] = [
   f("as-edge", "as.edge", "The Cloudflare edition: no assistant yet", 1440, 700),
   // memory ("Раздел: 2")
   f("mem-has", "mem", "Memory: notes and conversations", 1440, 1500),
+  f("mem-next", "mem.new.left", "The new memory, a note it did not take over", 1440, 1500),
+  f("mem-next-phone", "mem.new.left", "The same on a phone", 400, 2600),
   f("mem-light", "mem", "The same on the light theme", 1440, 1500, "&theme=light"),
   f("mem-phone", "mem", "A phone", 400, 2400),
   f("mem-fa", "mem", "Right to left (fa)", 1440, 1500, "&lang=fa"),

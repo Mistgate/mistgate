@@ -48,7 +48,7 @@ const conversations = [
   { id: "cnv_0", title: "A group for the family with Hysteria2", createdUnix: NOW - 86400, updatedUnix: NOW - 86000, messages: 8 },
 ];
 
-const msg = (m: Partial<LiveMsg> & Pick<Msg, "role" | "text">): Msg => ({ id: Math.random().toString(36), createdUnix: NOW, tools: [], plans: [], remembered: [], end: "", ...m }) as Msg;
+const msg = (m: Partial<LiveMsg> & Pick<Msg, "role" | "text">): Msg => ({ id: Math.random().toString(36), createdUnix: NOW, tools: [], plans: [], remembered: [], memoryChanges: [], end: "", ...m }) as Msg;
 
 const at = (minutesAgo: number) => NOW - minutesAgo * 60;
 const failure = "tool input rejected: unknown field \"since\" (allowed: node, hours, severity, limit) in the arguments of alerts_list";
@@ -199,7 +199,7 @@ export function AiKit() {
   }
   if (state === "memory") {
     return (
-      <Shot id="ai-memory" title="AI → Memory" seed={[[["assistant", "memory"], notes], [["assistant", "conversations", ""], conversations]]}>
+      <Shot id="ai-memory" title="AI → Memory" seed={[[["assistant", "memory"], { notes, notCarried: [], newMemory: false }], [["assistant", "conversations", ""], conversations]]}>
         <div className="aip">
           <MemoryTab />
         </div>

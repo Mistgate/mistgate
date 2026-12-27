@@ -92,6 +92,9 @@ const (
 	// AssistantServiceDeleteMemoryProcedure is the fully-qualified name of the AssistantService's
 	// DeleteMemory RPC.
 	AssistantServiceDeleteMemoryProcedure = "/mistgate.admin.v1.AssistantService/DeleteMemory"
+	// AssistantServiceUndoMemoryProcedure is the fully-qualified name of the AssistantService's
+	// UndoMemory RPC.
+	AssistantServiceUndoMemoryProcedure = "/mistgate.admin.v1.AssistantService/UndoMemory"
 	// AssistantServiceForgetAllProcedure is the fully-qualified name of the AssistantService's
 	// ForgetAll RPC.
 	AssistantServiceForgetAllProcedure = "/mistgate.admin.v1.AssistantService/ForgetAll"
@@ -137,6 +140,9 @@ type AssistantServiceClient interface {
 	ListMemory(context.Context, *connect.Request[v1.ListMemoryRequest]) (*connect.Response[v1.ListMemoryResponse], error)
 	SaveMemory(context.Context, *connect.Request[v1.SaveMemoryRequest]) (*connect.Response[v1.SaveMemoryResponse], error)
 	DeleteMemory(context.Context, *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error)
+	// Brings back a note as it was before a change, by the undo_id of that change; "undo_gone" when it cannot be any more: a day has
+	// passed, everything was forgotten, or the note was changed since.
+	UndoMemory(context.Context, *connect.Request[v1.UndoMemoryRequest]) (*connect.Response[v1.UndoMemoryResponse], error)
 	ForgetAll(context.Context, *connect.Request[v1.ForgetAllRequest]) (*connect.Response[v1.ForgetAllResponse], error)
 }
 
@@ -271,6 +277,12 @@ func NewAssistantServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(assistantServiceMethods.ByName("DeleteMemory")),
 			connect.WithClientOptions(opts...),
 		),
+		undoMemory: connect.NewClient[v1.UndoMemoryRequest, v1.UndoMemoryResponse](
+			httpClient,
+			baseURL+AssistantServiceUndoMemoryProcedure,
+			connect.WithSchema(assistantServiceMethods.ByName("UndoMemory")),
+			connect.WithClientOptions(opts...),
+		),
 		forgetAll: connect.NewClient[v1.ForgetAllRequest, v1.ForgetAllResponse](
 			httpClient,
 			baseURL+AssistantServiceForgetAllProcedure,
@@ -302,6 +314,7 @@ type assistantServiceClient struct {
 	listMemory                *connect.Client[v1.ListMemoryRequest, v1.ListMemoryResponse]
 	saveMemory                *connect.Client[v1.SaveMemoryRequest, v1.SaveMemoryResponse]
 	deleteMemory              *connect.Client[v1.DeleteMemoryRequest, v1.DeleteMemoryResponse]
+	undoMemory                *connect.Client[v1.UndoMemoryRequest, v1.UndoMemoryResponse]
 	forgetAll                 *connect.Client[v1.ForgetAllRequest, v1.ForgetAllResponse]
 }
 
@@ -405,6 +418,11 @@ func (c *assistantServiceClient) DeleteMemory(ctx context.Context, req *connect.
 	return c.deleteMemory.CallUnary(ctx, req)
 }
 
+// UndoMemory calls mistgate.admin.v1.AssistantService.UndoMemory.
+func (c *assistantServiceClient) UndoMemory(ctx context.Context, req *connect.Request[v1.UndoMemoryRequest]) (*connect.Response[v1.UndoMemoryResponse], error) {
+	return c.undoMemory.CallUnary(ctx, req)
+}
+
 // ForgetAll calls mistgate.admin.v1.AssistantService.ForgetAll.
 func (c *assistantServiceClient) ForgetAll(ctx context.Context, req *connect.Request[v1.ForgetAllRequest]) (*connect.Response[v1.ForgetAllResponse], error) {
 	return c.forgetAll.CallUnary(ctx, req)
@@ -450,6 +468,9 @@ type AssistantServiceHandler interface {
 	ListMemory(context.Context, *connect.Request[v1.ListMemoryRequest]) (*connect.Response[v1.ListMemoryResponse], error)
 	SaveMemory(context.Context, *connect.Request[v1.SaveMemoryRequest]) (*connect.Response[v1.SaveMemoryResponse], error)
 	DeleteMemory(context.Context, *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error)
+	// Brings back a note as it was before a change, by the undo_id of that change; "undo_gone" when it cannot be any more: a day has
+	// passed, everything was forgotten, or the note was changed since.
+	UndoMemory(context.Context, *connect.Request[v1.UndoMemoryRequest]) (*connect.Response[v1.UndoMemoryResponse], error)
 	ForgetAll(context.Context, *connect.Request[v1.ForgetAllRequest]) (*connect.Response[v1.ForgetAllResponse], error)
 }
 
@@ -580,6 +601,12 @@ func NewAssistantServiceHandler(svc AssistantServiceHandler, opts ...connect.Han
 		connect.WithSchema(assistantServiceMethods.ByName("DeleteMemory")),
 		connect.WithHandlerOptions(opts...),
 	)
+	assistantServiceUndoMemoryHandler := connect.NewUnaryHandler(
+		AssistantServiceUndoMemoryProcedure,
+		svc.UndoMemory,
+		connect.WithSchema(assistantServiceMethods.ByName("UndoMemory")),
+		connect.WithHandlerOptions(opts...),
+	)
 	assistantServiceForgetAllHandler := connect.NewUnaryHandler(
 		AssistantServiceForgetAllProcedure,
 		svc.ForgetAll,
@@ -628,6 +655,8 @@ func NewAssistantServiceHandler(svc AssistantServiceHandler, opts ...connect.Han
 			assistantServiceSaveMemoryHandler.ServeHTTP(w, r)
 		case AssistantServiceDeleteMemoryProcedure:
 			assistantServiceDeleteMemoryHandler.ServeHTTP(w, r)
+		case AssistantServiceUndoMemoryProcedure:
+			assistantServiceUndoMemoryHandler.ServeHTTP(w, r)
 		case AssistantServiceForgetAllProcedure:
 			assistantServiceForgetAllHandler.ServeHTTP(w, r)
 		default:
@@ -717,6 +746,10 @@ func (UnimplementedAssistantServiceHandler) SaveMemory(context.Context, *connect
 
 func (UnimplementedAssistantServiceHandler) DeleteMemory(context.Context, *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.AssistantService.DeleteMemory is not implemented"))
+}
+
+func (UnimplementedAssistantServiceHandler) UndoMemory(context.Context, *connect.Request[v1.UndoMemoryRequest]) (*connect.Response[v1.UndoMemoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.AssistantService.UndoMemory is not implemented"))
 }
 
 func (UnimplementedAssistantServiceHandler) ForgetAll(context.Context, *connect.Request[v1.ForgetAllRequest]) (*connect.Response[v1.ForgetAllResponse], error) {

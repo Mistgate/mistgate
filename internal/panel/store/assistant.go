@@ -17,8 +17,9 @@ type AssistantProviderChoice struct {
 	Budget   float64
 }
 
-// SaveAssistantSettings applies the provider choices and shared settings as one database batch on both store backends.
-func (s *Store) SaveAssistantSettings(ctx context.Context, choices []AssistantProviderChoice, enabled bool, provider, effort, audience, fallback int32, notesEnc []byte, retention uint32, now time.Time) error {
+// SaveAssistantSettings applies the provider choices and shared settings as one database batch on both store backends. A zero
+// memoryAudience keeps the value.
+func (s *Store) SaveAssistantSettings(ctx context.Context, choices []AssistantProviderChoice, enabled bool, provider, effort, audience, fallback, memoryAudience int32, notesEnc []byte, retention uint32, now time.Time) error {
 	statements := make([]Stmt, 0, len(choices)+1)
 	for _, choice := range choices {
 		statements = append(statements, Stmt{Query: `UPDATE assistant_provider SET model=?,budget_usd=? WHERE provider=?`, Args: []any{choice.Model, choice.Budget, choice.Provider}})
@@ -27,7 +28,7 @@ func (s *Store) SaveAssistantSettings(ctx context.Context, choices []AssistantPr
 	if enabled {
 		value = 1
 	}
-	statements = append(statements, Stmt{Query: `UPDATE assistant_settings SET enabled=?,provider=?,effort=?,audience=?,fallback_provider=?,panel_notes='',panel_notes_enc=?,retention_days=?,updated_at=? WHERE id=1`, Args: []any{value, provider, effort, audience, fallback, notesEnc, retention, unix(now)}})
+	statements = append(statements, Stmt{Query: `UPDATE assistant_settings SET enabled=?,provider=?,effort=?,audience=?,fallback_provider=?,panel_notes='',panel_notes_enc=?,retention_days=?,memory_audience=CASE WHEN ?=0 THEN memory_audience ELSE ? END,updated_at=? WHERE id=1`, Args: []any{value, provider, effort, audience, fallback, notesEnc, retention, memoryAudience, memoryAudience, unix(now)}})
 	_, err := s.batch(ctx, statements...)
 	return err
 }
@@ -114,13 +115,15 @@ func (s *Store) RequestAssistantStop(ctx context.Context, conversationID, adminI
 	return n > 0, err
 }
 
+// InsertAssistantMemory writes a note of the old memory. It is moved to the new one even if that forgot the same words before: whoever
+// writes it now wants it.
 func (s *Store) InsertAssistantMemory(ctx context.Context, id, adminID string, sealed []byte, byAssistant bool, conversationID string, now time.Time) error {
 	by := 0
 	if byAssistant {
 		by = 1
 	}
-	r, err := s.W.ExecContext(ctx, `INSERT INTO assistant_memory(id,admin_id,text_enc,by_assistant,conversation_id,created_at,updated_at)
-		SELECT ?,?,?,?,?,?,? WHERE (SELECT count(*) FROM assistant_memory WHERE admin_id=?) < 100`, id, adminID, sealed, by, conversationID, unix(now), unix(now), adminID)
+	r, err := s.W.ExecContext(ctx, `INSERT INTO assistant_memory(id,admin_id,text_enc,by_assistant,conversation_id,created_at,updated_at,moved_id)
+		SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM assistant_memory WHERE admin_id=?) < 100`, id, adminID, sealed, by, conversationID, unix(now), unix(now), AssistantNoteAgain, adminID)
 	if err != nil {
 		return err
 	}

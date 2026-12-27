@@ -16,21 +16,23 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// listMemory reads the notes of the old memory. forModel leaves out those the new memory refused, a password or a key for one: they
-// are for the admin's eyes only, whichever memory is on.
+// listMemory reads the notes of the old memory, without those the person deleted or corrected in the new one. forModel leaves out those
+// the new memory refused too, a password or a key for one: they are for the admin's eyes only, whichever memory is on.
+// The old row of a deleted note may still be there (dropOldNotes failed), so every carried note is looked up in the new memory first.
 func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool) ([]*adminv1.MemoryNote, error) {
-	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at FROM assistant_memory WHERE admin_id=? AND NOT (? AND moved_id=?) ORDER BY updated_at DESC,id`, adminID, forModel, store.AssistantNoteRefused)
+	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at,moved_id FROM assistant_memory WHERE admin_id=? AND moved_id<>? AND NOT (? AND moved_id=?) ORDER BY updated_at DESC,id`, adminID, store.AssistantNoteForgotten, forModel, store.AssistantNoteRefused)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*adminv1.MemoryNote
+	carried := map[string]int64{} // the number in the new memory by the old id
 	for rows.Next() {
 		var id, conversation string
 		var sealed []byte
 		var by int
-		var created, updated int64
-		if err = rows.Scan(&id, &sealed, &by, &conversation, &created, &updated); err != nil {
+		var created, updated, moved int64
+		if err = rows.Scan(&id, &sealed, &by, &conversation, &created, &updated, &moved); err != nil {
 			return nil, err
 		}
 		text, err := openText(s.vault, sealed, MemoryAAD(id))
@@ -38,8 +40,42 @@ func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool)
 			return nil, err
 		}
 		out = append(out, &adminv1.MemoryNote{Id: id, Text: text, ByAssistant: by != 0, ConversationId: conversation, CreatedUnix: created, UpdatedUnix: updated})
+		if moved > 0 {
+			carried[id] = moved
+		}
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil || len(carried) == 0 {
+		return out, err
+	}
+	return s.withoutForgotten(ctx, adminID, out, carried)
+}
+
+// withoutForgotten leaves out the old notes whose copy in the new memory is gone or says something else. While the database does not
+// answer there is no telling, so nothing is given. A record that can never be read (damaged, of a newer core) hides nothing: the
+// old notes are all that is left then.
+func (s *Service) withoutForgotten(ctx context.Context, adminID string, old []*adminv1.MemoryNote, carried map[string]int64) ([]*adminv1.MemoryNote, error) {
+	user, err := s.memoryOf(adminID)
+	if err != nil {
+		return old, nil // the module did not start
+	}
+	ctx, cancel := context.WithTimeout(ctx, memoryOpenWait)
+	defer cancel()
+	notes, err := user.Notes.List(ctx)
+	if memoryBusy(err) {
+		return nil, err
+	}
+	if err != nil {
+		s.log.Warn("assistant memory: the old notes are not checked", "code", string(quipuembed.CodeOf(err)))
+		return old, nil
+	}
+	texts := map[int64]string{}
+	for _, n := range notes {
+		texts[n.ID] = n.Text
+	}
+	return slices.DeleteFunc(old, func(n *adminv1.MemoryNote) bool {
+		id, there := carried[n.Id]
+		return there && plainNote(texts[id]) != plainNote(n.Text)
+	}), nil
 }
 
 func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.ListMemoryRequest]) (*connect.Response[adminv1.ListMemoryResponse], error) {
@@ -50,16 +86,80 @@ func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.Lis
 	if err = s.requireAccess(ctx, admin); err != nil {
 		return nil, err
 	}
-	var notes []*adminv1.MemoryNote
+	resp := &adminv1.ListMemoryResponse{}
 	if user := s.newMemory(ctx, admin); user != nil {
-		notes, err = listNewMemory(ctx, user)
+		resp.NewMemory = true
+		if resp.Notes, err = listNewMemory(ctx, user); err == nil {
+			resp.NotCarried, err = s.notCarried(ctx, admin.ID)
+		}
 	} else {
-		notes, err = s.listMemory(ctx, admin.ID, false)
+		resp.Notes, err = s.listMemory(ctx, admin.ID, false)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&adminv1.ListMemoryResponse{Notes: notes}), nil
+	return connect.NewResponse(resp), nil
+}
+
+// notCarried gives the old notes the new memory refused. One that does not open is left out: the list has to come.
+func (s *Service) notCarried(ctx context.Context, adminID string) ([]*adminv1.MemoryNote, error) {
+	old, err := s.st.AssistantOldNotes(ctx, adminID)
+	if err != nil {
+		return nil, err
+	}
+	var out []*adminv1.MemoryNote
+	for _, n := range old {
+		if n.Moved != store.AssistantNoteRefused {
+			continue
+		}
+		if text, err := openText(s.vault, n.Sealed, MemoryAAD(n.ID)); err == nil {
+			out = append(out, &adminv1.MemoryNote{Id: n.ID, Text: text, CreatedUnix: n.Created, UpdatedUnix: n.Created})
+		}
+	}
+	return out, nil
+}
+
+// UndoMemory takes back one change of the new memory. The old notes behind it are gone for good: the note lives in the new memory only.
+func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.UndoMemoryRequest]) (*connect.Response[adminv1.UndoMemoryResponse], error) {
+	admin, err := adminFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.requireAccess(ctx, admin); err != nil {
+		return nil, err
+	}
+	number, err := strconv.ParseInt(req.Msg.UndoId, 10, 64)
+	if err != nil {
+		return nil, codeConnect("undo_gone")
+	}
+	user := s.newMemory(ctx, admin)
+	if user == nil {
+		if on, err := s.memoryOn(ctx, admin.Role); err != nil || on || s.memory.module() == nil {
+			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the memory does not answer now")) // it may be undone later
+		}
+		return nil, codeConnect("undo_gone")
+	}
+	result, err := user.Undo(ctx, []int64{number})
+	if err != nil {
+		return nil, err
+	}
+	if len(result.Undone) == 0 {
+		if len(result.Refused) > 0 && result.Refused[0].Reason == quipuembed.CodeFull {
+			return nil, codeConnect("too_many_notes")
+		}
+		return nil, codeConnect("undo_gone")
+	}
+	notes, err := user.Notes.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &adminv1.UndoMemoryResponse{}
+	for _, n := range notes {
+		if n.ID == result.Undone[0].ID {
+			resp.Note = memoryNote(n)
+		}
+	}
+	return connect.NewResponse(resp), nil
 }
 
 func (s *Service) SaveMemory(ctx context.Context, req *connect.Request[adminv1.SaveMemoryRequest]) (*connect.Response[adminv1.SaveMemoryResponse], error) {
@@ -77,11 +177,11 @@ func (s *Service) SaveMemory(ctx context.Context, req *connect.Request[adminv1.S
 		return nil, err
 	}
 	if user := s.newMemory(ctx, admin); user != nil {
-		note, err := s.saveNewMemory(ctx, admin.ID, user, req.Msg.Id, req.Msg.Text)
+		note, undo, err := s.saveNewMemory(ctx, admin.ID, user, req.Msg.Id, req.Msg.Text)
 		if err != nil {
 			return nil, err
 		}
-		return connect.NewResponse(&adminv1.SaveMemoryResponse{Note: note}), nil
+		return connect.NewResponse(&adminv1.SaveMemoryResponse{Note: note, UndoId: undo}), nil
 	}
 	id := req.Msg.Id
 	now := s.now()
@@ -141,12 +241,13 @@ func (s *Service) DeleteMemory(ctx context.Context, req *connect.Request[adminv1
 	if req.Msg.Id == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("memory note id is required"))
 	}
-	if err = s.forgetAssistantMemory(ctx, admin, req.Msg.Id); errors.Is(err, store.ErrNotFound) {
+	gone, err := s.forgetAssistantMemory(ctx, admin, req.Msg.Id)
+	if errors.Is(err, store.ErrNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 	} else if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&adminv1.DeleteMemoryResponse{}), nil
+	return connect.NewResponse(&adminv1.DeleteMemoryResponse{UndoId: undoID(gone)}), nil
 }
 
 func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.ForgetAllRequest]) (*connect.Response[adminv1.ForgetAllResponse], error) {
@@ -167,6 +268,10 @@ func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.Forg
 	// not stop it halfway.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
 	defer cancel()
+	refused, err := s.notCarried(ctx, admin.ID)
+	if err != nil {
+		return nil, err
+	}
 	deleted, err := s.st.DeleteAssistantMemoryAll(ctx, admin.ID)
 	if err != nil {
 		return nil, err
@@ -176,7 +281,7 @@ func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.Forg
 		return nil, err
 	}
 	if user != nil {
-		deleted = cleared // the old notes were carried over: they are the same ones
+		deleted = cleared + int64(len(refused)) // the other old notes were carried over: they are the same ones
 	}
 	return connect.NewResponse(&adminv1.ForgetAllResponse{Deleted: uint32(max(deleted, 0))}), nil
 }
@@ -201,14 +306,29 @@ func (s *Service) saveAssistantMemory(ctx context.Context, adminID, conversation
 
 // forgetAssistantMemory removes a note by the id the admin or the model knows: the new memory's number, or an old "mem_…" (a button
 // under an answer from before the switch), which stands for the note it became. store.ErrNotFound when there is none.
-func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, id string) error {
-	if user := s.newMemory(ctx, admin); user != nil {
+// It gives the change of the new memory, a zero one when the note was only in the old.
+func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, id string) (quipuembed.Change, error) {
+	none := quipuembed.Change{}
+	user := s.newMemory(ctx, admin)
+	if number, err := strconv.ParseInt(id, 10, 64); err == nil && user == nil {
+		// A button under an answer from when the new memory was on. The note is there still and would be back with the switch.
+		if user, err = s.memoryOf(admin.ID); err != nil {
+			return none, connect.NewError(connect.CodeUnavailable, err)
+		}
+		changes, err := user.Notes.Remove(ctx, number)
+		if err != nil {
+			return none, memoryNotFound(err)
+		}
+		s.dropOldNotes(ctx, admin.ID, changes)
+		return none, nil // no way back while it is off
+	}
+	if user != nil {
 		number, err := strconv.ParseInt(id, 10, 64)
 		old := err != nil
 		if old {
 			note, err := s.st.AssistantNoteMoved(ctx, id, admin.ID)
 			if err != nil {
-				return err
+				return none, err
 			}
 			number = note.Moved
 		}
@@ -218,30 +338,30 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 				changes, err = []quipuembed.Change{{Do: "remove", ID: number}}, nil // gone there already, and the old note stayed
 			}
 			if err != nil {
-				return memoryNotFound(err)
+				return none, memoryNotFound(err)
 			}
 			s.dropOldNotes(ctx, admin.ID, changes)
-			return nil
+			return changes[0], nil
 		}
 	}
 	if err := s.memory.lockMoving(ctx); err != nil {
-		return err
+		return none, err
 	}
 	defer s.memory.unlockMoving()
 	// a closed tab does not stop it halfway: the copy gone and the old note left would bring the note back
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
 	defer cancel()
 	if err := s.dropCarried(ctx, admin.ID, id); err != nil {
-		return err
+		return none, err
 	}
 	deleted, err := s.st.DeleteAssistantMemory(ctx, id, admin.ID)
 	if err != nil {
-		return err
+		return none, err
 	}
 	if !deleted {
-		return store.ErrNotFound
+		return none, store.ErrNotFound
 	}
-	return nil
+	return none, nil
 }
 
 // dropCarried removes what an old note became in the new memory: a note deleted or edited on the old one must not come back as it was.
@@ -300,8 +420,8 @@ func memoryNote(n quipuembed.Note) *adminv1.MemoryNote {
 	return &adminv1.MemoryNote{Id: strconv.FormatInt(n.ID, 10), Text: n.Text, ByAssistant: n.Source == "model", ConversationId: n.From, CreatedUnix: n.Created / 1000, UpdatedUnix: n.Changed / 1000}
 }
 
-// saveNewMemory writes a note by hand, a new one when id is empty.
-func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipuembed.UserMemory, id, text string) (*adminv1.MemoryNote, error) {
+// saveNewMemory writes a note by hand, a new one when id is empty. After a correction it gives the id for an undo as well.
+func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipuembed.UserMemory, id, text string) (*adminv1.MemoryNote, string, error) {
 	var changes []quipuembed.Change
 	var err error
 	if id == "" {
@@ -312,7 +432,7 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 			// a tab opened before the switch: the note it knows has a number now
 			note, err := s.st.AssistantNoteMoved(ctx, id, adminID)
 			if err != nil || note.Moved <= 0 {
-				return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
+				return nil, "", connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 			}
 			number = note.Moved
 		}
@@ -321,29 +441,33 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 	switch quipuembed.CodeOf(err) {
 	case "":
 	case quipuembed.CodeID:
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
+		return nil, "", connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 	case quipuembed.CodeFull:
-		return nil, codeConnect("too_many_notes")
+		return nil, "", codeConnect("too_many_notes")
 	case quipuembed.CodeLong, quipuembed.CodeText:
-		return nil, codeConnect("note_too_long")
+		return nil, "", codeConnect("note_too_long")
 	case quipuembed.CodeKnown:
-		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("the memory has this note already"))
+		return nil, "", connect.NewError(connect.CodeAlreadyExists, errors.New("the memory has this note already"))
 	case quipuembed.CodeSecret:
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the note looks like a password or a key"))
+		return nil, "", connect.NewError(connect.CodeInvalidArgument, errors.New("the note looks like a password or a key"))
 	default:
-		return nil, err
+		return nil, "", err
 	}
 	s.dropOldNotes(ctx, adminID, changes)
 	notes, err := user.Notes.List(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	for _, n := range notes {
 		if len(changes) > 0 && n.ID == changes[0].ID || len(changes) == 0 && strconv.FormatInt(n.ID, 10) == id {
-			return memoryNote(n), nil
+			undo := ""
+			if len(changes) > 0 && changes[0].Do == "replace" {
+				undo = undoID(changes[0])
+			}
+			return memoryNote(n), undo, nil
 		}
 	}
-	return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
+	return nil, "", connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 }
 
 // editNote corrects a note and says what it was: the module tells that only of the model's changes.
@@ -365,13 +489,21 @@ func editNote(ctx context.Context, user *quipuembed.UserMemory, number int64, te
 // record even where there is none: a Learn under way then finds its notes stale. A record that does not open is removed whole.
 func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, error) {
 	if s.memory.module() == nil {
-		return 0, nil
+		if _, err := s.st.AssistantMemoryState(ctx, adminID); errors.Is(err, store.ErrNotFound) {
+			return 0, nil
+		} else if err != nil {
+			return 0, err
+		}
+		return 0, connect.NewError(connect.CodeUnavailable, errors.New("the memory does not answer now")) // its notes would be back with the module
 	}
 	user, err := s.memoryOf(adminID)
 	if err != nil {
 		return 0, err
 	}
 	notes, err := user.Notes.List(ctx)
+	if memoryBusy(err) {
+		return 0, err // the record may be whole: thrown away, its numbers would begin anew under the buttons of old answers
+	}
 	if err != nil {
 		return 0, user.Forget(ctx)
 	}

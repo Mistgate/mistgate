@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-import { AssistantAudience, AssistantEffort, AssistantProvider, type AssistantSettings, type GetAssistantSettingsResponse, type ProviderChoice, type ProviderStatus } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { AssistantAudience, AssistantEffort, AssistantMemoryAudience, AssistantProvider, type AssistantSettings, type GetAssistantSettingsResponse, type ProviderChoice, type ProviderStatus } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { useT } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { assistant } from "@/lib/api";
@@ -52,6 +52,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
     ...settings,
     effort: settings.effort || AssistantEffort.NORMAL,
     audience: settings.audience || AssistantAudience.OWNER,
+    memoryAudience: settings.memoryAudience || AssistantMemoryAudience.OWNER,
   });
   const [initChoices] = useState<Record<number, Choice>>(() =>
     Object.fromEntries(statuses.map((s) => [s.provider, { provider: s.provider, model: s.choice?.model ?? "", budgetUsdMonth: s.choice?.budgetUsdMonth ?? 20 } as Choice])),
@@ -180,7 +181,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
             <div className={cx("pp-rows ai-body", !draft.enabled && "off")}>
               <Row label={t("ai.set.audience")} hint={t("aip.aud.hint")}>
                 <Segmented
-                  className="ai-seg"
+                  className="ai-seg who"
                   aria-label={t("ai.set.audience")}
                   value={String(draft.audience)}
                   onValueChange={(v) => set({ audience: Number(v) as AssistantAudience })}
@@ -191,10 +192,22 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
                   ]}
                 />
               </Row>
+              <Row label={t("ai.set.memory")} hint={t("ai.set.memoryHint")}>
+                <Segmented
+                  className="ai-seg two"
+                  aria-label={t("ai.set.memory")}
+                  value={String(draft.memoryAudience)}
+                  onValueChange={(v) => set({ memoryAudience: Number(v) as AssistantMemoryAudience })}
+                  options={[
+                    { value: String(AssistantMemoryAudience.OWNER), label: t("ai.set.memoryOwner") },
+                    { value: String(AssistantMemoryAudience.EVERYONE), label: t("ai.set.memoryAll") },
+                  ]}
+                />
+              </Row>
               <NodeAddressesRow on={!!settings.nodeAddresses} />
               <Row label={t("ai.set.retention")}>
                 <Segmented
-                  className="ai-seg"
+                  className="ai-seg six"
                   aria-label={t("ai.set.retention")}
                   value={String(draft.retentionDays)}
                   onValueChange={(v) => set({ retentionDays: Number(v) })}

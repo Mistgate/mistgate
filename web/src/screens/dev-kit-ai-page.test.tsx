@@ -149,6 +149,32 @@ describe("what a scene shows", () => {
     expect(body()).toContain("No conversations");
   });
 
+  it("the new memory: its own words, a way back for a deleted note, the notes it did not take over", async () => {
+    const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+    const press = (label: string, i = 0) => act(async () => void all("button").filter((b) => b.textContent?.trim() === label)[i]?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await draw("mem");
+    expect(body()).toContain("Every note goes into every conversation");
+    expect(body()).not.toContain("within a day");
+    await press("Delete");
+    await press("Delete");
+    await wait(400);
+    expect(body()).toContain("Deleted");
+    expect(body()).not.toContain("Bring back");
+    await clear();
+    await draw("mem.new.left");
+    expect(body()).not.toContain("Every note goes into every conversation");
+    expect(body()).toContain("A deleted note can be brought back within a day");
+    expect($(".ai-nc")?.textContent).toContain("Not carried over");
+    const left = all(".ai-notes")[1]!;
+    expect([...left.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Delete"]);
+    await press("Delete");
+    await press("Delete");
+    await wait(400);
+    await press("Bring back");
+    await wait(400);
+    expect(all(".ai-note")[0]?.className).toContain("fresh"); // the note that came back is shown
+  });
+
   it("tasks: each task says what it is, when it runs, how its last run ended", async () => {
     await draw("tk");
     expect(all(".ai-task")).toHaveLength(3);

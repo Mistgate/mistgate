@@ -1,6 +1,6 @@
 import { ConnectError } from "@connectrpc/connect";
 import { queryOptions } from "@tanstack/react-query";
-import { AssistantErrorSchema, AssistantProvider, type ChatMessage, type FollowUp as FollowUpPb, type GetAssistantAccessResponse, type MemoryNote, type PageContext, type PlanCard, type ToolCall } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { AssistantErrorSchema, AssistantProvider, type ChatMessage, type FollowUp as FollowUpPb, type GetAssistantAccessResponse, type ListMemoryResponse, type MemoryChange, type MemoryNote, type PageContext, type PlanCard, type ToolCall } from "@/gen/mistgate/admin/v1/assistant_pb";
 import type { MessageKey } from "@/i18n/en";
 import { assistant } from "./api";
 import { plain, type Plain } from "./plain";
@@ -12,6 +12,9 @@ export type Msg = Plain<ChatMessage>;
 export type Plan = Plain<PlanCard>;
 export type Tool = Plain<ToolCall>;
 export type Note = Plain<MemoryNote>;
+/** gone: it can no longer be brought back (the panel said so) */
+export type NoteChange = Plain<MemoryChange> & { gone?: boolean };
+export type MemoryData = Omit<Plain<ListMemoryResponse>, "$typeName" | "$unknown">;
 export type Context = Plain<PageContext>;
 export type FollowUp = Plain<FollowUpPb>;
 
@@ -40,7 +43,7 @@ export const settingsQuery = queryOptions({
 
 export const memoryQuery = queryOptions({
   queryKey: ["assistant", "memory"],
-  queryFn: async ({ signal }) => plain(await assistant.listMemory({}, { signal })).notes,
+  queryFn: async ({ signal }) => plain(await assistant.listMemory({}, { signal })),
 });
 
 export const conversationsQuery = (query: string) =>
@@ -70,7 +73,7 @@ export const providerName = (p: AssistantProvider): MessageKey => providers.find
 const errorCodes = new Set([
   "assistant_off", "not_allowed", "no_provider", "edition", "turn_running", "plan_not_pending", "budget_reached", "rate_limited",
   "provider_unreachable", "provider_overloaded", "bad_key", "no_balance", "text_too_long", "note_too_long", "too_many_notes",
-  "follow_up_not_pending",
+  "follow_up_not_pending", "undo_gone",
 ]);
 
 /** Why a follow-up did not run, in words: the reasons of its own, then the codes the chat's errors word. */
