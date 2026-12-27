@@ -583,7 +583,7 @@ func (e *eng) Collect(ctx context.Context) (engine.Collected, error) {
 		links(in.takeLinkStats())
 	}
 	e.retired = engine.DrainRetired(e.retired, func(cs *credState) bool {
-		return cs.conns.Load() > 0 || cs.inflight.Load() > 0 // in this order: a callback begins only while its connection is open
+		return cs.conns.Load() > 0 || cs.inflight.Load() > 0 // in this order: callbacks begin while the connection is open
 	}, func(cs *credState) {
 		flush(cs)
 		links(cs.takeLinkStats())
