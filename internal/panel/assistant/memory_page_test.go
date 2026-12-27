@@ -493,6 +493,57 @@ func TestUndoTakesThePlaceBackFromANoteThatWaited(t *testing.T) {
 	if err != nil || !noPlace(result) || must(noteWithText(t.Context(), user, "est1 is fast now")) == 0 {
 		t.Errorf("undo beside a correction: %+v, %v", result, err)
 	}
+	if got := f.marks(t); got["mem_c"] <= 0 {
+		t.Errorf("the old row of the corrected note is to be copied again: %v", got)
+	}
+}
+
+// A correction that comes between the look at the note that has the place and its removal is not lost.
+func TestUndoSparesANoteCorrectedThisMoment(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var there []quipuembed.ImportNote
+	for i := range 200 {
+		there = append(there, quipuembed.ImportNote{Text: fmt.Sprintf("an earlier note %d", i)})
+	}
+	if _, err := user.Notes.Import(t.Context(), there, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.oldNote(t, "mem_a", "est1 is slow")
+	undo := f.delete(t, f.firstNote(t))
+	f.listed(t)
+	copied, corrected := f.marks(t)["mem_a"], false
+	store := firstSave{memoryStore{st: f.st, vault: f.vault, now: time.Now}, func() {
+		if !corrected {
+			corrected = true
+			if _, err := user.Notes.Edit(t.Context(), copied, "est1 is fast now", ""); err != nil {
+				t.Error(err)
+			}
+		}
+	}}
+	other, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: store, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	result, err := f.service.undoInPlace(t.Context(), f.admin.ID, must(other.ForUser(f.admin.ID)), must(strconv.ParseInt(undo, 10, 64)))
+	if err != nil || !noPlace(result) || !corrected || must(noteWithText(t.Context(), user, "est1 is fast now")) == 0 {
+		t.Errorf("undo beside a correction: %+v, %v, corrected %v", result, err, corrected)
+	}
+}
+
+// firstSave does something before a save, as another request would.
+type firstSave struct {
+	memoryStore
+	before func()
+}
+
+func (s firstSave) Save(ctx context.Context, adminID, data string, rev int64, purgeAt time.Time) (bool, error) {
+	s.before()
+	return s.memoryStore.Save(ctx, adminID, data, rev, purgeAt)
 }
 
 // The old notes do not come over in the middle of "Forget everything": the copy waits for its end.

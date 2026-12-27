@@ -210,10 +210,20 @@ func (s *Service) undoInPlace(ctx context.Context, adminID string, user *quipuem
 	if i < 0 {
 		return result, nil
 	}
-	if text, err := openText(s.vault, old[i].Sealed, MemoryAAD(old[i].ID)); err != nil || plainNote(text) != plainNote(last.Text) {
+	text, err := openText(s.vault, old[i].Sealed, MemoryAAD(old[i].ID))
+	if err != nil || plainNote(text) != plainNote(last.Text) {
 		return result, nil // corrected, and its old row is about to go
 	}
-	if err = s.dropCarried(ctx, adminID, old[i].ID); err != nil {
+	// the mark goes first, as in dropCarried
+	if err = s.st.UnmarkAssistantNotes(ctx, adminID, last.ID); err != nil {
+		return result, err
+	}
+	removed, err := user.Notes.Remove(ctx, last.ID)
+	if err != nil && !errors.Is(memoryNotFound(err), store.ErrNotFound) {
+		return result, err
+	}
+	if len(removed) > 0 && plainNote(removed[0].Text) != plainNote(text) { // corrected this very moment: a correction does not wait for the lock
+		_, err = user.Undo(ctx, []int64{removed[0].N})
 		return result, err
 	}
 	return user.Undo(ctx, []int64{number})
