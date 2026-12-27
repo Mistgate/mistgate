@@ -10,7 +10,7 @@ import { Tip } from "@/components/ui/tooltip";
 import type { RouterStatus } from "@/gen/mistgate/admin/v1/router_pb";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
-import { minutesText, nearDay, useFmt } from "@/lib/format";
+import { minutesText, useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
 import { protocolName } from "@/lib/series";
 import { useNow } from "@/lib/time";
@@ -20,7 +20,8 @@ import { agoText } from "./format";
 import { DeviceBadges, deviceName, IdleNote, isRouter, useDeviceActions } from "./link-devices";
 import type { DetailN, DeviceN as Device } from "./model";
 import { AppLink } from "./nav";
-import { appVersion, Firmware, Mono, NodeTag, ServersNow, UpdatedAt, type NodeNames } from "./router-card";
+import { appVersion, Firmware, Mono, NodeTag, ServersNow, UpdatedAt, useMoment, type NodeNames } from "./router-card";
+import { RouterCommands } from "./router-commands";
 import { isCode, routerQuery, userDetailQuery } from "./rpc";
 import { useTx } from "./t";
 import { G, P } from "./user-bits";
@@ -30,7 +31,7 @@ import "./user.css";
 type Router = Plain<RouterStatus>;
 type State = NonNullable<Router["state"]>;
 
-/** /users/$id/routers/$device: what one router of a person said of itself. It shows, it does not command. */
+/** /users/$id/routers/$device: what one router of a person said of itself, and the commands to it. */
 export function RouterScreen() {
   const { id = "", device = "" } = useParams({ strict: false }) as { id?: string; device?: string };
   return <RouterPage userId={id} deviceId={device} />;
@@ -43,7 +44,7 @@ export function RouterPage({ userId, deviceId }: { userId: string; deviceId: str
   // a refresh that failed leaves the last answer on the screen: it says itself how old it is
   if (!q.data) return q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending />;
   const device = q.data.devices.find((d) => d.id === deviceId && isRouter(d));
-  if (device) return <RouterDetail key={device.id} data={q.data} d={device} />;
+  if (device) return <RouterDetail key={device.id} data={q.data} d={device} old={q.isError} />;
   return (
     <EmptyState
       title={t("rtr.gone")}
@@ -58,14 +59,8 @@ export function RouterPage({ userId, deviceId }: { userId: string; deviceId: str
   );
 }
 
-/** A moment in a phrase ("offline since 14:02"): the time alone today, with the day before that. */
-function useMoment() {
-  const fmt = useFmt();
-  const now = useNow();
-  return (unix: number) => (nearDay(unix, new Date(now)) === "today" ? fmt.clock(unix) : fmt.stamp(unix));
-}
-
-function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
+/** `old`: the person could not be refreshed, so what the nodes see of the device may be over. */
+function RouterDetail({ data, d, old }: { data: DetailN; d: Device; old: boolean }) {
   const t = useTx();
   const fx = useEffectsEnabled();
   const qc = useQueryClient();
@@ -77,7 +72,7 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
     nodeName: (id) => data.nodeAccess.find((n) => n.nodeId === id)?.nodeName ?? id,
     nodeCountry: (id) => data.nodeAccess.find((n) => n.nodeId === id)?.countryCode ?? "",
   };
-  const router = q.data;
+  const router = q.data?.router;
   const state = router?.state;
   const name = deviceName(d, t);
   const model = state?.model ?? "";
@@ -96,7 +91,7 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
         <div className="up-ht">
           <div className="up-h1">
             <h1>{name}</h1>
-            {router !== undefined && <LinkPill router={router} d={d} names={names} stale={q.isError} />}
+            {router !== undefined && <LinkPill router={router} d={d} names={names} stale={q.isError || old} />}
             {router && router.seenUnix > 0 && <LevelPill level={router.level} />}
             <DeviceBadges d={d} t={t} logs={logs} />
           </div>
@@ -114,7 +109,12 @@ function RouterDetail({ data, d }: { data: DetailN; d: Device }) {
         </div>
         {menu(d)}
       </header>
-      {router === undefined ? q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending /> : <StateCard router={router} d={d} names={names} />}
+      {router === undefined ? q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending /> : (
+        <>
+          <StateCard router={router} d={d} names={names} />
+          <RouterCommands deviceId={d.id} router={router} commands={q.data!.commands} stale={q.isError} />
+        </>
+      )}
       {dialogs}
       {logDialogs}
     </div>
@@ -175,7 +175,7 @@ function LevelPill({ level }: { level: string }) {
   );
 }
 
-type Tile = { id: string; glyph: string; tone?: Tone | "crit"; label: string; value: ReactNode; off?: boolean; sub?: ReactNode };
+type Tile = { id: string; glyph: string; tone?: Tone | "crit"; label: string; value: ReactNode; off?: boolean; sub?: ReactNode; alert?: string };
 
 function StateCard({ router, d, names }: { router: Router | null; d: Device; names: NodeNames }) {
   const t = useTx();
@@ -206,6 +206,7 @@ function StateCard({ router, d, names }: { router: Router | null; d: Device; nam
               </dt>
               <dd className={cx("v", x.off && "off")}>{x.value}</dd>
               {x.sub && <dd>{x.sub}</dd>}
+              {x.alert && <dd className="alert">{x.alert}</dd>}
             </div>
           ))}
         </dl>
@@ -236,8 +237,11 @@ function useTiles(state: State | undefined, stateUnix: number, d: Device, names:
   const moment = useMoment();
   const tiles: Tile[] = [];
 
-  if (!state?.vpn) tiles.push({ id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <ServersNow d={d} {...names} />, sub: t("rtr.byNodes") });
-  else tiles.push(vpnTile(state, t, names));
+  const first: Tile = state?.vpn
+    ? vpnTile(state, t, names)
+    : { id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <ServersNow d={d} {...names} />, sub: t("rtr.byNodes") };
+  // only the router's own word: neither its setting nor a blocked VPN says it
+  tiles.push(state?.netClosed ? { ...first, tone: "crit", alert: t("rtr.netClosed") } : first);
 
   if (state) {
     const { cpu, startedUnix, memMb, memFreeMb, check, killSwitch } = state;
@@ -274,6 +278,6 @@ function vpnTile(state: State, t: ReturnType<typeof useTx>, names: NodeNames): T
   if (vpn === "connected" && nodeId && names.nodeName(nodeId) !== nodeId) return { id: "vpn", glyph: P.server, tone: "mint", label: t("up.router.server"), value: <NodeTag id={nodeId} {...names} />, sub: protocol };
   const value = t.opt(`rtr.vpn.${vpn}`);
   if (!value) return { id: "vpn", glyph: P.power, label: "VPN", value: t("rtr.vpnUnknown"), sub: <Mono>{vpn}</Mono> };
-  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "sand" } as const)[vpn];
+  const tone = ({ connected: "mint", connecting: "sand", error: "crit", blocked: "crit" } as const)[vpn];
   return { id: "vpn", glyph: P.power, tone, label: "VPN", value, sub: protocol };
 }

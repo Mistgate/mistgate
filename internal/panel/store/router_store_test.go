@@ -207,6 +207,9 @@ func routerStoreProof(t *testing.T, st *Store) {
 	exec(`UPDATE device SET key_hash = ? WHERE id = 'dev_r'`, k2)
 	is("a command for an old binding", st.AddRouterCommand(ctx, RouterCommand{ID: "x", DeviceID: "dev_r", Act: "connect", Args: "{}"}, now), ErrNotFound)
 	is("another router, new device key", st.BindRouter(ctx, "dev_r", k2, r2, now), nil)
+	if r, err := st.Router(ctx, "dev_r"); err != nil || !r.SeenAt.IsZero() || r.Level != "unset" {
+		t.Errorf("the other router has not asked yet: %+v, %v", r, err)
+	}
 	state(seventh, "unknown/")
 	state(eighth, "cancelled/")
 	_, err := st.TakeRouterPoll(ctx, report(r1, 41), now)

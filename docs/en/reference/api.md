@@ -44,7 +44,7 @@ The API is defined in `proto/mistgate/admin/v1/`. Generated code is in the repos
 | `GroupService` | `group.proto` | Groups |
 | `UserService` | `user.proto` | Users, their traffic, devices and subscription link |
 | `DeviceService` | `device.proto` | AmneziaWG devices and their keys |
-| `RouterService` | `router.proto` | Routers with Mistgate: what they last said of themselves |
+| `RouterService` | `router.proto` | Routers with Mistgate: what they last said of themselves, and their commands |
 | `SubscriptionService` | `subscription.proto` | Subscription settings and app rules |
 | `DnsService` | `dns.proto` | DNS presets, the presets each node offers on the user page, and what people picked |
 | `HealthService` | `health.proto` | Alerts, client-eye checks, the doctor and its fixes |
@@ -239,6 +239,7 @@ A profile acts as an admin role: **Read only** as read-only, **Operator** as hel
 | `NodeService.ListNodes`, `NodeService.GetNode` | yes | yes | yes |
 | `NodeService.CheckPorts` | no | yes | yes |
 | `HealthService.ListAlerts`, `GetChecks`, `GetDoctor` | yes | yes | yes |
+| `RouterService.GetRouter` | yes | yes | yes |
 | `UserService.ListUsers`, `UserService.GetUser` | yes | yes | yes |
 | `GroupService.ListGroups` | yes | yes | yes |
 | `ProfileService.ListProfiles`, `ProfileService.GetProfile` (secrets masked) | yes | yes | yes |
@@ -247,6 +248,7 @@ A profile acts as an admin role: **Read only** as read-only, **Operator** as hel
 | `UpdateService.GetUpdates`, `GetOsUpdates` | yes | yes | yes |
 | `UserService.CreateUser`, `UpdateUser`, `SetUsersEnabled`, `ExtendUsers`, `ResetUserTraffic`, `RevokeDevice` | no | yes | yes |
 | `HealthService.MuteAlert`, `DismissAlert`, `RunChecksNow`, `RunDoctor` | no | yes | yes |
+| `RouterService.SendRouterCommand` | no | yes | yes |
 | `AuthService.ListAudit` | no | no | yes |
 | `HealthService.ApplyFix` | no | no | only through an approved MCP plan |
 | `UpdateService.StartRollout`, `PauseRollout`, `ResumeRollout`, `CancelRollout`, `RollbackNode` | no | no | only through an approved MCP plan |

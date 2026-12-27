@@ -433,6 +433,8 @@ type world struct {
 	inboundStale        bool  // a write of an inbound is refused as "changed since it was read"
 	userStale           bool  // a write of a user is refused as "changed since it was read"
 	warpRestarts        []*adminv1.RestartWarpRequest
+	router              *adminv1.GetRouterResponse // what the device dev_1 of alice says (tools_router_test.go)
+	routerCommands      []*adminv1.SendRouterCommandRequest
 	warpRegistrations   []*adminv1.RegisterWarpRequest
 	nodeDecoyReqs       []*adminv1.SetNodeDecoyModeRequest
 	noNodeResolver      bool // the agents of the fleet do not list "node-resolver/2"
@@ -2188,6 +2190,7 @@ func (w *world) api(a *fakeAuth) http.Handler {
 		func() (string, http.Handler) { return adminv1connect.NewHealthServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewUserServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewGroupServiceHandler(w) },
+		func() (string, http.Handler) { return adminv1connect.NewRouterServiceHandler(routerWorld{w: w}) },
 		func() (string, http.Handler) { return adminv1connect.NewProfileServiceHandler(profiles) },
 		func() (string, http.Handler) { return adminv1connect.NewSubscriptionServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewDnsServiceHandler(w) },

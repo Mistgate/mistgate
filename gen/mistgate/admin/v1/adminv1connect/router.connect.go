@@ -35,6 +35,12 @@ const (
 const (
 	// RouterServiceGetRouterProcedure is the fully-qualified name of the RouterService's GetRouter RPC.
 	RouterServiceGetRouterProcedure = "/mistgate.admin.v1.RouterService/GetRouter"
+	// RouterServiceSendRouterCommandProcedure is the fully-qualified name of the RouterService's
+	// SendRouterCommand RPC.
+	RouterServiceSendRouterCommandProcedure = "/mistgate.admin.v1.RouterService/SendRouterCommand"
+	// RouterServiceCancelRouterCommandProcedure is the fully-qualified name of the RouterService's
+	// CancelRouterCommand RPC.
+	RouterServiceCancelRouterCommandProcedure = "/mistgate.admin.v1.RouterService/CancelRouterCommand"
 )
 
 // RouterServiceClient is a client for the mistgate.admin.v1.RouterService service.
@@ -42,6 +48,13 @@ type RouterServiceClient interface {
 	// What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
 	// report more often. Reading only, no key and no secret.
 	GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error)
+	// Queues a command for a router; it gets it with its next request (minutes) and says what came of it. The router checks its own
+	// level again. FAILED_PRECONDITION: router_not_linked, router_untrusted (it does not trust the panel's key), router_level (its
+	// owner does not let the panel do this), router_unsupported (its version does not know the command), router_command_open (the
+	// same command is not finished). INVALID_ARGUMENT: an act that is not in the list of RouterCommand.act.
+	SendRouterCommand(context.Context, *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error)
+	// Takes back a command the router has not been given yet; FAILED_PRECONDITION router_command_given when it has.
+	CancelRouterCommand(context.Context, *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error)
 }
 
 // NewRouterServiceClient constructs a client for the mistgate.admin.v1.RouterService service. By
@@ -61,12 +74,26 @@ func NewRouterServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(routerServiceMethods.ByName("GetRouter")),
 			connect.WithClientOptions(opts...),
 		),
+		sendRouterCommand: connect.NewClient[v1.SendRouterCommandRequest, v1.SendRouterCommandResponse](
+			httpClient,
+			baseURL+RouterServiceSendRouterCommandProcedure,
+			connect.WithSchema(routerServiceMethods.ByName("SendRouterCommand")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelRouterCommand: connect.NewClient[v1.CancelRouterCommandRequest, v1.CancelRouterCommandResponse](
+			httpClient,
+			baseURL+RouterServiceCancelRouterCommandProcedure,
+			connect.WithSchema(routerServiceMethods.ByName("CancelRouterCommand")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // routerServiceClient implements RouterServiceClient.
 type routerServiceClient struct {
-	getRouter *connect.Client[v1.GetRouterRequest, v1.GetRouterResponse]
+	getRouter           *connect.Client[v1.GetRouterRequest, v1.GetRouterResponse]
+	sendRouterCommand   *connect.Client[v1.SendRouterCommandRequest, v1.SendRouterCommandResponse]
+	cancelRouterCommand *connect.Client[v1.CancelRouterCommandRequest, v1.CancelRouterCommandResponse]
 }
 
 // GetRouter calls mistgate.admin.v1.RouterService.GetRouter.
@@ -74,11 +101,28 @@ func (c *routerServiceClient) GetRouter(ctx context.Context, req *connect.Reques
 	return c.getRouter.CallUnary(ctx, req)
 }
 
+// SendRouterCommand calls mistgate.admin.v1.RouterService.SendRouterCommand.
+func (c *routerServiceClient) SendRouterCommand(ctx context.Context, req *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error) {
+	return c.sendRouterCommand.CallUnary(ctx, req)
+}
+
+// CancelRouterCommand calls mistgate.admin.v1.RouterService.CancelRouterCommand.
+func (c *routerServiceClient) CancelRouterCommand(ctx context.Context, req *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error) {
+	return c.cancelRouterCommand.CallUnary(ctx, req)
+}
+
 // RouterServiceHandler is an implementation of the mistgate.admin.v1.RouterService service.
 type RouterServiceHandler interface {
 	// What a router with Mistgate said of itself last. Asking says that somebody looks: for the next two minutes the router is asked to
 	// report more often. Reading only, no key and no secret.
 	GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error)
+	// Queues a command for a router; it gets it with its next request (minutes) and says what came of it. The router checks its own
+	// level again. FAILED_PRECONDITION: router_not_linked, router_untrusted (it does not trust the panel's key), router_level (its
+	// owner does not let the panel do this), router_unsupported (its version does not know the command), router_command_open (the
+	// same command is not finished). INVALID_ARGUMENT: an act that is not in the list of RouterCommand.act.
+	SendRouterCommand(context.Context, *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error)
+	// Takes back a command the router has not been given yet; FAILED_PRECONDITION router_command_given when it has.
+	CancelRouterCommand(context.Context, *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error)
 }
 
 // NewRouterServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -94,10 +138,26 @@ func NewRouterServiceHandler(svc RouterServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(routerServiceMethods.ByName("GetRouter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	routerServiceSendRouterCommandHandler := connect.NewUnaryHandler(
+		RouterServiceSendRouterCommandProcedure,
+		svc.SendRouterCommand,
+		connect.WithSchema(routerServiceMethods.ByName("SendRouterCommand")),
+		connect.WithHandlerOptions(opts...),
+	)
+	routerServiceCancelRouterCommandHandler := connect.NewUnaryHandler(
+		RouterServiceCancelRouterCommandProcedure,
+		svc.CancelRouterCommand,
+		connect.WithSchema(routerServiceMethods.ByName("CancelRouterCommand")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.RouterService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RouterServiceGetRouterProcedure:
 			routerServiceGetRouterHandler.ServeHTTP(w, r)
+		case RouterServiceSendRouterCommandProcedure:
+			routerServiceSendRouterCommandHandler.ServeHTTP(w, r)
+		case RouterServiceCancelRouterCommandProcedure:
+			routerServiceCancelRouterCommandHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -109,4 +169,12 @@ type UnimplementedRouterServiceHandler struct{}
 
 func (UnimplementedRouterServiceHandler) GetRouter(context.Context, *connect.Request[v1.GetRouterRequest]) (*connect.Response[v1.GetRouterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.RouterService.GetRouter is not implemented"))
+}
+
+func (UnimplementedRouterServiceHandler) SendRouterCommand(context.Context, *connect.Request[v1.SendRouterCommandRequest]) (*connect.Response[v1.SendRouterCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.RouterService.SendRouterCommand is not implemented"))
+}
+
+func (UnimplementedRouterServiceHandler) CancelRouterCommand(context.Context, *connect.Request[v1.CancelRouterCommandRequest]) (*connect.Response[v1.CancelRouterCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.RouterService.CancelRouterCommand is not implemented"))
 }

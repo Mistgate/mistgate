@@ -5,8 +5,6 @@ package routers
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"math"
@@ -19,9 +17,6 @@ import (
 
 // KeyLabel is the vault.Derive label of the seed of the panel's key. Routers remember the key: another label is another panel to them.
 const KeyLabel = "mistgate router sign/1"
-
-// ActSubsRefresh asks the router to fetch its subscription now.
-const ActSubsRefresh = "subs.refresh"
 
 // Pace is how often a router asks, in seconds.
 type Pace struct {
@@ -158,14 +153,4 @@ func (s *Service) Poll(ctx context.Context, dev store.AccessDevice, body []byte)
 		a.Cmd = &routerlink.Command{Seq: c.Seq, Act: c.Act, Args: json.RawMessage(c.Args)}
 	}
 	return routerlink.Seal(s.key, routerlink.LabelAnswer, a)
-}
-
-// Refresh queues ActSubsRefresh and returns the command's id.
-func (s *Service) Refresh(ctx context.Context, deviceID, actor string) (string, error) {
-	id := make([]byte, 16)
-	if _, err := rand.Read(id); err != nil {
-		return "", err
-	}
-	c := store.RouterCommand{ID: "rcm_" + base64.RawURLEncoding.EncodeToString(id), DeviceID: deviceID, Act: ActSubsRefresh, Args: "{}", Actor: actor}
-	return c.ID, s.st.AddRouterCommand(ctx, c, s.now())
 }

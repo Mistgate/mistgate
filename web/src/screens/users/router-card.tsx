@@ -73,6 +73,13 @@ export function ServersNow({ d, ...names }: { d: Device } & NodeNames) {
   );
 }
 
+/** A moment in a phrase ("offline since 14:02"): the time alone today, with the day before that. */
+export function useMoment() {
+  const fmt = useFmt();
+  const now = useNow();
+  return (unix: number) => (nearDay(unix, new Date(now)) === "today" ? fmt.clock(unix) : fmt.stamp(unix));
+}
+
 /** When a router last took its subscription: "today at 14:20", "yesterday at 14:20", then the date. */
 export function UpdatedAt({ unix }: { unix: number }) {
   const t = useTx();

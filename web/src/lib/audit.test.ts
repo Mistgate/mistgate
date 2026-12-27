@@ -102,6 +102,8 @@ const written: [string, Record<string, unknown>, string?][] = [
   ["device_configs", {}],
   ["device_rotate", {}],
   ["device_revoke", {}],
+  ["router_command_sent", { device: "dev_1", id: "rcm_1", act: "subs.refresh" }],
+  ["router_command_cancelled", { device: "dev_1", id: "rcm_1" }],
   ["user_reset_traffic", { user: "usr_1", was_bytes: 5 }],
   ["health.mute_alert", { alert_id: "alr_1" }],
   ["health.dismiss_alert", { alert_id: "alr_1" }],

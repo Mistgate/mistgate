@@ -2,8 +2,10 @@ package subs_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/routers"
+	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/routerlink"
@@ -29,7 +32,6 @@ const (
 // routerEnv is a panel that talks to routers, and one router of alice's with its own key.
 type routerEnv struct {
 	*syncEnv
-	svc *routers.Service
 	pub ed25519.PublicKey // the panel's
 	key ed25519.PrivateKey
 	dev enrolled
@@ -37,14 +39,16 @@ type routerEnv struct {
 	now time.Time
 }
 
-func newRouterEnv(t *testing.T) *routerEnv {
+func newRouterEnv(t *testing.T, more ...func(*subs.Config)) *routerEnv {
 	t.Helper()
 	seed := bytes.Repeat([]byte{5}, 32)
 	e := &routerEnv{key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{6}, 32)), now: time.Now()}
 	e.pub = ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
 	e.syncEnv = newSyncEnvWith(t, func(c *subs.Config, st *store.Store) {
-		e.svc = routers.New(st, seed, routers.PaceVPS, func() time.Time { return e.now })
-		c.Router = e.svc
+		c.Router = routers.New(st, seed, routers.PaceVPS, func() time.Time { return e.now })
+		for _, set := range more {
+			set(c)
+		}
 	})
 	_, e.tok = e.person("alice", nil)
 	e.dev = e.enrolOK(e.tok, hwidB2)
@@ -116,6 +120,16 @@ func (e *routerEnv) bind() {
 	}
 }
 
+// queue gives the router the command to take its subscription.
+func (e *routerEnv) queue() string {
+	e.t.Helper()
+	id := store.NewID("rcm_")
+	if err := e.st.AddRouterCommand(e.ctx, store.RouterCommand{ID: id, DeviceID: e.dev.DeviceID, Act: routerlink.ActSubsRefresh, Args: "{}", Actor: "adm_1"}, e.now); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
 func (e *routerEnv) refused(what string, rec *httptest.ResponseRecorder, status int, code string) {
 	e.t.Helper()
 	var b struct{ Error string }
@@ -159,10 +173,7 @@ func TestRouterTakesACommand(t *testing.T) {
 	if a := e.poll(0); a.Cmd != nil || a.EveryS != 180 || !a.Watch || a.Ack != 0 {
 		t.Fatalf("nothing to do: %+v", a)
 	}
-	id, err := e.svc.Refresh(e.ctx, e.dev.DeviceID, "adm_1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := e.queue()
 	for range 2 { // the answer with the command was lost
 		if a := e.poll(0); a.Cmd == nil || a.Cmd.Seq != 1 || a.Cmd.Act != "subs.refresh" || string(a.Cmd.Args) != "{}" || a.EveryS != 5 {
 			t.Fatalf("the command: %+v", a)
@@ -211,9 +222,7 @@ func TestRouterTakesACommand(t *testing.T) {
 func TestRouterThatTrustsAnotherPanelGetsNoCommand(t *testing.T) {
 	e := newRouterEnv(t)
 	e.bind()
-	if _, err := e.svc.Refresh(e.ctx, e.dev.DeviceID, "adm_1"); err != nil {
-		t.Fatal(err)
-	}
+	e.queue()
 	var a routerlink.Answer
 	e.opened(e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) { m["panel_key"] = "other" })), routerlink.LabelAnswer, &a)
 	if a.Cmd != nil || a.EveryS != 600 {
@@ -308,7 +317,7 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	e := newRouterEnv(t)
 	get := func() *adminv1.RouterStatus {
 		t.Helper()
-		return must(e.syncEnv.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Router
+		return must(e.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Router
 	}
 	if r := get(); r != nil {
 		t.Fatalf("a device that never talked this way: %v", r)
@@ -325,14 +334,14 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, func(m map[string]any) {
 		m["level"], m["remote_login"] = "consent", true
 		m["state"] = map[string]any{"model": "KN-1012", "os": "KeeneticOS 5.1.8", "app": "0.3.1", "up_s": 3600, "cpu": 0, "mem_mb": 512, "mem_free_mb": 230,
-			"vpn": "connected", "server_id": sync.Servers[0].ID, "protocol": "awg", "kill_switch": false, "via": "vpn", "refreshed_s": 0,
+			"vpn": "connected", "server_id": sync.Servers[0].ID, "protocol": "awg", "kill_switch": false, "net_closed": false, "via": "vpn", "refreshed_s": 0,
 			"check": map[string]any{"ok": false, "code": "no_answer", "ago_s": 60}}
 	}))
 	at := e.now.Unix()
 	r := get()
 	want := &adminv1.RouterStatus{SeenUnix: at, Online: true, Trusted: true, Level: "consent", RemoteLogin: true, StateUnix: at,
 		State: &adminv1.RouterState{Model: "KN-1012", Os: "KeeneticOS 5.1.8", App: "0.3.1", StartedUnix: at - 3600, Cpu: proto.Int32(0), MemMb: 512, MemFreeMb: 230,
-			Vpn: "connected", NodeId: "nod_1", Protocol: "awg", KillSwitch: proto.Bool(false), Via: "vpn", RefreshedUnix: at,
+			Vpn: "connected", NodeId: "nod_1", Protocol: "awg", KillSwitch: proto.Bool(false), NetClosed: proto.Bool(false), Via: "vpn", RefreshedUnix: at,
 			Check: &adminv1.RouterCheck{Code: "no_answer", AtUnix: at - 60}}}
 	if !proto.Equal(r, want) {
 		t.Fatalf("router = %v\nwant     %v", r, want)
@@ -348,6 +357,85 @@ func TestRouterStateReachesTheAdmin(t *testing.T) {
 	}
 }
 
+// A command from the admin's button to the router and back, and every reason to refuse one before it waits.
+func TestRouterCommandFromTheAdmin(t *testing.T) {
+	e := newRouterEnv(t)
+	e.now = e.clock
+	send := func(act string) (*adminv1.RouterCommand, error) {
+		r, err := e.svc.SendRouterCommand(e.ctx, connect.NewRequest(&adminv1.SendRouterCommandRequest{DeviceId: e.dev.DeviceID, Act: act}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg.Command, nil
+	}
+	refused := func(what, code string) {
+		t.Helper()
+		if _, err := send("subs.refresh"); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.HasSuffix(err.Error(), code) {
+			t.Errorf("%s: %v, want %s", what, err, code)
+		}
+	}
+	say := func(mut func(map[string]any)) {
+		t.Helper()
+		if rec := e.send(routerPoll, e.dev.Key, e.pollBody(e.key, 0, mut)); rec.Code != 200 {
+			t.Fatalf("poll = %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	refused("before hello", "router_not_linked")
+	e.bind()
+	refused("no poll yet", "router_not_linked")
+	say(func(m map[string]any) { m["level"] = "unset" })
+	refused("nothing chosen on the router", "router_level")
+	say(func(m map[string]any) { m["level"] = "subscription" })
+	refused("subscription only", "router_level")
+	say(func(m map[string]any) { m["panel_key"] = "other" })
+	refused("another panel key", "router_untrusted")
+	say(func(m map[string]any) { m["state"] = map[string]any{"acts": []string{"login.open"}} })
+	refused("an old version", "router_unsupported")
+	say(func(m map[string]any) {
+		m["level"], m["state"] = "consent", map[string]any{"acts": []string{"login.open", "subs.refresh"}}
+	})
+	if _, err := send("router.reboot"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a command the panel does not give: %v", err)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM router_command`); n != 0 {
+		t.Fatalf("%d refused commands wait", n)
+	}
+
+	first := must(send("subs.refresh"))
+	if first.State != "queued" || first.CreatedUnix != e.now.Unix() || first.TakenUnix != 0 || first.ClosedUnix != 0 {
+		t.Fatalf("command = %v", first)
+	}
+	refused("twice", "router_command_open")
+	cancel := func(id string) error {
+		_, err := e.svc.CancelRouterCommand(e.ctx, connect.NewRequest(&adminv1.CancelRouterCommandRequest{DeviceId: e.dev.DeviceID, CommandId: id}))
+		return err
+	}
+	if err := cancel(first.Id); err != nil {
+		t.Fatal(err)
+	}
+	second := must(send("subs.refresh"))
+	if a := e.poll(0); a.Cmd == nil || a.Cmd.Seq != 1 {
+		t.Fatalf("the router got %+v", a)
+	}
+	if err := cancel(second.Id); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.HasSuffix(err.Error(), "router_command_given") {
+		t.Errorf("cancelling a given command: %v", err)
+	}
+	e.poll(1, routerlink.Result{Seq: 1, Act: "subs.refresh", State: "failed", Code: "panel_unreachable"})
+	at := e.now.Unix()
+	got := must(e.svc.GetRouter(e.ctx, connect.NewRequest(&adminv1.GetRouterRequest{DeviceId: e.dev.DeviceID}))).Msg.Commands
+	byID := map[string]*adminv1.RouterCommand{}
+	for _, c := range got {
+		byID[c.Id] = c
+	}
+	if want := (&adminv1.RouterCommand{Id: second.Id, Act: "subs.refresh", State: "failed", Code: "panel_unreachable", CreatedUnix: at, TakenUnix: at, ClosedUnix: at}); len(got) != 2 ||
+		!proto.Equal(byID[second.Id], want) || byID[first.Id].State != "cancelled" {
+		t.Errorf("commands = %v", got)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM audit WHERE action IN ('router_command_sent', 'router_command_cancelled')`); n != 3 {
+		t.Errorf("%d audit rows, want 3", n)
+	}
+}
+
 // The router forgets every result up to ack: a later command that ended first must not make it forget an earlier one.
 func TestRouterAckStaysBelowAnOpenCommand(t *testing.T) {
 	e := newRouterEnv(t)
@@ -358,5 +446,24 @@ func TestRouterAckStaysBelowAnOpenCommand(t *testing.T) {
 	}
 	if a := e.poll(9, routerlink.Result{Seq: 8, Act: "subs.refresh", State: "done"}, done); a.Ack != 9 {
 		t.Errorf("both ended, ack = %d", a.Ack)
+	}
+}
+
+type deadLimiter struct{ securitylimit.Limiter }
+
+func (l deadLimiter) Record(ctx context.Context, w securitylimit.Window, key string) (securitylimit.Decision, error) {
+	if strings.HasPrefix(w.Name, "subscription-router-") {
+		return securitylimit.Decision{}, errors.New("limiter is down")
+	}
+	return l.Limiter.Record(ctx, w, key)
+}
+
+// A limiter that does not answer costs a router a minute, not the hour an app waits.
+func TestRouterComesBackSoonAfterABrokenLimiter(t *testing.T) {
+	e := newRouterEnv(t, func(c *subs.Config) { c.Limiter = deadLimiter{securitylimit.NewMemory(time.Now, 100)} })
+	for _, path := range []string{routerHello, routerPoll} {
+		if rec := e.send(path, e.dev.Key, nil); rec.Code != 429 || rec.Header().Get("Retry-After") != "60" {
+			t.Errorf("%s = %d, Retry-After %q", path, rec.Code, rec.Header().Get("Retry-After"))
+		}
 	}
 }

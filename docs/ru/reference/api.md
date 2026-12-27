@@ -44,7 +44,7 @@ API описан в `proto/mistgate/admin/v1/`. Сгенерированный �
 | `GroupService` | `group.proto` | Группы |
 | `UserService` | `user.proto` | Пользователи, их трафик, устройства и ссылка подписки |
 | `DeviceService` | `device.proto` | Устройства AmneziaWG и их ключи |
-| `RouterService` | `router.proto` | Роутеры с Mistgate: что они сообщили о себе в последний раз |
+| `RouterService` | `router.proto` | Роутеры с Mistgate: что они сообщили о себе в последний раз, и их команды |
 | `SubscriptionService` | `subscription.proto` | Настройки подписок и правила для приложений |
 | `DnsService` | `dns.proto` | DNS-пресеты, пресеты, которые нода предлагает на странице пользователя, и выборы людей |
 | `HealthService` | `health.proto` | Алерты, проверки глазами клиента, доктор и его исправления |
@@ -239,6 +239,7 @@ func main() {
 | `NodeService.ListNodes`, `NodeService.GetNode` | да | да | да |
 | `NodeService.CheckPorts` | нет | да | да |
 | `HealthService.ListAlerts`, `GetChecks`, `GetDoctor` | да | да | да |
+| `RouterService.GetRouter` | да | да | да |
 | `UserService.ListUsers`, `UserService.GetUser` | да | да | да |
 | `GroupService.ListGroups` | да | да | да |
 | `ProfileService.ListProfiles`, `ProfileService.GetProfile` (секреты скрыты) | да | да | да |
@@ -247,6 +248,7 @@ func main() {
 | `UpdateService.GetUpdates`, `GetOsUpdates` | да | да | да |
 | `UserService.CreateUser`, `UpdateUser`, `SetUsersEnabled`, `ExtendUsers`, `ResetUserTraffic`, `RevokeDevice` | нет | да | да |
 | `HealthService.MuteAlert`, `DismissAlert`, `RunChecksNow`, `RunDoctor` | нет | да | да |
+| `RouterService.SendRouterCommand` | нет | да | да |
 | `AuthService.ListAudit` | нет | нет | да |
 | `HealthService.ApplyFix` | нет | нет | только через одобренный план MCP |
 | `UpdateService.StartRollout`, `PauseRollout`, `ResumeRollout`, `CancelRollout`, `RollbackNode` | нет | нет | только через одобренный план MCP |

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/router.proto.
  */
 export const file_mistgate_admin_v1_router: GenFile = /*@__PURE__*/
-  fileDesc("Ch5taXN0Z2F0ZS9hZG1pbi92MS9yb3V0ZXIucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIiUKEEdldFJvdXRlclJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIkQKEUdldFJvdXRlclJlc3BvbnNlEi8KBnJvdXRlchgBIAEoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlclN0YXR1cyKyAQoMUm91dGVyU3RhdHVzEhUKCXNlZW5fdW5peBgBIAEoA0ICMAISDgoGb25saW5lGAIgASgIEg8KB3RydXN0ZWQYAyABKAgSDQoFbGV2ZWwYBCABKAkSFAoMcmVtb3RlX2xvZ2luGAUgASgIEhYKCnN0YXRlX3VuaXgYBiABKANCAjACEi0KBXN0YXRlGAcgASgLMh4ubWlzdGdhdGUuYWRtaW4udjEuUm91dGVyU3RhdGUizgIKC1JvdXRlclN0YXRlEg0KBW1vZGVsGAEgASgJEgoKAm9zGAIgASgJEgsKA2FwcBgDIAEoCRIMCgRhY3RzGAQgAygJEhgKDHN0YXJ0ZWRfdW5peBgFIAEoA0ICMAISEAoDY3B1GAYgASgFSACIAQESDgoGbWVtX21iGAcgASgFEhMKC21lbV9mcmVlX21iGAggASgFEgsKA3ZwbhgJIAEoCRIPCgdub2RlX2lkGAogASgJEhAKCHByb3RvY29sGAsgASgJEhgKC2tpbGxfc3dpdGNoGAwgASgISAGIAQESCwoDdmlhGA0gASgJEhoKDnJlZnJlc2hlZF91bml4GA4gASgDQgIwAhItCgVjaGVjaxgPIAEoCzIeLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlckNoZWNrQgYKBF9jcHVCDgoMX2tpbGxfc3dpdGNoIjwKC1JvdXRlckNoZWNrEgoKAm9rGAEgASgIEgwKBGNvZGUYAiABKAkSEwoHYXRfdW5peBgDIAEoA0ICMAIyZwoNUm91dGVyU2VydmljZRJWCglHZXRSb3V0ZXISIy5taXN0Z2F0ZS5hZG1pbi52MS5HZXRSb3V0ZXJSZXF1ZXN0GiQubWlzdGdhdGUuYWRtaW4udjEuR2V0Um91dGVyUmVzcG9uc2VCxgEKFWNvbS5taXN0Z2F0ZS5hZG1pbi52MUILUm91dGVyUHJvdG9QAVo6Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvYWRtaW4vdjE7YWRtaW52MaICA01BWKoCEU1pc3RnYXRlLkFkbWluLlYxygIRTWlzdGdhdGVcQWRtaW5cVjHiAh1NaXN0Z2F0ZVxBZG1pblxWMVxHUEJNZXRhZGF0YeoCE01pc3RnYXRlOjpBZG1pbjo6VjFiBnByb3RvMw");
+  fileDesc("Ch5taXN0Z2F0ZS9hZG1pbi92MS9yb3V0ZXIucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIiUKEEdldFJvdXRlclJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIngKEUdldFJvdXRlclJlc3BvbnNlEi8KBnJvdXRlchgBIAEoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlclN0YXR1cxIyCghjb21tYW5kcxgCIAMoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlckNvbW1hbmQiOgoYU2VuZFJvdXRlckNvbW1hbmRSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRILCgNhY3QYAiABKAkiTgoZU2VuZFJvdXRlckNvbW1hbmRSZXNwb25zZRIxCgdjb21tYW5kGAEgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuUm91dGVyQ29tbWFuZCJDChpDYW5jZWxSb3V0ZXJDb21tYW5kUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSIdChtDYW5jZWxSb3V0ZXJDb21tYW5kUmVzcG9uc2UikAEKDVJvdXRlckNvbW1hbmQSCgoCaWQYASABKAkSCwoDYWN0GAIgASgJEg0KBXN0YXRlGAMgASgJEgwKBGNvZGUYBCABKAkSGAoMY3JlYXRlZF91bml4GAUgASgDQgIwAhIWCgp0YWtlbl91bml4GAYgASgDQgIwAhIXCgtjbG9zZWRfdW5peBgHIAEoA0ICMAIisgEKDFJvdXRlclN0YXR1cxIVCglzZWVuX3VuaXgYASABKANCAjACEg4KBm9ubGluZRgCIAEoCBIPCgd0cnVzdGVkGAMgASgIEg0KBWxldmVsGAQgASgJEhQKDHJlbW90ZV9sb2dpbhgFIAEoCBIWCgpzdGF0ZV91bml4GAYgASgDQgIwAhItCgVzdGF0ZRgHIAEoCzIeLm1pc3RnYXRlLmFkbWluLnYxLlJvdXRlclN0YXRlIvYCCgtSb3V0ZXJTdGF0ZRINCgVtb2RlbBgBIAEoCRIKCgJvcxgCIAEoCRILCgNhcHAYAyABKAkSDAoEYWN0cxgEIAMoCRIYCgxzdGFydGVkX3VuaXgYBSABKANCAjACEhAKA2NwdRgGIAEoBUgAiAEBEg4KBm1lbV9tYhgHIAEoBRITCgttZW1fZnJlZV9tYhgIIAEoBRILCgN2cG4YCSABKAkSDwoHbm9kZV9pZBgKIAEoCRIQCghwcm90b2NvbBgLIAEoCRIYCgtraWxsX3N3aXRjaBgMIAEoCEgBiAEBEgsKA3ZpYRgNIAEoCRIaCg5yZWZyZXNoZWRfdW5peBgOIAEoA0ICMAISLQoFY2hlY2sYDyABKAsyHi5taXN0Z2F0ZS5hZG1pbi52MS5Sb3V0ZXJDaGVjaxIXCgpuZXRfY2xvc2VkGBAgASgISAKIAQFCBgoEX2NwdUIOCgxfa2lsbF9zd2l0Y2hCDQoLX25ldF9jbG9zZWQiPAoLUm91dGVyQ2hlY2sSCgoCb2sYASABKAgSDAoEY29kZRgCIAEoCRITCgdhdF91bml4GAMgASgDQgIwAjLNAgoNUm91dGVyU2VydmljZRJWCglHZXRSb3V0ZXISIy5taXN0Z2F0ZS5hZG1pbi52MS5HZXRSb3V0ZXJSZXF1ZXN0GiQubWlzdGdhdGUuYWRtaW4udjEuR2V0Um91dGVyUmVzcG9uc2USbgoRU2VuZFJvdXRlckNvbW1hbmQSKy5taXN0Z2F0ZS5hZG1pbi52MS5TZW5kUm91dGVyQ29tbWFuZFJlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5TZW5kUm91dGVyQ29tbWFuZFJlc3BvbnNlEnQKE0NhbmNlbFJvdXRlckNvbW1hbmQSLS5taXN0Z2F0ZS5hZG1pbi52MS5DYW5jZWxSb3V0ZXJDb21tYW5kUmVxdWVzdBouLm1pc3RnYXRlLmFkbWluLnYxLkNhbmNlbFJvdXRlckNvbW1hbmRSZXNwb25zZULGAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQgtSb3V0ZXJQcm90b1ABWjpnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9hZG1pbi92MTthZG1pbnYxogIDTUFYqgIRTWlzdGdhdGUuQWRtaW4uVjHKAhFNaXN0Z2F0ZVxBZG1pblxWMeICHU1pc3RnYXRlXEFkbWluXFYxXEdQQk1ldGFkYXRh6gITTWlzdGdhdGU6OkFkbWluOjpWMWIGcHJvdG8z");
 
 /**
  * @generated from message mistgate.admin.v1.GetRouterRequest
@@ -39,6 +39,13 @@ export type GetRouterResponse = Message<"mistgate.admin.v1.GetRouterResponse"> &
    * @generated from field: mistgate.admin.v1.RouterStatus router = 1;
    */
   router?: RouterStatus | undefined;
+
+  /**
+   * The newest 20 commands, newest first; they are kept for 30 days.
+   *
+   * @generated from field: repeated mistgate.admin.v1.RouterCommand commands = 2;
+   */
+  commands: RouterCommand[];
 };
 
 /**
@@ -47,6 +54,138 @@ export type GetRouterResponse = Message<"mistgate.admin.v1.GetRouterResponse"> &
  */
 export const GetRouterResponseSchema: GenMessage<GetRouterResponse> = /*@__PURE__*/
   messageDesc(file_mistgate_admin_v1_router, 1);
+
+/**
+ * @generated from message mistgate.admin.v1.SendRouterCommandRequest
+ */
+export type SendRouterCommandRequest = Message<"mistgate.admin.v1.SendRouterCommandRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+
+  /**
+   * @generated from field: string act = 2;
+   */
+  act: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SendRouterCommandRequest.
+ * Use `create(SendRouterCommandRequestSchema)` to create a new message.
+ */
+export const SendRouterCommandRequestSchema: GenMessage<SendRouterCommandRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_router, 2);
+
+/**
+ * @generated from message mistgate.admin.v1.SendRouterCommandResponse
+ */
+export type SendRouterCommandResponse = Message<"mistgate.admin.v1.SendRouterCommandResponse"> & {
+  /**
+   * @generated from field: mistgate.admin.v1.RouterCommand command = 1;
+   */
+  command?: RouterCommand | undefined;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SendRouterCommandResponse.
+ * Use `create(SendRouterCommandResponseSchema)` to create a new message.
+ */
+export const SendRouterCommandResponseSchema: GenMessage<SendRouterCommandResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_router, 3);
+
+/**
+ * @generated from message mistgate.admin.v1.CancelRouterCommandRequest
+ */
+export type CancelRouterCommandRequest = Message<"mistgate.admin.v1.CancelRouterCommandRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+
+  /**
+   * @generated from field: string command_id = 2;
+   */
+  commandId: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.CancelRouterCommandRequest.
+ * Use `create(CancelRouterCommandRequestSchema)` to create a new message.
+ */
+export const CancelRouterCommandRequestSchema: GenMessage<CancelRouterCommandRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_router, 4);
+
+/**
+ * @generated from message mistgate.admin.v1.CancelRouterCommandResponse
+ */
+export type CancelRouterCommandResponse = Message<"mistgate.admin.v1.CancelRouterCommandResponse"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.CancelRouterCommandResponse.
+ * Use `create(CancelRouterCommandResponseSchema)` to create a new message.
+ */
+export const CancelRouterCommandResponseSchema: GenMessage<CancelRouterCommandResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_router, 5);
+
+/**
+ * @generated from message mistgate.admin.v1.RouterCommand
+ */
+export type RouterCommand = Message<"mistgate.admin.v1.RouterCommand"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * "subs.refresh": take the subscription now.
+   *
+   * @generated from field: string act = 2;
+   */
+  act: string;
+
+  /**
+   * "queued", "given" (sent, the router has not said it has it), "waiting" (somebody is asked at home), "started", "done", "failed",
+   * "expired" (never given in 24 hours), "cancelled", "unknown" (it may have been carried out).
+   *
+   * @generated from field: string state = 3;
+   */
+  state: string;
+
+  /**
+   * Why it failed: a code of the router, a word of another machine.
+   *
+   * @generated from field: string code = 4;
+   */
+  code: string;
+
+  /**
+   * @generated from field: int64 created_unix = 5 [jstype = JS_NUMBER];
+   */
+  createdUnix: bigint;
+
+  /**
+   * When the panel heard that the router has it; 0 = not yet.
+   *
+   * @generated from field: int64 taken_unix = 6 [jstype = JS_NUMBER];
+   */
+  takenUnix: bigint;
+
+  /**
+   * When it ended; 0 = it has not.
+   *
+   * @generated from field: int64 closed_unix = 7 [jstype = JS_NUMBER];
+   */
+  closedUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.RouterCommand.
+ * Use `create(RouterCommandSchema)` to create a new message.
+ */
+export const RouterCommandSchema: GenMessage<RouterCommand> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_router, 6);
 
 /**
  * @generated from message mistgate.admin.v1.RouterStatus
@@ -107,7 +246,7 @@ export type RouterStatus = Message<"mistgate.admin.v1.RouterStatus"> & {
  * Use `create(RouterStatusSchema)` to create a new message.
  */
 export const RouterStatusSchema: GenMessage<RouterStatus> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_router, 2);
+  messageDesc(file_mistgate_admin_v1_router, 7);
 
 /**
  * The state as the router tells it: text of another machine, never to be shown as the panel's words. A field that is empty or absent
@@ -186,7 +325,7 @@ export type RouterState = Message<"mistgate.admin.v1.RouterState"> & {
   protocol: string;
 
   /**
-   * Without the VPN the home has no internet.
+   * The setting: without the VPN the devices that go through Mistgate get no internet. Not what is in force now, see net_closed.
    *
    * @generated from field: optional bool kill_switch = 12;
    */
@@ -210,6 +349,13 @@ export type RouterState = Message<"mistgate.admin.v1.RouterState"> & {
    * @generated from field: mistgate.admin.v1.RouterCheck check = 15;
    */
   check?: RouterCheck | undefined;
+
+  /**
+   * The devices that go through Mistgate have no internet now; it is not the whole home. Absent: the router is not certain.
+   *
+   * @generated from field: optional bool net_closed = 16;
+   */
+  netClosed?: boolean | undefined;
 };
 
 /**
@@ -217,7 +363,7 @@ export type RouterState = Message<"mistgate.admin.v1.RouterState"> & {
  * Use `create(RouterStateSchema)` to create a new message.
  */
 export const RouterStateSchema: GenMessage<RouterState> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_router, 3);
+  messageDesc(file_mistgate_admin_v1_router, 8);
 
 /**
  * The router's last check of its connection.
@@ -248,7 +394,7 @@ export type RouterCheck = Message<"mistgate.admin.v1.RouterCheck"> & {
  * Use `create(RouterCheckSchema)` to create a new message.
  */
 export const RouterCheckSchema: GenMessage<RouterCheck> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_router, 4);
+  messageDesc(file_mistgate_admin_v1_router, 9);
 
 /**
  * Routers with Mistgate (the device is a router and runs it). The router asks the panel itself, over a signed channel of the client
@@ -268,6 +414,29 @@ export const RouterService: GenService<{
     methodKind: "unary";
     input: typeof GetRouterRequestSchema;
     output: typeof GetRouterResponseSchema;
+  },
+  /**
+   * Queues a command for a router; it gets it with its next request (minutes) and says what came of it. The router checks its own
+   * level again. FAILED_PRECONDITION: router_not_linked, router_untrusted (it does not trust the panel's key), router_level (its
+   * owner does not let the panel do this), router_unsupported (its version does not know the command), router_command_open (the
+   * same command is not finished). INVALID_ARGUMENT: an act that is not in the list of RouterCommand.act.
+   *
+   * @generated from rpc mistgate.admin.v1.RouterService.SendRouterCommand
+   */
+  sendRouterCommand: {
+    methodKind: "unary";
+    input: typeof SendRouterCommandRequestSchema;
+    output: typeof SendRouterCommandResponseSchema;
+  },
+  /**
+   * Takes back a command the router has not been given yet; FAILED_PRECONDITION router_command_given when it has.
+   *
+   * @generated from rpc mistgate.admin.v1.RouterService.CancelRouterCommand
+   */
+  cancelRouterCommand: {
+    methodKind: "unary";
+    input: typeof CancelRouterCommandRequestSchema;
+    output: typeof CancelRouterCommandResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_admin_v1_router, 0);

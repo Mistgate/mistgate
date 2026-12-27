@@ -22,12 +22,18 @@ export const userDetailQuery = (id: string) =>
     refetchInterval: pollMs,
   });
 
-/** What a router said of itself last; null: it has never talked to the panel this way. Under "users", so a change to a device reads it anew. */
+/**
+ * What a router said of itself last (null: it has never talked to the panel this way) and the commands sent to it, newest first. Under "users",
+ * so a change to a device reads it anew. A command that is not finished is followed closer.
+ */
 export const routerQuery = (deviceId: string) =>
   queryOptions({
     queryKey: ["users", "router", deviceId],
-    queryFn: async ({ signal }) => plain(await routers.getRouter({ deviceId }, { signal })).router ?? null,
-    refetchInterval: 30_000,
+    queryFn: async ({ signal }) => {
+      const { router, commands } = plain(await routers.getRouter({ deviceId }, { signal }));
+      return { router: router ?? null, commands };
+    },
+    refetchInterval: (q) => (q.state.data?.commands.some((c) => c.closedUnix === 0) ? 10_000 : 30_000),
   });
 
 /** A set as it stands now with a form's own changes on top: what was taken out is left out, what was put in is in once. */

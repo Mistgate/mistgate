@@ -50,6 +50,7 @@ var tokenProcedures = map[string]int{
 	adminv1connect.HealthServiceGetDoctorProcedure:                     TokenAccessDirect,
 	adminv1connect.UserServiceListUsersProcedure:                       TokenAccessDirect,
 	adminv1connect.UserServiceGetUserProcedure:                         TokenAccessDirect,
+	adminv1connect.RouterServiceGetRouterProcedure:                     TokenAccessDirect,
 	adminv1connect.GroupServiceListGroupsProcedure:                     TokenAccessDirect,
 	adminv1connect.GroupServiceCreateGroupProcedure:                    TokenAccessDirect,
 	adminv1connect.GroupServiceDeleteGroupProcedure:                    TokenAccessDirect,
@@ -139,11 +140,13 @@ var tokenProcedures = map[string]int{
 	adminv1connect.UserServiceSetUsersNodesProcedure:    TokenAccessDirect, // counted per changed person against the hourly user-change budget
 	adminv1connect.UserServiceResetUserTrafficProcedure: TokenAccessDirect,
 	adminv1connect.UserServiceRevokeDeviceProcedure:     TokenAccessDirect,
-	adminv1connect.HealthServiceMuteAlertProcedure:      TokenAccessDirect,
-	adminv1connect.HealthServiceDismissAlertProcedure:   TokenAccessDirect,
-	adminv1connect.HealthServiceRunChecksNowProcedure:   TokenAccessDirect,
-	adminv1connect.HealthServiceRunDoctorProcedure:      TokenAccessDirect,
-	adminv1connect.NodeServiceCheckPortsProcedure:       TokenAccessDirect,
+	// Only the commands that change nothing at home: a command that does is the owner's and must get a procedure of its own.
+	adminv1connect.RouterServiceSendRouterCommandProcedure: TokenAccessDirect,
+	adminv1connect.HealthServiceMuteAlertProcedure:         TokenAccessDirect,
+	adminv1connect.HealthServiceDismissAlertProcedure:      TokenAccessDirect,
+	adminv1connect.HealthServiceRunChecksNowProcedure:      TokenAccessDirect,
+	adminv1connect.HealthServiceRunDoctorProcedure:         TokenAccessDirect,
+	adminv1connect.NodeServiceCheckPortsProcedure:          TokenAccessDirect,
 	// The outside check of an IPv6 address of a node (node_ipv6_check): test packets between the owner's nodes. Narrowed to the admin
 	// profile by its level; MCP only, because the raw response carries the address that was checked.
 	adminv1connect.NodeServiceCheckIpv6Procedure: TokenAccessPlanning,

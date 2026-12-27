@@ -38,6 +38,9 @@ var (
 	ErrSignature = errors.New("routerlink: the signature does not match")
 )
 
+// ActSubsRefresh asks the router to take its subscription now. It is allowed at the levels full and consent.
+const ActSubsRefresh = "subs.refresh"
+
 // Hello gives the panel the router's key.
 type Hello struct {
 	V        int    `json:"v"`
@@ -102,7 +105,8 @@ type State struct {
 	VPN        string   `json:"vpn,omitempty"`
 	ServerID   string   `json:"server_id,omitempty"`
 	Protocol   string   `json:"protocol,omitempty"`
-	KillSwitch *bool    `json:"kill_switch,omitempty"`
+	KillSwitch *bool    `json:"kill_switch,omitempty"` // the setting
+	NetClosed  *bool    `json:"net_closed,omitempty"`  // what is in force; nil = the router is not certain
 	Via        string   `json:"via,omitempty"`
 	RefreshedS *int64   `json:"refreshed_s,omitempty"`
 	Check      *Check   `json:"check,omitempty"`

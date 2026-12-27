@@ -32,7 +32,7 @@ API 定义位于 `proto/mistgate/admin/v1/`。生成的代码也在仓库中：G
 | `GroupService` | `group.proto` | 分组 |
 | `UserService` | `user.proto` | 用户、流量、设备和订阅链接 |
 | `DeviceService` | `device.proto` | AmneziaWG 设备及其密钥 |
-| `RouterService` | `router.proto` | 装有 Mistgate 的路由器：最近一次报告的状态 |
+| `RouterService` | `router.proto` | 装有 Mistgate 的路由器：最近一次报告的状态及其命令 |
 | `SubscriptionService` | `subscription.proto` | 订阅设置和应用规则 |
 | `DnsService` | `dns.proto` | DNS 预设、各节点在用户页面提供的预设，以及用户的选择 |
 | `HealthService` | `health.proto` | 告警、客户端视角检测、诊断及其修复 |
@@ -215,6 +215,7 @@ func main() {
 | `NodeService.ListNodes`, `NodeService.GetNode` | 是 | 是 | 是 |
 | `NodeService.CheckPorts` | 否 | 是 | 是 |
 | `HealthService.ListAlerts`, `GetChecks`, `GetDoctor` | 是 | 是 | 是 |
+| `RouterService.GetRouter` | 是 | 是 | 是 |
 | `UserService.ListUsers`, `UserService.GetUser` | 是 | 是 | 是 |
 | `GroupService.ListGroups` | 是 | 是 | 是 |
 | `ProfileService.ListProfiles`, `ProfileService.GetProfile`（密钥已遮蔽） | 是 | 是 | 是 |
@@ -223,6 +224,7 @@ func main() {
 | `UpdateService.GetUpdates`、`GetOsUpdates` | 是 | 是 | 是 |
 | `UserService.CreateUser`, `UpdateUser`, `SetUsersEnabled`, `ExtendUsers`, `ResetUserTraffic`, `RevokeDevice` | 否 | 是 | 是 |
 | `HealthService.MuteAlert`, `DismissAlert`, `RunChecksNow`, `RunDoctor` | 否 | 是 | 是 |
+| `RouterService.SendRouterCommand` | 否 | 是 | 是 |
 | `AuthService.ListAudit` | 否 | 否 | 是 |
 | `HealthService.ApplyFix` | 否 | 否 | 仅可通过已批准的 MCP 计划执行 |
 | `UpdateService.StartRollout`, `PauseRollout`, `ResumeRollout`, `CancelRollout`, `RollbackNode` | 否 | 否 | 仅可通过已批准的 MCP 计划执行 |
