@@ -478,6 +478,38 @@ func TestBadCredentialsAreSkipped(t *testing.T) {
 	roundTrip(t, dial(t, h.client(alice)), []byte("ok"))
 }
 
+// The look at the addresses changes the note only: a later start time tells the panel that the inbound was started again.
+func TestRescanKeepsTheStartTime(t *testing.T) {
+	h := newHarness(t)
+	h.apply()
+	in := h.e.inbounds["dns1"]
+	in.mu.Lock()
+	since := in.since.Add(-time.Hour)
+	in.since = since
+	in.mu.Unlock()
+	busy := netip.MustParseAddr("192.0.2.1")
+	old := Addrs
+	defer func() { Addrs = old }()
+	Addrs = func() ([]netip.Addr, error) {
+		list, err := old()
+		return append(list, busy), err
+	}
+	in.socks.mu.Lock()
+	in.socks.busy[busy] = true
+	in.socks.mu.Unlock()
+	in.socks.rescan()
+	if got := h.e.Health()[0]; got.State != plugin.RunRunning || !got.Since.Equal(since) || !strings.Contains(got.Detail, "busy on 1 of 2") {
+		t.Fatalf("health = %+v, want the note and the start at %v", got, since)
+	}
+	// one that is stopped is left as it is
+	in.setState(plugin.RunStopped, "")
+	in.socks.rescan()
+	if got := h.e.Health()[0]; got.State != plugin.RunStopped || got.Detail != "" {
+		t.Fatalf("health of a stopped inbound = %+v", got)
+	}
+	in.setState(plugin.RunRunning, "")
+}
+
 // The sockets follow the node's addresses: a vanished one is closed, a new one opened.
 func TestRescanFollowsAddresses(t *testing.T) {
 	h := newHarness(t)

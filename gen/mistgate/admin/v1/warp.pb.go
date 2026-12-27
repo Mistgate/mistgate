@@ -546,7 +546,10 @@ type GetWarpResponse struct {
 	// The registration needs attention (it failed, or WARP went down and cannot heal itself): the owner decides.
 	NeedsAttention bool `protobuf:"varint,7,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
 	// Why (a code: revoked, down_after_ladder, table_in_use, rule_pref_in_use, apply_failed; "" with needs_attention
-	// false). The UI words the ones it knows.
+	// false). The UI words the ones it knows. With auto_reregister on, down_after_ladder turns into what the check of the
+	// account found: account_checking (Cloudflare is being asked now), account_alive (it knows the account, which stays),
+	// account_unanswered (no answer or one that says nothing about the account, which stays; asked again in about 10 minutes)
+	// or revoked.
 	AttentionReason string `protobuf:"bytes,8,opt,name=attention_reason,json=attentionReason,proto3" json:"attention_reason,omitempty"`
 	// The node's enabled profiles that exit through WARP: they stop while WARP is down or paused (the pause dialog
 	// names them and how many are connected through them now).

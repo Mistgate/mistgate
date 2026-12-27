@@ -150,6 +150,9 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.RequestURI())
 	if r.URL.Path == "/" {
+		if f.decoyStatus == 0 {
+			panic(http.ErrAbortHandler) // the connection breaks
+		}
 		w.WriteHeader(f.decoyStatus)
 		_, _ = io.WriteString(w, "decoy")
 		return
@@ -2214,6 +2217,66 @@ func TestDeployDecoyTimeoutStillPrintsTheLink(t *testing.T) {
 	state := mustState(t, opts.StatePath)
 	if !strings.Contains(out, setupLink(state)) || !strings.Contains(out, "certificate") {
 		t.Fatalf("timeout output: %s", out)
+	}
+}
+
+// A panel that answers but does not start is a failed deploy, not a certificate that is late. One that starts in time is fine.
+func TestDeployFailsWhenThePanelDoesNotStart(t *testing.T) {
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
+		fake, opts, _ := setupDeploy(t, "v1.2.3")
+		fake.decoyStatus = status
+		var out bytes.Buffer
+		err := Deploy(context.Background(), opts, &out)
+		if err == nil {
+			t.Fatalf("HTTP %d: the deploy succeeded: %s", status, out.String())
+		}
+		reason := "panel init failed"
+		if status == http.StatusInternalServerError {
+			reason = "panel request failed"
+		}
+		if strings.Contains(err.Error(), "migration") != (status == http.StatusServiceUnavailable) {
+			t.Errorf("HTTP %d: only a panel that does not start points at a migration: %v", status, err)
+		}
+		for _, want := range []string{reason, fmt.Sprintf("HTTP %d", status), "mistgate-edge-public and mistgate-edge-admin", "then https://panel.example.com and the Admin URL", "--rollback"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("HTTP %d: the error does not say %q: %v", status, want, err)
+			}
+		}
+		if strings.Contains(out.String(), "certificate") || strings.Contains(out.String(), "finished") {
+			t.Errorf("HTTP %d: the output blames the certificate: %s", status, out.String())
+		}
+		if state := mustState(t, opts.StatePath); !strings.Contains(out.String(), setupLink(state)) {
+			t.Errorf("HTTP %d: no setup link: %s", status, out.String())
+		}
+	}
+
+	fake, opts, _ := setupDeploy(t, "v1.2.3")
+	fake.decoyStatus = http.StatusServiceUnavailable
+	opts.PollAttempts = 3
+	opts.Sleep = func(_ context.Context, d time.Duration) error {
+		if d != domainReachabilityWarmup { // the migrations took longer than the first answer
+			fake.mu.Lock()
+			fake.decoyStatus = http.StatusOK
+			fake.mu.Unlock()
+		}
+		return nil
+	}
+	mustDeploy(t, opts)
+
+	// The last try is cut off: what the host said before still counts.
+	fake, opts, _ = setupDeploy(t, "v1.2.3")
+	fake.decoyStatus = http.StatusServiceUnavailable
+	opts.PollAttempts = 2
+	opts.Sleep = func(_ context.Context, d time.Duration) error {
+		if d != domainReachabilityWarmup {
+			fake.mu.Lock()
+			fake.decoyStatus = 0
+			fake.mu.Unlock()
+		}
+		return nil
+	}
+	if err := Deploy(context.Background(), opts, io.Discard); err == nil || !strings.Contains(err.Error(), "HTTP 503") {
+		t.Errorf("503, then a lost connection: %v", err)
 	}
 }
 

@@ -367,7 +367,10 @@ export type GetWarpResponse = Message<"mistgate.admin.v1.GetWarpResponse"> & {
 
   /**
    * Why (a code: revoked, down_after_ladder, table_in_use, rule_pref_in_use, apply_failed; "" with needs_attention
-   * false). The UI words the ones it knows.
+   * false). The UI words the ones it knows. With auto_reregister on, down_after_ladder turns into what the check of the
+   * account found: account_checking (Cloudflare is being asked now), account_alive (it knows the account, which stays),
+   * account_unanswered (no answer or one that says nothing about the account, which stays; asked again in about 10 minutes)
+   * or revoked.
    *
    * @generated from field: string attention_reason = 8;
    */
@@ -1025,7 +1028,8 @@ export const UpdateWarpRegistrationParamsResponseSchema: GenMessage<UpdateWarpRe
  * The panel talks to Cloudflare only when the owner clicks (RegisterWarp, ImportWarp with a token, RefreshWarp,
  * SetWarpLicense, DeleteWarp of a registered account), when a node whose recovery ladder ran out of endpoints asks it to read the account again
  * (what RefreshWarp does, read only, at most once per 10 minutes per node), or when the stored setting
- * auto_reregister is on (off by default). Registering creates an
+ * auto_reregister is on (off by default: the panel then asks Cloudflare whether the account of a node that cannot recover
+ * is really revoked, and registers a new one only after a clear yes). Registering creates an
  * anonymous device account, without e-mail or password, from the panel's address and accepts the Cloudflare
  * WARP terms on the owner's behalf: the UI links the terms and the request must say accept_tos. An imported
  * wgcf profile is the fallback when the registration endpoint answers 429.

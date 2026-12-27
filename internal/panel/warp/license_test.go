@@ -383,6 +383,7 @@ func TestAutoReregisterCarriesTheKey(t *testing.T) {
 	if err := e.s.NeedsAttention(e.ctx, node, "revoked"); err != nil {
 		t.Fatal(err)
 	}
+	e.cf.revoke(1)
 	if ok, err := e.s.AutoReregister(e.ctx, node); !ok || err != nil {
 		t.Fatalf("auto re-registration: %v %v", ok, err)
 	}
@@ -399,6 +400,7 @@ func TestAutoReregisterCarriesTheKey(t *testing.T) {
 	if err := e.s.NeedsAttention(e.ctx, node, "revoked"); err != nil {
 		t.Fatal(err)
 	}
+	e.cf.revoke(2)
 	if ok, err := e.s.AutoReregister(e.ctx, node); !ok || err != nil {
 		t.Fatalf("auto re-registration: %v %v", ok, err)
 	}
@@ -472,6 +474,15 @@ func TestReregisterFreesTheKeyBeforeBindingIt(t *testing.T) {
 	}
 	if err := e.s.NeedsAttention(e.ctx, node, "revoked"); err != nil {
 		t.Fatal(err)
+	}
+	// Cloudflare calls the device gone, yet it still holds the key's place until it is deleted
+	gets := 0
+	e.cf.onGet = func() {
+		if gets++; gets == 1 {
+			e.cf.getStatus = http.StatusNotFound
+		} else {
+			e.cf.getStatus = 0
+		}
 	}
 	if ok, err := e.s.AutoReregister(e.ctx, node); !ok || err != nil {
 		t.Fatalf("auto re-registration: %v %v", ok, err)

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -42,6 +43,8 @@ type fakeCF struct {
 	rate429    int    // the next registrations answer 429 this many times
 	endpoint   string // what peers[0].endpoint.v4 says
 	onRegister func() // runs inside a POST, before the answer
+	onGet      func() // runs inside a GET of a device, before the answer
+	getStatus  int    // a GET of a device answers this instead; -1 cuts the connection
 	issued     []string
 	// WARP+ keys the fake knows: key -> "ok" (Cloudflare takes it), "limit" (it is on all the devices it allows), "429",
 	// "down" (the connection is cut); a key that is not listed is invalid. bound records the PUT bodies in order.
@@ -133,6 +136,18 @@ func (f *fakeCF) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	case strings.HasPrefix(path, "/reg/"):
 		id := strings.TrimPrefix(path, "/reg/")
+		if r.Method == http.MethodGet {
+			if f.onGet != nil {
+				f.onGet()
+			}
+			switch {
+			case f.getStatus < 0:
+				panic(http.ErrAbortHandler)
+			case f.getStatus > 0:
+				http.Error(w, `{"success":false,"errors":[]}`, f.getStatus)
+				return
+			}
+		}
 		reg := f.regs[id]
 		if reg == nil || reg.deleted {
 			http.Error(w, `{"success":false,"errors":[{"code":1006,"message":"Registration not found"}]}`, http.StatusNotFound)
@@ -185,6 +200,13 @@ func (f *fakeCF) count(prefix string) int {
 		}
 	}
 	return n
+}
+
+// revoke makes Cloudflare forget the i-th device.
+func (f *fakeCF) revoke(i int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.regs[fmt.Sprintf("dev-SECRET-%d", i)].deleted = true
 }
 
 func (f *fakeCF) reg(i int) *fakeReg {
@@ -383,3 +405,12 @@ func truncate(s string) string {
 }
 
 func (e *env) rpc() rpc { return rpc{e.s} }
+
+// autoReregister turns the owner's switch on.
+func (e *env) autoReregister() {
+	e.t.Helper()
+	if _, err := e.rpc().UpdateWarpRegistrationParams(e.ctx, connect.NewRequest(&adminv1.UpdateWarpRegistrationParamsRequest{
+		Params: &adminv1.WarpRegistrationParams{AutoReregister: true}})); err != nil {
+		e.t.Fatal(err)
+	}
+}

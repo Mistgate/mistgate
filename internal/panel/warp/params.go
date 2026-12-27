@@ -5,7 +5,7 @@
 // the admin WarpService.
 //
 // The panel talks to Cloudflare only when the owner clicks: register, refresh, delete, or (off by default) the
-// auto_reregister setting. Nothing here runs by itself. Secrets (private key, access token, device id, license)
+// auto_reregister setting; and when a node that cannot recover asks to have its account read again. Secrets (private key, access token, device id, license)
 // never reach a log line, an audit row or a response.
 package warp
 

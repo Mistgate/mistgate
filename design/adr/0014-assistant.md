@@ -105,8 +105,11 @@ assistant act, a chat that reaches anything its human cannot.
   what it proposes. Everything of an admin is one sealed record (`assistant_memory_state`, associated data = the admin's id):
   the notes, and the changes of the last day for an undo. A save names the revision it read, so of two conversations that learn
   at once the later one reads again; revisions are random, never counted up, so a writer from before "Forget everything" cannot
-  bring notes back. A record that does not open is an error, never an empty memory. `assistant_memory_count` holds numbers only.
-  It is the VPS edition's; the Cloudflare edition has the tables and leaves them empty.
+  bring notes back. A record that does not open is an error, never an empty memory. So is one that a newer core wrote
+  (`newer`), and a core that does not fit the wrapper (`contract`): the record stays as it is, the answer goes on without the
+  memory. The core and the wrapper are of one release of quipu-embed (0.3.0, record format 1), the core the file attached to
+  it, checked by its SHA-256. `assistant_memory_count` holds numbers only. It is the VPS edition's; the Cloudflare edition
+  has the tables and leaves them empty.
   - **Who has it:** `assistant_settings.memory_audience`, 1 the owner (the default), 2 everybody the assistant is open to. A turn asks
     once, and gets the notes, the tools and the learning of one memory, never of both. `memory_save` is not offered with the new one.
   - **The old notes** are copied at the first use and marked with the number they got (`moved_id`, -1 for one that looks like a

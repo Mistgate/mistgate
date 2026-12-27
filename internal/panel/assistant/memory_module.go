@@ -26,7 +26,6 @@ import (
 const (
 	memoryLearnTime = 20 * time.Second // the whole Learn, the model's call included
 	memoryWait      = 3 * time.Second  // how long a ready answer waits for it
-	memoryBefore    = 2000             // characters of the previous answer the model reads
 	memoryOutput    = 4096             // tokens; a thinking model spends the same limit on its thoughts
 	memoryPurge     = time.Hour
 	memoryOpenWait  = 5 * time.Second // for the copy of the old notes; what is not copied by then waits for the next turn
@@ -631,7 +630,7 @@ func (s *Service) memoryBlock(ctx context.Context, user *quipuembed.UserMemory, 
 	return strings.TrimSpace(mcp.ScrubText(found.Block))
 }
 
-// lastAnswer is the end of the assistant's previous answer in the conversation, empty when there is none.
+// lastAnswer is the assistant's previous answer in the conversation, empty when there is none; the module takes only its end.
 func (s *Service) lastAnswer(ctx context.Context, adminID, conversationID string) string {
 	var id string
 	var sealed []byte
@@ -642,8 +641,7 @@ func (s *Service) lastAnswer(ctx context.Context, adminID, conversationID string
 	if openJSON(s.vault, sealed, MessageAAD(id), &body) != nil {
 		return ""
 	}
-	text := []rune(body.Text)
-	return string(text[max(0, len(text)-memoryBefore):])
+	return body.Text
 }
 
 // askedOfMemory says whether the message directly asks to remember or to forget something.

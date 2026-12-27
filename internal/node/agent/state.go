@@ -459,8 +459,10 @@ func loadState(dir string, known func(string) bool) (*model, error) {
 // Two files, because a mark can be removed on a full disk, where a shared file could not be written without it. Try ties them:
 // every mark has its own, and fileCrashes names the last one it took in, so a stop between the two writes counts nothing twice.
 // An older agent knows the first file only, without a version.
+// In Crashes a number below zero is no crash: killedOnce or killedAgain.
 type applyMarks struct {
 	Version  string                    `json:"version,omitempty"`
+	Boot     string                    `json:"boot,omitempty"` // of fileApplyMark: the host's boot it was written in
 	Try      uint64                    `json:"try,omitempty"`
 	Inbounds map[string]string         `json:"inbounds,omitempty"`
 	Crashes  map[string]map[string]int `json:"crashes,omitempty"`

@@ -238,7 +238,8 @@ func TestMemoryLearnsFromTheMessage(t *testing.T) {
 	if first.System != "" || first.Stable == "" || first.MaxOutputTokens != memoryOutput || first.Effort != adminv1.AssistantEffort_ASSISTANT_EFFORT_QUICK || first.Model != "deepseek-flash" {
 		t.Fatalf("memory request = %+v", first)
 	}
-	if before := string(second.History[0]); !strings.Contains(before, "the end of the answer") || strings.Count(before, "я") >= memoryBefore || strings.Count(before, "я") < 1900 {
+	// the module cuts the previous answer to its last 2000 characters
+	if before := string(second.History[0]); !strings.Contains(before, "the end of the answer") || strings.Count(before, "я") != 2000-len("the end of the answer") {
 		t.Fatalf("the previous answer goes with %d of its letters", strings.Count(before, "я"))
 	}
 	if got := f.lastAnswerRequest().System; !strings.Contains(got, "[1] nl1 is the test node") {
@@ -908,6 +909,67 @@ func TestDamagedMemoryFallsBackToTheOldNotes(t *testing.T) {
 	}
 	if got := f.listed(t); len(got) != 0 {
 		t.Fatalf("notes after forgetting everything = %q", got)
+	}
+}
+
+// With a record of a newer core, or a core that does not fit, the old notes serve the answer, the log gets the code alone, and the
+// record is there as it was: also after the hourly cleaning.
+func TestMemoryThatCannotBeUsedLeavesTheAnswer(t *testing.T) {
+	for _, code := range []quipuembed.Code{quipuembed.CodeNewer, quipuembed.CodeContract} {
+		t.Run(string(code), func(t *testing.T) {
+			f := newMemoryFixture(t, asModel(remembers))
+			f.oldNote(t, "mem_1", "the old note")
+			f.listed(t)
+			if code == quipuembed.CodeNewer {
+				state, err := f.st.AssistantMemoryState(t.Context(), f.admin.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				record, err := f.vault.Open(state.Sealed, MemoryStateAAD(f.admin.ID))
+				if err != nil {
+					t.Fatal(err)
+				}
+				newer := bytes.Replace(record, []byte(`"v":1`), []byte(`"v":2`), 1)
+				if bytes.Equal(newer, record) {
+					t.Fatalf("no format in the record: %s", record)
+				}
+				f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, f.vault.Seal(newer, MemoryStateAAD(f.admin.ID)))
+			} else {
+				other, err := quipuembed.New(quipuembed.Options{Wasm: coreThatSays(`{"ok":true,"version":"9.0.0","contract":2,"reads":[1],"writes":1}`),
+					Store: memoryStore{st: f.st, vault: f.vault, now: time.Now}, Model: f.service.memoryModel})
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.service.memory.mu.Lock()
+				fits := f.service.memory.current
+				f.service.memory.current = other
+				f.service.memory.mu.Unlock()
+				t.Cleanup(func() { _ = fits.Close() })
+			}
+			f.exec(t, `UPDATE assistant_memory_state SET purge_at=1`)
+			unchanged := sameMemoryState(t, f.assistantFixture, f.admin.ID)
+
+			f.say(t, "", "is the old note there")
+			f.settle()
+			if got := f.lastAnswerRequest().System; !strings.Contains(got, oldMemoryHead) || !strings.Contains(got, "the old note") {
+				t.Errorf("the answer went without the old notes:\n%s", got)
+			}
+			if n := len(f.adapter.memoryRequests()); n != 0 {
+				t.Errorf("%d memory calls were paid for nothing", n)
+			}
+			f.service.purgeMemory(t.Context())
+			unchanged()
+			log := f.log.String()
+			if !strings.Contains(log, "the old notes are used\" code="+string(code)) || !strings.Contains(log, "assistant memory cleaning") {
+				t.Errorf("the log does not say why:\n%s", log)
+			}
+			if code == quipuembed.CodeContract && !strings.Contains(log, "assistant memory cleaning\" code=contract failed=0") {
+				t.Errorf("the cleaning does not say why:\n%s", log)
+			}
+			if strings.Contains(log, "old note there") {
+				t.Errorf("the log has text:\n%s", log)
+			}
+		})
 	}
 }
 
