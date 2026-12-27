@@ -628,3 +628,39 @@ type failingLoad struct{ memoryStore }
 func (failingLoad) Load(context.Context, string) (*quipuembed.Record, error) {
 	return nil, errors.New("database is locked")
 }
+
+// The page names the version the running core tells, only to those who have the new memory.
+func TestMemoryPageNamesTheModuleVersion(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	version := func() string {
+		t.Helper()
+		resp, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg.ModuleVersion
+	}
+	if got := version(); got != memorycore.Version {
+		t.Errorf("version = %q, want %q", got, memorycore.Version)
+	}
+	f.as(t, store.RoleHelper)
+	if got := version(); got != "" {
+		t.Errorf("with the old memory the version is %q", got)
+	}
+
+	for reply, want := range map[string]string{
+		`{"ok":true,"version":"9.8.7","contract":1,"reads":[1],"writes":1}`: "9.8.7",
+		`{"ok":true,"version":"9.8.7","contract":2,"reads":[1],"writes":1}`: "", // does not fit the panel
+	} {
+		other, err := quipuembed.New(quipuembed.Options{Wasm: coreThatSays(reply), Store: memoryStore{st: f.st, vault: f.vault, now: time.Now}, Model: f.service.memoryModel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = other.Close() })
+		s := &Service{log: f.service.log}
+		s.memory.current = other
+		if got := s.memoryVersion(t.Context()); got != want {
+			t.Errorf("a core that says %s: version = %q, want %q", reply, got, want)
+		}
+	}
+}

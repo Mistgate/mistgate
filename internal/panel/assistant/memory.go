@@ -98,6 +98,7 @@ func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.Lis
 		defer s.memory.unlockMoving()
 		if resp.Notes, err = listNewMemory(ctx, user); err == nil {
 			resp.NotCarried, resp.Waiting, err = s.notCarried(ctx, admin.ID)
+			resp.ModuleVersion = s.memoryVersion(ctx)
 		}
 	} else {
 		resp.Notes, err = s.listMemory(ctx, admin.ID, false)

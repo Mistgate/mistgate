@@ -4172,7 +4172,9 @@ type ListMemoryResponse struct {
 	// it is deleted.
 	NotCarried []*MemoryNote `protobuf:"bytes,3,rep,name=not_carried,json=notCarried,proto3" json:"not_carried,omitempty"`
 	// Notes of the old memory that wait for a place: the new one is full. The assistant does not read them; they come over by themselves.
-	Waiting       []*MemoryNote `protobuf:"bytes,4,rep,name=waiting,proto3" json:"waiting,omitempty"`
+	Waiting []*MemoryNote `protobuf:"bytes,4,rep,name=waiting,proto3" json:"waiting,omitempty"`
+	// The version of the module behind the new memory, as the running module tells it; empty with the old memory.
+	ModuleVersion string `protobuf:"bytes,5,opt,name=module_version,json=moduleVersion,proto3" json:"module_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4233,6 +4235,13 @@ func (x *ListMemoryResponse) GetWaiting() []*MemoryNote {
 		return x.Waiting
 	}
 	return nil
+}
+
+func (x *ListMemoryResponse) GetModuleVersion() string {
+	if x != nil {
+		return x.ModuleVersion
+	}
+	return ""
 }
 
 type SaveMemoryRequest struct {
@@ -4882,14 +4891,15 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"\x18\n" +
 	"\x16CancelFollowUpResponse\"\x13\n" +
-	"\x11ListMemoryRequest\"\xe1\x01\n" +
+	"\x11ListMemoryRequest\"\x88\x02\n" +
 	"\x12ListMemoryResponse\x123\n" +
 	"\x05notes\x18\x01 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\x05notes\x12\x1d\n" +
 	"\n" +
 	"new_memory\x18\x02 \x01(\bR\tnewMemory\x12>\n" +
 	"\vnot_carried\x18\x03 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\n" +
 	"notCarried\x127\n" +
-	"\awaiting\x18\x04 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\awaiting\"7\n" +
+	"\awaiting\x18\x04 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\awaiting\x12%\n" +
+	"\x0emodule_version\x18\x05 \x01(\tR\rmoduleVersion\"7\n" +
 	"\x11SaveMemoryRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"`\n" +
