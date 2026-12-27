@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -107,6 +108,129 @@ func TestMemoryRecordIsSealedForItsAdmin(t *testing.T) {
 			t.Errorf("%s record was written over (%v)", name, err)
 		}
 	}
+}
+
+// A record that a newer core wrote is left as it is: neither read in part nor written over.
+func TestMemoryRecordNewerThanTheCore(t *testing.T) {
+	const old = `"on":true,"epoch":1,"next":1,"nextChange":1,"notes":[],"log":[],"forgotten":[]`
+	for name, record := range map[string]string{"another format": `{"v":2,` + old + `}`, "an unknown field": `{"v":1,` + old + `,"later":1}`} {
+		t.Run(name, func(t *testing.T) {
+			f := newAssistantFixture(t)
+			ctx := t.Context()
+			memory, st := newMemoryOverStore(t, f, remembers)
+			alice := memoryOf(t, memory, "adm_alice")
+			if ok, err := st.Save(ctx, "adm_alice", record, 0, time.UnixMilli(1)); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			unchanged := sameMemoryState(t, f, "adm_alice")
+			if got := alice.Recall(ctx, "nl1"); got.Block != "" || quipuembed.CodeOf(got.Err) != quipuembed.CodeNewer {
+				t.Errorf("recall = %+v", got)
+			}
+			if got := alice.Learn(ctx, quipuembed.LearnInput{Message: "nl1 is the test node", From: "c1"}); quipuembed.CodeOf(got.Err) != quipuembed.CodeNewer {
+				t.Errorf("learn = %+v", got)
+			}
+			if _, err := alice.Notes.Add(ctx, "nl1 is the test node", quipuembed.AddOptions{NoModel: true}); quipuembed.CodeOf(err) != quipuembed.CodeNewer {
+				t.Errorf("add: %v", err)
+			}
+			if got, err := memory.Purge(ctx, 0); err != nil || got.Failed != 1 || got.Cleaned != 0 {
+				t.Errorf("purge = %+v, %v", got, err)
+			}
+			unchanged()
+			if n := memoryFailures(t, st, "adm_alice")["failed_newer"]; n != 2 {
+				t.Errorf("failed_newer = %d, want the recall and the learn", n)
+			}
+		})
+	}
+}
+
+// A core that speaks another contract is asked for nothing but its version, and the records stay.
+func TestMemoryCoreOfAnotherContract(t *testing.T) {
+	f := newAssistantFixture(t)
+	ctx := t.Context()
+	now, st := newMemoryOverStore(t, f, remembers)
+	if got := memoryOf(t, now, "adm_alice").Learn(ctx, quipuembed.LearnInput{Message: "nl1 is the test node", From: "c1"}); got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	if _, err := f.st.W.ExecContext(ctx, `UPDATE assistant_memory_state SET purge_at=1`); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := sameMemoryState(t, f, "adm_alice")
+
+	later, err := quipuembed.New(quipuembed.Options{Wasm: coreThatSays(`{"ok":true,"version":"9.0.0","contract":2,"reads":[1],"writes":1}`), Store: st, Model: remembers,
+		Limits: quipuembed.Limits{Learn: time.Minute, Recall: time.Minute}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer later.Close()
+	alice := memoryOf(t, later, "adm_alice")
+	if got := alice.Recall(ctx, "nl1"); got.Block != "" || quipuembed.CodeOf(got.Err) != quipuembed.CodeContract {
+		t.Errorf("recall = %+v", got)
+	}
+	if got := alice.Learn(ctx, quipuembed.LearnInput{Message: "de1 is mine", From: "c2"}); quipuembed.CodeOf(got.Err) != quipuembed.CodeContract {
+		t.Errorf("learn = %+v", got)
+	}
+	if got, err := later.Purge(ctx, 0); quipuembed.CodeOf(err) != quipuembed.CodeContract || got != (quipuembed.PurgeResult{}) {
+		t.Errorf("purge = %+v, %v; want one error for all", got, err)
+	}
+	unchanged()
+	if n := memoryFailures(t, st, "adm_alice")["failed_contract"]; n != 2 {
+		t.Errorf("failed_contract = %d, want the recall and the learn", n)
+	}
+	// the core that fits is back: nothing was lost
+	if got := noteTexts(t, memoryOf(t, now, "adm_alice")); len(got) != 1 {
+		t.Errorf("notes = %q", got)
+	}
+}
+
+// sameMemoryState remembers the admin's row; the function it gives checks that the row is still the same.
+func sameMemoryState(t *testing.T, f *assistantFixture, adminID string) func() {
+	t.Helper()
+	before, err := f.st.AssistantMemoryState(t.Context(), adminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if after, err := f.st.AssistantMemoryState(t.Context(), adminID); err != nil || !reflect.DeepEqual(before, after) {
+			t.Errorf("the record was touched (%v)", err)
+		}
+	}
+}
+
+func memoryFailures(t *testing.T, st memoryStore, adminID string) map[string]int64 {
+	t.Helper()
+	rows, err := st.Counts(t.Context(), quipuembed.CountsQuery{User: adminID, From: "2000-01-01", To: "2999-12-31"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]int64{}
+	for _, r := range rows {
+		for name, n := range r.Counters {
+			out[name] += n
+		}
+	}
+	return out
+}
+
+// coreThatSays is the smallest WebAssembly module with the core's three functions; every call gets the same reply.
+func coreThatSays(reply string) []byte {
+	const at = 4096                                                                   // the request's place; the reply lies at 0
+	number := func(n int) []byte { return []byte{byte(n&0x7f | 0x80), byte(n >> 7)} } // LEB128 of a number below 8192
+	section := func(id byte, body ...[]byte) []byte {
+		b := bytes.Join(body, nil)
+		return slices.Concat([]byte{id}, number(len(b)), b)
+	}
+	export := func(name string, kind, index byte) []byte {
+		return slices.Concat([]byte{byte(len(name))}, []byte(name), []byte{kind, index})
+	}
+	gives := func(n int) []byte { return slices.Concat([]byte{5, 0, 0x41}, number(n), []byte{0x0b}) }
+	return slices.Concat([]byte("\x00asm\x01\x00\x00\x00"),
+		section(1, []byte{3, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7f}),
+		section(3, []byte{3, 0, 1, 2}),
+		section(5, []byte{1, 0, 1}),
+		section(7, []byte{4}, export("memory", 2, 0), export("qe_alloc", 0, 0), export("qe_call", 0, 1), export("qe_out", 0, 2)),
+		section(10, []byte{3}, gives(at), gives(len(reply)), gives(0)),
+		section(11, []byte{1, 0, 0x41, 0, 0x0b}, number(len(reply)), []byte(reply)))
 }
 
 // meetingStore holds the first two saves until both have come: by then each has read the record without the other's note.

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,12 +17,12 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-func TestTheFileIsTheOneOfTheCommit(t *testing.T) {
+func TestTheFileIsTheOneOfTheRelease(t *testing.T) {
 	sum := sha256.Sum256(Wasm)
 	if got := hex.EncodeToString(sum[:]); got != SHA256 {
 		t.Errorf("quipu_embed.wasm has the checksum %s, SHA256 says %s", got, SHA256)
 	}
-	// a rebuild without the remap of the package comment puts the builder's home folder, their name with it, into the file
+	// a core built here instead of taken from the release may put the builder's home folder, their name with it, into the file
 	for _, folder := range []string{".rustup", ".cargo", "toolchains", `:\Users\`, "/home/", "/Users/"} {
 		if bytes.Contains(Wasm, []byte(folder)) {
 			t.Errorf("quipu_embed.wasm holds a path of the computer it was built on (%q)", folder)
@@ -29,8 +30,22 @@ func TestTheFileIsTheOneOfTheCommit(t *testing.T) {
 	}
 }
 
-// The wrapper and the core speak a private protocol: they must be of one commit.
-func TestTheWrapperIsOfTheSameCommit(t *testing.T) {
+// The file says itself which release it is and which records it reads and writes. Another format here is a change of what the panel's
+// database holds: going back to an older core must be thought of first (docs/DESIGN.md of quipu-embed, "Replacing the core").
+func TestTheCoreSaysItsVersion(t *testing.T) {
+	memory, err := quipuembed.New(quipuembed.Options{Wasm: Wasm, Store: embedtest.NewStore(), Model: embedtest.NewModel().Ask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer memory.Close()
+	want := quipuembed.CoreVersion{Version: Version, Contract: 1, Reads: []int{1}, Writes: 1}
+	if got, err := memory.Version(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("version = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// The wrapper and the core are taken from one release.
+func TestTheWrapperIsOfTheSameRelease(t *testing.T) {
 	raw, err := os.ReadFile("../../../../go.mod")
 	if err != nil {
 		t.Fatal(err)
@@ -41,13 +56,13 @@ func TestTheWrapperIsOfTheSameCommit(t *testing.T) {
 	}
 	for _, r := range mod.Replace {
 		if r.Old.Path == "github.com/limeflash/quipu-embed/go" {
-			t.Errorf("go.mod replaces the wrapper: the commit cannot be compared")
+			t.Errorf("go.mod replaces the wrapper: the release cannot be compared")
 		}
 	}
 	for _, r := range mod.Require {
 		if r.Mod.Path == "github.com/limeflash/quipu-embed/go" {
-			if !strings.HasSuffix(r.Mod.Version, "-"+Commit[:12]) {
-				t.Errorf("go.mod has the wrapper %s, the core is of %s", r.Mod.Version, Commit)
+			if r.Mod.Version != "v"+Version || quipuembed.Version != Version {
+				t.Errorf("go.mod has the wrapper %s, which says %s; the core is of %s", r.Mod.Version, quipuembed.Version, Version)
 			}
 			return
 		}
