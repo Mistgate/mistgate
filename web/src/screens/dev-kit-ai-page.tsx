@@ -98,14 +98,15 @@ const models = [
 
 // ---- memory
 export function memoryData(mods: ReadonlySet<string>) {
-  // "new": the new memory; "left": notes it did not take over
+  // "new": the new memory; "left": notes it did not take over; "wait": notes it has no place for
   const newMemory = mods.has("new");
-  if (mods.has("empty")) return { newMemory, notes: [], notCarried: [], conversations: [] };
+  if (mods.has("empty")) return { newMemory, notes: [], notCarried: [], waiting: [], conversations: [] };
   const note = (id: string, text: string, byAssistant: boolean, ago: number) => ({ id, text, createdUnix: NOW - ago, updatedUnix: NOW - ago, byAssistant, conversationId: byAssistant ? "cnv_1" : "" });
   const conv = (id: string, title: string, ago: number, messages: number, over: Record<string, unknown> = {}) => ({ id, title, createdUnix: NOW - ago - 600, updatedUnix: NOW - ago, messages, taskId: "", unread: false, followUpUnix: 0, ...over });
   return {
     newMemory,
     notCarried: mods.has("left") ? [note("mem_8", "The password of the old router is not-a-real-one-7Qx", false, 60 * D)] : [],
+    waiting: mods.has("wait") ? [note("mem_9", "sg1 is for guests: a small monthly quota is enough there.", false, 70 * D), note("mem_10", "Updates go out on weekdays, never on a Friday.", false, 80 * D)] : [],
     notes: [
       note("mem_1", "nl1 is a test node, its UDP alerts can be muted for a day.", false, 9 * D),
       note("mem_2", "Alice and Bob are friends of the owner: do not touch their quota without a request.", true, 5 * D),
@@ -120,7 +121,7 @@ export function memoryData(mods: ReadonlySet<string>) {
   };
 }
 
-const memoryOf = ({ notes, notCarried, newMemory }: ReturnType<typeof memoryData>) => ({ notes, notCarried, newMemory });
+const memoryOf = ({ notes, notCarried, waiting, newMemory }: ReturnType<typeof memoryData>) => ({ notes, notCarried, waiting, newMemory });
 
 // ---- tasks
 const run = (id: string, taskId: string, st: RunStatus, ago: number, took: number, over: Record<string, unknown> = {}) => ({
@@ -436,6 +437,7 @@ export const frames: Frame[] = [
   // memory ("Раздел: 2")
   f("mem-has", "mem", "Memory: notes and conversations", 1440, 1500),
   f("mem-next", "mem.new.left", "The new memory, a note it did not take over", 1440, 1500),
+  f("mem-wait", "mem.new.left.wait", "The new memory is full: old notes wait for a place", 1440, 1700),
   f("mem-next-phone", "mem.new.left", "The same on a phone", 400, 2600),
   f("mem-light", "mem", "The same on the light theme", 1440, 1500, "&theme=light"),
   f("mem-phone", "mem", "A phone", 400, 2400),

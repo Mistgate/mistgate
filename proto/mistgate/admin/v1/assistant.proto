@@ -629,6 +629,8 @@ message ListMemoryResponse {
   // Notes of the old memory that the new one refused, a likely password or key; the assistant does not read them. Each stays until
   // it is deleted.
   repeated MemoryNote not_carried = 3;
+  // Notes of the old memory that wait for a place: the new one is full. The assistant does not read them; they come over by themselves.
+  repeated MemoryNote waiting = 4;
 }
 
 message SaveMemoryRequest {

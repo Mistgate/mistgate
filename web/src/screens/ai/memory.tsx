@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useT } from "@/i18n";
@@ -69,11 +70,13 @@ function Notes() {
   });
   const del = useMutation({
     mutationFn: (id: string) => assistant.deleteMemory({ id }),
-    onSuccess: (r) => (setAsking(""), toast(t("ai.mem.deleted"), back(r.undoId)), done()),
-    onError: refusal,
+    onSuccess: (r) => (setAsking(""), toast(t("ai.mem.deleted"), back(r.undoId))),
+    // gone meanwhile: in another tab, in the chat
+    onError: (e) => (ConnectError.from(e).code === Code.NotFound ? toast.error(t("ai.mem.gone")) : refusal(e)),
+    onSettled: done,
   });
   const all = useMutation({ mutationFn: () => assistant.forgetAll({}), onSuccess: () => (setForget(false), toast(t("aip.mem.forgotToast"))), onError: refusal, onSettled: done });
-  const { notes = [], notCarried = [], newMemory = false } = q.data ?? {};
+  const { notes = [], notCarried = [], waiting = [], newMemory = false } = q.data ?? {};
 
   return (
     <Sec
@@ -84,7 +87,7 @@ function Notes() {
       foot={newMemory ? t("aip.mem.day") : undefined}
       aside={
         <>
-          {notes.length + notCarried.length > 0 && (
+          {notes.length + notCarried.length + waiting.length > 0 && (
             <Button size="md" onClick={() => setForget(true)}>
               {t("ai.mem.forgetAll")}
             </Button>
@@ -126,18 +129,26 @@ function Notes() {
           />
         ))}
       </div>
-      {notCarried.length > 0 && (
-        <>
-          <div className="ai-nc">
-            <h4>{t("aip.mem.left")}</h4>
-            <p>{t("aip.mem.leftHint")}</p>
-          </div>
-          <div className="ai-notes">
-            {notCarried.map((n) => (
-              <NoteRow key={n.id} note={n} asking={asking === n.id} onAsk={(v) => setAsking(v ? n.id : "")} onDelete={() => del.mutate(n.id)} />
-            ))}
-          </div>
-        </>
+      {(
+        [
+          [waiting, "aip.mem.waiting"],
+          [notCarried, "aip.mem.left", "aip.mem.leftHint"],
+        ] as const
+      ).map(
+        ([list, title, hint]) =>
+          list.length > 0 && (
+            <Fragment key={title}>
+              <div className="ai-nc">
+                <h4>{t(title)}</h4>
+                {hint && <p>{t(hint)}</p>}
+              </div>
+              <div className="ai-notes">
+                {list.map((n) => (
+                  <NoteRow key={n.id} note={n} asking={asking === n.id} onAsk={(v) => setAsking(v ? n.id : "")} onDelete={() => del.mutate(n.id)} />
+                ))}
+              </div>
+            </Fragment>
+          ),
       )}
       {forget && (
         <Dlg
