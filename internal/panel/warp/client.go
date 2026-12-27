@@ -145,10 +145,10 @@ func (c *Client) SetLicense(ctx context.Context, p Params, id, token, key string
 	return err
 }
 
-// Delete removes our own device. An answer of 404 (already gone) is success.
+// Delete removes our own device. An answer of 404 or 410 (already gone) is success.
 func (c *Client) Delete(ctx context.Context, p Params, id, token string) error {
 	_, err := c.roundTrip(ctx, p, http.MethodDelete, "/reg/"+url.PathEscape(id), token, nil)
-	if apiStatus(err) == http.StatusNotFound {
+	if s := apiStatus(err); s == http.StatusNotFound || s == http.StatusGone {
 		return nil
 	}
 	return err

@@ -98,7 +98,9 @@ describe("warpTrouble (what the WARP card offers first)", () => {
   });
   it("a live account with a dead tunnel is restarted: since when, after how many checks", () => {
     expect(warpTrouble(card(WarpState.DOWN))).toEqual({ kind: "down", since: 1000, checks: 37 });
-    expect(warpTrouble(card(WarpState.UP, "down_after_ladder"))).toEqual({ kind: "down", since: 1000, checks: 37 });
+    for (const reason of ["down_after_ladder", "account_checking", "account_alive", "account_unanswered"]) {
+      expect(warpTrouble(card(WarpState.UP, reason)), reason).toEqual({ kind: "down", since: 1000, checks: 37 });
+    }
   });
   it("nothing to fix: working, paused, no report yet, no account", () => {
     expect(warpTrouble(card(WarpState.UP))).toBeNull();

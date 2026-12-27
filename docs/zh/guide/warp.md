@@ -146,7 +146,7 @@ description: 了解如何让协议配置的流量经 Cloudflare WARP 出口、�
 以下两项注册设置只能通过 API 使用，管理后台中没有对应选项（`WarpService.GetWarpRegistrationParams` 和 `UpdateWarpRegistrationParams`，仅限所有者）：
 
 - 构建注册请求时使用的值（API 版本、User-Agent、客户端版本和 TLS 指纹）。Cloudflare 会不时更改其接受的值。值留空时会使用内置值；读取时会同时返回内置值和你设置的值；
-- 默认关闭的**自动重新注册**。开启后，如果 Cloudflare 吊销了已注册账户，面板会自动注册新账户；每个节点每小时最多一次。开启此设置也表示接受今后这些账户的 Cloudflare 服务条款。
+- 默认关闭的**自动重新注册**。开启后，如果 Cloudflare 吊销了已注册账户，面板会自动注册新账户；每个节点每小时最多一次。更换之前，面板会先向 Cloudflare 核实账户是否确实已被吊销。如果 Cloudflare 仍认识该账户，或没有回应，账户保持不变，卡片会说明情况；大约 10 分钟后，节点完成下一轮恢复尝试时，面板会再次核实。开启此设置也表示接受今后这些账户的 Cloudflare 服务条款。
 
 请参阅 [API](../reference/api.md)。
 

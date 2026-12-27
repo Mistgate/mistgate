@@ -34,6 +34,10 @@ export function warpPill(state: WarpState, checkFailing: boolean): { kind: Statu
   return { kind: warpKind[state], word: warpWord[state] };
 }
 
+/** The node ran out of ways to recover, or what the panel's check of the account at Cloudflare found after that: the tunnel is what is down. */
+const downReasons = new Set(["down_after_ladder", "account_checking", "account_alive", "account_unanswered"]);
+export const isDownReason = (attentionReason: string) => downReasons.has(attentionReason);
+
 /**
  * What is wrong with an account that one button fixes, so that button leads the card: Cloudflare revoked the account
  * ("register again", one step), or the account is alive but the tunnel does not come up ("restart WARP", pause and resume
@@ -50,7 +54,7 @@ export function warpTrouble(d: {
   if (!d.account) return null;
   if (d.attentionReason === "revoked") return { kind: "revoked" };
   if (!d.account.enabled || !d.health) return null;
-  if (d.health.state === WarpState.DOWN || d.attentionReason === "down_after_ladder") {
+  if (d.health.state === WarpState.DOWN || isDownReason(d.attentionReason)) {
     return { kind: "down", since: d.health.lastHandshakeUnix, checks: d.health.consecutiveFailures };
   }
   return null;
