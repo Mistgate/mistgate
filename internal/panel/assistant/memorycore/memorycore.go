@@ -11,7 +11,8 @@
 //	RUSTFLAGS="--remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$hash" \
 //	  cargo build --release --locked --target wasm32-unknown-unknown
 //
-// On Windows write that prefix with backslashes. Then set Commit and SHA256 below.
+// On Windows write that prefix with backslashes. RUSTFLAGS splits at spaces, so the toolchain's path must have none. Then copy
+// target/wasm32-unknown-unknown/release/quipu_embed.wasm here and set Commit and SHA256 below.
 package memorycore
 
 import _ "embed"

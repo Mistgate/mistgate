@@ -22,7 +22,7 @@ func TestTheFileIsTheOneOfTheCommit(t *testing.T) {
 		t.Errorf("quipu_embed.wasm has the checksum %s, SHA256 says %s", got, SHA256)
 	}
 	// a rebuild without the remap of the package comment puts the builder's home folder, their name with it, into the file
-	for _, folder := range []string{".rustup", ".cargo", `:\Users\`, "/home/", "/Users/"} {
+	for _, folder := range []string{".rustup", ".cargo", "toolchains", `:\Users\`, "/home/", "/Users/"} {
 		if bytes.Contains(Wasm, []byte(folder)) {
 			t.Errorf("quipu_embed.wasm holds a path of the computer it was built on (%q)", folder)
 		}
