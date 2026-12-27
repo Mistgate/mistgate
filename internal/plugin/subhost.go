@@ -177,6 +177,16 @@ func SubMirrorRoutesOn(port uint16, name string, specs []InboundSpec, host []TCP
 		Site: shareOf(others).Default == ""}}}, ""
 }
 
+// NameUnder says whether name is domain or a name under it, label by label: "a.example.com" is under "example.com",
+// "xexample.com" is not. Case and a final dot do not count; an empty name is under nothing.
+func NameUnder(name, domain string) bool {
+	name, domain = routeName(name), routeName(domain)
+	return name != "" && domain != "" && (name == domain || strings.HasSuffix(name, "."+domain))
+}
+
+// NamesOverlap says whether one of two names is the other or under it.
+func NamesOverlap(a, b string) bool { return NameUnder(a, b) || NameUnder(b, a) }
+
 // MaxGateRouters bounds the names of a router gate.
 const MaxGateRouters = 64
 

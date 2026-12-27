@@ -37,6 +37,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
 	"github.com/mistgate/mistgate/internal/panel/pubaddr"
+	"github.com/mistgate/mistgate/internal/panel/routergate"
 	"github.com/mistgate/mistgate/internal/panel/routers"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -201,18 +202,20 @@ type subParts struct {
 	cfg   subs.Config
 }
 
-// routers is the panel's half of the talk with the routers that run Mistgate.
-func (b base) routers() *routers.Service {
+// routers is the panel's half of the talk with the routers that run Mistgate. changed tells the nodes that their settings changed.
+func (b base) routers(changed func()) *routers.Service {
 	pace := routers.PaceVPS
 	if b.edge {
 		pace = routers.PaceEdge
 	}
-	return routers.New(b.st, b.vlt.Derive(routers.KeyLabel), pace, b.c.Clock)
+	s := routers.New(b.st, b.vlt.Derive(routers.KeyLabel), pace, b.c.Clock)
+	s.Gate, s.Changed = routergate.NewKeys(b.vlt.Derive), changed
+	return s
 }
 
 // newSubParts builds them. migrate says whether this Worker owns the data migrations of the settings (the admin and the VPS
 // process do; a public Worker only reads).
-func (b base) newSubParts(migrate bool) subParts {
+func (b base) newSubParts(migrate bool, changed func()) subParts {
 	p := subParts{dns: dns.New(b.st), pass: mirror.NewPass(b.st, b.vlt.Derive(mirror.PassKeyLabel), b.log, b.c.Clock)}
 	if migrate {
 		p.cache = subsettings.NewCache(b.st, b.log)
@@ -230,7 +233,7 @@ func (b base) newSubParts(migrate bool) subParts {
 		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
 			return userapp.Sync(ctx, b.st, now, dev, n)
 		},
-		Router: b.routers(),
+		Router: b.routers(changed),
 	}
 	return p
 }
@@ -330,6 +333,7 @@ func wireCore(c Config) (*core, error) {
 	fcfg.OnAwgPrepareFailed = tg.AwgPrepareFailed
 	fcfg.StepUp = authSvc.RequireStepUp
 	fcfg.SubMirrorRole = b.subMirrorRole
+	fcfg.RouterGateRole = b.routerGateRole
 	fcfg.AddressRefusal = func(ctx context.Context, n store.NodeRow, address string) error {
 		return acc.MirrorAddressRefusal(ctx, n, address)
 	}

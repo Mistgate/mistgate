@@ -817,6 +817,11 @@ func settingsSig(s *agentv1.NodeSettings) string {
 		h := sha256.Sum256(b)
 		sig += "|sub-mirror-role=" + hex.EncodeToString(h[:])
 	}
+	if r := s.GetRouterGate(); r != nil { // the role holds the gate's secret path and names: only its hash
+		b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(r)
+		h := sha256.Sum256(b)
+		sig += "|router-gate=" + hex.EncodeToString(h[:])
+	}
 	return sig
 }
 

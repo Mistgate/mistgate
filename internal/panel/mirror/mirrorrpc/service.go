@@ -208,10 +208,18 @@ func (r rpc) fit(ctx context.Context, n store.NodeRow, name string) (fitness, er
 	return f, nil
 }
 
-// taken says whether the panel, a node, a service or another mirror has the name. The one n has already is its own.
+// taken says whether the panel, a node, a service or another mirror has the name, or the routers' gate has it under its domain or
+// holds its domain in it. The one n has already is its own.
 func (r rpc) taken(ctx context.Context, n store.NodeRow, name string) (bool, error) {
 	if name == n.SubMirrorName {
 		return false, nil
+	}
+	switch g, err := r.c.Store.RouterGate(ctx); {
+	case errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		return false, err
+	case plugin.NamesOverlap(name, g.Domain):
+		return true, nil
 	}
 	own, err := r.c.OwnHosts(ctx)
 	return slices.Contains(own, name), err

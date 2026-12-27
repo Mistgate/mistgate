@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/mistgate/mistgate/internal/panel/routergate"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -12,7 +13,7 @@ import (
 // The subscription host's 443 (design/adr/0018-panel-behind-nat.md): while a node is a host, a change of its inbounds that
 // would make the role unfit there (plugin.SubHostRoutes: a REALITY server showing someone else's site, a Hysteria2 site holding
 // TCP 443, a service that cannot share the port, one that asks for the subscription name) is refused, as the agent would refuse
-// to run the role. A subscription mirror keeps its 443 the same way.
+// to run the role. A subscription mirror keeps its 443 the same way, and so does the routers' gate.
 
 // subHostRoles is the role of a node, set by the subscription host (SetSubHostRoles).
 type subHostRoles = func(nodeID string) (plugin.SubHostRole, bool)
@@ -29,8 +30,8 @@ func (s *Service) hostRole(nodeID string) (plugin.SubHostRole, bool) {
 	return plugin.SubHostRole{}, false
 }
 
-// reservedRelayPort is the refusal code when the port belongs to the node's own role, a subscription host or a mirror, and ""
-// when it does not. It applies to a relay's entry listener, including a standalone reverse bridge site.
+// reservedRelayPort is the refusal code when the port belongs to the node's own role, a subscription host, a mirror or the routers'
+// gate, and "" when it does not. It applies to a relay's entry listener, including a standalone reverse bridge site.
 func (s *Service) reservedRelayPort(ctx context.Context, nodeID, network string, port uint16) (string, error) {
 	if network != "tcp" || port != plugin.SubHostPort {
 		return "", nil
@@ -49,6 +50,9 @@ func (s *Service) roleOn443(n store.NodeRow) string {
 	}
 	if n.SubMirrorName != "" {
 		return "sub_mirror_relay_conflict"
+	}
+	if n.RouterGateDomain != "" {
+		return "router_gate_relay_conflict"
 	}
 	return ""
 }
@@ -90,7 +94,7 @@ func enabledSpecs(listens []nodeListen, skip string) []plugin.InboundSpec {
 }
 
 // hostRefusal refuses a change that leaves the inbounds of n after (the enabled ones) unfit for its role on TCP 443: a subscription
-// host when the inbounds before it were not unfit for that same reason, a mirror when it could be served before.
+// host when the inbounds before it were not unfit for that same reason, a mirror or the routers' gate when it could be served before.
 func (s *Service) hostRefusal(n store.NodeRow, before, after []plugin.InboundSpec) error {
 	if role, ok := s.hostRole(n.ID); ok {
 		_, was := plugin.SubHostRoutes(role, before)
@@ -98,7 +102,29 @@ func (s *Service) hostRefusal(n store.NodeRow, before, after []plugin.InboundSpe
 			return coded(connect.CodeFailedPrecondition, "sub_host_inbound_unfit", "node", n.Name, "reason", now)
 		}
 	}
-	return mirrorRefusal(n, before, after)
+	if err := mirrorRefusal(n, before, after); err != nil {
+		return err
+	}
+	return s.gateRefusal(n, before, after)
+}
+
+func (s *Service) gateRefusal(n store.NodeRow, before, after []plugin.InboundSpec) error {
+	if s.gateUnfit(n, before) == "" {
+		if now := s.gateUnfit(n, after); now != "" {
+			return coded(connect.CodeFailedPrecondition, "router_gate_inbound_unfit", "node", n.Name, "reason", now)
+		}
+	}
+	return nil
+}
+
+// gateUnfit says why n cannot be the routers' gate beside the given inbounds, as the agent decides it; "" when it can or is no
+// gate.
+func (s *Service) gateUnfit(n store.NodeRow, specs []plugin.InboundSpec) string {
+	if n.RouterGateDomain == "" {
+		return ""
+	}
+	_, _, why := plugin.RouterGateRoutesOn(plugin.SubHostPort, routergate.GateName(n.RouterGateDomain), nil, specs, s.nodeRoutes(n)(specs))
+	return why
 }
 
 func mirrorRefusal(n store.NodeRow, before, after []plugin.InboundSpec) error {
@@ -120,10 +146,10 @@ func mirrorUnfit(n store.NodeRow, specs []plugin.InboundSpec) string {
 	return why
 }
 
-// MirrorAddressRefusal refuses address as the new address of n when it would stop the node's mirror (fleet.Config.AddressRefusal): a server
-// with no name of its own answers to the node's address, and has none under an IP address.
+// MirrorAddressRefusal refuses address as the new address of n when it would stop the node's mirror or the routers' gate
+// (fleet.Config.AddressRefusal): a server with no name of its own answers to the node's address, and has none under an IP address.
 func (s *Service) MirrorAddressRefusal(ctx context.Context, n store.NodeRow, address string) error {
-	if n.SubMirrorName == "" {
+	if n.SubMirrorName == "" && n.RouterGateDomain == "" {
 		return nil
 	}
 	all, err := s.st.Access().InboundsFull(ctx, n.ID)
@@ -148,10 +174,13 @@ func (s *Service) MirrorAddressRefusal(ctx context.Context, n store.NodeRow, add
 			after = append(after, spec)
 		}
 	}
-	return mirrorRefusal(n, before, after)
+	if err := mirrorRefusal(n, before, after); err != nil {
+		return err
+	}
+	return s.gateRefusal(n, before, after)
 }
 
-// roleNode is the node when it has a role on TCP 443, a subscription host or a mirror.
+// roleNode is the node when it has a role on TCP 443: a subscription host, a mirror or the routers' gate.
 func (s *Service) roleNode(ctx context.Context, nodeID string) (store.NodeRow, bool, error) {
 	n, err := s.st.Node(ctx, nodeID)
 	if err != nil {

@@ -19,7 +19,7 @@ import { isRoleCode, useSettled, withRoleReason, type InboundCheck } from "./inb
  */
 
 /** The refusals that stop the button; the real call would refuse the same way. */
-export const targetRefusals = ["reality_target_invalid", "reality_target_same_node", "reality_target_own", "reality_target_unsupported", "agent_too_old", "sub_host_inbound_unfit", "sub_mirror_inbound_unfit"] as const;
+export const targetRefusals = ["reality_target_invalid", "reality_target_same_node", "reality_target_own", "reality_target_unsupported", "agent_too_old", "sub_host_inbound_unfit", "sub_mirror_inbound_unfit", "router_gate_inbound_unfit"] as const;
 export type TargetRefusal = (typeof targetRefusals)[number];
 
 export type TargetCheck =

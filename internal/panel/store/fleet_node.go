@@ -86,6 +86,8 @@ type NodeRow struct {
 	SubMirror     bool
 	SubMirrorName string
 	SubMirrorAt   int64
+	// RouterGateDomain is the domain of the routers' gate when the node is the gate, "" when it is not (migration 00190). Read only.
+	RouterGateDomain string
 }
 
 const nodeCols = `id, name, address, country_code, location, provider, notes, dns_resolvers,
@@ -95,7 +97,8 @@ const nodeCols = `id, name, address, country_code, location, provider, notes, dn
 	agent_built, agent_caps, last_update_json, awg_backend, awg_prepare_json, torrent_blocker_enabled, bandwidth_mbps, client_ipv6,
 	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id, node_resolver, resolver_given_unix,
 	(SELECT m.name FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_name,
-	(SELECT m.created_at FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_at`
+	(SELECT m.created_at FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_at,
+	(SELECT g.domain FROM router_gate g WHERE g.node_id = node.id) AS router_gate_domain`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -105,7 +108,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	var serial sql.NullString
 	var boot, seen, conn, disc, created int64
 	var retired, mirrorAt sql.NullInt64
-	var mirrorName sql.NullString
+	var mirrorName, gateDomain sql.NullString
 	var lastSeq, desRev, appRev, bridgePort, resolverGiven int64
 	var caps string
 	err := r.Scan(&n.ID, &n.Name, &n.Address, &n.CountryCode, &n.Location, &n.Provider, &n.Notes, &dns,
@@ -113,7 +116,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 		&boot, &seen, &conn, &disc, &n.AgentInstanceID, &lastSeq,
 		&desRev, &n.DesiredHash, &appRev, &n.AppliedHash, &created, &retired,
 		&n.AgentBuilt, &caps, &n.LastUpdateJSON, &n.AwgBackend, &n.AwgPrepareJSON, &n.TorrentBlockerEnabled, &n.BandwidthMbps, &n.ClientIPv6,
-		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver, &resolverGiven, &mirrorName, &mirrorAt)
+		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver, &resolverGiven, &mirrorName, &mirrorAt, &gateDomain)
 	if errors.Is(err, sql.ErrNoRows) {
 		return NodeRow{}, ErrNotFound
 	}
@@ -123,6 +126,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	_ = json.Unmarshal([]byte(dns), &n.DNSResolvers)
 	n.CertSerial = serial.String
 	n.SubMirror, n.SubMirrorName, n.SubMirrorAt = mirrorAt.Valid, mirrorName.String, mirrorAt.Int64
+	n.RouterGateDomain = gateDomain.String
 	n.BootAt, n.LastSeenAt, n.LastConnectedAt, n.LastDisconnectedAt = fleetTime(boot), fleetTime(seen), fleetTime(conn), fleetTime(disc)
 	if n.AgentBuilt > maxFleetUnix {
 		n.AgentBuilt = 0
@@ -560,7 +564,7 @@ const nodeIsSubHost = `EXISTS (SELECT 1 FROM setting WHERE k IN ('` + SubHostNod
 // applied anywhere, and leaving them behind keeps their profiles from ever being deleted. ErrNotFound / ErrNodeRetired
 // as appropriate.
 func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error {
-	_, err := s.batch(ctx,
+	stmts := []Stmt{
 		guard(`EXISTS (SELECT 1 FROM node WHERE id = ?1 AND state <> 'retired') AND NOT `+nodeIsSubHost, id),
 		Stmt{Query: `UPDATE node SET state = 'retired', retired_at = ?, desired_hash = '' WHERE id = ?`, Args: []any{unix(now), id}},
 		Stmt{Query: `UPDATE node_cert SET revoked_at = ?, revoke_reason = 'retired' WHERE node_id = ? AND (revoked_at IS NULL OR revoked_at > ?)`, Args: []any{unix(now), id, unix(now)}},
@@ -586,7 +590,11 @@ func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error 
 		Stmt{Query: `INSERT OR REPLACE INTO node_inbound_stats_tombstone (node_id, inbound_id, protocol)
 			SELECT i.node_id, i.id, p.protocol FROM inbound i JOIN profile p ON p.id = i.profile_id WHERE i.node_id = ?1`, Args: []any{id}},
 		Stmt{Query: `DELETE FROM inbound WHERE node_id = ?1`, Args: []any{id}},
-	)
+	}
+	// The routers' gate goes with its node, and the sign-ins through it end.
+	stmts = append(stmts, endRouterLogins(`EXISTS (SELECT 1 FROM router_gate g WHERE g.node_id = ?)`, []any{id}, `'`+LoginEndedPanel+`'`, now)...)
+	stmts = append(stmts, Stmt{Query: `DELETE FROM router_gate WHERE node_id = ?`, Args: []any{id}})
+	_, err := s.batch(ctx, stmts...)
 	if errors.Is(err, errGuard) {
 		var nodeState string
 		var protected bool

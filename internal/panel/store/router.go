@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/routerlink"
@@ -83,21 +84,25 @@ func (s *Store) Router(ctx context.Context, deviceID string) (Router, error) {
 }
 
 // BindRouter binds a router's key to the live device that holds deviceKeyHash. The same key again changes nothing; another one is
-// ErrRouterBound until the device has a new key of its own. With another router the commands of the one before are over.
+// ErrRouterBound until the device has a new key of its own. With another router the commands of the one before are over, and a new
+// binding ends the open sign-in.
 // ErrNotFound: the device was removed or got a new key meanwhile.
 func (s *Store) BindRouter(ctx context.Context, deviceID string, deviceKeyHash, publicKey []byte, now time.Time) error {
 	const other = `device_id = ? AND EXISTS (SELECT 1 FROM router r WHERE r.device_id = router_command.device_id AND r.public_key <> ?)`
-	_, err := s.batch(ctx,
+	stmts := []Stmt{
 		guard(`EXISTS (SELECT 1 FROM device WHERE id = ?1 AND key_hash = ?2 AND kind = 'link' AND revoked_at IS NULL AND blocked_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM router WHERE device_id = ?1 AND device_key_hash = ?2 AND public_key <> ?3)`, deviceID, deviceKeyHash, publicKey),
 		Stmt{Query: `UPDATE router_command SET state = CASE state WHEN 'queued' THEN 'cancelled' ELSE 'unknown' END, closed_at = ?
 			WHERE ` + other + ` AND ` + routerOpen, Args: []any{unix(now), deviceID, publicKey}},
+	}
+	stmts = append(stmts, endRouterLogins(`l.device_id = ? AND EXISTS (SELECT 1 FROM router r WHERE r.device_id = l.device_id AND (r.device_key_hash <> ? OR r.public_key <> ?))`,
+		[]any{deviceID, deviceKeyHash, publicKey}, `'`+LoginDeviceRemoved+`'`, now)...)
+	_, err := s.batch(ctx, append(stmts,
 		Stmt{Query: `INSERT INTO router (device_id, device_key_hash, public_key, bound_at) VALUES (?1, ?2, ?3, ?4)
 			ON CONFLICT (device_id) DO UPDATE SET device_key_hash = excluded.device_key_hash, public_key = excluded.public_key, bound_at = excluded.bound_at,
 			seen_at = 0, trusted = 1, level = 'unset', remote_login = 0, acme_account = '', state_json = '', state_at = 0
 			WHERE device_key_hash <> excluded.device_key_hash OR public_key <> excluded.public_key`,
-			Args: []any{deviceID, deviceKeyHash, publicKey, unix(now)}},
-	)
+			Args: []any{deviceID, deviceKeyHash, publicKey, unix(now)}})...)
 	if !errors.Is(err, errGuard) {
 		return err
 	}
@@ -118,6 +123,7 @@ type RouterReport struct {
 	ACMEAccount string
 	State       string // "" = not sent this time
 	Results     []routerlink.Result
+	Login       *routerlink.PollLogin // nil = the router has no sign-in
 }
 
 // RouterTurn is what the panel has for the router now.
@@ -126,17 +132,22 @@ type RouterTurn struct {
 	Moving     bool           // a command is on its way, or ended a moment ago
 	NoState    bool
 	WatchUntil time.Time
+	Login      string // the state of the open sign-in, "" = none
+	GateMoved  bool   // the gate's role changed with this poll: the switch, or a sign-in that ended
 }
 
 // TakeRouterPoll stores what a poll said and takes the command to answer with. A command that was given and not confirmed (its number
 // is above the router's last) is given again, the same one; only without such a command does the oldest waiting one get its number,
 // above everything the panel gave and the router has seen, so that a panel restored from a backup never uses a number twice.
+// login.close goes before the others that wait; login.open goes only while its sign-in waits for it and the gate is ready.
 // ErrNotFound: this key is not bound any more.
 func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Time) (RouterTurn, error) {
 	at, dead := unix(now), unix(now.Add(-RouterCommandTTL))
 	told := make([]int64, 0, len(p.Results))
 	stmts := []Stmt{
 		guard(`EXISTS (SELECT 1 FROM router WHERE device_id = ? AND public_key = ?)`, p.DeviceID, p.PublicKey),
+		{Query: `SELECT remote_login, coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login
+			FROM router WHERE device_id = ?1`, Args: []any{p.DeviceID}, Returning: true},
 		{Query: `UPDATE router SET seen_at = ?1, last_seq = MAX(last_seq, ?2), trusted = ?3, level = ?4, remote_login = ?5, acme_account = ?6,
 			state_json = CASE ?7 WHEN '' THEN state_json ELSE ?7 END, state_at = CASE ?7 WHEN '' THEN state_at ELSE ?1 END WHERE device_id = ?8`,
 			Args: []any{at, p.Last, boolInt(p.Trusted), p.Level, boolInt(p.RemoteLogin), p.ACMEAccount, p.State, p.DeviceID}},
@@ -156,25 +167,42 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	if err != nil {
 		return RouterTurn{}, err
 	}
+	stmts = append(stmts, routerLoginReport(p, now)...)
+	// With a full list the result of a command may not have fit: it may still come.
+	forgot := p.Last
+	if len(p.Results) >= routerlink.MaxResults {
+		forgot = 0
+	}
 	stmts = append(stmts,
 		// The router took it and has nothing to say of it: its memory of the result is gone.
 		Stmt{Query: `UPDATE router_command SET state = 'unknown', closed_at = ? WHERE device_id = ? AND ` + routerOut + `
-			AND (seq <= ? AND seq NOT IN (SELECT value FROM json_each(?)) OR created_at <= ?)`, Args: []any{at, p.DeviceID, p.Last, string(toldJSON), dead}},
+			AND (seq <= ? AND seq NOT IN (SELECT value FROM json_each(?)) OR created_at <= ?)`, Args: []any{at, p.DeviceID, forgot, string(toldJSON), dead}},
 		Stmt{Query: `UPDATE router_command SET state = 'expired', closed_at = ? WHERE device_id = ? AND closed_at = 0 AND state = 'queued' AND created_at <= ?`, Args: []any{at, p.DeviceID, dead}})
+	// login.open goes only while its sign-in waits for the router and the node's gate is up.
+	// now is the placeholder of the time.
+	ready := func(now string) string {
+		return `(act <> 'login.open' OR EXISTS (SELECT 1 FROM router_login l, router_gate g WHERE l.command_id = router_command.id
+		AND l.closed_at = 0 AND l.state = 'asking' AND NOT ` + routerLoginDue(now) + ` AND ` + routerLoginBound + `
+		AND g.pin_sha256 <> '' AND g.status_error = '' AND g.status_at > ` + now + ` - ` + strconv.FormatInt(seconds(RouterGateStatusTTL), 10) + `))`
+	}
 	if p.Trusted {
 		stmts = append(stmts,
 			Stmt{Query: `UPDATE router_command SET state = 'given', seq = (SELECT last_seq + 1 FROM router WHERE device_id = ?1)
-				WHERE id = (SELECT id FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'queued' ORDER BY created_at, id LIMIT 1)
-				AND NOT EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'given')`, Args: []any{p.DeviceID}},
+				WHERE id = (SELECT id FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'queued' AND ` + ready("?3") + `
+				ORDER BY act = 'login.close' DESC, created_at, id LIMIT 1)
+				AND NOT EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'given' AND seq > ?2)`,
+				Args: []any{p.DeviceID, p.Last, at}},
 			Stmt{Query: `UPDATE router SET last_seq = (SELECT MAX(seq) FROM router_command WHERE device_id = ?1 AND seq > 0)
 				WHERE device_id = ?1 AND last_seq < (SELECT MAX(seq) FROM router_command WHERE device_id = ?1 AND seq > 0)`,
 				Args: []any{p.DeviceID}})
 	}
 	stmts = append(stmts,
-		Stmt{Query: `SELECT ` + routerCommandColumns + ` FROM router_command WHERE device_id = ? AND closed_at = 0 AND state = 'given' AND ? ORDER BY seq LIMIT 1`,
-			Args: []any{p.DeviceID, boolInt(p.Trusted)}, Returning: true},
+		Stmt{Query: `SELECT ` + routerCommandColumns + ` FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'given' AND ?2
+			AND seq > ?3 AND ` + ready("?4") + ` ORDER BY seq LIMIT 1`, Args: []any{p.DeviceID, boolInt(p.Trusted), p.Last, at}, Returning: true},
 		Stmt{Query: `SELECT watch_until, state_json = '' AS no_state, (EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0
-			AND state IN ('queued', 'given', 'started')) OR EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at > ?2)) AS moving FROM router WHERE device_id = ?1`,
+			AND state IN ('queued', 'given', 'started')) OR EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at > ?2)) AS moving,
+			remote_login, coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login,
+			coalesce((SELECT state FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login_state FROM router WHERE device_id = ?1`,
 			Args: []any{p.DeviceID, unix(now.Add(-2 * time.Minute))}, Returning: true})
 	results, err := s.batch(ctx, stmts...)
 	if errors.Is(err, errGuard) {
@@ -195,10 +223,15 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	if len(rows) == 0 {
 		return RouterTurn{}, ErrNotFound
 	}
-	var watch, noState, moving int64
-	if err := batchRow(rows[0]).Scan(&watch, &noState, &moving); err != nil {
+	var watch, noState, moving, remote, remoteBefore int64
+	var login, loginBefore string
+	if err := batchRow(rows[0]).Scan(&watch, &noState, &moving, &remote, &login, &turn.Login); err != nil {
 		return RouterTurn{}, err
 	}
+	if err := batchRow(results[1].Rows[0]).Scan(&remoteBefore, &loginBefore); err != nil {
+		return RouterTurn{}, err
+	}
+	turn.GateMoved = remote != remoteBefore || login != loginBefore
 	turn.WatchUntil, turn.NoState, turn.Moving = unixTime(watch), noState != 0, moving != 0
 	return turn, nil
 }
@@ -238,7 +271,9 @@ func (s *Store) AddRouterCommand(ctx context.Context, c RouterCommand, now time.
 
 // CancelRouterCommand takes back a command that was not given yet; false = it was, or there is none.
 func (s *Store) CancelRouterCommand(ctx context.Context, deviceID, id string, now time.Time) (bool, error) {
-	res, err := s.batch(ctx, Stmt{Query: `UPDATE router_command SET state = 'cancelled', closed_at = ? WHERE id = ? AND device_id = ? AND state = 'queued'`,
+	// The commands of a sign-in are not the router page's to take back.
+	res, err := s.batch(ctx, Stmt{Query: `UPDATE router_command SET state = 'cancelled', closed_at = ? WHERE id = ? AND device_id = ? AND state = 'queued'
+		AND act NOT LIKE 'login.%'`,
 		Args: []any{unix(now), id, deviceID}})
 	return err == nil && res[0].RowsAffected == 1, err
 }
@@ -276,14 +311,17 @@ func (s *Store) WatchRouter(ctx context.Context, deviceID string, until time.Tim
 }
 
 // PruneRouters drops the routers of devices that are gone or removed, and commands older than before or beyond the newest 200 of a
-// router.
-func (s *Store) PruneRouters(ctx context.Context, before time.Time) (int64, error) {
+// router. In the same batch it closes the sign-ins that are over and drops those closed a day ago.
+func (s *Store) PruneRouters(ctx context.Context, before, now time.Time) (int64, error) {
 	const gone = `device_id NOT IN (SELECT id FROM device WHERE revoked_at IS NULL)`
-	res, err := s.batch(ctx,
-		Stmt{Query: `DELETE FROM router WHERE ` + gone},
-		Stmt{Query: `DELETE FROM router_command WHERE created_at < ? OR ` + gone + ` OR id IN (SELECT id FROM
+	stmts := []Stmt{
+		{Query: `DELETE FROM router WHERE ` + gone},
+		{Query: `DELETE FROM router_command WHERE created_at < ? OR ` + gone + ` OR id IN (SELECT id FROM
 			(SELECT id, row_number() OVER (PARTITION BY device_id ORDER BY created_at DESC, id DESC) AS place FROM router_command) WHERE place > ?)`,
-			Args: []any{unix(before), routerCommandsKept}})
+			Args: []any{unix(before), routerCommandsKept}},
+		{Query: `DELETE FROM router_login WHERE closed_at > 0 AND closed_at <= ?`, Args: []any{unix(now.Add(-routerLoginKept))}},
+	}
+	res, err := s.batch(ctx, append(stmts, expireRouterLogins(`1 = 1`, nil, now)...)...)
 	if err != nil {
 		return 0, err
 	}

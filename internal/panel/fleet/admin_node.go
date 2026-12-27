@@ -924,6 +924,9 @@ func (s nodeService) CreateEnrollment(ctx context.Context, req *connect.Request[
 		case !validText(m.Location, maxNodeText) || !validText(m.Provider, maxNodeText):
 			return nil, invalid("location and provider must be plain text up to 100 characters")
 		}
+		if err := f.gateDomainRefusal(ctx, m.Address); err != nil {
+			return nil, err
+		}
 		newNode = &store.NodeRow{ID: store.NewID("nod_"), Name: name, Address: m.Address, CountryCode: cc, Location: m.Location, Provider: m.Provider, Share: share}
 		if panelBundle != nil {
 			newNode.DecoyMode = decoy.ModePanel
@@ -1295,6 +1298,9 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 				// The node's servers answer to its address on TCP 443: under the mirror's name they would stop the mirror.
 				if strings.EqualFold(strings.TrimSuffix(*m.Address, "."), cur.SubMirrorName) {
 					return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("sub_mirror_name_taken"))
+				}
+				if err := f.gateDomainRefusal(ctx, *m.Address); err != nil {
+					return nil, err
 				}
 				if f.cfg.AddressRefusal != nil {
 					if err := f.cfg.AddressRefusal(ctx, cur, *m.Address); err != nil {

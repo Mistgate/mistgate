@@ -15,17 +15,19 @@ import (
 // The subscription mirrors on the fleet's side (ADR 0020): the role of a chosen node and what it reports. The records
 // themselves are SessionCore.subMirrorSync.
 
-// settingsFor is nodeSettings with the mirror's role, which is read from the database. An error must fail the step: settings
-// without the role would switch the mirror off.
-func (f *Fleet) settingsFor(ctx context.Context, n store.NodeRow, caps []string) (*agentv1.NodeSettings, error) {
-	s := f.nodeSettings(n, caps)
-	if f.cfg.SubMirrorRole == nil || len(s.SubMirrorKey) == 0 || n.SubMirrorName == "" ||
-		!store.CapabilityPresent(caps, agentcap.SubMirrorServe) {
-		return s, nil
+// settingsFor is nodeSettings with the roles that are read from the database: the mirror's and the routers' gate's. An error
+// must fail the step: settings without a role would switch it off. waiting are the router sign-ins in the gate's role that the
+// node has still to confirm.
+func (f *Fleet) settingsFor(ctx context.Context, n store.NodeRow, caps []string) (s *agentv1.NodeSettings, waiting []string, err error) {
+	s = f.nodeSettings(n, caps)
+	if f.cfg.SubMirrorRole != nil && len(s.SubMirrorKey) != 0 && n.SubMirrorName != "" &&
+		store.CapabilityPresent(caps, agentcap.SubMirrorServe) {
+		if s.SubMirror, err = f.cfg.SubMirrorRole(ctx, n); err != nil {
+			return s, nil, err
+		}
 	}
-	var err error
-	s.SubMirror, err = f.cfg.SubMirrorRole(ctx, n)
-	return s, err
+	waiting, err = f.routerGateSettings(ctx, s, n, caps)
+	return s, waiting, err
 }
 
 // subMirrorStale: a batch the agent queued longer ago says nothing of the mirror now.

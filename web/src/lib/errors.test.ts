@@ -37,6 +37,11 @@ describe("the panel's refusal codes", () => {
         expect(text, `${lang} ${reason}`).toContain(dict[lang][`subhost.unfit.${reason}`]);
       }
       expect(say("sub_mirror_relay_conflict: node=de1", Code.FailedPrecondition, lang), lang).toContain("de1");
+      for (const reason of ["names_invalid", "reality_foreign_target", "hysteria2_site_443", "port_443_unshareable", "name_taken", "site_name_required"] as const) {
+        const text = say(`router_gate_inbound_unfit: node=de1&reason=${reason}`, Code.FailedPrecondition, lang);
+        expect(text, `${lang} ${reason}`).toContain("de1");
+        expect(text, `${lang} ${reason}`).toContain(dict[lang][`subhost.unfit.${reason}`]);
+      }
     }
     expect(say("sub_mirror_inbound_unfit: node=de1&reason=reality_foreign_target", Code.FailedPrecondition, "ru")).toBe(
       "На de1 работает зеркало подписок, и это изменение его остановит: профиль REALITY на её порту 443 заимствует чужой сайт. Выбери другой порт или сначала выключи зеркало.",

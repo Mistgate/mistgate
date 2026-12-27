@@ -439,6 +439,16 @@ func TestStartNodeProvisionTakesTheOwnersPasswordFromTheApprovedPlan(t *testing.
 	}
 
 	planID := approvedPlan(fingerprint)
+	// An address under the domain of the routers' gate is refused, and the owner's login is left for another one.
+	if _, err := st.W.ExecContext(ctx, `INSERT INTO router_gate (one, node_id, domain, caa_required, set_at) VALUES (1, 'nod_g', 'example.com', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(planID, "edge-1"); connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), "router_gate_address_taken") {
+		t.Fatalf("an address under the gate's domain = %v", err)
+	}
+	if _, err := st.W.ExecContext(ctx, `DELETE FROM router_gate`); err != nil {
+		t.Fatal(err)
+	}
 	job, err := start(planID, "edge-1")
 	if err != nil {
 		t.Fatalf("install from the approved plan: %v", err)

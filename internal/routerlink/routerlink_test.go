@@ -130,6 +130,17 @@ func TestPollRefusesWhatIsNotTheContract(t *testing.T) {
 			t.Errorf("%.60s: %v", c[1], err)
 		}
 	}
+	// The sign-in: its id and the form of the words are checked, a state this panel does not know does not break the poll.
+	for login, fine := range map[string]bool{
+		`{"id":"lgn_a1","state":"ready"}`: true, `{"id":"lgn_a1","state":"later_state"}`: true, `{"id":"lgn_a1","state":"closed","code":"idle"}`: true,
+		`{"id":"rcm_a1","state":"ready"}`: false, `{"id":"lgn_a1","state":""}`: false, `{"id":"lgn_a1","state":"<b>"}`: false,
+		`{"id":"lgn_a1","state":"closed","code":"Text of an error"}`: false,
+	} {
+		p, err := ask(`"later":1`, `"login":`+login)
+		if fine != (err == nil) || fine && p.Login == nil {
+			t.Errorf("login %s: %+v, %v", login, p.Login, err)
+		}
+	}
 	for _, bad := range []string{"http://acme-v02.api.letsencrypt.org/acme/acct/1", `https://acme-v02.api.letsencrypt.org/acme/acct/1\"; x`, "https://example.com/acme/acct/1"} {
 		if p, err := ask("https://acme-v02.api.letsencrypt.org/acme/acct/1", bad); err != nil || p.ACMEAccount != "" {
 			t.Errorf("account %s: %q, %v", bad, p.ACMEAccount, err)

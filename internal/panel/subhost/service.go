@@ -360,6 +360,16 @@ func (s *Service) unfitReason(ctx context.Context, node store.NodeRow, domain, s
 	if reason == "" && slices.ContainsFunc(routes, func(r plugin.TCPExtraRoute) bool { return slices.Contains(r.Route.Names, node.SubMirrorName) }) {
 		reason = plugin.SubHostNameTaken // the node serves its subscription mirror under this name
 	}
+	if reason == "" {
+		g, err := s.cfg.Store.RouterGate(ctx)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return "", err
+		}
+		// The routers' names are under the gate's domain, and the gate's own.
+		if err == nil && (plugin.NameUnder(domain, g.Domain) || plugin.NameUnder(siteName, g.Domain) || plugin.NameUnder(g.Domain, domain)) {
+			reason = plugin.SubHostNameTaken
+		}
+	}
 	return reason, nil
 }
 

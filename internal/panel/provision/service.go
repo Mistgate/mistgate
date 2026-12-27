@@ -25,6 +25,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/nodeshare"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
+	"github.com/mistgate/mistgate/internal/plugin"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -418,6 +419,14 @@ func (s *Service) StartNodeProvision(ctx context.Context, req *connect.Request[a
 		return nil, internalConnectError()
 	} else if found {
 		return nil, serverHasNodeError(known.NodeName)
+	}
+	switch gate, err := s.st.RouterGate(ctx); {
+	case errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		s.cfg.Log.Error("read the router gate", "code", "store_failed", "err", err)
+		return nil, internalConnectError()
+	case plugin.NameUnder(req.Msg.Address, gate.Domain): // as fleet.gateDomainRefusal
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("router_gate_address_taken"))
 	}
 	sharing, err := nodeshare.Choice(req.Msg.Sharing)
 	if err != nil {

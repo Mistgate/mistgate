@@ -87,6 +87,9 @@ type Config struct {
 	SubMirrorKey []byte
 	// SubMirrorRole is what a mirror node with a name needs to serve it (NodeSettings.sub_mirror); nil = no node serves one.
 	SubMirrorRole func(ctx context.Context, n store.NodeRow) (*agentv1.SubMirrorRole, error)
+	// RouterGateRole is what the node that is the routers' gate needs (NodeSettings.router_gate), and the sign-ins in it that wait
+	// for the node's confirmation; nil = no node is a gate.
+	RouterGateRole func(ctx context.Context, n store.NodeRow) (*agentv1.RouterGateRole, []string, error)
 	// AddressRefusal, when set, says why the node may not get this address (access.Service.MirrorAddressRefusal); nil error = it may.
 	AddressRefusal func(ctx context.Context, n store.NodeRow, address string) error
 	// Desired is the desired-state source, required: it returns the enabled inbounds of a node with their

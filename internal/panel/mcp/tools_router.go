@@ -23,7 +23,7 @@ type RouterStatusV struct {
 	Linked      bool             `json:"linked"`
 	Online      bool             `json:"online"`
 	SeenUnix    int64            `json:"seen_unix"`
-	Trusted     bool             `json:"trusted"`
+	Trusted     *bool            `json:"trusted,omitempty"` // absent, like level, before the router's first poll: not its word yet
 	Level       string           `json:"level,omitempty"`
 	RemoteLogin bool             `json:"remote_login"`
 	StateUnix   int64            `json:"state_unix,omitempty"`
@@ -71,8 +71,12 @@ func (v *RouterStatusV) shrink() bool {
 
 func routerStatusView(deviceID string, m *adminv1.GetRouterResponse) *RouterStatusV {
 	r := m.GetRouter()
-	v := &RouterStatusV{DeviceID: deviceID, Linked: r != nil, Online: r.GetOnline(), SeenUnix: r.GetSeenUnix(), Trusted: r.GetTrusted(),
-		Level: clean(r.GetLevel(), 40), RemoteLogin: r.GetRemoteLogin(), StateUnix: r.GetStateUnix(), Commands: []routerCommandV{}}
+	v := &RouterStatusV{DeviceID: deviceID, Linked: r != nil, Online: r.GetOnline(), SeenUnix: r.GetSeenUnix(),
+		RemoteLogin: r.GetRemoteLogin(), StateUnix: r.GetStateUnix(), Commands: []routerCommandV{}}
+	if r.GetSeenUnix() != 0 {
+		trusted := r.GetTrusted()
+		v.Trusted, v.Level = &trusted, clean(r.GetLevel(), 40)
+	}
 	if s := r.GetState(); s != nil {
 		v.State = &routerStateV{Model: nm(s.GetModel()), OS: nm(s.GetOs()), App: nm(s.GetApp()), StartedUnix: s.GetStartedUnix(), CPU: s.Cpu,
 			MemMB: s.GetMemMb(), MemFreeMB: s.GetMemFreeMb(), VPN: clean(s.GetVpn(), 40), NodeID: s.GetNodeId(), Protocol: clean(s.GetProtocol(), 40),

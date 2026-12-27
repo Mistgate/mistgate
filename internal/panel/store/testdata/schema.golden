@@ -595,6 +595,18 @@
   },
   {
     "type": "index",
+    "name": "router_login_device",
+    "tbl_name": "router_login",
+    "sql": "CREATE INDEX router_login_device ON router_login (device_id, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "router_login_open",
+    "tbl_name": "router_login",
+    "sql": "CREATE UNIQUE INDEX router_login_open ON router_login (device_id) WHERE closed_at = 0"
+  },
+  {
+    "type": "index",
     "name": "scheduled_task_due",
     "tbl_name": "scheduled_task",
     "sql": "CREATE INDEX scheduled_task_due ON scheduled_task (enabled, next_run_at)"
@@ -1390,6 +1402,18 @@
     "name": "router_command",
     "tbl_name": "router_command",
     "sql": "CREATE TABLE router_command ( id TEXT PRIMARY KEY, device_id TEXT NOT NULL, seq INTEGER NOT NULL DEFAULT 0, act TEXT NOT NULL, args_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(args_json)), actor TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'given', 'waiting', 'started', 'done', 'failed', 'expired', 'cancelled', 'unknown')), code TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, taken_at INTEGER NOT NULL DEFAULT 0, closed_at INTEGER NOT NULL DEFAULT 0 ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "router_gate",
+    "tbl_name": "router_gate",
+    "sql": "CREATE TABLE router_gate ( one INTEGER PRIMARY KEY CHECK (one = 1), node_id TEXT NOT NULL, domain TEXT NOT NULL, caa_required INTEGER NOT NULL CHECK (caa_required IN (0, 1)), set_at INTEGER NOT NULL, status_error TEXT NOT NULL DEFAULT '', pin_sha256 TEXT NOT NULL DEFAULT '', routers INTEGER NOT NULL DEFAULT 0, browsers INTEGER NOT NULL DEFAULT 0, status_at INTEGER NOT NULL DEFAULT 0 ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "router_login",
+    "tbl_name": "router_login",
+    "sql": "CREATE TABLE router_login ( id TEXT PRIMARY KEY, device_id TEXT NOT NULL, public_key BLOB NOT NULL CHECK (length(public_key) = 32), command_id TEXT NOT NULL, addrs_json TEXT NOT NULL CHECK (json_valid(addrs_json)), actor TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'preparing' CHECK (state IN ('preparing', 'asking', 'waiting_consent', 'connecting', 'certificate', 'ready', 'active', 'closed')), code TEXT NOT NULL DEFAULT '', caa_present INTEGER NOT NULL DEFAULT 0 CHECK (caa_present IN (0, 1)), created_at INTEGER NOT NULL, asked_at INTEGER NOT NULL DEFAULT 0, ready_at INTEGER NOT NULL DEFAULT 0, closed_at INTEGER NOT NULL DEFAULT 0 ) STRICT"
   },
   {
     "type": "table",

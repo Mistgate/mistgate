@@ -83,6 +83,7 @@ type SessionState struct {
 	SentWithheldShare      []string                  `json:"whs,omitempty"`
 	SentSettingsHash       string                    `json:"ss,omitempty"`
 	SentSubHostMoveReceipt string                    `json:"smr,omitempty"`
+	SentLogins             []string                  `json:"sl,omitempty"` // router sign-ins of the last DesiredState that wait for its ApplyResult
 	OsStatusEnabled        bool                      `json:"os_status,omitempty"`
 	DriftResent            bool                      `json:"dr,omitempty"`
 	Drift                  bool                      `json:"dt,omitempty"`
@@ -388,7 +389,7 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	if !slices.Equal(prev.AgentCaps, info.Caps) {
 		c.f.controlRelaysForNode(ctx, tr.state.NodeID)
 	}
-	settings, err := c.f.settingsFor(ctx, node, info.Caps)
+	settings, _, err := c.f.settingsFor(ctx, node, info.Caps)
 	if err != nil {
 		c.f.log.Error("hello", "code", "node_settings_failed", "node", tr.state.NodeID, "err", err)
 		tr.Close = &SessionClose{Class: CloseInternal, Reason: "internal error"}
@@ -396,6 +397,7 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	}
 	tr.state.OsStatusEnabled = settings.GetOsStatus()
 	tr.state.SentSettingsHash = settingsSig(settings)
+	tr.state.SentLogins = nil // a HelloAck is not acknowledged
 	tr.state.SentSubHostMoveReceipt = subHostMoveReceipt(settings)
 	if autoMeasure {
 		tr.state.AutoBandwidthDeadline = event.At.Add(c.f.measureDelay)
@@ -679,6 +681,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 		c.l3Stats(ctx, tr.state, st, out.InboundIDs, now)
 		c.resolverStats(ctx, tr.state, st, now)
 		c.subMirrorStats(ctx, tr.state, st, now)
+		c.routerGateStats(ctx, tr.state, st, now)
 		c.f.recordBridgeReports(ctx, tr.state.NodeID, st.Bridges, now)
 		c.f.recordSharedPorts(ctx, tr.state.NodeID, st.SharedPorts, now)
 		c.f.recordSubHost(tr.state.NodeID, st.GetSubHost())
@@ -1211,6 +1214,9 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 	default:
 		return nil
 	}
+	if tr.state.SentRevision != 0 && r.Revision == tr.state.SentRevision {
+		c.confirmRouterLogins(ctx, tr.state, now)
+	}
 	var in []store.InboundApplied
 	for _, ir := range r.Inbounds {
 		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: store.CleanClip(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
@@ -1392,12 +1398,13 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 		return errors.New("prepared desired state has no node state")
 	}
 	state.LivenessNanos = int64(time.Duration(node.LivenessTimeoutS) * c.f.unit)
-	settings, err := c.f.settingsFor(ctx, node, node.AgentCaps)
+	settings, waiting, err := c.f.settingsFor(ctx, node, node.AgentCaps)
 	if err != nil {
 		return err
 	}
 	state.OsStatusEnabled = settings.GetOsStatus()
 	sig := settingsSig(settings)
+	settingsSent := sig == state.SentSettingsHash && !unsentLogin(waiting, state.SentLogins)
 	digest := prepared.digest
 	if !state.FullResendPending && state.SentRevision == 0 {
 		if state.HelloAppliedStateHash != "" && state.HelloAppliedStateHash == want.hash && state.HelloAppliedRevision > 0 {
@@ -1416,7 +1423,7 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 			if err := c.helloInSync(ctx, node.ID, state); err != nil {
 				return err
 			}
-			if sig == state.SentSettingsHash {
+			if settingsSent {
 				return nil
 			}
 		} else if digest != nil && state.HelloAppliedRevision > 0 &&
@@ -1431,7 +1438,7 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 	if !full && digest.Warp != "" && want.warp == nil {
 		full = true
 	}
-	if !full && want.hash == digest.Hash && sig == state.SentSettingsHash {
+	if !full && want.hash == digest.Hash && settingsSent {
 		return nil
 	}
 	rev := max(node.DesiredRevision, state.SentRevision) + 1
@@ -1469,6 +1476,7 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 	state.SentStateHash = want.hash
 	state.SentWithheld, state.SentWithheldShare = slices.Clone(want.withheld), slices.Clone(want.withheldShare)
 	state.SentSettingsHash = sig
+	state.SentLogins = waiting
 	state.SentSubHostMoveReceipt = subHostMoveReceipt(settings)
 	if full {
 		state.FullResendPending = false

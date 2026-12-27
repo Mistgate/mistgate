@@ -20,6 +20,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
+	"github.com/mistgate/mistgate/internal/panel/routergate/routergaterpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
@@ -85,6 +86,7 @@ func newPanel(st *store.Store, vlt *vault.Vault, authSvc *auth.Service, o panelO
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
 		SubMirrorAPI:  mirrorrpc.Handler,
+		RouterGateAPI: routergaterpc.Handler,
 	})
 	if err != nil {
 		return nil, err

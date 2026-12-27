@@ -600,8 +600,8 @@ export function outcomeText(t: T, fmt: Fmt, a: Pick<Approval, "state" | "outcome
   const code = a.outcomeCode;
   if (!code) return null;
   if (a.state === ApprovalState.FAILED) {
-    // a change that would have stopped the node's mirror says so in the same words as on the profile's own screen
-    const why = code === "sub_mirror_inbound_unfit" ? t(`err.${code}`, subHostVars(t, a.outcomeParams ?? {})) : lookup(t, `approval.fail.${code}`);
+    // a change that would have stopped the node's mirror or the routers' gate says so in the same words as on the profile's own screen
+    const why = code === "sub_mirror_inbound_unfit" || code === "router_gate_inbound_unfit" ? t(`err.${code}`, subHostVars(t, a.outcomeParams ?? {})) : lookup(t, `approval.fail.${code}`);
     return why ? t("approval.failed", { text: why }) : null;
   }
   const key = `approval.outcome.${code}`;

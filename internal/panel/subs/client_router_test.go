@@ -401,8 +401,9 @@ func TestRouterCommandFromTheAdmin(t *testing.T) {
 		t.Fatalf("%d refused commands wait", n)
 	}
 
+	sent := time.Now().Unix() // the command is written by the machine's clock, not the test's
 	first := must(send("subs.refresh"))
-	if first.State != "queued" || first.CreatedUnix != e.now.Unix() || first.TakenUnix != 0 || first.ClosedUnix != 0 {
+	if first.State != "queued" || first.CreatedUnix < sent || first.CreatedUnix > time.Now().Unix() || first.TakenUnix != 0 || first.ClosedUnix != 0 {
 		t.Fatalf("command = %v", first)
 	}
 	refused("twice", "router_command_open")
@@ -427,7 +428,7 @@ func TestRouterCommandFromTheAdmin(t *testing.T) {
 	for _, c := range got {
 		byID[c.Id] = c
 	}
-	if want := (&adminv1.RouterCommand{Id: second.Id, Act: "subs.refresh", State: "failed", Code: "panel_unreachable", CreatedUnix: at, TakenUnix: at, ClosedUnix: at}); len(got) != 2 ||
+	if want := (&adminv1.RouterCommand{Id: second.Id, Act: "subs.refresh", State: "failed", Code: "panel_unreachable", CreatedUnix: second.CreatedUnix, TakenUnix: at, ClosedUnix: at}); len(got) != 2 ||
 		!proto.Equal(byID[second.Id], want) || byID[first.Id].State != "cancelled" {
 		t.Errorf("commands = %v", got)
 	}

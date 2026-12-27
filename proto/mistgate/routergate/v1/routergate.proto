@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package mistgate.routergate.v1;
+
+// RouterGateService is the owner's remote sign-in to the page of a router at home: the node that serves as the gate, its
+// domain, and the sign-ins (agent.proto "ROUTER GATE"; internal/panel/routergate).
+//
+// A separate package from mistgate.admin.v1, like mistgate.submirror.v1: the public Workers link no message of it. Every
+// procedure is the owner's and none is open to API tokens or the MCP: an answer can hold a link that signs in
+// (internal/panel/auth/policy_routergate.go). SetRouterGate, RemoveRouterGate and OpenRouterLogin need a fresh step-up.
+// Refusals are coded ("err.<code>" in the admin UI): router_gate_domain_invalid, router_gate_domain_taken (name),
+// router_gate_node_unfit (reason), router_gate_dns_mismatch (found, expected), and router_login_<code> with a code of
+// GetRouterLoginResponse.blocked.
+service RouterGateService {
+  rpc GetRouterGate(GetRouterGateRequest) returns (GetRouterGateResponse);
+  // Read-only: whether the domain and the node would do.
+  rpc CheckRouterGate(CheckRouterGateRequest) returns (CheckRouterGateResponse);
+  rpc SetRouterGate(SetRouterGateRequest) returns (SetRouterGateResponse);
+  // Switches the gate off; the open sign-ins end.
+  rpc RemoveRouterGate(RemoveRouterGateRequest) returns (RemoveRouterGateResponse);
+  rpc GetRouterLogin(GetRouterLoginRequest) returns (GetRouterLoginResponse);
+  rpc OpenRouterLogin(OpenRouterLoginRequest) returns (OpenRouterLoginResponse);
+  // Ends the sign-in. Ending one that has ended is no error.
+  rpc CloseRouterLogin(CloseRouterLoginRequest) returns (CloseRouterLoginResponse);
+}
+
+message RouterGate {
+  // "" = no gate is set up: then only caa_required is set, the value a new gate gets.
+  string node_id = 1;
+  string node_name = 2;
+  string domain = 3;
+  bool caa_required = 4;
+  // "gate.<domain>", the name routers dial.
+  string gate_name = 5;
+  bool node_online = 6;
+  // The node's agent can be a gate ("router-gate/1").
+  bool agent_supported = 7;
+  // Unset = the node has not said anything in the last five minutes.
+  RouterGateState status = 8;
+  // One per router that told its ACME account.
+  repeated RouterGateCaa caa = 9;
+}
+
+message RouterGateState {
+  int64 reported_unix = 1 [jstype = JS_NUMBER];
+  // Why the gate does not run, "" = it runs: see agent.v1.RouterGateStatus.error; "unknown" for a code this panel does not know.
+  string error = 2;
+  uint32 routers = 3;
+  uint32 browsers = 4;
+}
+
+message RouterGateCaa {
+  string device_id = 1;
+  // The whole record, for the owner to copy into the DNS.
+  string record = 2;
+  // present | absent | unknown
+  string state = 3;
+}
+
+message RouterLogin {
+  string id = 1;
+  // preparing | asking | waiting_consent | connecting | certificate | ready | active | closed
+  string state = 2;
+  // Why it is closed.
+  string code = 3;
+  int64 created_unix = 4 [jstype = JS_NUMBER];
+  // The first time it was ready.
+  int64 ready_unix = 5 [jstype = JS_NUMBER];
+  int64 closed_unix = 6 [jstype = JS_NUMBER];
+  // The link that signs in: only while ready, and for five minutes from ready_unix. A secret.
+  string url = 7;
+  // The CAA record of this router was there when the sign-in was opened.
+  bool caa_present = 8;
+}
+
+message GetRouterGateRequest {}
+message GetRouterGateResponse {
+  RouterGate gate = 1;
+}
+
+message CheckRouterGateRequest {
+  string node_id = 1;
+  string domain = 2;
+}
+message CheckRouterGateResponse {
+  // Why the node cannot be the gate, "" = it can: retired, agent_too_old, relay_tcp_443, relay_bridge_tcp_443, names_invalid,
+  // reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken, site_name_required.
+  string unfit = 1;
+  // Both gate.<domain> and any other name under the domain lead to the node.
+  bool dns_matches = 2;
+  repeated string found = 3;
+  repeated string expected = 4;
+}
+
+message SetRouterGateRequest {
+  string node_id = 1;
+  string domain = 2;
+  // Unset = as it is, or the panel's default for a new gate.
+  optional bool caa_required = 3;
+  // Save although the DNS does not lead to the node (yet).
+  bool skip_dns = 4;
+}
+message SetRouterGateResponse {
+  RouterGate gate = 1;
+}
+
+message RemoveRouterGateRequest {}
+message RemoveRouterGateResponse {}
+
+message GetRouterLoginRequest {
+  string device_id = 1;
+}
+message GetRouterLoginResponse {
+  // Empty = a sign-in can be opened. In this order: not_set_up, node_old, node_offline, gate_down, not_linked, untrusted,
+  // unsupported, level, switch_off, offline, no_account, needs_caa, caa_unknown, open.
+  repeated string blocked = 1;
+  // The open sign-in, or the last one of the past day.
+  RouterLogin login = 2;
+  // With needs_caa.
+  string caa_record = 3;
+}
+
+message OpenRouterLoginRequest {
+  string device_id = 1;
+}
+message OpenRouterLoginResponse {
+  RouterLogin login = 1;
+}
+
+message CloseRouterLoginRequest {
+  string device_id = 1;
+  // Unset = whichever is open.
+  string login_id = 2;
+}
+message CloseRouterLoginResponse {}

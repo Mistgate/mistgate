@@ -153,9 +153,46 @@ func lookupCAA(ctx context.Context, name string) ([]string, bool, error) {
 func lookupCAAAt(ctx context.Context, name, server string) ([]string, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
+	return resolveCAA(name, caaQuery(ctx, server))
+}
+
+// LookupCAARecords returns the issue and issuewild values of the CAA records at exactly name (aliases followed, parents not),
+// from the system's resolver: what the routers' gate asks.
+func LookupCAARecords(ctx context.Context, name string) (issue, issuewild []string, err error) {
+	conf, err := dns.ClientConfigFromFile("/etc/resolv.conf")
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(conf.Servers) == 0 {
+		return nil, nil, errors.New("no DNS server")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	return caaRecords(name, caaQuery(ctx, net.JoinHostPort(conf.Servers[0], conf.Port)))
+}
+
+func caaRecords(name string, query func(string) (*dns.Msg, error)) (issue, issuewild []string, err error) {
+	var last *dns.Msg // the answer that held the records
+	issue, _, err = resolveCAA(name, func(owner string) (*dns.Msg, error) {
+		r, err := query(owner)
+		last = r
+		return r, err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, rr := range last.Answer {
+		if c, ok := rr.(*dns.CAA); ok && strings.EqualFold(c.Tag, "issuewild") {
+			issuewild = append(issuewild, c.Value)
+		}
+	}
+	return issue, issuewild, nil
+}
+
+func caaQuery(ctx context.Context, server string) func(string) (*dns.Msg, error) {
 	udp := dns.Client{Timeout: 3 * time.Second}
 	tcp := dns.Client{Net: "tcp", Timeout: udp.Timeout}
-	return resolveCAA(name, func(owner string) (*dns.Msg, error) {
+	return func(owner string) (*dns.Msg, error) {
 		m := new(dns.Msg)
 		m.SetQuestion(owner, dns.TypeCAA)
 		r, _, err := udp.ExchangeContext(ctx, m, server)
@@ -168,7 +205,7 @@ func lookupCAAAt(ctx context.Context, name, server string) ([]string, bool, erro
 			err = errors.New("mismatched CAA response")
 		}
 		return r, err
-	})
+	}
 }
 
 func matchingCAAReply(query, reply *dns.Msg) bool {

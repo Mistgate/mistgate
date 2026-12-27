@@ -28,7 +28,8 @@ const (
 	// MaxSeq is the greatest command number a router may report.
 	MaxSeq = 1 << 52
 
-	maxResults = 8
+	// MaxResults is how many results a poll holds: one that holds as many may have left out the rest.
+	MaxResults = 8
 	maxActs    = 32
 	nonceSize  = 16
 )
@@ -40,6 +41,32 @@ var (
 
 // ActSubsRefresh asks the router to take its subscription now. It is allowed at the levels full and consent.
 const ActSubsRefresh = "subs.refresh"
+
+// ActLoginOpen starts a remote sign-in of the router's page, ActLoginClose ends it (the latter is taken at every level).
+const (
+	ActLoginOpen  = "login.open"
+	ActLoginClose = "login.close"
+)
+
+// LoginClosed is the state of a sign-in that is over.
+const LoginClosed = "closed"
+
+// LiveLoginState says whether a state is one the router reports of a sign-in that goes on.
+func LiveLoginState(state string) bool {
+	switch state {
+	case "waiting_consent", "connecting", "certificate", "ready", "active":
+		return true
+	}
+	return false
+}
+
+// PollLogin is what the router says of its sign-in: in every poll from taking login.open, and for ten minutes after it closed. A
+// state this panel does not know changes nothing.
+type PollLogin struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+	Code  string `json:"code,omitempty"`
+}
 
 // Hello gives the panel the router's key.
 type Hello struct {
@@ -61,16 +88,17 @@ type HelloAnswer struct {
 
 // Poll is what the router says of itself each time it asks for a command.
 type Poll struct {
-	V           int      `json:"v"`
-	DeviceID    string   `json:"device_id"`
-	PanelKey    string   `json:"panel_key"` // the one the router trusts
-	N           string   `json:"n"`
-	Last        int64    `json:"last"`
-	Level       string   `json:"level"`
-	RemoteLogin bool     `json:"remote_login"`
-	ACMEAccount string   `json:"acme_account"`
-	Results     []Result `json:"results"`
-	State       *State   `json:"state"`
+	V           int        `json:"v"`
+	DeviceID    string     `json:"device_id"`
+	PanelKey    string     `json:"panel_key"` // the one the router trusts
+	N           string     `json:"n"`
+	Last        int64      `json:"last"`
+	Level       string     `json:"level"`
+	RemoteLogin bool       `json:"remote_login"`
+	ACMEAccount string     `json:"acme_account"`
+	Results     []Result   `json:"results"`
+	Login       *PollLogin `json:"login,omitempty"`
+	State       *State     `json:"state"`
 }
 
 // Result is how far a command has come.
@@ -188,6 +216,7 @@ var (
 	word    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	action  = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
 	account = regexp.MustCompile(`^https://acme-v02\.api\.letsencrypt\.org/acme/acct/[0-9]{1,20}$`)
+	loginID = regexp.MustCompile(`^lgn_[a-z0-9]{1,60}$`)
 )
 
 // OpenPoll reads a poll of the router with this key. An ACME account that is not one of Let's Encrypt is left out: the owner is
@@ -197,7 +226,7 @@ func OpenPoll(key ed25519.PublicKey, body []byte) (Poll, error) {
 	if err := open(key, LabelPoll, body, &p); err != nil {
 		return Poll{}, err
 	}
-	ok := p.V == Version && nonce(p.N) && count(p.Last, MaxSeq) && len(p.Results) <= maxResults
+	ok := p.V == Version && nonce(p.N) && count(p.Last, MaxSeq) && len(p.Results) <= MaxResults
 	switch p.Level {
 	case "full", "consent", "subscription", "unset":
 	default:
@@ -210,6 +239,9 @@ func OpenPoll(key ed25519.PublicKey, body []byte) (Poll, error) {
 			ok = false
 		}
 		ok = ok && r.Seq > 0 && r.Seq <= p.Last && action.MatchString(r.Act) && (r.Code == "" || word.MatchString(r.Code))
+	}
+	if l := p.Login; l != nil {
+		ok = ok && loginID.MatchString(l.ID) && word.MatchString(l.State) && (l.Code == "" || word.MatchString(l.Code))
 	}
 	if !ok || p.State != nil && !p.State.valid() {
 		return Poll{}, ErrForm

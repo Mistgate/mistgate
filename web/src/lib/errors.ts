@@ -166,6 +166,10 @@ export const errorCodes = [
   "sub_mirror_inbound_unfit",
   "sub_mirror_relay_conflict",
   "sub_mirror_name_taken",
+  // and for the node of remote sign-in to the routers (routergate.proto)
+  "router_gate_inbound_unfit",
+  "router_gate_relay_conflict",
+  "router_gate_address_taken",
   // choosing the node of a mirror (submirror.proto)
   "sub_mirror_name_invalid",
   "sub_mirror_node_unfit",
@@ -375,7 +379,7 @@ function known(c: ConnectError, t: T): string | undefined {
             ? relayVars(t, vars)
             : code === "os_blocked"
               ? osVars(t, vars)
-              : code.startsWith("sub_host_") || code === "sub_mirror_inbound_unfit"
+              : code.startsWith("sub_host_") || code === "sub_mirror_inbound_unfit" || code === "router_gate_inbound_unfit"
                 ? subHostVars(t, vars)
                 : vars;
   return t(`err.${code}`, filled);

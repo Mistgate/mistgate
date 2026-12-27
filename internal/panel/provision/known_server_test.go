@@ -212,6 +212,22 @@ func TestStartNodeProvisionAnswersPerField(t *testing.T) {
 	}
 }
 
+// An address under the domain of the routers' gate is refused before anything is installed.
+func TestStartNodeProvisionRefusesTheRouterGatesDomain(t *testing.T) {
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_test"})
+	st := drainStore(t)
+	if _, err := st.W.ExecContext(ctx, `INSERT INTO router_gate (one, node_id, domain, caa_required, set_at) VALUES (1, 'nod_g', 'r.example.org', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := drainService(t, st, Config{}).StartNodeProvision(ctx, connect.NewRequest(&adminv1.StartNodeProvisionRequest{
+		ConfirmInstall: true, Name: "shop", Address: "shop.r.example.org", SshHost: "node.example.com", SshPort: 22,
+		Fingerprint: validTestFingerprint(1), Password: "0123456789abcdef",
+	}))
+	if connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), "router_gate_address_taken") {
+		t.Fatalf("StartNodeProvision = %v", err)
+	}
+}
+
 func asConnectError(err error, target **connect.Error) bool {
 	ce, ok := err.(*connect.Error)
 	*target = ce

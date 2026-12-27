@@ -69,3 +69,24 @@ func TestUpdateNodeAddressIsNotItsMirrorsName(t *testing.T) {
 		t.Fatalf("another address: %v", err)
 	}
 }
+
+// Nor can it be a name under the routers' gate domain, on whatever node.
+func TestUpdateNodeAddressIsNotUnderTheRouterGate(t *testing.T) {
+	x, a := newL3Env(t)
+	owner := auth.WithAdmin(x.ctx, store.Admin{ID: "adm_alice", Role: store.RoleOwner})
+	if err := x.st.SetRouterGate(x.ctx, a.nodeID, "r.example.com", true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	update := func(address string) error {
+		_, err := nodeService{x.f}.UpdateNode(owner, connect.NewRequest(&adminv1.UpdateNodeRequest{NodeId: a.nodeID, Address: &address}))
+		return err
+	}
+	for _, name := range []string{"r.example.com", "Gate.R.example.com"} {
+		if err := update(name); code(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), "router_gate_address_taken") {
+			t.Fatalf("%s as the address: %v", name, err)
+		}
+	}
+	if err := update("xr.example.com"); err != nil {
+		t.Fatalf("another address: %v", err)
+	}
+}

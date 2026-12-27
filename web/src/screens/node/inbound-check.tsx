@@ -16,7 +16,7 @@ import { shareCodes } from "@/lib/tcpshare";
 // field it is about, or the inbound as it would be (its real port and domain, for the placeholders), warnings and a port
 // that is free on the node.
 
-const roleCodes = ["sub_host_inbound_unfit", "sub_mirror_inbound_unfit"] as const; // the node's role on TCP 443 would stop
+const roleCodes = ["sub_host_inbound_unfit", "sub_mirror_inbound_unfit", "router_gate_inbound_unfit"] as const; // the node's role on TCP 443 would stop
 
 /**
  * The refusals that stop the button: the real call would refuse the same way (port_lossy: from the stored UDP checks, never a run).
