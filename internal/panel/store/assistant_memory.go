@@ -149,7 +149,13 @@ type AssistantOldNote struct {
 
 // AssistantNotesNotMoved gives the admin's old notes that have no number in the new memory, the refused ones too, the oldest first.
 func (s *Store) AssistantNotesNotMoved(ctx context.Context, adminID string) ([]AssistantOldNote, error) {
-	rows, err := s.R.QueryContext(ctx, `SELECT id,text_enc,created_at,moved_id FROM assistant_memory WHERE admin_id=? AND moved_id<=0 ORDER BY created_at,id`, adminID)
+	notes, err := s.AssistantOldNotes(ctx, adminID)
+	return slices.DeleteFunc(notes, func(n AssistantOldNote) bool { return n.Moved > 0 }), err
+}
+
+// AssistantOldNotes gives all the admin's old notes, the oldest first.
+func (s *Store) AssistantOldNotes(ctx context.Context, adminID string) ([]AssistantOldNote, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT id,text_enc,created_at,moved_id FROM assistant_memory WHERE admin_id=? ORDER BY created_at,id`, adminID)
 	if err != nil {
 		return nil, err
 	}

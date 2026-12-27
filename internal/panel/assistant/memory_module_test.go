@@ -946,6 +946,40 @@ func TestStoppedDeletionLeavesTheNote(t *testing.T) {
 	}
 }
 
+// The note is gone or corrected in the new memory, and its old row could not be removed: the next turn sees that, so the assistant does
+// not read the old text when the old memory has to serve.
+func TestOldRowLeftBehindIsNotReadAgain(t *testing.T) {
+	for name, do := range map[string]func(*memoryFixture) error{
+		"deleted": func(f *memoryFixture) error {
+			_, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "1"}))
+			return err
+		},
+		"corrected": func(f *memoryFixture) error {
+			_, err := f.service.SaveMemory(f.ctx(t), connect.NewRequest(&adminv1.SaveMemoryRequest{Id: "1", Text: "answer at length"}))
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "answer briefly")
+			f.oldNote(t, "mem_2", "nl1 is the test node")
+			f.listed(t)
+			f.exec(t, `CREATE TRIGGER stop BEFORE DELETE ON assistant_memory BEGIN SELECT RAISE(ABORT,'stopped'); END`)
+			if err := do(f); err != nil {
+				t.Fatal(err)
+			}
+			f.listed(t)
+			if got := f.marks(t); got["mem_1"] != -1 || got["mem_2"] != 2 {
+				t.Fatalf("marks = %v", got)
+			}
+			notes, err := f.service.listMemory(t.Context(), f.admin.ID, true)
+			if err != nil || len(notes) != 1 || notes[0].Text != "nl1 is the test node" {
+				t.Fatalf("the assistant reads %v, %v", notes, err)
+			}
+		})
+	}
+}
+
 // closedTab is the context of a request whose tab closes the moment the lock of the move is taken.
 type closedTab struct {
 	context.Context

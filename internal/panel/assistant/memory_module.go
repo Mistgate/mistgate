@@ -258,25 +258,35 @@ func (s *Service) memoryOf(adminID string) (*quipuembed.UserMemory, error) {
 
 // carryNotes copies the admin's old notes to the new memory in one step, with their dates. Each is marked once it is there, so that a
 // note deleted later is not copied again; a stop between the two is mended by the next run, which finds the note known or forgotten.
+// A note marked earlier whose copy is gone or says something else was deleted or corrected while its old row could not be removed
+// (dropOldNotes): it is marked refused, so that the assistant does not read it again when the old memory has to serve.
 func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuembed.UserMemory) error {
 	if err := s.memory.lockMoving(ctx); err != nil {
 		return err
 	}
 	defer s.memory.unlockMoving()
-	left, err := s.st.AssistantNotesNotMoved(ctx, adminID)
+	all, err := s.st.AssistantOldNotes(ctx, adminID)
 	if err != nil {
 		return err
 	}
 	unread := 0
-	var old []store.AssistantOldNote
+	var old, marked []store.AssistantOldNote
+	var markedTexts []string
 	var notes []quipuembed.ImportNote
-	for _, note := range left {
+	for _, note := range all {
 		if note.Moved == store.AssistantNoteRefused {
 			continue
 		}
 		text, err := openText(s.vault, note.Sealed, MemoryAAD(note.ID))
 		if err != nil {
-			unread++ // one damaged note must not keep the others, and the answers, from the new memory
+			if note.Moved <= 0 {
+				unread++ // one damaged note must not keep the others, and the answers, from the new memory
+			}
+			continue
+		}
+		if note.Moved > 0 {
+			marked = append(marked, note)
+			markedTexts = append(markedTexts, text)
 			continue
 		}
 		old = append(old, note)
@@ -288,7 +298,7 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		return err
 	}
 	texts := map[int64]string{}
-	if slices.ContainsFunc(results, func(r quipuembed.ImportResult) bool { return r.Reason == quipuembed.CodeKnown }) {
+	if len(marked) > 0 || slices.ContainsFunc(results, func(r quipuembed.ImportResult) bool { return r.Reason == quipuembed.CodeKnown }) {
 		now, err := user.Notes.List(ctx)
 		if err != nil {
 			return err
@@ -299,6 +309,13 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	}
 	var marks []store.AssistantOldNote
 	refused, waiting := map[string]int{}, 0
+	for i, note := range marked {
+		if now, there := texts[note.Moved]; !there || plainNote(now) != plainNote(markedTexts[i]) {
+			note.Moved = store.AssistantNoteRefused
+			refused[string(quipuembed.CodeForgotten)]++
+			marks = append(marks, note)
+		}
+	}
 	var failed error
 	for i, result := range results {
 		id, reason := result.ID, result.Reason
