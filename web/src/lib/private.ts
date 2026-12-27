@@ -102,7 +102,7 @@ function place(v: string, cc: string) {
 const isId = /^(?:[a-z]{2,8}_[A-Za-z0-9]{16,}|[0-9A-HJKMNP-TV-Z]{26})$/;
 const isNumber = /^[-+]?\d{1,6}(?:[.,]\d+)?%?$/;
 const isWord = /^[a-z][a-z0-9_]*$/;
-const ours = new Set(["panel", "globalping", "true", "false", "all", "none", "yes", "no", "ok", "failed", "partial", "unknown"]);
+const ours = new Set(["panel", "globalping", "true", "false", "all", "none", "yes", "no", "ok", "failed", "partial", "unknown", "self", "site", "ssh_session", "install"]);
 
 /** A name, when it is one that is known by now. */
 function known(v: string): string | undefined {
@@ -114,6 +114,8 @@ function any(v: string): string {
   if (notName(v)) return v;
   return known(v) ?? (v.includes(", ") ? v.split(", ").map(any).join(", ") : text(v));
 }
+/** Networks with the name of an own probe in quotes after them: "MTS · “home of alice” (AS8359, Moscow)". */
+const networks = (v: string) => v.replace(/“([^”]*)”/g, (_, name: string) => `“${text(name)}”`);
 const list = (v: string, one: (s: string) => string) => (v.includes(", ") ? v.split(", ").map(one).join(", ") : one(v));
 
 function code(v: string): string {
@@ -138,6 +140,8 @@ function param(key: string, v: string): string {
       return list(v, (s) => (notName(s) ? s : node(s)));
     case "group":
       return list(v, (s) => (notName(s) ? s : group(s)));
+    case "networks":
+      return networks(v);
     default:
       return any(v);
   }
@@ -145,7 +149,10 @@ function param(key: string, v: string): string {
 
 const address = /(?:[a-z][a-z0-9+.-]*:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:\d{1,3}\.){3}\d{1,3}|(?=[0-9a-f:.]*:[0-9a-f:.]*:)[0-9a-f:.]{3,}|(?:[\p{L}\p{N}_-]+\.)+\p{L}[\p{L}\p{N}-]+)/iu;
 const secret = /key|secret|password|token|uuid|seed|short_?id/i;
-const setting = (key: string, v: string) => (secret.test(key) || address.test(v) ? text(v) : v);
+const MASK = "••••"; // the server's own "a secret is stored": the forms compare with it
+const setting = (key: string, v: string) => (v !== MASK && (secret.test(key) || address.test(v)) ? text(v) : v);
+/** "TCP 8443 · Fake TLS · example.com": the parts that are an address. */
+const summary = (v: string) => v.split(" · ").map((s) => setting("", s)).join(" · ");
 
 /** The strings of a JSON text, each by the key it stands under. A text that is not JSON is hidden whole. */
 function json(v: string, leaf: (key: string, v: string) => string): string {
@@ -167,8 +174,10 @@ function walkJson(v: unknown, key: string, leaf: (key: string, v: string) => str
 
 type Obj = Record<string, unknown>;
 type Stream = { wrote?: boolean };
+/** What a field needs of the message around it. */
+type Around = { cc: string; kind: string };
 
-function hide(kind: Kind, v: string, cc: string, stream: Stream): string {
+function hide(kind: Kind, v: string, { cc, kind: of }: Around, stream: Stream): string {
   switch (kind) {
     case "shown":
       return v;
@@ -188,6 +197,12 @@ function hide(kind: Kind, v: string, cc: string, stream: Stream): string {
       return json(v, param);
     case "config":
       return json(v, setting);
+    case "summary":
+      return summary(v);
+    case "networks":
+      return networks(v);
+    case "point": // where a delay was measured from: a node, an own probe, or a public network
+      return of === "fleet-node" ? node(v) : of.startsWith("ownprobe") ? text(v) : v;
     case "brand":
       return /^(mist|gate)$/i.test(v) ? v : text(v);
     case "delta":
@@ -201,9 +216,9 @@ function hide(kind: Kind, v: string, cc: string, stream: Stream): string {
 
 const STRING = 9; // ScalarType.STRING
 
-function hideField(m: DescMessage, f: DescField, v: unknown, cc: string, stream: Stream): unknown {
+function hideField(m: DescMessage, f: DescField, v: unknown, around: Around, stream: Stream): unknown {
   const kind = () => kindOf(m.typeName, f.localName);
-  const one = (x: unknown) => hide(kind(), x as string, cc, stream);
+  const one = (x: unknown) => hide(kind(), x as string, around, stream);
   switch (f.fieldKind) {
     case "scalar":
       return f.scalar === STRING ? one(v) : v;
@@ -217,7 +232,7 @@ function hideField(m: DescMessage, f: DescField, v: unknown, cc: string, stream:
       const k = kind();
       const entries = Object.entries(v as Obj).map(([key, x]) => {
         if (f.mapKind === "message") hideMessage(f.message, x as Obj, stream);
-        const out = f.mapKind === "scalar" && f.scalar === STRING ? (k === "params" ? param(key, x as string) : hide(k, x as string, cc, stream)) : x;
+        const out = f.mapKind === "scalar" && f.scalar === STRING ? (k === "params" ? param(key, x as string) : hide(k, x as string, around, stream)) : x;
         return [k === "text" && f.mapKey === STRING ? text(key) : key, out];
       });
       return Object.fromEntries(entries);
@@ -231,6 +246,7 @@ function hideField(m: DescMessage, f: DescField, v: unknown, cc: string, stream:
 export function hideMessage(desc: DescMessage, msg: Obj | undefined, stream: Stream = {}): void {
   if (!msg) return;
   const cc = typeof msg.countryCode === "string" ? msg.countryCode.toUpperCase() : "";
+  const around = { cc, kind: typeof msg.kind === "string" ? msg.kind : "" };
   if (cc) {
     for (const f of desc.fields) {
       const v = msg[f.localName];
@@ -240,9 +256,9 @@ export function hideMessage(desc: DescMessage, msg: Obj | undefined, stream: Str
   for (const f of desc.fields) {
     if (f.oneof) {
       const o = msg[f.oneof.localName] as { case?: string; value?: unknown } | undefined;
-      if (o?.case === f.localName) o.value = hideField(desc, f, o.value, cc, stream);
+      if (o?.case === f.localName) o.value = hideField(desc, f, o.value, around, stream);
     } else if (msg[f.localName] !== undefined) {
-      msg[f.localName] = hideField(desc, f, msg[f.localName], cc, stream);
+      msg[f.localName] = hideField(desc, f, msg[f.localName], around, stream);
     }
   }
 }
@@ -296,7 +312,7 @@ function hideError(e: unknown): unknown {
 
 /** A value typed on this page, on its way into a sentence (the toast after a save, "Greeting: ..."): hidden there, as a name known by now is. */
 const typed = new Set<string>();
-export const veil = (v: string) => (hidden ? (known(v) ?? (typed.has(v) ? text(v) : v)) : v);
+export const veil = (v: string) => (hidden ? (known(v) ?? (typed.has(v.trim()) ? text(v) : v)) : v);
 /** Words the person typed that the page shows back (a message to the assistant). */
 export const veilText = (v: string) => (hidden ? text(v) : v);
 
@@ -354,8 +370,8 @@ export const privateInterceptor: Interceptor = (call) => async (req) => {
 };
 
 /**
- * What the page does with a hidden value besides drawing it. A field holds the real text (its dots are CSS, gone while it has the
- * focus), "Copy" and "Share" give the real text, a link leads where it led. Set once, for every screen there is and will be.
+ * What the page does with a hidden value besides drawing it. A field holds the real text (its dots are CSS, gone while the
+ * person is in it), "Copy" and "Share" give the real text, a link leads where it led. Set once, for every screen there is and will be.
  */
 export function installPrivate() {
   if (!hidden) return;
@@ -379,11 +395,17 @@ export function installPrivate() {
     (e) => {
       const v = (e.target as HTMLInputElement).value;
       if (typeof v !== "string" || notName(v)) return;
-      typed.add(v);
       typed.add(v.trim());
     },
     true, // before React has drawn it
   );
+  // a field a window puts the cursor in by itself stays hidden until the person clicks it, comes by Tab or types
+  const fieldOf = ({ target: f }: Event) => (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? f : null);
+  const enter = (e: Event) => {
+    if (e.type !== "keyup" || (e as KeyboardEvent).key === "Tab") fieldOf(e)?.setAttribute("data-own", "");
+  };
+  for (const type of ["click", "keydown", "keyup", "input"]) document.addEventListener(type, enter, true);
+  document.addEventListener("focusout", (e) => fieldOf(e)?.removeAttribute("data-own"), true);
   const follow = (e: Event) => {
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
     const href = a?.getAttribute("href");

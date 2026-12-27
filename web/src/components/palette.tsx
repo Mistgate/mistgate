@@ -235,7 +235,7 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
       asked !== "" && asked === q
         ? (users.data?.users ?? []).map((u) => ({
             id: `user-${u.id}`,
-            lead: { kind: "ava", letter: initialOf(u.name), color: avatarColors[avatarIndex(u.name)]! },
+            lead: { kind: "ava", letter: hidden ? initialOf(u.name) : u.name.charAt(0).toUpperCase() || "?", color: avatarColors[avatarIndex(u.name)]! },
             title: u.name,
             sub: u.currentNodeName || u.groupName,
             status: u.online ? { text: t("win.search.online"), kind: "plain" } : undefined,

@@ -373,7 +373,7 @@ export function saveBytes(filename: string, bytes: Uint8Array, type = "applicati
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = reveal(filename);
   document.body.append(a);
   a.click();
   a.remove();

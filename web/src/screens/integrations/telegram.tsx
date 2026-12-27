@@ -25,7 +25,7 @@ import {
 } from "@/lib/telegram";
 import { CopyBtn, Dlg, ErrCard, Gl, ICONS, Pill, Sec, Skeleton, useScene } from "../ai/bits";
 import "./integrations.css";
-import { veilText } from "@/lib/private";
+import { reveal, veilText } from "@/lib/private";
 
 export type LinkCode = { code: string; deepLink: string; expiresUnix: number };
 
@@ -92,7 +92,7 @@ function CodeBox({ c, bot, onAgain, busy }: { c: LinkCode; bot: string; onAgain:
   const t = useT();
   const now = useTick(true);
   const left = Math.max(0, Math.ceil(c.expiresUnix - now / 1000));
-  const start = `/start ${c.code}`;
+  const start = veilText(`/start ${reveal(c.code)}`);
   return (
     <div className="ig-form ig-code">
       {left > 0 ? (
@@ -323,7 +323,7 @@ function ChatRows({ status, code, setCode, flash, onTest, tDone, linking }: { st
               <div className="ig-line">
                 <span className="ig-id">
                   <b className="mono" data-testid="tg-chat-id">
-                    {String(mine.chatId)}
+                    {veilText(String(mine.chatId))}
                   </b>
                 </span>
                 <span className="ig-act">
@@ -532,7 +532,7 @@ export function TelegramCard({ owner, extra, initialCode }: { owner: boolean; ex
             <Chain
               title={t(`igp.h.${headKey}`)}
               bot={hasBot ? `@${botName}` : t("igp.n.botNone")}
-              chat={linked ? `ID ${String(status.mine!.chatId)}` : linking ? t("igp.n.chatWait") : t("igp.n.chatNone")}
+              chat={linked ? `ID ${veilText(String(status.mine!.chatId))}` : linking ? t("igp.n.chatWait") : t("igp.n.chatNone")}
               hasBot={hasBot}
               w1={w1}
               w2={chat}

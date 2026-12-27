@@ -210,8 +210,8 @@ export function AlertBody({ a, now, flow, onNodePage, part, id, className }: { a
  */
 function RelayWayLink({ a }: { a: Alert }) {
   const t = useT();
-  const name = (a.params.exit ?? "").toLowerCase();
-  const exit = useQuery(nodesQuery).data?.nodes.find((n) => n.name.toLowerCase() === name);
+  const name = reveal(a.params.exit ?? "").toLowerCase();
+  const exit = useQuery(nodesQuery).data?.nodes.find((n) => reveal(n.name).toLowerCase() === name);
   return (
     <Link to="/nodes/$id" params={{ id: exit?.id ?? a.nodeId }} search={exit ? { tab: "ways", way: `via:${a.nodeId}` } : { tab: "ways" }} className={linkBtn()}>
       {t("hl.alerts.openWay")}

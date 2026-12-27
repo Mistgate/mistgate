@@ -2,10 +2,14 @@ import { create, type DescMessage, type MessageInitShape } from "@bufbuild/proto
 import { Code, ConnectError, createClient, createRouterTransport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { AssistantService } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { ListOutdatedDevicesResponseSchema } from "@/gen/mistgate/admin/v1/client_compat_pb";
 import { NodeCardSchema } from "@/gen/mistgate/admin/v1/fleet_pb";
 import { GroupService } from "@/gen/mistgate/admin/v1/group_pb";
-import { NodeService } from "@/gen/mistgate/admin/v1/node_pb";
+import { AlertSchema } from "@/gen/mistgate/admin/v1/health_pb";
+import { GetNodeResponseSchema, NodeService } from "@/gen/mistgate/admin/v1/node_pb";
+import { GetProfileResponseSchema, ProfileSummarySchema } from "@/gen/mistgate/admin/v1/profile_pb";
 import { UserService } from "@/gen/mistgate/admin/v1/user_pb";
+import { LatencyPointSchema } from "@/gen/mistgate/nodecheck/v1/nodecheck_pb";
 import { dictionaries, fill, setLang, setVeil, type T } from "@/i18n";
 import { errorText } from "./errors";
 import { DOTS, hideForTest, hideMessage, installPrivate, privateInterceptor, reveal, revealDeep, veil, veilText, warmWith } from "./private";
@@ -60,6 +64,27 @@ describe("what a screen gets", () => {
     const three = hide(NodeCardSchema, { name: "de2", countryCode: "DE", location: "Nuremberg" });
     expect([one, two, three].map((n) => seen(n.name))).toEqual(["Нода DE 1", "Нода NL 1", "Нода DE 2"]);
     expect(seen(one.location)).toBe("Германия");
+  });
+
+  test("a name inside a text that is shown otherwise", () => {
+    expect(hide(ListOutdatedDevicesResponseSchema, { helloKexNodesWithout: ["de1"], fingerprints: ["chrome"] })).toMatchObject({ helloKexNodesWithout: [expect.stringMatching(/^Нода/)], fingerprints: ["chrome"] });
+    const point = (kind: string, name: string) => seen(hide(LatencyPointSchema, { kind, name }).name);
+    expect([point("fleet-node", "de1"), point("ownprobe-home", "home of alice"), point("eyeball", "Rostelecom")]).toEqual(["Нода 1", DOTS, "Rostelecom"]);
+    const alert = hide(AlertSchema, { params: { networks: "MTS · “home of alice” (AS8359, Moscow), Tele2", via: "de1" } });
+    expect(seen(alert.params.networks!)).toBe(`MTS · “${DOTS}” (AS8359, Moscow), Tele2`);
+    expect(seen(alert.params.via!)).toBe("Нода 1");
+    expect(seen(hide(ProfileSummarySchema, { summary: "TCP 8443 · Fake TLS · example.com" }).summary)).toBe(`TCP 8443 · Fake TLS · ${DOTS}`);
+  });
+
+  test("a message inside a message, one or many", () => {
+    const r = hide(GetNodeResponseSchema, { node: { name: "de1" }, inbounds: [{ nodeName: "de1" }] });
+    expect([seen(r.node!.name), seen(r.inbounds[0]!.nodeName)]).toEqual(["Нода 1", "Нода 1"]);
+  });
+
+  test("a stored secret keeps the four dots the forms know it by", () => {
+    const { settingsJson } = hide(GetProfileResponseSchema, { settingsJson: JSON.stringify({ obfs: { password: "••••" }, key: "s3cret", port: 443 }) });
+    const s = JSON.parse(settingsJson) as { obfs: { password: string }; key: string; port: number };
+    expect([s.obfs.password, seen(s.key), s.port]).toEqual(["••••", DOTS, 443]);
   });
 
   test("the same name is the same text, two names are two", () => {
@@ -131,7 +156,7 @@ describe("what leaves the page", () => {
     );
     await users.updateUser({ userId: "usr_1", name: veilText('al"ice'), subscriptionName: `was ${veilText("bob")}, now ${veilText("carol")}` });
     expect(got).toEqual(["usr_1", 'al"ice', "was bob, now carol"]);
-    expect(JSON.parse(revealDeep(JSON.stringify({ a: [veilText('say "hi"')] })))).toEqual({ a: ['say "hi"'] });
+    expect(revealDeep(JSON.stringify({ a: [veilText('say "hi"')] }))).toBe(JSON.stringify({ a: ['say "hi"'] }));
   });
 
   test("a hidden value the page cannot name is never sent", async () => {
@@ -203,6 +228,24 @@ describe("the page around it", () => {
     }
   });
 
+  test("a field is open only while the person is in it, not when a window puts the cursor there", () => {
+    installPrivate();
+    const el = document.body.appendChild(document.createElement("input"));
+    const key = (type: string, k: string) => el.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true }));
+    el.focus();
+    key("keyup", "Enter"); // the key that opened the window
+    expect(el.dataset.own).toBeUndefined();
+    key("keyup", "Tab");
+    expect(el.dataset.own).toBe("");
+    el.blur();
+    expect(el.dataset.own).toBeUndefined();
+    el.click();
+    expect(el.dataset.own).toBe("");
+    el.remove();
+    delete document.documentElement.dataset.hide;
+    setVeil((v) => v);
+  });
+
   test("a name typed here is hidden in the sentence after the save", () => {
     setVeil(veil);
     hide(NodeCardSchema, { name: "de1", countryCode: "DE" });
@@ -223,6 +266,24 @@ test("nothing asks the panel past the common place", () => {
   expect(files(/create(Connect|GrpcWeb)Transport\(/)).toEqual(["lib/api.ts"]);
   // a file to save, a file to send, the owner's logo, the way in with a recovery link: none of them comes back as text for a screen
   expect(files(/(?<![\w.])fetch\(|new XMLHttpRequest|new EventSource|new WebSocket/)).toEqual(["lib/api.ts", "lib/backup-download.ts", "lib/backup-restore.ts", "lib/instance.ts"]);
+  // the panel's own address is a domain too: a file that reads it either sends or opens it, or shows it through veilText
+  expect(files(/document\.baseURI|(?<![\w])location\.(host|hostname|origin|href)\b/)).toMatchInlineSnapshot(`
+    [
+      "components/ssh-node-install.tsx",
+      "lib/api.ts",
+      "lib/backup-download.ts",
+      "lib/backup-restore.ts",
+      "lib/integrations.ts",
+      "screens/integrations/telegram.tsx",
+      "screens/login.tsx",
+      "screens/node/guard-firewall.tsx",
+      "screens/profiles/dnstunnel-model.ts",
+      "screens/settings-pages/cloudflare.tsx",
+      "screens/subscriptions/page.tsx",
+      "screens/updates/cards.tsx",
+      "screens/updates/update-dialog.tsx",
+    ]
+  `);
   expect(src["./api.ts"]!.match(/createConnectTransport\(/g)).toHaveLength(2);
   expect(src["./api.ts"]).toContain("interceptors: [privateInterceptor, versionInterceptor]");
 });

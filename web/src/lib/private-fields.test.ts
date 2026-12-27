@@ -43,6 +43,12 @@ describe("the table of private fields", () => {
     expect([...fieldKinds.keys()].filter((k) => !names.has(k))).toEqual([]);
   });
 
+  // A name can mean something else in another message ("rule" of a list, "nodes" as ids and as names). Every openly shown text is
+  // listed in the snapshot: a new one in its diff has to be read in the contract before `vitest -u`.
+  test("every text that is shown was looked at", () => {
+    expect(texts.filter((f) => kindOf(f.typeName, f.field) === "shown").map((f) => `${f.type}.${f.field}`).sort()).toMatchSnapshot();
+  });
+
   test("a field nobody listed is hidden", () => {
     expect(kindOf("mistgate.admin.v1.Node", "somethingNew")).toBe("text");
   });

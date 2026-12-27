@@ -2665,6 +2665,9 @@ a.up-gtag:hover {
     display: none;
   }
   .up-tg {
+    grid-template-columns: 1fr;
+  }
+  :root[data-hide] .up-tg {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -139,7 +139,7 @@ function WatcherCard({ watcher }: { watcher?: IgRow }) {
           <span className="mono">TELEGRAM_CHAT_ID</span>
           <span className="mono se">
             {chat ? (
-              String(chat)
+              veilText(String(chat))
             ) : (
               <Link to={"/integrations" as never} search={{ tab: "telegram" } as never} className="ir-lk">
                 {t("igr.ext.w.noChat")}
@@ -148,7 +148,7 @@ function WatcherCard({ watcher }: { watcher?: IgRow }) {
           </span>
           <span className="se">{t("igr.ext.w.chat")}</span>
           {blind}
-          {chat ? <CopyButton value={String(chat)} iconOnly label={t("igr.ext.w.copy")} /> : <span />}
+          {chat ? <CopyButton value={veilText(String(chat))} iconOnly label={t("igr.ext.w.copy")} /> : <span />}
         </div>
         <div className="ck-tr" data-name="TELEGRAM_BOT_TOKEN">
           <span className="mono">TELEGRAM_BOT_TOKEN</span>

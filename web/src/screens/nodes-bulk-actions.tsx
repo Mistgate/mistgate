@@ -31,6 +31,7 @@ import type { NodeSearch } from "./node/tabs";
 import { passwordError } from "./node/ssh-password";
 import { addPanelKey, keyError, keyTypeLabel, privateKeyShape, publicKeyLine } from "./node/ssh-keys";
 import { RolloutDialog } from "./updates/dialogs";
+import { reveal } from "@/lib/private";
 
 // The actions of the Nodes page's bulk bar (screens/nodes-bulk.tsx): which selected nodes each one takes and why the
 // others sit out (worked out here, in the browser, from what the page already holds), the call per node and how its
@@ -500,8 +501,8 @@ export function UnbindDialog({ nodes, hidden, run, onClose }: DialogProps) {
   const { targets, skipped } = split("unbindKey", nodes, run.ctx, t);
   const typed = key.value.trim();
   const fingerprint = fingerprintShape.test(typed) ? typed : (key.info?.fingerprint ?? "");
-  const panelKeys = new Set([panel, ...[...(run.ctx.access?.values() ?? [])].map((a) => a.panelKeyFingerprint)].filter(Boolean));
-  const isPanel = fingerprint !== "" && panelKeys.has(fingerprint);
+  const panelKeys = new Set([panel, ...[...(run.ctx.access?.values() ?? [])].map((a) => a.panelKeyFingerprint)].map((f) => reveal(f ?? "")).filter(Boolean));
+  const isPanel = fingerprint !== "" && panelKeys.has(reveal(fingerprint));
   const problem = key.refused
     ? t("node.sshKeys.privateRefused")
     : isPanel

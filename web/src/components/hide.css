@@ -1,13 +1,14 @@
-/* "Hide personal data" (lib/private.ts). A text field shows what it holds only while it has the focus; out of it, always eight
-   dots. Every text field there is, so that a new form needs nothing; numbers, search boxes that are empty and pickers stay. */
-:root[data-hide] :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea):not(:focus, :placeholder-shown, [inputmode="numeric"], [inputmode="decimal"], [data-hide-ok]) {
+/* "Hide personal data" (lib/private.ts). A text field shows what it holds only while the person is in it (data-own); out of it,
+   always eight dots. Every text field there is, so that a new form needs nothing; numbers, search boxes that are empty and pickers stay. */
+:root[data-hide] :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea):not(:focus[data-own], :placeholder-shown, [inputmode="numeric"], [inputmode="decimal"], [data-hide-ok]) {
   color: transparent !important;
   caret-color: transparent;
-  background-image: radial-gradient(circle, #8b8b94 2.5px, transparent 3px);
+  /* two layers: the colour of the field is clipped as the last one is */
+  background-image: radial-gradient(circle, #8b8b94 2.5px, transparent 3px), none;
   background-repeat: repeat-x;
   background-size: 10px min(100%, 40px);
-  background-origin: content-box;
-  background-clip: content-box;
+  background-origin: content-box, border-box;
+  background-clip: content-box, border-box;
   /* an empty field without a placeholder would show dots too: that says less than the text it could hold */
   padding-inline-end: max(12px, calc(100% - 94px)) !important;
 }

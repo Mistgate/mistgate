@@ -29,6 +29,7 @@ import { backupTime, formatBytes } from "./backup-format";
 import { KeygenCard, NewServerCard, RestoreCard, RestoreDialog, type RestoreDemo } from "./restore";
 import { BusyButton, Foot, ICONS, Pb, Sec, Swr, SxGate } from "./sx-bits";
 import { SxWindow, useFreshKeys } from "./sx-dlg";
+import { veilText } from "@/lib/private";
 
 type Stored = Plain<BackupSettings>;
 type BackupItem = Plain<Backup>;
@@ -473,7 +474,7 @@ function FileBackup({ recipient, demo }: { recipient: boolean; demo?: BackupsDem
     mutationFn: (passphrase?: string) => guard(() => downloadBackup(version, passphrase)),
     onSuccess: (name) => {
       setPassOpen(false);
-      toast(t("set.backups.file.done", { name }));
+      toast(t("set.backups.file.done", { name: veilText(name) }));
     },
     onError: (error) => {
       if (!isStepUpCancelled(error)) toast.error(errorText(error, t));
