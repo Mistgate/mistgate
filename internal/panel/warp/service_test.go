@@ -972,7 +972,7 @@ func TestAccountCheckNeverHangs(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(e.ctx)
-	e.cf.onGet = cancel
+	e.cf.onGet, e.cf.noAnswer = cancel, true // an answer sent right away could be read before the cancellation is seen
 	if ok, err := e.s.AutoReregister(ctx, node); ok || err != nil {
 		t.Fatalf("a check out of time: %v %v", ok, err)
 	}

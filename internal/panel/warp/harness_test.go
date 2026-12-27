@@ -44,6 +44,7 @@ type fakeCF struct {
 	endpoint   string // what peers[0].endpoint.v4 says
 	onRegister func() // runs inside a POST, before the answer
 	onGet      func() // runs inside a GET of a device, before the answer
+	noAnswer   bool   // a GET of a device is held, without an answer, until the panel gives it up
 	getStatus  int    // a GET of a device answers this instead; -1 cuts the connection
 	foreign    bool   // getStatus comes with a page that is not the API's
 	retryAfter string // the Retry-After of a refused registration
@@ -144,6 +145,10 @@ func (f *fakeCF) serve(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			if f.onGet != nil {
 				f.onGet()
+			}
+			if f.noAnswer {
+				<-r.Context().Done()
+				return
 			}
 			switch {
 			case f.getStatus < 0:
