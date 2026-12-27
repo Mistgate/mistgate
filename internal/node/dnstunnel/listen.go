@@ -229,13 +229,14 @@ func (s *sockets) rescan() {
 		}
 	}
 	s.mu.Unlock()
-	// The note follows what is bound now, on an inbound that runs.
+	// The note follows what is bound now, on an inbound that runs. Its start time stays: a later one tells the panel that the
+	// inbound was started again, and the panel then forgets a change the node refused.
+	detail := s.detail()
 	s.in.mu.Lock()
-	running := s.in.state == plugin.RunRunning
-	s.in.mu.Unlock()
-	if running {
-		s.in.setState(plugin.RunRunning, s.detail())
+	if s.in.state == plugin.RunRunning {
+		s.in.detail = detail
 	}
+	s.in.mu.Unlock()
 }
 
 // serveUDP answers the datagrams of one socket until it is closed. The fork's server decides everything (the zone, the

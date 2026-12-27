@@ -517,8 +517,8 @@ func (a *Agent) removeEngine(ctx context.Context, protocol string, eng engine.En
 	return eng.Remove(ctx, id)
 }
 
-// loadApplyMarkers reads, once, what the last process left. An inbound that was inside Apply took it down: a normal stop waits
-// for Apply to return.
+// loadApplyMarkers reads, once, what the last process left. An inbound that was inside Apply took it down, unless
+// the process was ended from outside: a normal stop waits for Apply to return.
 func (a *Agent) loadApplyMarkers() {
 	if a.applyMarkersLoaded {
 		return
@@ -530,15 +530,26 @@ func (a *Agent) loadApplyMarkers() {
 		a.crashes = map[string]map[string]int{}
 	}
 	if len(left.Inbounds) != 0 && (left.Try == 0 || left.Try != counts.Try) {
+		killed := a.prevKilled || left.Boot != "" && a.bootID != "" && left.Boot != a.bootID
 		for id, hash := range left.Inbounds {
 			specs := a.crashes[id]
-			n := specs[hash] + 1
+			was := specs[hash]
+			n := max(was, 0) + 1
+			if killed && was <= 0 {
+				n = max(was-1, killedAgain)
+			} else if killed {
+				n = was // a kill neither adds to the crashes nor ends their row
+			}
 			if specs == nil || specs[hash] == 0 && len(specs) >= crashSpecs { // the file does not grow with every spec that is tried
 				specs = map[string]int{}
 				a.crashes[id] = specs
 			}
 			specs[hash] = n
-			a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", n)
+			if killed {
+				a.log.Warn("the agent was killed while applying an inbound", "code", "inbound_apply_killed", "inbound", id)
+			} else {
+				a.log.Error("the agent crashed while applying an inbound", "code", "inbound_apply_crashed", "inbound", id, "crashes", n)
+			}
 		}
 		a.uncounted = left.Inbounds
 		a.saveCrashes()
@@ -581,7 +592,7 @@ func (a *Agent) saveApplyMarkers(id string) {
 	}
 	m := applyMarks{}
 	if len(a.applyMarkers) != 0 {
-		m = applyMarks{Version: a.cfg.Version, Try: mrand.Uint64() | 1, Inbounds: a.applyMarkers}
+		m = applyMarks{Version: a.cfg.Version, Boot: a.bootID, Try: mrand.Uint64() | 1, Inbounds: a.applyMarkers}
 	}
 	if err := saveApplyMarks(a.cfg.StateDir, fileApplyMark, m); err != nil {
 		a.log.Error("write apply crash marker", "code", "apply_crash_marker_write_failed", "inbound", id, "err", err)

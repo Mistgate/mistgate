@@ -56,6 +56,12 @@ var (
 	reKernelOOM = regexp.MustCompile(`(?i)out of memory: killed process \d+ \(mistgate-node\)|memory cgroup out of memory: killed process \d+ \(mistgate-node\)`)
 )
 
+// hostBootID changes with every boot of the host; "" = not known.
+func hostBootID() string {
+	b, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(b))
+}
+
 // parseExitFacts reads the output of `systemctl show --property=NRestarts,Result <unit>`, the unit's recent journal lines and
 // the kernel's recent lines. The newest line of a kind wins.
 func parseExitFacts(show, unitLog, kernelLog string) exitFacts {
@@ -102,6 +108,12 @@ func (a *Agent) previousExit(ctx context.Context, hadPrevious, updated bool, rea
 	clean := markerErr == nil
 	_ = os.Remove(marker)
 	params := map[string]string{}
+	if !clean && hadPrevious && (updated || reason == reasonBoot) {
+		// These two return before the journal is read below, yet an inbound left inside Apply has to know of a kill.
+		if _, err := os.Stat(filepath.Join(dir, fileApplyMark)); err == nil {
+			a.lastExitFacts(ctx)
+		}
+	}
 	switch {
 	case clean || updated:
 		params["prev_exit"] = "clean"
@@ -118,13 +130,7 @@ func (a *Agent) previousExit(ctx context.Context, hadPrevious, updated bool, rea
 	params["crash"] = "1"
 	now := a.now()
 	params["crash_loop"] = strconv.Itoa(a.recordCrash(now))
-	probe := a.exitProbe
-	if probe == nil {
-		probe = defaultExitProbe
-	}
-	pctx, cancel := context.WithTimeout(ctx, exitProbeLimit)
-	defer cancel()
-	f := probe(pctx)
+	f := a.lastExitFacts(ctx)
 	if f.Restarts >= 0 {
 		params["systemd_restarts"] = strconv.Itoa(f.Restarts)
 	}
@@ -141,6 +147,19 @@ func (a *Agent) previousExit(ctx context.Context, hadPrevious, updated bool, rea
 		params["oom"] = "1"
 	}
 	return params
+}
+
+// lastExitFacts asks systemd's journal how the previous run ended, and notes whether it was killed.
+func (a *Agent) lastExitFacts(ctx context.Context) exitFacts {
+	probe := a.exitProbe
+	if probe == nil {
+		probe = defaultExitProbe
+	}
+	pctx, cancel := context.WithTimeout(ctx, exitProbeLimit)
+	defer cancel()
+	f := probe(pctx)
+	a.prevKilled = f.Signal == "KILL" // nothing in the agent sends it: the kernel out of memory, systemd after a slow stop, a person
+	return f
 }
 
 // recordCrash adds this crash restart to the crash log, drops the ones older than the window and returns how many are left.
