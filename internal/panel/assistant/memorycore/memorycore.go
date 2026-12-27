@@ -5,7 +5,8 @@
 // assistant and must not import this package (scripts/check-edge-sizes.sh).
 //
 // To take another release, change go.mod and put the file attached to that release here; do not build it: a core built on Windows
-// works the same but has another checksum. Compare it with the checksum of the release and set the constants below.
+// works the same but has another checksum. Compare it with the checksum of the release and set the constants below. The file
+// that was here goes to testdata/previous.wasm: a test hands records over between the two, there and back.
 package memorycore
 
 import _ "embed"
