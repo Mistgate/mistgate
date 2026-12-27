@@ -9,6 +9,7 @@ import { countryReach, globalping } from "./api";
 import { errorText } from "./errors";
 import { countryIn, isLive, type CountryCheck } from "./health";
 import { plain, type Plain } from "./plain";
+import { reveal } from "./private";
 
 // The sources of the Reachability page: the shared country (country_reachability.proto) and the Globalping card
 // (globalping.proto). Owner only; changing Globalping needs a step-up, the country does not (it sends nothing).
@@ -44,7 +45,7 @@ export function sourceErrorText(e: unknown, t: T, keys: Record<string, MessageKe
   const c = ConnectError.from(e);
   if (c.code === Code.ResourceExhausted) return t("cr.tooSoon");
   if (c.code !== Code.PermissionDenied) {
-    const key = keys[c.rawMessage];
+    const key = keys[reveal(c.rawMessage)];
     if (key) return t(key);
   }
   return errorText(e, t);

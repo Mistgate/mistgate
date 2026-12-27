@@ -25,6 +25,7 @@ import { sortProfiles, useProfileOrder } from "./profile-order";
 import { profileSnapshotQuery, useServers } from "./profiles-data";
 import { byProtocol, viaWarp } from "./protocol-meta";
 import { facetIds, validateProfilesSearch, type FacetId } from "./search";
+import { reveal } from "@/lib/private";
 import "./profiles.css";
 import "./profile-tabs.css";
 
@@ -114,7 +115,7 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
     warp: (p) => viaWarp(p.summary),
   };
   const needle = q.trim().toLocaleLowerCase();
-  const found = (p: ProfileSummary) => !needle || [p.name, protoName(shownAs(p))].some((x) => x.toLocaleLowerCase().includes(needle)) || servers.cells(p.id).some((c) => c.nodeName.toLocaleLowerCase().startsWith(needle));
+  const found = (p: ProfileSummary) => !needle || [p.name, protoName(shownAs(p))].some((x) => reveal(x).toLocaleLowerCase().includes(needle)) || servers.cells(p.id).some((c) => reveal(c.nodeName).toLocaleLowerCase().startsWith(needle));
   const fits = (p: ProfileSummary, proto: string, st: FacetId | undefined) => found(p) && (!proto || shownAs(p) === proto) && (!st || has[st](p));
   const countOf = (proto: string, st: FacetId | undefined) => all.filter((p) => fits(p, proto, st)).length;
   // the matrix has no states of its own to filter by

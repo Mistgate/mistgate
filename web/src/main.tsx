@@ -9,7 +9,10 @@ import "@/lib/accent";
 import { dirOf, useLang } from "@/i18n";
 import { queryClient } from "@/lib/session";
 import { hideSplash } from "@/lib/splash";
+import { installPrivate } from "@/lib/private";
 import { router } from "./router";
+
+installPrivate(); // before the first render: fields and "Copy" work with the real text while personal data is hidden
 
 // The splash (index.html) stays until the first real screen is ready: the session check, the brand and the screen's
 // chunk are done. No timer: a slow panel keeps the splash up, a fast one never shows it (see lib/splash.ts).

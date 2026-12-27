@@ -9,7 +9,8 @@ import { chooseLanguage, NewYearToggle, ThemeToggle } from "@/components/prefs";
 import { playWave, originOf } from "@/components/fx/wave";
 import { Avatar } from "@/components/ui/bits";
 import { NavIcon, navPaths, type NavIconName } from "@/components/ui/icons";
-import { Menu, MenuItem, MenuLabel, MenuLink } from "@/components/ui/menu";
+import { HideRow, hideRowClass } from "@/components/hide";
+import { Menu, MenuCheckItem, MenuItem, MenuLabel, MenuLink } from "@/components/ui/menu";
 import type { StatusKind } from "@/components/ui/status";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { langNames, langShort, langs, localeOf, useLang, useT, type T } from "@/i18n";
@@ -20,6 +21,7 @@ import { useIntegrationProblems } from "@/lib/igstatus";
 import { useAwaitingApprovals } from "@/lib/integrations";
 import { setMenuFolded, useMenuFolded, useMenuMode } from "@/lib/menu";
 import { nodeKind } from "@/lib/node-status";
+import { hidden, setHidden } from "@/lib/private";
 import { meQuery, useSignOut } from "@/lib/session";
 import { themeNow } from "@/lib/theme";
 import { GitHubButton, roleKey, VersionLine } from "./shell-parts";
@@ -284,6 +286,9 @@ function OwnerMenu({ rail, defaultOpen }: { rail: boolean; defaultOpen?: boolean
           <Glyph d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M14 5v4M8 10v4M16 15v4" />
           {t("nav.settings")}
         </MenuLink>
+        <MenuCheckItem checked={hidden} onCheckedChange={setHidden} className={cx(hideRowClass, "max-w-[280px] rounded-ctl px-2.5 py-2 data-highlighted:bg-step")}>
+          <HideRow />
+        </MenuCheckItem>
         <MenuItem danger onClick={signOut}>
           <Glyph d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9" />
           {t("header.signOut")}
@@ -481,6 +486,15 @@ export function MobileMenu({ open, onNavigate, menuRef, current }: { open: boole
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={hidden}
+        onClick={() => setHidden(!hidden)}
+        className={cx(hideRowClass, "gap-x-3 border-t border-line px-2 py-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-mark")}
+      >
+        <HideRow />
+      </button>
       <div className="flex items-center gap-3 px-2 py-1">
         <Avatar name={name} size={32} />
         <span className="flex min-w-0 flex-1 flex-col">

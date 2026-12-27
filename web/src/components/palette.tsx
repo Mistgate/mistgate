@@ -9,6 +9,7 @@ import { avatarColors, avatarIndex } from "@/components/ui/bits";
 import { Flag } from "@/components/ui/flag";
 import { Icon, NavIcon, navPaths, type NavIconName } from "@/components/ui/icons";
 import { StatusDot, type StatusKind } from "@/components/ui/status";
+import { HideGlyph } from "@/components/hide";
 import { Glyph, glyphs } from "@/components/windows";
 import { useT } from "@/i18n";
 import { en, type MessageKey } from "@/i18n/en";
@@ -17,10 +18,12 @@ import { zh } from "@/i18n/zh";
 import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
 import { useFmt } from "@/lib/format";
+import { initialOf } from "@/lib/initial";
 import { nodeKind, useNodeStatus } from "@/lib/node-status";
 import { nodesQuery, userSearchQuery } from "@/lib/queries";
 import { useSignOut } from "@/lib/session";
 import { setTheme, themeNow } from "@/lib/theme";
+import { hidden, reveal, setHidden } from "@/lib/private";
 import "./windows.css";
 
 /** What a row shows in its first box: a flag, a person's initial, a section's own icon, or a glyph of an action. */
@@ -194,7 +197,7 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
       void navigate(target as never);
     };
     const nodeList = nodes.data?.nodes ?? [];
-    const matching = nodeList.filter((n) => !q || [n.name, n.countryCode, fmt.country(n.countryCode), n.location, n.provider, n.address].join(" ").toLowerCase().includes(q));
+    const matching = nodeList.filter((n) => !q || [n.name, n.countryCode, fmt.country(n.countryCode), n.location, n.provider, n.address].map(reveal).join(" ").toLowerCase().includes(q));
     const nodeItems: Item[] = matching.map((n) => {
       const kind = nodeKind(n);
       return {
@@ -217,7 +220,7 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
     const tabItems: Item[] =
       nodeTab && (rest.length > 0 || waysAlone)
         ? nodeList
-            .filter((n) => rest.every((w) => n.name.toLowerCase().includes(w)))
+            .filter((n) => rest.every((w) => reveal(n.name).toLowerCase().includes(w)))
             .slice(0, 4)
             .map((n) => ({
               id: `node-${n.id}-${nodeTab.id}`,
@@ -232,7 +235,7 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
       asked !== "" && asked === q
         ? (users.data?.users ?? []).map((u) => ({
             id: `user-${u.id}`,
-            lead: { kind: "ava", letter: u.name.charAt(0).toUpperCase() || "?", color: avatarColors[avatarIndex(u.name)]! },
+            lead: { kind: "ava", letter: initialOf(u.name), color: avatarColors[avatarIndex(u.name)]! },
             title: u.name,
             sub: u.currentNodeName || u.groupName,
             status: u.online ? { text: t("win.search.online"), kind: "plain" } : undefined,
@@ -280,6 +283,10 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
           setTheme(light ? "dark" : "light");
         },
       ),
+      act("hide", hidden ? "hide.showAll" : "hide.title", "скрыть показать личное имена адреса снимок экрана hide show personal data names screenshot 隐藏 显示 个人信息 截图", <HideGlyph />, () => {
+        done();
+        setHidden(!hidden);
+      }),
       act("new-profile", "palette.newProfile", "новый профиль создать new profile create 新建 协议配置 创建", plus, go({ to: "/profiles/new" })),
       act("new-token", "palette.newToken", "новый токен создать ключ api new token create key 新建 令牌 创建 密钥", plus, go({ to: "/ai", search: { tab: "mcp", new: "token" } })),
       act("sign-out", "header.signOut", "выйти выход logout sign out exit 退出 登出 退出登录", <Icon name="back" />, () => {

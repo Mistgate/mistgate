@@ -65,6 +65,10 @@ function subscribe(cb: () => void) {
   return () => listeners.delete(cb);
 }
 
+// "Hide personal data" (lib/private.ts) puts its own here: a name on its way into a sentence
+let veil = (v: string) => v;
+export const setVeil = (f: (v: string) => string) => void (veil = f);
+
 const rtlLetter = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 /**
@@ -76,7 +80,7 @@ export function fill(text: string, vars?: Record<string, string | number>, isola
   if (!vars) return text;
   const wrap = isolate && rtlLetter.test(text);
   return text.replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = String(vars[name] ?? "");
+    const value = veil(String(vars[name] ?? ""));
     return wrap && value ? `\u2068${value}\u2069` : value;
   });
 }

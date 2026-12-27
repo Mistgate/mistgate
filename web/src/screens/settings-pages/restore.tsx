@@ -20,6 +20,7 @@ import { panelHeld } from "@/lib/updates";
 import { backupTime, formatBytes } from "./backup-format";
 import { BusyButton, CmdRow, ICONS, Pb, Sec, Spin } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
+import { reveal } from "@/lib/private";
 
 // Settings -> Backups -> "Restore from a backup" (ADR 0013): the window that checks a backup and then hands it to the restore
 // helper, the result of the last restore, the data kept from before each restore, and the way to restore on a new server.
@@ -30,7 +31,7 @@ type Step = "pick" | "busy" | "confirm" | "restarting" | "back" | "timeout";
 type Summary = Plain<RestoreSummary>;
 
 // The typed confirmation: the name as the summary shows it, whatever the case.
-const sameName = (typed: string, name: string) => typed.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase() && name.trim() !== "";
+const sameName = (typed: string, name: string) => reveal(typed).trim().toLocaleLowerCase() === reveal(name).trim().toLocaleLowerCase() && name.trim() !== "";
 
 // The installer's restore on a new server: a command, so it is the same in every language (and its pipe is no plural form).
 export const installerRestore = (archive: string, identity: string) => `curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --restore ${archive} --identity-file ${identity}`;
@@ -190,7 +191,7 @@ function refusal(e: unknown, step: "upload" | "prepare" | "confirm"): MessageKey
   }
   if (step === "confirm") {
     if (code === Code.NotFound) return "set.backups.rs.err.expired";
-    if (code === Code.FailedPrecondition) return panelHeld.includes(rawMessage) ? "set.backups.rs.err.busy" : "set.backups.rs.err.helper";
+    if (code === Code.FailedPrecondition) return panelHeld.includes(reveal(rawMessage)) ? "set.backups.rs.err.busy" : "set.backups.rs.err.helper";
   }
   return null;
 }
@@ -272,7 +273,7 @@ export function RestoreDialog({ open, onOpenChange, r2, initialR2, demo }: { ope
       await guard(() => backups.confirmRestore({ restoreId: prepared.id, typedPanelName: typed.trim() }));
     } catch (e) {
       // the panel took the checked backup for this try and dropped it: the next one starts from the check, not from an id that is gone
-      const held = panelHeld.includes(ConnectError.from(e).rawMessage);
+      const held = panelHeld.includes(reveal(ConnectError.from(e).rawMessage));
       if (held) {
         setPrepared(null);
         setTyped("");

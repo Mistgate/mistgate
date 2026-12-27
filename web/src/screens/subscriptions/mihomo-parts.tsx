@@ -11,9 +11,10 @@ import { cx } from "@/lib/cx";
 import type { Tx } from "@/screens/users/t";
 import { hxDemo } from "./demo";
 import { Chips, HxChip, Msg, Opt, People, RowHead } from "./hx-parts";
-import { condition, editSource, groupLimit, inactiveRefs, sourceSelection, variants, writeTransfer, type Group, type Selection, type Source, type SourceDraft, type SourceIssue } from "./mihomo-source";
+import { condition, editSource, groupLimit, inactiveRefs, parseSource, sourceSelection, variants, writeTransfer, type Group, type Selection, type Source, type SourceDraft, type SourceIssue } from "./mihomo-source";
 import { MihomoSourceEditor } from "./mihomo-source-editor";
 import { templateBytes, templateFileMax, templateLimit, type HeaderProblem, type MihomoTemplate } from "./model";
+import { reveal, veilText } from "@/lib/private";
 
 export type Row = MihomoTemplate & { k: number; source?: SourceDraft; editorVersion?: number };
 export type Refusal = { text: string; line?: number };
@@ -30,14 +31,16 @@ export function textWarnings(r: Pick<MihomoTemplate, "yaml" | "groupIds"> & { so
   if (r.source) {
     let withDns = false;
     let withoutDns = false;
-    for (const yaml of variants(r.yaml, r.source, r.groupIds)) {
+    const real = reveal(r.yaml);
+    const source = real === r.yaml ? r.source : parseSource(real, true).value;
+    for (const yaml of source ? variants(real, source, r.groupIds) : []) {
       if (/^dns\s*:/m.test(yaml)) withDns = true;
       else if (yaml.trim() !== "") withoutDns = true;
       if (withDns && withoutDns) break;
     }
     if (withoutDns) out.push(t(withDns ? "sx.hx.m.wVariantsNoDns" : "sx.hx.m.wNoDns"));
   }
-  const hosts = [...new Set([...r.yaml.matchAll(/https?:\/\/([^\s/'"]+)/g)].map((m) => m[1]!))].slice(0, 20);
+  const hosts = [...new Set([...reveal(r.yaml).matchAll(/https?:\/\/([^\s/'"]+)/g)].map((m) => m[1]!))].slice(0, 20).map(veilText);
   if (hosts.length > 0) out.push(t("sx.hx.m.wHosts", { hosts: hosts.join(", ") }));
   if (r.groupIds.length === 0) out.push(t("sx.hx.m.wFree"));
   return out;
@@ -203,7 +206,8 @@ export function TemplateRow({ t, row, n, open, owner, groups, groupsLoading, dra
   };
   const exportSource = () => {
     if (source.issue) return setOperation(source.issue);
-    const output = writeTransfer(row.name, source.yaml, row.groupIds, groups, draft);
+    const real = reveal(source.yaml);
+    const output = writeTransfer(row.name, real, row.groupIds, groups, real === source.yaml ? draft : undefined);
     setOperation(output.issue ?? null);
     if (output.value !== undefined) setDownload(output.value);
   };

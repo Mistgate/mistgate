@@ -44,6 +44,7 @@ import { TasksService } from "@/gen/mistgate/tasks/v1/tasks_pb";
 import { WarpReachService } from "@/gen/mistgate/warpreach/v1/warpreach_pb";
 import { UserNotifyService } from "@/gen/mistgate/usernotify/v1/usernotify_pb";
 import type { MessageKey } from "@/i18n/en";
+import { privateInterceptor, warmWith } from "./private";
 import { versionInterceptor } from "./stale";
 import type { QrBits } from "./qr-path";
 
@@ -54,8 +55,10 @@ export const basepath = new URL(document.baseURI).pathname;
 const transport = createConnectTransport({
   baseUrl: new URL("api", document.baseURI).href,
   useBinaryFormat: false,
-  interceptors: [versionInterceptor],
+  interceptors: [privateInterceptor, versionInterceptor],
 });
+// past the hiding, for the hiding itself: which country each node is in
+warmWith(() => createClient(NodeService, createConnectTransport({ baseUrl: new URL("api", document.baseURI).href, useBinaryFormat: false })).listNodes({}));
 
 export const auth = createClient(AuthService, transport);
 export const backups = createClient(BackupService, transport);

@@ -5,6 +5,7 @@ import { relayState, type RelayMsg } from "./relay";
 import { activeOf } from "./relay-bridge";
 import type { RmState, Say } from "./route-map";
 import { hintOf, relaysState, type Seen } from "./ways";
+import { reveal } from "./private";
 
 // The fleet as one map (the Nodes page's Map view): People on the left, the nodes in columns by role, the exits on the
 // right; a wire per way people reach a node, per pair of nodes a relay joins, and per node to its exits. Pure: the view
@@ -172,8 +173,9 @@ export function relayPairRefusal(entryId: string, exitId: string, nodes: readonl
 export function findNodes(nodes: readonly { name: string; id: string }[], q: string): string[] {
   const s = q.trim().toLowerCase();
   if (!s) return [];
-  const starts = nodes.filter((n) => n.name.toLowerCase().startsWith(s));
-  const has = nodes.filter((n) => !n.name.toLowerCase().startsWith(s) && n.name.toLowerCase().includes(s));
+  const name = (n: { name: string }) => reveal(n.name).toLowerCase();
+  const starts = nodes.filter((n) => name(n).startsWith(s));
+  const has = nodes.filter((n) => !name(n).startsWith(s) && name(n).includes(s));
   return [...starts, ...has].map((n) => n.id);
 }
 

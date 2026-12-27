@@ -5,6 +5,9 @@ const letterLike = /[\p{L}\p{N}]/u;
 let segmenter: Intl.Segmenter | undefined;
 
 export function initialOf(name: string, lang?: string): string {
+  // hidden (lib/private.ts): the number of the person, not the letter of a word every row has
+  const n = /(\d+)\u2060/.exec(name);
+  if (n) return n[1]!;
   const s = name.trim();
   if (!s) return "?";
   segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });

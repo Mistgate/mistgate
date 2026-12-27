@@ -15,6 +15,7 @@ import { CardHead, Chips, Foot, HxChip, Msg, Nothing, Opt, People, RowHead } fro
 import { formatKey, headerFormats, headerLimit, headerNameProblem, headerShadowed, headerSize, headerToSave, headerValueProblem, move, reservedEntry, ruleFor, type HeaderProblem, type ResponseHeader, type Settings } from "./model";
 import { headerPreviewQuery, pickerUsersQuery, useSaveSettings } from "./queries";
 import { samples } from "./rules";
+import { reveal } from "@/lib/private";
 
 type Data = { settings: Settings; reservedHeaderNames: string[] };
 type Row = ResponseHeader & { k: number }; // k: the row's own key, so that a move keeps what is typed where it was
@@ -244,7 +245,7 @@ function HeaderRow({ row, n, last, open, messages, groups, known, t, onToggle, o
     const next = row.groupIds.includes(id) ? row.groupIds.filter((x) => x !== id) : [...row.groupIds, id];
     onChange({ onlyGroups: true, groupIds: known ? next.filter((g) => known.includes(g)) : next });
   };
-  const sent = 7 + 4 * Math.ceil(utf8.encode(row.value.trim()).length / 3);
+  const sent = 7 + 4 * Math.ceil(utf8.encode(reveal(row.value).trim()).length / 3);
   return (
     <div className={cx("hx-r", failed && "bad", open && "on")}>
       <RowHead n={n} open={open} onToggle={onToggle} meta={meta}>

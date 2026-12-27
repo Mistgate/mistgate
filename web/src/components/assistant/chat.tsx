@@ -15,6 +15,7 @@ import { plain } from "@/lib/plain";
 import { readPref } from "@/lib/storage";
 import { actionOf, AUTO_OPEN_KEY, markAction } from "@/lib/ui-actions";
 import { CatMark } from "./cat";
+import { veilText } from "@/lib/private";
 
 // The floating chat of the assistant (ADR 0014): a round button at the corner of every admin page (and Ctrl/⌘+J) while the
 // assistant is open to this admin; it opens the window on the corner of the page (a card over the phone's screen). The button and the
@@ -66,7 +67,7 @@ export function useChat() {
     if (!body || s.running) return;
     const ctl = new AbortController();
     abort.current = ctl;
-    setS((cur) => ({ ...cur, running: true, live: true, error: null, messages: [...cur.messages, newMessage(ChatRole.USER, body, context ?? undefined), newMessage(ChatRole.ASSISTANT, "")] }));
+    setS((cur) => ({ ...cur, running: true, live: true, error: null, messages: [...cur.messages, newMessage(ChatRole.USER, veilText(body), context ?? undefined), newMessage(ChatRole.ASSISTANT, "")] }));
     try {
       for await (const res of assistant.chat({ conversationId: convRef.current, text: body, context: context ?? undefined, provider: turn?.provider ?? 0, effort: turn?.effort ?? 0 }, { signal: ctl.signal })) {
         const ev = res.event;

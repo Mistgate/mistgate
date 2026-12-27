@@ -19,6 +19,7 @@ import { useLinkAppNames } from "@/screens/subscriptions/queries";
 import { OvDot } from "./overview-parts";
 import "./overview.css";
 import { groupsQuery, profileListQuery } from "@/screens/users/rpc";
+import { reveal } from "@/lib/private";
 
 // "First run": from an empty panel to a friend who connects, as a checklist on the Overview. Every item is computed from
 // what the panel already has (nodes, profiles, groups, users), so it never asks the owner to tick anything; it stays
@@ -72,7 +73,7 @@ export function firstRunSteps(t: T, clock: (unix: number) => string, { nodes, pr
     };
   } else if (pending[0]) {
     const p = pending[0];
-    const until = Number(p.reason?.params.expires_unix ?? 0);
+    const until = Number(reveal(p.reason?.params.expires_unix ?? "0"));
     node = {
       id: "node",
       done: false,

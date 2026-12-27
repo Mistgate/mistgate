@@ -31,6 +31,7 @@ import type { TabCtx } from "./page-types";
 import { useServers } from "./profiles-data";
 import { askNode, rowOf, shapeOf, type Asked, type Fix, type NodeRow, type PtGroup, type Verdict } from "./put-check";
 import { PtBar, PtHead, PtWhy, type PtTab } from "./pt-bits";
+import { reveal } from "@/lib/private";
 import "./profile-tabs.css";
 
 const Lnk = Link as unknown as (props: Record<string, unknown>) => ReactNode;
@@ -64,7 +65,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
   const [here] = useState(() => new Set(ctx.servers.map((s) => s.nodeId)));
   const cands = (list.data?.nodes ?? []).filter((n) => n.status !== NodeStatus.RETIRED && !here.has(n.id));
   // `preselect` names nodes by id or by name
-  const idOf = (x: string) => list.data?.nodes.find((n) => n.id === x || n.name === x)?.id ?? x;
+  const idOf = (x: string) => list.data?.nodes.find((n) => n.id === x || reveal(n.name) === reveal(x))?.id ?? x;
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [fix, setFix] = useState<Record<string, Fix>>({});
   const [typed, setTyped] = useState<Record<string, { sni: string; port: string }>>({});
@@ -239,7 +240,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
     ? flat
       ? view
       : view
-          .filter((v) => (flt === "all" || v.group === flt) && (!find || `${v.n.name} ${v.n.location}`.toLowerCase().includes(find)))
+          .filter((v) => (flt === "all" || v.group === flt) && (!find || reveal(`${v.n.name} ${v.n.location}`).toLowerCase().includes(find)))
           .sort((a, b) => sections.indexOf(a.group) - sections.indexOf(b.group))
     : shown;
   // "all" leaves the entries alone, as the wizard does: an entry is ticked by hand only
@@ -373,7 +374,7 @@ export function PutDialog({ ctx, onClose, preselect, autorun }: { ctx: TabCtx; o
                       {showDom && (
                         <>
                           <input className="an-i mono" type="text" placeholder="vpn.example.com" aria-label={t("where.domainLabel", { node: n.name })} value={nd.sni} autoCapitalize="off" spellCheck={false} onChange={(e) => setTyped((x) => ({ ...x, [n.id]: { ...nd, sni: e.target.value.trim() } }))} />
-                          <Button size="md" aria-disabled={!/\./.test(nd.sni) || isIp(nd.sni)} onClick={() => /\./.test(nd.sni) && !isIp(nd.sni) && commit(n.id, { sni: nd.sni })}>
+                          <Button size="md" aria-disabled={!/\./.test(reveal(nd.sni)) || isIp(nd.sni)} onClick={() => /\./.test(reveal(nd.sni)) && !isIp(nd.sni) && commit(n.id, { sni: nd.sni })}>
                             {t("ps.pt.setDomain")}
                           </Button>
                         </>

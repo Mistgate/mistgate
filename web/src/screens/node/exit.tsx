@@ -19,9 +19,10 @@ import { SvSave } from "./server-parts";
 import { WarpCard } from "./warp";
 import { WarpReachCard } from "./warp-reach";
 import "./exit.css";
+import { reveal } from "@/lib/private";
 
 const resolverPattern = /^[0-9a-fA-F.:]{2,45}$/;
-const parseResolvers = (s: string) => s.split(/[\s,]+/).filter(Boolean);
+const parseResolvers = (s: string) => reveal(s).split(/[\s,]+/).filter(Boolean);
 const iconIpv6 = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18";
 const iconTorrent = "M5 5l14 14M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z";
 

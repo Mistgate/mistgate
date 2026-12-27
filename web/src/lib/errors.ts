@@ -3,6 +3,7 @@ import type { T } from "@/i18n";
 import { editionFeatures, type EditionFeature } from "@/i18n/edition";
 import { asChannel, panelChannelCommand } from "./channels";
 import { lossyVars } from "./port-check";
+import { reveal, veil, veilText } from "./private";
 
 /**
  * The panel's refusal codes that have a sentence of their own, "err.<code>" (src/i18n/en.ts). The server writes "code",
@@ -193,7 +194,7 @@ export const errorCodes = [
  * "agent too old" -> "agent_too_old"): the words before the first colon, lower case, joined by "_".
  */
 export function errorCode(message: string): string {
-  const head = message.split(":")[0] ?? "";
+  const head = reveal(message).split(":")[0] ?? "";
   return head.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
@@ -206,14 +207,14 @@ export function errorVars(message: string): Record<string, string> {
 
 /** The feature id of "unavailable_in_edition: feature=backups" as the admin names it; an id this page does not know reads as sent. */
 function editionVars(t: T, vars: Record<string, string>): Record<string, string> {
-  const id = vars.feature ?? "";
-  return { ...vars, feature: (editionFeatures as readonly string[]).includes(id) ? t(`edition.feature.${id as EditionFeature}`) : id };
+  const id = reveal(vars.feature ?? "");
+  return { ...vars, feature: (editionFeatures as readonly string[]).includes(id) ? t(`edition.feature.${id as EditionFeature}`) : (vars.feature ?? "") };
 }
 
 /** "device_limit: 3/3: alice-phone, laptop": the places used and allowed, and the devices that hold them (": a, b", or nothing). */
 function deviceLimitVars(vars: Record<string, string>): Record<string, string> {
-  const m = /^(\d+)\/(\d+)(?::\s*(.*))?$/.exec(vars.detail ?? "");
-  return { ...vars, used: m?.[1] ?? "?", limit: m?.[2] ?? "?", names: m?.[3] ? `: ${m[3]}` : "" };
+  const m = /^(\d+)\/(\d+)(?::\s*(.*))?$/.exec(reveal(vars.detail ?? ""));
+  return { ...vars, used: m?.[1] ?? "?", limit: m?.[2] ?? "?", names: m?.[3] ? `: ${veilText(m[3])}` : "" };
 }
 
 /** "nodes de1, nl1 and the panel": where a site that cannot be deleted stands (the names, or the ids when the page has no names). */
@@ -310,12 +311,12 @@ const recoveryReasons = {
 /** The words of a subscription host refusal: why a node cannot serve it (a key of "subhost.unfit.*"), and its lists spaced out. */
 export function subHostVars(t: T, vars: Record<string, string>): Record<string, string> {
   const reason = vars.reason ?? "";
-  const list = (v: string | undefined) => (v ?? "").split(",").filter(Boolean).join(", ");
+  const list = (v: string | undefined) => listVar(v).join(", ");
   return {
     ...vars,
     reason: subHostUnfit.includes(reason) ? t(`subhost.unfit.${reason as "offline"}`) : reason,
     nodes: list(vars.nodes),
-    not_ready: (vars.not_ready ?? "")
+    not_ready: reveal(vars.not_ready ?? "")
       .split(",")
       .filter(Boolean)
       .map((s) => (subHostSteps.includes(s) ? t(`set.domains.subHost.step.${s as "bridge"}`) : s))
@@ -367,7 +368,13 @@ export function routerLoginWhy(t: T, code: string): { title: string; line: strin
 }
 
 /** A comma-separated list of a coded message. */
-export const listVar = (v: string | undefined) => (v ?? "").split(",").filter(Boolean);
+export const listVar = (v: string | undefined): string[] => {
+  const raw = v ?? "";
+  const real = reveal(raw);
+  const parts = real.split(",").filter(Boolean);
+  // a hidden list is one value: each of its parts is hidden again, a name known by now as that name
+  return real === raw ? parts : parts.map((s) => (veil(s) === s ? veilText(s) : veil(s)));
+};
 
 /** Our sentence for a message whose code is listed, else undefined. */
 function known(c: ConnectError, t: T): string | undefined {
@@ -404,10 +411,10 @@ function known(c: ConnectError, t: T): string | undefined {
   }
   if (code === "device_limit") return t("err.device_limit", deviceLimitVars(vars));
   // where a site stands is the node ids the panel sent (a screen that knows the names words it itself: lib/decoysites.ts decoyErrorText)
-  if (code === "decoy_site_in_use") return t("err.decoy_site_in_use", { where: inUseWhere(t, (vars.nodes ?? "").split(",").filter(Boolean), vars.panel === "1") });
+  if (code === "decoy_site_in_use") return t("err.decoy_site_in_use", { where: inUseWhere(t, reveal(vars.nodes ?? "").split(",").filter(Boolean), vars.panel === "1") });
   // the bridge needs a path the panel can prove from a third node; a server whose path cannot be checked (an MTProto server with the site
   // fallback) never passes that proof, so the refusal says so instead of "the relay did not pass its check"
-  if (code === "relay_check_failed" && vars.stage === "path" && vars.code === "unverifiable") return t("err.relay_bridge_unverifiable", vars);
+  if (code === "relay_check_failed" && vars.stage === "path" && reveal(vars.code ?? "") === "unverifiable") return t("err.relay_bridge_unverifiable", vars);
   const filled =
     code === "port_lossy"
       ? lossyVars(t, vars)
@@ -442,7 +449,7 @@ export function requestIdOf(e: unknown): string {
 
 /** PermissionDenied messages from bearer policy have distinct causes; keep the actual role denial distinct too. */
 function permissionDenied(c: ConnectError, t: T): string {
-  switch (c.rawMessage) {
+  switch (reveal(c.rawMessage)) {
     case "this call is not available to API tokens":
       return t("err.apiTokenCallUnavailable");
     case "this token's profile cannot do this":
@@ -477,12 +484,13 @@ export function errorText(e: unknown, t: T): string {
   }
   const c = ConnectError.from(e);
   if (noAnswer(e)) return t("err.network");
+  if (c.rawMessage === "hidden_value") return t("hide.first"); // a hidden text was edited past recognition: nothing was sent (lib/private.ts)
   switch (c.code) {
     case Code.Unavailable:
     case Code.DeadlineExceeded:
       return known(c, t) ?? generic(c, t);
     case Code.Unauthenticated:
-      return c.rawMessage === "not signed in" ? t("sess.ended") : generic(c, t);
+      return reveal(c.rawMessage) === "not signed in" ? t("sess.ended") : generic(c, t);
     case Code.PermissionDenied:
       return permissionDenied(c, t);
     case Code.NotFound:

@@ -284,7 +284,7 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
                   flip(n.id, on);
                 }}
                 className={cx(
-                  "grid min-h-12 w-full grid-cols-[20px_20px_44px_minmax(0,1fr)_auto] items-center gap-2.5 border-t border-line px-6 py-1.5 text-start text-[13px] transition-colors duration-150 ease-(--e) max-md:grid-cols-[20px_20px_44px_minmax(0,1fr)] max-md:gap-y-1 max-md:px-4",
+                  "grid min-h-12 w-full grid-cols-[20px_20px_var(--node-name,44px)_minmax(0,1fr)_auto] items-center gap-2.5 border-t border-line px-6 py-1.5 text-start text-[13px] transition-colors duration-150 ease-(--e) max-md:grid-cols-[20px_20px_var(--node-name,44px)_minmax(0,1fr)] max-md:gap-y-1 max-md:px-4",
                   locked ? "cursor-default" : "hover:bg-[color-mix(in_srgb,var(--text)_3%,transparent)]",
                 )}
               >

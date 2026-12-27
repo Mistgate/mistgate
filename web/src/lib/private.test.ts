@@ -1,0 +1,228 @@
+import { create, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError, createClient, createRouterTransport } from "@connectrpc/connect";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { AssistantService } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { NodeCardSchema } from "@/gen/mistgate/admin/v1/fleet_pb";
+import { GroupService } from "@/gen/mistgate/admin/v1/group_pb";
+import { NodeService } from "@/gen/mistgate/admin/v1/node_pb";
+import { UserService } from "@/gen/mistgate/admin/v1/user_pb";
+import { dictionaries, fill, setLang, setVeil, type T } from "@/i18n";
+import { errorText } from "./errors";
+import { DOTS, hideForTest, hideMessage, installPrivate, privateInterceptor, reveal, revealDeep, veil, veilText, warmWith } from "./private";
+
+const seen = (s: string) => s.replace(/[\u2060-\u2064]/g, "").replaceAll("\u00a0", " ");
+const hide = <D extends DescMessage>(d: D, init: MessageInitShape<D>) => {
+  const m = create(d, init);
+  hideMessage(d, m as never);
+  return m;
+};
+
+beforeEach(() => {
+  setLang("ru");
+  hideForTest(true);
+});
+afterEach(() => hideForTest(false));
+
+/** The admin's own transport over a panel that lives in the test. */
+function panel(routes: Parameters<typeof createRouterTransport>[0]) {
+  return createRouterTransport(routes, { transport: { interceptors: [privateInterceptor] } });
+}
+
+describe("what a screen gets", () => {
+  test("people, nodes and groups by number, the rest as eight dots", async () => {
+    warmWith(async () => ({ nodes: [{ name: "de1", countryCode: "de" }] }));
+    const users = createClient(
+      UserService,
+      panel(({ service }) =>
+        void service(UserService, {
+          listUsers: () => ({
+            users: [
+              { id: "usr_1", name: "alice", subscriptionName: "for Alice", groupName: "Family", currentNodeName: "de1" },
+              { id: "usr_2", name: "bob", subscriptionName: "", groupName: "Family" },
+            ],
+          }),
+        }),
+      ),
+    );
+    const { users: list } = await users.listUsers({});
+    expect(list.map((u) => seen(u.name))).toEqual(["Человек 1", "Человек 2"]);
+    expect(list.map((u) => seen(u.groupName))).toEqual(["Группа 1", "Группа 1"]);
+    expect(seen(list[0]!.currentNodeName)).toBe("Нода DE 1");
+    expect(seen(list[0]!.subscriptionName)).toBe(DOTS);
+    expect(list[1]!.subscriptionName).toBe("");
+    expect(list[0]!.id).toBe("usr_1");
+    expect(JSON.stringify(list, (_, v) => (typeof v === "bigint" ? String(v) : v))).not.toMatch(/alice|bob|for Alice|Family|de1/);
+  });
+
+  test("a city becomes its country and the numbers of nodes go by country", () => {
+    const one = hide(NodeCardSchema, { name: "de1", countryCode: "DE", location: "Frankfurt" });
+    const two = hide(NodeCardSchema, { name: "nl1", countryCode: "NL", location: "Amsterdam" });
+    const three = hide(NodeCardSchema, { name: "de2", countryCode: "DE", location: "Nuremberg" });
+    expect([one, two, three].map((n) => seen(n.name))).toEqual(["Нода DE 1", "Нода NL 1", "Нода DE 2"]);
+    expect(seen(one.location)).toBe("Германия");
+  });
+
+  test("the same name is the same text, two names are two", () => {
+    expect(veilText("x")).toBe(veilText("x"));
+    expect(veilText("x")).not.toBe(veilText("y"));
+    expect(seen(veilText("x"))).toBe(seen(veilText("a much longer note")));
+  });
+
+  test("the answer of the assistant is dots once, however many pieces it comes in", async () => {
+    const chat = createClient(
+      AssistantService,
+      panel(({ service }) =>
+        void service(AssistantService, {
+          async *chat() {
+            yield { event: { case: "textDelta" as const, value: "alice is " } };
+            yield { event: { case: "textDelta" as const, value: "on de1" } };
+          },
+        }),
+      ),
+    );
+    let text = "";
+    for await (const e of chat.chat({ text: "hi" })) if (e.event.case === "textDelta") text += e.event.value;
+    expect(text).toBe(DOTS);
+  });
+
+  test("a refusal keeps its code and hides its values, a sentence is hidden whole", async () => {
+    const answers = ["device_limit: 3/3: alice-phone, laptop", "node_held: node=nod_0123456789abcdefXY&name=alice", "dial tcp 203.0.113.7: refused"];
+    const groups = createClient(
+      GroupService,
+      panel(({ service }) =>
+        void service(GroupService, {
+          listGroups: () => {
+            throw new ConnectError(answers.shift()!, Code.FailedPrecondition);
+          },
+        }),
+      ),
+    );
+    const refused = async () => ConnectError.from(await groups.listGroups({}).catch((e: unknown) => e));
+    const first = await refused();
+    expect(seen(first.rawMessage)).toBe(`device_limit: ${DOTS}`);
+    expect(first.code).toBe(Code.FailedPrecondition);
+    const values = new URLSearchParams((await refused()).rawMessage.split(": ")[1]);
+    expect(values.get("node")).toBe("nod_0123456789abcdefXY");
+    expect(seen(values.get("name")!)).toBe(DOTS);
+    expect(seen((await refused()).rawMessage)).toBe(DOTS);
+  });
+
+  test("off: nothing is touched", async () => {
+    hideForTest(false);
+    const nodes = createClient(NodeService, panel(({ service }) => void service(NodeService, { listNodes: () => ({ nodes: [{ name: "de1" }] }) })));
+    expect((await nodes.listNodes({})).nodes[0]!.name).toBe("de1");
+    expect(veilText("alice")).toBe("alice");
+  });
+});
+
+describe("what leaves the page", () => {
+  test("a request carries the real values, inside a JSON text too", async () => {
+    let got: unknown;
+    const users = createClient(
+      UserService,
+      panel(({ service }) =>
+        void service(UserService, {
+          updateUser: (req) => {
+            got = [req.userId, req.name, req.subscriptionName];
+            return {};
+          },
+        }),
+      ),
+    );
+    await users.updateUser({ userId: "usr_1", name: veilText('al"ice'), subscriptionName: `was ${veilText("bob")}, now ${veilText("carol")}` });
+    expect(got).toEqual(["usr_1", 'al"ice', "was bob, now carol"]);
+    expect(JSON.parse(revealDeep(JSON.stringify({ a: [veilText('say "hi"')] })))).toEqual({ a: ['say "hi"'] });
+  });
+
+  test("a hidden value the page cannot name is never sent", async () => {
+    const call = vi.fn(() => ({}));
+    const users = createClient(UserService, panel(({ service }) => void service(UserService, { updateUser: call })));
+    const name = veilText("alice");
+    for (const bad of [name.slice(3), `${DOTS}\u2060\u2064\u2064\u2064\u2064`]) await expect(users.updateUser({ userId: "usr_1", name: bad })).rejects.toThrow("hidden_value");
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  test("the caller's own request object is left alone", () => {
+    const req = { list: [{ name: veilText("alice") }] };
+    const sent = revealDeep(req);
+    expect(sent.list[0]!.name).toBe("alice");
+    expect(req.list[0]!.name).not.toBe("alice");
+  });
+});
+
+describe("a refusal in words", () => {
+  const t = ((key, vars) => fill(dictionaries.ru[key], vars)) as T;
+
+  test("its numbers are read from the real text, its names stay hidden", () => {
+    const said = errorText(new ConnectError(`device_limit: ${veilText("3/3: alice-phone, laptop")}`, Code.FailedPrecondition), t);
+    expect(seen(said)).toContain("3");
+    expect(seen(said)).toContain(DOTS);
+    expect(said).not.toContain("alice");
+    expect(said).not.toContain("?");
+  });
+
+  test("a hidden text edited past recognition says what to do", () => {
+    expect(errorText(new ConnectError("hidden_value", Code.InvalidArgument), t)).toBe("Сначала покажи личное");
+  });
+});
+
+describe("the page around it", () => {
+  test("a field holds the real text, Copy copies it, a link leads where it led", async () => {
+    const input = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    const area = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      installPrivate();
+      const el = document.createElement("input");
+      el.value = veilText("alice");
+      expect(el.value).toBe("alice");
+      document.body.append(el);
+      el.value = "Granny";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(seen(fill("Привет, {name}", { name: "Granny" }))).toBe(`Привет, ${DOTS}`);
+      el.remove();
+      await navigator.clipboard.writeText(`https://x/${veilText("t0ken")}`);
+      expect(writeText).toHaveBeenCalledWith("https://x/t0ken");
+      const a = document.createElement("a");
+      a.setAttribute("href", veilText("https://example.com/"));
+      document.body.append(a);
+      let led = "";
+      a.addEventListener("click", (e) => {
+        led = a.href;
+        e.preventDefault();
+      });
+      a.click();
+      expect(led).toBe("https://example.com/");
+      a.remove();
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, "value", input);
+      Object.defineProperty(HTMLTextAreaElement.prototype, "value", area);
+      delete document.documentElement.dataset.hide;
+      setVeil((v) => v);
+    }
+  });
+
+  test("a name typed here is hidden in the sentence after the save", () => {
+    setVeil(veil);
+    hide(NodeCardSchema, { name: "de1", countryCode: "DE" });
+    expect(seen(fill("{name} сохранена", { name: "de1" }))).toBe("Нода DE 1 сохранена");
+    setVeil((v) => v);
+  });
+
+  test("reveal gives back what it does not know", () => {
+    expect(reveal("no marks")).toBe("no marks");
+    expect(reveal(`${DOTS}\u2060\u2064\u2064`)).toBe(`${DOTS}\u2060\u2064\u2064`);
+  });
+});
+
+// The two roads past lib/api.ts: another transport, and a request by hand. Each file that has one is known by name.
+test("nothing asks the panel past the common place", () => {
+  const src = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.*", "!../gen/**", "!../sub/**", "!../screens/dev-kit*/**", "!../screens/dev-kit*"], { eager: true, query: "?raw", import: "default" });
+  const files = (re: RegExp) => Object.entries(src).filter(([, s]) => re.test(s)).map(([f]) => f.replace("../", "").replace("./", "lib/")).sort(); // prettier-ignore
+  expect(files(/create(Connect|GrpcWeb)Transport\(/)).toEqual(["lib/api.ts"]);
+  // a file to save, a file to send, the owner's logo, the way in with a recovery link: none of them comes back as text for a screen
+  expect(files(/(?<![\w.])fetch\(|new XMLHttpRequest|new EventSource|new WebSocket/)).toEqual(["lib/api.ts", "lib/backup-download.ts", "lib/backup-restore.ts", "lib/instance.ts"]);
+  expect(src["./api.ts"]!.match(/createConnectTransport\(/g)).toHaveLength(2);
+  expect(src["./api.ts"]).toContain("interceptors: [privateInterceptor, versionInterceptor]");
+});

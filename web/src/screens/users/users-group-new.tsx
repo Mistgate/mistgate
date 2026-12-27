@@ -25,6 +25,7 @@ import { heldBack, HeldNote, heldNodeOf } from "./group-bits";
 import { ImpactText } from "./groups";
 import { groupsQuery, profileListQuery, protocolsQuery, withChanges } from "./rpc";
 import { useTx } from "./t";
+import { reveal } from "@/lib/private";
 
 // "New group" as the redesign board draws it (ug-dlg): the name with its colour, what to take the settings from, and what the
 // people of the group get, as four switches (the subscription, AmneziaVPN keys, the Telegram proxy, TrustTunnel), then the nodes.
@@ -118,7 +119,7 @@ function GroupWindow({ group, demo, initialProfiles, initialName, onClose, onCre
 
   const ids = chosen ?? profiles.map((p) => p.id);
   const shownColor = color ?? (group ? groupTone(group.id, group.color) : leastUsedTone(all));
-  const taken = name.trim() !== "" && all.some((g) => g.id !== group?.id && g.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const taken = name.trim() !== "" && all.some((g) => g.id !== group?.id && reveal(g.name).trim().toLowerCase() === reveal(name).trim().toLowerCase());
   const ok = name.trim() !== "" && !taken;
   const byWay = Object.fromEntries(ways.map((w) => [w.id, profiles.filter((p) => wayOf(p) === w.id)])) as Record<WayId, Profile[]>;
   const onWay = (w: WayId) => byWay[w].some((p) => ids.includes(p.id));
@@ -193,7 +194,7 @@ function GroupWindow({ group, demo, initialProfiles, initialName, onClose, onCre
   });
   const refused = impact !== null || held !== null || error !== null;
   // a refusal appears below the fold of a phone's sheet, under the sticky footer: bring it into view as it comes (a stable ref: once, not on every key typed)
-  const reveal = useCallback((el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" }), []);
+  const intoView = useCallback((el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" }), []);
   const ready = ok && (!needWay || hasWay) && !save.isPending;
   const submit = (confirmed = false) => {
     if (!ready) return;
@@ -375,7 +376,7 @@ function GroupWindow({ group, demo, initialProfiles, initialName, onClose, onCre
         </div>
       </div>
       {refused && (
-        <div ref={reveal} className="flex scroll-mb-32 flex-col gap-3">
+        <div ref={intoView} className="flex scroll-mb-32 flex-col gap-3">
           {impact && (
             <Notice className="items-start">
               <ImpactText impact={impact} />

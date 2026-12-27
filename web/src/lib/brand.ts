@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { writePref } from "./storage";
+import { hidden } from "./private";
 
 // Brand is instance data, not product code: the panel ships a neutral "mist" + "gate" wordmark and the
 // Mistgate badge (assets/mistgate-badge*.svg, drawn by the owner, inlined and tinted by the accent, see
@@ -100,7 +101,7 @@ export function setBrand(next: { wordmark?: readonly [string, string]; logoSvg?:
   brand = { wordmark, name: displayName(wordmark), logo: logo === undefined ? brand.logo : logo };
   document.title = brand.name;
   // The splash (index.html, public/splash.js) paints before any of this code runs; it reads the last brand from here.
-  writePref(brandCacheKey, JSON.stringify({ w: wordmark, l: brand.logo }));
+  if (!hidden) writePref(brandCacheKey, JSON.stringify({ w: wordmark, l: brand.logo }));
   listeners.forEach((l) => l());
 }
 

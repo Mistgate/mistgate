@@ -12,6 +12,7 @@ import { updates } from "./api";
 import { errorText } from "./errors";
 import { plain, type Plain } from "./plain";
 import { meQuery } from "./session";
+import { reveal, veilText } from "./private";
 
 // Everything the Updates screen reads and the small pure helpers it shares (node states, rollout stages, the wording of
 // keys the server sends). The server sends keys and params, never prose (update.proto); the wording is in i18n/updates.ts.
@@ -282,7 +283,7 @@ export function stepErrorText(t: T, key: string, params: Params = {}): string {
  */
 export function vantageNote(t: T, node: string, params: Params, passed: boolean): string {
   const vantage = params.vantage ?? "";
-  if (params.panel_path === "lossy") return passed ? t("updates.step.note.lossy", { node, vantage }) : "";
+  if (reveal(params.panel_path ?? "") === "lossy") return passed ? t("updates.step.note.lossy", { node, vantage }) : "";
   if (params.vantage_verdict === "bad") return t("updates.step.note.bad", { node, vantage });
   if (params.vantage_verdict === "none") return t("updates.step.note.none", { node });
   return "";
@@ -296,7 +297,7 @@ export function vantageNote(t: T, node: string, params: Params, passed: boolean)
 export function rescanText(t: T, answer: unknown): string {
   const params = (answer as { bundle?: { params?: Params } } | undefined)?.bundle?.params ?? {};
   const outcome = params.sync;
-  if (outcome === "waiting") return known(t, `up.bundle.sync.wait.${params.sync_wait}`) ?? t("up.bundle.sync.wait.other");
+  if (outcome === "waiting") return known(t, `up.bundle.sync.wait.${reveal(params.sync_wait ?? "")}`) ?? t("up.bundle.sync.wait.other");
   return (outcome && known(t, `up.bundle.sync.${outcome}`)) || t("up.bundle.rescanned");
 }
 
@@ -403,12 +404,13 @@ export const panelHeld: readonly string[] = [
 export function callErrorText(e: unknown, t: T): string {
   const c = ConnectError.from(e);
   if (c.code === Code.FailedPrecondition || c.code === Code.InvalidArgument) {
-    const key = refusals[c.rawMessage];
+    const raw = reveal(c.rawMessage);
+    const key = refusals[raw];
     if (key) return t(key);
-    if (c.rawMessage.startsWith(`${unsigned}: `)) return t("up.e.panelUnsigned");
-    if (c.rawMessage.startsWith("the signed bundle expires at ")) return t("up.e.signatureEnds");
-    const refused = /^agent refused: (.+)$/.exec(c.rawMessage);
-    if (refused) return known(t, `up.e.refused.${refused[1]}`) ?? t("up.e.refused.other", { code: refused[1]! });
+    if (raw.startsWith(`${unsigned}: `)) return t("up.e.panelUnsigned");
+    if (raw.startsWith("the signed bundle expires at ")) return t("up.e.signatureEnds");
+    const refused = /^agent refused: (.+)$/.exec(raw);
+    if (refused) return known(t, `up.e.refused.${refused[1]}`) ?? t("up.e.refused.other", { code: veilText(refused[1]!) });
   }
   return errorText(e, t);
 }
@@ -491,7 +493,7 @@ export function manualCommands(d: Pick<Updates, "distDir" | "bundle">, n: Pick<N
       onNode: true,
     };
   }
-  const host = n.address.includes(":") ? `[${n.address}]` : n.address; // an IPv6 literal in scp needs brackets
+  const host = reveal(n.address).includes(":") ? `[${n.address}]` : n.address; // an IPv6 literal in scp needs brackets
   return {
     copy: f ? `scp ${d.distDir || "<data-dir>/dist"}/${f.name} root@${host}:/root/mistgate-node` : null,
     install: `ssh root@${n.address} 'chmod +x /root/mistgate-node && /root/mistgate-node install'`,

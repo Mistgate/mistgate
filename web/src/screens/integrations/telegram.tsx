@@ -25,6 +25,7 @@ import {
 } from "@/lib/telegram";
 import { CopyBtn, Dlg, ErrCard, Gl, ICONS, Pill, Sec, Skeleton, useScene } from "../ai/bits";
 import "./integrations.css";
+import { veilText } from "@/lib/private";
 
 export type LinkCode = { code: string; deepLink: string; expiresUnix: number };
 
@@ -71,7 +72,7 @@ function Chain({ title, bot, chat, hasBot, w1, w2, n2, n3 }: { title: string; bo
       <div className="ig-lbls">
         <span>
           <b>{t("igp.n.panel")}</b>
-          <em className="mono">{location.host}</em>
+          <em className="mono">{veilText(location.host)}</em>
         </span>
         <span>
           <b>{t("igp.n.bot")}</b>

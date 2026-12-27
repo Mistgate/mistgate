@@ -15,6 +15,7 @@ import { useFmt } from "@/lib/format";
 import { plain } from "@/lib/plain";
 import { useNow } from "@/lib/time";
 import { DzIcon, Field, Msg, useAssistant } from "./parts";
+import { reveal } from "@/lib/private";
 
 // The windows that make a site (the board's "New site", "Upload an archive" and "Task for an external agent"). One site can come
 // from an archive, from the assistant's chat (which saves a draft by itself) or from an external agent over MCP (also a draft).
@@ -174,8 +175,8 @@ export function UploadDialog({ onClose, demo }: { onClose: () => void; demo?: Up
     setProblem("");
   };
 
-  const dirty = !!site && (name.trim() !== site.name || note.trim() !== site.note);
-  const taken = !!site && sites.some((s) => s.id !== site.id && s.name.toLowerCase() === name.trim().toLowerCase());
+  const dirty = !!site && (reveal(name).trim() !== reveal(site.name) || reveal(note).trim() !== reveal(site.note));
+  const taken = !!site && sites.some((s) => s.id !== site.id && reveal(s.name).toLowerCase() === reveal(name).trim().toLowerCase());
   const noName = !name.trim();
   const save = useMutation({
     mutationFn: async () => {

@@ -3,6 +3,7 @@ import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
 import type { AccessImpact } from "@/gen/mistgate/admin/v1/user_pb";
 import { shownAs } from "@/lib/series";
 import { useTx } from "./t";
+import { reveal } from "@/lib/private";
 
 // The Groups tab of the users screen and the pieces every screen shows about a group: what it gives (the two ways,
 // "Подписка" and "Ключ AmneziaVPN"), its profiles as links. The windows to make and edit one are users-group-new.tsx.
@@ -65,7 +66,7 @@ export { NewGroupModal } from "./users-group-new";
 export { GroupEditModal, type GroupEditDemo } from "./users-group-new";
 
 /** The default group: the one setup makes, in either language. */
-export const isEveryone = (name: string) => ["все", "everyone"].includes(name.trim().toLowerCase());
+export const isEveryone = (name: string) => ["все", "everyone"].includes(reveal(name).trim().toLowerCase());
 
 /** The group a new user lands in: "Everyone" when there is one, else the first. */
 export const defaultGroup = (groups: readonly Group[]) => groups.find((g) => isEveryone(g.name)) ?? groups[0];

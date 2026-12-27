@@ -25,6 +25,7 @@ import { usePersonLink } from "./sub-link";
 import { protocolsQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { useReadonly } from "./user-actions";
+import { reveal, veilText } from "@/lib/private";
 
 const dayFmt = (t: Tx, unix: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(t.locale, { timeZone: "UTC", ...o }).format(new Date(unix * 1000));
 const trafficRows = 5; // the biggest node × protocol rows; the rest behind "Show all"
@@ -191,7 +192,8 @@ function MirrorLink({ url }: { url: string }) {
   const running = owner ? (q.data?.mirrors ?? []).filter((m) => m.url && mirrorState(t, m).tone === "ok") : [];
   const mirror = running.find((m) => m.nodeId === picked) ?? running[0];
   if (!url || !mirror) return null;
-  const link = mirror.url + url.slice(url.lastIndexOf("/") + 1);
+  const real = reveal(url);
+  const link = veilText(reveal(mirror.url) + real.slice(real.lastIndexOf("/") + 1));
   return (
     <div className="up-mr">
       <b>{t("up.mirror.title")}</b>

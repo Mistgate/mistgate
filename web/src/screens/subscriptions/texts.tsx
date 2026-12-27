@@ -13,6 +13,7 @@ import { announceMax, cutAnnounce, defaultNameTemplate, serverNames, validSuppor
 import { useSaveSettings } from "./queries";
 import { sbDemo } from "./demo-sb";
 import { Grid, path, Row, Section, Toggle } from "./parts";
+import { reveal, veilText } from "@/lib/private";
 
 const DEFAULT_HOURS = 12;
 const chips = [
@@ -73,9 +74,11 @@ function TextsForm({ data }: { data: Data }) {
 
   function insert(ph: string) {
     const el = tplRef.current;
-    const at = el?.selectionStart ?? f.template.length;
+    const real = reveal(f.template);
+    const at = el?.selectionStart ?? real.length;
     const to = el?.selectionEnd ?? at;
-    set("template", f.template.slice(0, at) + ph + f.template.slice(to));
+    const next = real.slice(0, at) + ph + real.slice(to);
+    set("template", real === f.template ? next : veilText(next));
     requestAnimationFrame(() => {
       el?.focus();
       el?.setSelectionRange(at + ph.length, at + ph.length);

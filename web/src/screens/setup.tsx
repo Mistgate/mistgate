@@ -13,7 +13,7 @@ import {
   StepDots,
   TotpEnroll,
 } from "@/components/auth-parts";
-import { useCaptcha } from "@/components/captcha";
+import { revealed, useCaptcha } from "@/components/captcha";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { TextField } from "@/components/ui/text-field";
@@ -144,7 +144,7 @@ function AdminStep({ token, onDone }: { token: string; onDone: () => void }) {
       forgetSession();
       onDone();
     } catch (e) {
-      if (!captcha.stale(e)) setError(errorKey(e, "setup"));
+      if (!captcha.stale(e)) setError(errorKey(revealed(e), "setup"));
     }
     setBusy(false);
   }
@@ -170,7 +170,7 @@ function AdminStep({ token, onDone }: { token: string; onDone: () => void }) {
       setCode("");
       setBadCode(false);
     } catch (err) {
-      if (!captcha.stale(err)) setError(errorKey(err, "setup"));
+      if (!captcha.stale(err)) setError(errorKey(revealed(err), "setup"));
     }
     setBusy(false);
   }
@@ -191,7 +191,7 @@ function AdminStep({ token, onDone }: { token: string; onDone: () => void }) {
       if (ConnectError.from(err).code === Code.InvalidArgument) {
         setBadCode(true);
         setCode("");
-      } else setError(errorKey(err, "setup"));
+      } else setError(errorKey(revealed(err), "setup"));
     }
     setBusy(false);
   }

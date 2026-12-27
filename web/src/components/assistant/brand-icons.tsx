@@ -27,6 +27,7 @@
 
 import type { SVGProps } from "react";
 import { AssistantProvider } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { reveal } from "@/lib/private";
 
 const marks = {
   opencode: ["M18 19.5H6V4.5H18V19.5ZM15 7.5H9V16.5H15V7.5Z"],
@@ -62,7 +63,7 @@ export const providerBrand: Partial<Record<AssistantProvider, Brand>> = {
 
 export function customProviderBrand(address: string): Brand | undefined {
   try {
-    const url = new URL(address);
+    const url = new URL(reveal(address));
     const host = url.hostname.toLowerCase();
     if (host === "openrouter.ai" || host.endsWith(".openrouter.ai")) return "openrouter";
     if (host === "groq.com" || host.endsWith(".groq.com")) return "groq";

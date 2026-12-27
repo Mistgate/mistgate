@@ -1,0 +1,85 @@
+/* "Hide personal data" (lib/private.ts). A text field shows what it holds only while it has the focus; out of it, always eight
+   dots. Every text field there is, so that a new form needs nothing; numbers, search boxes that are empty and pickers stay. */
+:root[data-hide] :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea):not(:focus, :placeholder-shown, [inputmode="numeric"], [inputmode="decimal"], [data-hide-ok]) {
+  color: transparent !important;
+  caret-color: transparent;
+  background-image: radial-gradient(circle, #8b8b94 2.5px, transparent 3px);
+  background-repeat: repeat-x;
+  background-size: 10px min(100%, 40px);
+  background-origin: content-box;
+  background-clip: content-box;
+  /* an empty field without a placeholder would show dots too: that says less than the text it could hold */
+  padding-inline-end: max(12px, calc(100% - 94px)) !important;
+}
+
+/* the YAML editor is a field too, only not of the browser's making */
+:root[data-hide] .ace_editor:not(.ace_focus) .ace_layer {
+  visibility: hidden;
+}
+:root[data-hide] .ace_editor:not(.ace_focus) .ace_scroller::after {
+  content: "••••••••";
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 8px;
+}
+
+/* the inactive "Show" of a password and the words that say why; the focus of a tap shows them too */
+.hid-tp {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.hid-tp > button[aria-disabled="true"] {
+  color: var(--muted);
+  background: none;
+  cursor: default;
+  transform: none;
+}
+.hid-tp > span {
+  position: absolute;
+  z-index: 9;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s var(--e);
+}
+.hid-tp:is(:hover, :focus-within) > span {
+  visibility: visible;
+  opacity: 1;
+}
+@media (max-width: 767px) {
+  .hid-tp > button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* the columns made for a name like "de1" (users/user.css, users/group-access.tsx, node/relay-wizard.css): "Node DE 1" is longer */
+:root[data-hide] {
+  --node-name: 76px;
+}
+/* and on a phone a cut "Person 12" would lose the number that tells one row from another */
+@media (max-width: 767px) {
+  :root[data-hide] b.truncate.font-mono {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    letter-spacing: -0.01em;
+  }
+  /* the Telegram links of a person: the buttons under the longer name */
+  :root[data-hide] .up-tg > div {
+    padding-block: 8px;
+  }
+  :root[data-hide] .up-tg > div > span:last-child {
+    grid-column: 2 / -1;
+  }
+}

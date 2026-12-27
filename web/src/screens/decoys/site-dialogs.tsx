@@ -15,6 +15,7 @@ import { dialogWidth } from "./create";
 import { Arrow, DeliveryWord, DzIcon, Msg, onText, PanelGlyph, TargetMark } from "./parts";
 import { Flag } from "@/components/ui/flag";
 import type { Place } from "./site-side";
+import { reveal } from "@/lib/private";
 
 // The windows of a site's page: assign, take off, delete, replace the files, revert a version. Each one asks the panel for what it
 // would do before it does it where the panel can say (the assignment), and says in words what a refusal means.
@@ -69,7 +70,7 @@ export function AssignDialog({
   const [problem, setProblem] = useState("");
   const free = nodes.filter((n) => !standsOn.has(n.id));
   const need = q.trim().toLowerCase();
-  const shown = nodes.filter((n) => !need || `${n.name} ${n.address}`.toLowerCase().includes(need));
+  const shown = nodes.filter((n) => !need || reveal(`${n.name} ${n.address}`).toLowerCase().includes(need));
   const panelRow = !need || `${t("dz.pl.panel")} panel`.toLowerCase().includes(need);
   const picks = [...picked].filter((p) => !standsOn.has(p)).sort();
   const pickedNodes = picks.filter((p) => p !== "panel");

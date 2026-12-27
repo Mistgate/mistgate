@@ -7,6 +7,7 @@ import { errorCode, errorText, errorVars } from "@/lib/errors";
 import { plain } from "@/lib/plain";
 import { namesOf, stageReason, viaLabel, type Candidate, type RelayMsg, type Stage } from "@/lib/relay";
 import { activeOf, blockedOf, bridgeReason, modeOf, reachReason, wantsReach, type Mode } from "@/lib/relay-bridge";
+import { reveal } from "@/lib/private";
 
 // What it takes to make one relay and turn it on (relay.proto): create it switched off (or take the one that is there), check the leg from the
 // entry to the exit's server and, where a bridge may carry it, the exit's way to the entry, then switch it on, which makes the panel check the
@@ -111,10 +112,10 @@ export async function runOne(ctx: RunCtx, c: Candidate, on: boolean, port: strin
     const reason = !failed
       ? errorText(e, t)
       : stage === "bridge"
-        ? bridgeReason(t, { code: v.code ?? "" }, pair)
+        ? bridgeReason(t, { code: reveal(v.code ?? "") }, pair)
         : stage === "reverse_reach"
-          ? reachReason(t, { code: v.code ?? "", port: 0 }, pair)
-          : withBridge(stageReason(t, stage, { code: v.code ?? "", verdict: "", sent: 0, got: 0 }, namesOf(r)), stage === "leg" ? v.reverse_reach : undefined);
+          ? reachReason(t, { code: reveal(v.code ?? ""), port: 0 }, pair)
+          : withBridge(stageReason(t, stage, { code: reveal(v.code ?? ""), verdict: "", sent: 0, got: 0 }, namesOf(r)), stage === "leg" && v.reverse_reach ? reveal(v.reverse_reach) : undefined);
     set({ bridge: stage === "bridge" ? "fail" : viaBridge ? "ok" : null, path: stage === "bridge" ? "skipped" : "fail", tone: "bad", text: failed ? t("relay.dlg.result.fail", { reason }) : reason });
     return false;
   }
