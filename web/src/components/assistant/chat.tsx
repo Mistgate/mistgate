@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
@@ -222,14 +223,17 @@ export function useChat() {
 
   async function forget(noteId: string) {
     try {
-      const { undoId } = await assistant.deleteMemory({ id: noteId });
+      const { undoId } = await assistant.deleteMemory({ id: noteId }).catch((e: unknown) => {
+        if (ConnectError.from(e).code === Code.NotFound) return { undoId: "" }; // forgotten already: by a second press, or on the page
+        throw e;
+      });
       setS((cur) => ({
         ...cur,
         messages: cur.messages.map((m) => {
           const note = m.remembered.find((n) => n.id === noteId);
           if (!note) return m;
           const forgotten = undoId ? [{ kind: MemoryChange_Kind.FORGOTTEN, note, undoId } as NoteChange] : [];
-          return { ...m, remembered: m.remembered.filter((n) => n !== note), memoryChanges: [...m.memoryChanges, ...forgotten] };
+          return { ...m, remembered: m.remembered.filter((n) => n.id !== noteId), memoryChanges: [...m.memoryChanges, ...forgotten] };
         }),
       }));
     } catch (e) {

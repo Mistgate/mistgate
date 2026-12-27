@@ -18,19 +18,21 @@ import (
 
 // listMemory reads the notes of the old memory, without those the person deleted or corrected in the new one. forModel leaves out those
 // the new memory refused too, a password or a key for one: they are for the admin's eyes only, whichever memory is on.
+// The old row of a deleted note may still be there (dropOldNotes failed), so every carried note is looked up in the new memory first.
 func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool) ([]*adminv1.MemoryNote, error) {
-	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at FROM assistant_memory WHERE admin_id=? AND moved_id<>? AND NOT (? AND moved_id=?) ORDER BY updated_at DESC,id`, adminID, store.AssistantNoteForgotten, forModel, store.AssistantNoteRefused)
+	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at,moved_id FROM assistant_memory WHERE admin_id=? AND moved_id<>? AND NOT (? AND moved_id=?) ORDER BY updated_at DESC,id`, adminID, store.AssistantNoteForgotten, forModel, store.AssistantNoteRefused)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*adminv1.MemoryNote
+	carried := map[string]int64{} // the number in the new memory by the old id
 	for rows.Next() {
 		var id, conversation string
 		var sealed []byte
 		var by int
-		var created, updated int64
-		if err = rows.Scan(&id, &sealed, &by, &conversation, &created, &updated); err != nil {
+		var created, updated, moved int64
+		if err = rows.Scan(&id, &sealed, &by, &conversation, &created, &updated, &moved); err != nil {
 			return nil, err
 		}
 		text, err := openText(s.vault, sealed, MemoryAAD(id))
@@ -38,8 +40,43 @@ func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool)
 			return nil, err
 		}
 		out = append(out, &adminv1.MemoryNote{Id: id, Text: text, ByAssistant: by != 0, ConversationId: conversation, CreatedUnix: created, UpdatedUnix: updated})
+		if moved > 0 {
+			carried[id] = moved
+		}
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil || len(carried) == 0 {
+		return out, err
+	}
+	return s.withoutForgotten(ctx, adminID, out, carried)
+}
+
+// withoutForgotten leaves out the old notes whose copy in the new memory is gone or says something else. While the database does not
+// answer there is no telling, so nothing is given. A record that can never be read (damaged, of a newer core) hides nothing: the
+// old notes are all that is left then.
+func (s *Service) withoutForgotten(ctx context.Context, adminID string, old []*adminv1.MemoryNote, carried map[string]int64) ([]*adminv1.MemoryNote, error) {
+	user, err := s.memoryOf(adminID)
+	if err != nil {
+		return old, nil // the module did not start
+	}
+	ctx, cancel := context.WithTimeout(ctx, memoryOpenWait)
+	defer cancel()
+	notes, err := user.Notes.List(ctx)
+	switch code := quipuembed.CodeOf(err); {
+	case err == nil:
+	case !errors.Is(err, errMemoryDamaged) && slices.Contains([]quipuembed.Code{quipuembed.CodeStore, quipuembed.CodeTimeout, quipuembed.CodeAborted}, code):
+		return nil, err
+	default:
+		s.log.Warn("assistant memory: the old notes are not checked", "code", string(code))
+		return old, nil
+	}
+	texts := map[int64]string{}
+	for _, n := range notes {
+		texts[n.ID] = n.Text
+	}
+	return slices.DeleteFunc(old, func(n *adminv1.MemoryNote) bool {
+		id, there := carried[n.Id]
+		return there && plainNote(texts[id]) != plainNote(n.Text)
+	}), nil
 }
 
 func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.ListMemoryRequest]) (*connect.Response[adminv1.ListMemoryResponse], error) {
@@ -93,8 +130,14 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 		return nil, err
 	}
 	number, err := strconv.ParseInt(req.Msg.UndoId, 10, 64)
+	if err != nil {
+		return nil, codeConnect("undo_gone")
+	}
 	user := s.newMemory(ctx, admin)
-	if err != nil || user == nil {
+	if user == nil {
+		if on, err := s.memoryOn(ctx, admin.Role); err != nil || on {
+			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the memory does not answer now")) // it may be undone later
+		}
 		return nil, codeConnect("undo_gone")
 	}
 	result, err := user.Undo(ctx, []int64{number})

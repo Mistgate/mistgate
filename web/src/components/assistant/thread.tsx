@@ -310,7 +310,7 @@ function Trouble({ error, owner, onNavigate, avatar }: { error: string; owner: b
     <div data-slot="trouble" className="as-a">
       {avatar && <Header time={fmt.clock(now)} />}
       <div role="alert" data-slot="error" className="as-er">
-        <b>{error === "ai.err.budget_reached" ? t("as.err.budgetT") : known ? t(error as MessageKey) : error}</b>
+        <b>{error === "ai.err.budget_reached" ? t("as.err.budgetT") : known ? t(error as MessageKey, { n: 200 }) : error}</b>
         {error === "ai.err.budget_reached" && <span>{t("as.err.budget")}</span>}
         {owner && mendable.has(error) && (
           <Link to="/ai" onClick={onNavigate} className={buttonClass("secondary", "md")}>

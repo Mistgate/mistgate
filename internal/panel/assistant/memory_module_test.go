@@ -121,6 +121,7 @@ func (f *memoryFixture) oldNote(t *testing.T, id, text string) {
 	if err := f.st.InsertAssistantMemory(t.Context(), id, f.admin.ID, f.vault.Seal([]byte(text), MemoryAAD(id)), false, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	f.exec(t, `UPDATE assistant_memory SET moved_id=0 WHERE id=?`, id) // written before there was a new memory
 }
 
 func (f *memoryFixture) ctx(t *testing.T) context.Context {

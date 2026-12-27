@@ -128,7 +128,8 @@ assistant act, a chat that reaches anything its human cannot.
   - **Failures** cost the note, never the answer. The log has the module's codes, not the text.
   - **Undo:** `UndoMemory` takes back one change (a deletion or a correction, by a person, by the model or in the chat) by its number
     in the admin's own record, while the new memory is on and the hourly cleaning has not erased it (about a day). "Forget everything"
-    erases what waits for an undo too. The old row does not come back. No tool offers it: only a person brings a note back.
+    erases what waits for an undo too. The old row does not come back. The old memory shows a carried note only while its
+    copy is in the new one with the same words: a row that could not be removed does not bring a deleted note back. No tool offers it: only a person brings a note back.
   - **In the chat:** "Remembering…" or "Forgetting…" while a direct request is written, and a line for every note remembered, corrected
     or forgotten. The lines are part of the sealed conversation, so the text of a forgotten note stays there until it is deleted.
 

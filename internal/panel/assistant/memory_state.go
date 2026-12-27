@@ -23,6 +23,9 @@ var _ quipuembed.Store = memoryStore{}
 
 // Load gives nil, nil only when there is no record. One that does not open is an error: taken for "no notes yet", it would be written
 // over by the next save.
+// errMemoryDamaged: the record is there and does not open; asking again does not help.
+var errMemoryDamaged = errors.New("assistant memory record does not open")
+
 func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
 	state, err := m.st.AssistantMemoryState(ctx, adminID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -33,7 +36,7 @@ func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Reco
 	}
 	data, err := m.vault.Open(state.Sealed, MemoryStateAAD(adminID))
 	if err != nil {
-		return nil, errors.New("assistant memory record does not open")
+		return nil, errMemoryDamaged
 	}
 	return &quipuembed.Record{Data: string(data), Rev: state.Rev}, nil
 }

@@ -272,6 +272,7 @@ describe("the assistant's chat", () => {
     chat.mockImplementation(async function* () {
       yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
       yield ev("remembered", remembered);
+      yield ev("remembered", remembered); // noted twice in one turn
       yield ev("done", { end: "end", title: "" });
     });
     await mount();
@@ -286,6 +287,26 @@ describe("the assistant's chat", () => {
     await settle();
     expect(text()).toContain("Forgot: de1 is for the family");
     expect(button("Bring back")).toBeDefined();
+    expect(text()).not.toContain("Remembered:");
+    undoMemory.mockRejectedValueOnce(new ConnectError("no", Code.ResourceExhausted, undefined, [{ desc: AssistantErrorSchema, value: create(AssistantErrorSchema, { code: "too_many_notes" }) }]));
+    await click(button("Bring back"));
+    await settle();
+    expect(text()).toContain("There are 200 notes already");
+  });
+
+  it("a note that is gone already loses its line, without an error", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", remembered);
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    await click(button("Forget"));
+    await settle();
+    expect(text()).not.toContain("Remembered:");
+    expect(document.querySelector("[data-slot=error]")).toBeNull();
   });
 
   it("says that the memory writes until the answer begins", async () => {

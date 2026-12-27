@@ -5,6 +5,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -265,5 +266,100 @@ func TestMemorySwitchInTheSettings(t *testing.T) {
 	}
 	if _, err := set(3); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("an unknown value: %v", err)
+	}
+}
+
+// The old row could not be removed when its note was deleted or corrected, and then the new memory was switched off.
+func TestForgottenNoteStaysForgottenAfterTheSwitch(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.as(t, store.RoleHelper)
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=2`)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.oldNote(t, "mem_2", "answer briefly")
+	f.oldNote(t, "mem_3", "de1 is for the family")
+	f.listed(t)
+	f.exec(t, `CREATE TRIGGER stop BEFORE DELETE ON assistant_memory BEGIN SELECT RAISE(ABORT,'stopped'); END`)
+	f.delete(t, "1")
+	f.save(t, "2", "answer at length")
+	f.exec(t, `UPDATE assistant_memory SET moved_id=1 WHERE id='mem_1'`) // the correction, the next use of the new memory, has seen to it
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=1`)
+	if got := f.marks(t); got["mem_1"] != 1 || got["mem_2"] != 2 {
+		t.Fatalf("the rows are not left behind: %v", got)
+	}
+
+	if got := f.listed(t); !slices.Equal(got, []string{"de1 is for the family"}) {
+		t.Errorf("the page of the old memory = %q", got)
+	}
+	f.say(t, "", "what do you know")
+	system := f.lastAnswerRequest().System
+	if !strings.Contains(system, "de1 is for the family") || strings.Contains(system, "nl1 is the test node") || strings.Contains(system, "answer briefly") {
+		t.Errorf("the model gets:\n%s", system)
+	}
+
+	// no telling while the database does not answer: the page says so, the answer goes on without the notes
+	f.exec(t, `ALTER TABLE assistant_memory_state RENAME TO away`)
+	if _, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{})); err == nil {
+		t.Error("the page shows notes nobody checked")
+	}
+	f.say(t, "", "and now")
+	if system := f.lastAnswerRequest().System; strings.Contains(system, "nl1 is the test node") {
+		t.Errorf("the model gets:\n%s", system)
+	}
+	f.exec(t, `ALTER TABLE away RENAME TO assistant_memory_state`)
+
+	// a record that never opens: the old notes are all there is
+	f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, []byte("not sealed"))
+	if got := f.listed(t); len(got) != 3 {
+		t.Errorf("with a damaged record = %q", got)
+	}
+}
+
+// Words that the new memory forgot or corrected, written again on the old one: whoever wrote them wants them, whichever memory is on.
+func TestNoteWrittenAgainOnTheOldMemoryIsCarried(t *testing.T) {
+	for _, corrected := range []bool{false, true} {
+		t.Run(fmt.Sprintf("corrected=%v", corrected), func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.as(t, store.RoleHelper)
+			f.exec(t, `UPDATE assistant_settings SET memory_audience=2`)
+			f.oldNote(t, "mem_1", "nl1 is the test node")
+			f.listed(t)
+			want := []string{"nl1 is the test node"}
+			if corrected {
+				f.save(t, "1", "nl1 is for everybody")
+				want = append(want, "nl1 is for everybody")
+			} else {
+				f.delete(t, "1")
+			}
+			f.exec(t, `UPDATE assistant_settings SET memory_audience=1`)
+			f.save(t, "", "nl1 is the test node")
+			f.exec(t, `UPDATE assistant_settings SET memory_audience=2`)
+			got := f.listed(t)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("the new memory = %q, want %q", got, want)
+			}
+			f.exec(t, `UPDATE assistant_settings SET memory_audience=1`)
+			if got := f.listed(t); !slices.Equal(got, []string{"nl1 is the test node"}) {
+				t.Errorf("the old memory = %q", got)
+			}
+		})
+	}
+}
+
+// A failure of the moment is not "can no longer be brought back".
+func TestUndoWhileTheMemoryDoesNotAnswer(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.listed(t)
+	undo := f.delete(t, "1")
+	f.exec(t, `ALTER TABLE assistant_memory_state RENAME TO away`)
+	_, err := f.service.UndoMemory(f.ctx(t), connect.NewRequest(&adminv1.UndoMemoryRequest{UndoId: undo}))
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("it says %v", err)
+	}
+	f.exec(t, `ALTER TABLE away RENAME TO assistant_memory_state`)
+	if got := f.undo(t, undo); got != "nl1 is the test node" {
+		t.Errorf("later it says %q", got)
 	}
 }
