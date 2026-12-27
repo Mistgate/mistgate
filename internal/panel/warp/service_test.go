@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,6 +198,92 @@ func TestRegisterRateLimited(t *testing.T) {
 	}
 	if _, err := e.st.WarpAccount(e.ctx, node); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Cloudflare says how long to wait: a short wait is waited out, a long one is told at once and kept to by the next click.
+func TestRegisterHeedsRetryAfter(t *testing.T) {
+	e := newEnv(t)
+	node := e.addNode("de1")
+	e.cf.rate429, e.cf.retryAfter = 1, "7"
+	if _, err := e.register(node); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.sleeps, []time.Duration{7 * time.Second}) {
+		t.Errorf("waits = %v", e.sleeps)
+	}
+
+	e = newEnv(t)
+	node = e.addNode("de1")
+	e.cf.rate429, e.cf.retryAfter = 1, "60"
+	for range 2 { // the second click comes before the minute is over: nothing is sent
+		_, err := e.register(node)
+		e.wantErr(err, connect.CodeResourceExhausted, "cloudflare_rate_limited: status=429")
+		if n := e.cf.count("POST"); n != 1 || len(e.sleeps) != 0 {
+			t.Fatalf("%d attempts, waits %v", n, e.sleeps)
+		}
+	}
+	e.now = e.now.Add(time.Minute)
+	if _, err := e.register(node); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With too little of the job's time left a registration is not sent: its answer could come too late to be stored.
+func TestRegisterNeedsTimeForTheAnswer(t *testing.T) {
+	e := newEnv(t)
+	n, err := e.st.Node(e.ctx, e.addNode("de1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		left  time.Duration
+		posts int
+	}{{registerTime - time.Second, 0}, {registerTime + 5*time.Second, 1}} { // the second: 429, and no time for the 7 s it asks for
+		e.cf.rate429, e.cf.retryAfter = 1, "7"
+		ctx, cancel := context.WithTimeout(e.ctx, c.left)
+		_, _, err = e.s.registerWith(ctx, n, e.s.params(ctx), TOSURL, "auto")
+		cancel()
+		if got := e.cf.count("POST"); err == nil || got != c.posts || len(e.sleeps) != 0 {
+			t.Errorf("%v left: %v, %d registrations, waits %v", c.left, err, got, e.sleeps)
+		}
+	}
+	e.wantErr(err, connect.CodeResourceExhausted, "cloudflare_rate_limited: status=429")
+}
+
+// When nothing would be sent, because Cloudflare asks to wait or the job's time runs out, the automatic replacement keeps its
+// attempt of the hour.
+func TestAutoReregisterKeepsItsHourWhenNothingIsSent(t *testing.T) {
+	for name, c := range map[string]struct{ quiet, left time.Duration }{
+		"a long silence":                {time.Minute, 2 * time.Minute},
+		"no time":                       {0, registerTime - time.Second},
+		"no time after a short silence": {8 * time.Second, registerTime + 4*time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			node := e.addNode("de1")
+			if _, err := e.register(node); err != nil {
+				t.Fatal(err)
+			}
+			e.autoReregister()
+			e.now = e.now.Add(10 * time.Minute)
+			e.s.quiet = e.now.Add(c.quiet)
+			e.cf.revoke(1)
+			ctx, cancel := context.WithTimeout(e.ctx, c.left)
+			defer cancel()
+			for _, try := range []struct {
+				ctx  context.Context
+				want bool
+			}{{ctx, false}, {e.ctx, true}} {
+				if err := e.s.NeedsAttention(e.ctx, node, "down_after_ladder"); err != nil {
+					t.Fatal(err)
+				}
+				if ok, err := e.s.AutoReregister(try.ctx, node); ok != try.want || err != nil {
+					t.Fatalf("replaced = %v, %v; want %v", ok, err, try.want)
+				}
+				e.now = e.now.Add(10 * time.Minute)
+			}
+		})
 	}
 }
 

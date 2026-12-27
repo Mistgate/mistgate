@@ -172,7 +172,7 @@ A WireGuard kernel module, or `/dev/net/tun` for the userspace one. If Health �
 Two things about registration are not in the admin, only in the API (`WarpService.GetWarpRegistrationParams` and `UpdateWarpRegistrationParams`, owner only):
 
 - the values the registration request is built from (the API version, the user agent, the client version and the TLS fingerprint). Cloudflare changes what it accepts from time to time. An empty value falls back to the built-in one, and the read call returns the built-in values next to yours;
-- **automatic re-registration**, off by default. When it is on and Cloudflare revokes a registered account, the panel registers a new one by itself, at most once an hour per node. Before it replaces anything it asks Cloudflare whether the account is really revoked. If Cloudflare still knows the account, or does not answer, the account stays, the card says so, and the panel asks again after the node’s next round, in about 10 minutes. Turning it on accepts the Cloudflare terms for those future accounts too.
+- **automatic re-registration**, off by default. When it is on and Cloudflare revokes a registered account, the panel registers a new one by itself, at most once an hour per node. Before it replaces anything it asks Cloudflare whether the account is really revoked. Only Cloudflare's own answer about the account counts as revoked, not some other page with a 401 or 404. If Cloudflare still knows the account, or does not answer, the account stays, the card says so, and the panel asks again after the node’s next round, in about 10 minutes. Turning it on accepts the Cloudflare terms for those future accounts too.
 
 See [API](../reference/api.md).
 
