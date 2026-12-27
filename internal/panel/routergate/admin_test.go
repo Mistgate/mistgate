@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // A record lets the router through only when it is there and no record lets anybody else.
@@ -18,7 +20,7 @@ func TestCAAState(t *testing.T) {
 	if got, want := CAARecord("r.example.com", one), `r.example.com. CAA 0 issue "`+line(one)+`"`; got != want {
 		t.Fatalf("record = %s", got)
 	}
-	accounts := map[string]string{"dev_1": one, "dev_2": two}
+	accounts := []store.RouterAccount{{DeviceID: "dev_1", Account: one}, {DeviceID: "dev_2", Account: two}}
 	for name, c := range map[string]struct {
 		issue, wild []string
 		err         error

@@ -7,12 +7,14 @@ import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/notice";
 import { Pending, QueryError } from "@/components/ui/query-error";
 import { Tip } from "@/components/ui/tooltip";
+import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import type { RouterStatus } from "@/gen/mistgate/admin/v1/router_pb";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
 import { minutesText, useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
 import { protocolName } from "@/lib/series";
+import { meQuery } from "@/lib/session";
 import { useNow } from "@/lib/time";
 import { slots } from "@/screens/settings-pages/sx-bits";
 import { useClientLogs } from "./client-logs";
@@ -22,6 +24,7 @@ import type { DetailN, DeviceN as Device } from "./model";
 import { AppLink } from "./nav";
 import { appVersion, Firmware, Mono, NodeTag, ServersNow, UpdatedAt, useMoment, type NodeNames } from "./router-card";
 import { RouterCommands } from "./router-commands";
+import { RouterLogin } from "./router-login";
 import { isCode, routerQuery, userDetailQuery } from "./rpc";
 import { useTx } from "./t";
 import { G, P } from "./user-bits";
@@ -66,6 +69,7 @@ function RouterDetail({ data, d, old }: { data: DetailN; d: Device; old: boolean
   const qc = useQueryClient();
   const now = Math.floor(useNow() / 1000);
   const q = useQuery(routerQuery(d.id));
+  const owner = useQuery(meQuery).data?.admin?.role === Role.OWNER;
   const { ctl: logs, dialogs: logDialogs } = useClientLogs(data.user.id);
   const { menu, dialogs } = useDeviceActions({ now, onChanged: () => qc.invalidateQueries({ queryKey: ["users"] }), logs });
   const names: NodeNames = {
@@ -112,6 +116,7 @@ function RouterDetail({ data, d, old }: { data: DetailN; d: Device; old: boolean
       {router === undefined ? q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending /> : (
         <>
           <StateCard router={router} d={d} names={names} />
+          {owner && router && <RouterLogin deviceId={d.id} name={name} level={router.level} />}
           <RouterCommands deviceId={d.id} router={router} commands={q.data!.commands} stale={q.isError} />
         </>
       )}

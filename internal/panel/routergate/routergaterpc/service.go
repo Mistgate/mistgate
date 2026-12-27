@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -154,9 +153,9 @@ func (r rpc) view(ctx context.Context) (*routergatev1.RouterGate, error) {
 	}
 	if len(accounts) > 0 {
 		caa := r.c.ReadCAA(ctx, g.Domain)
-		for _, id := range slices.Sorted(maps.Keys(accounts)) {
-			out.Caa = append(out.Caa, &routergatev1.RouterGateCaa{DeviceId: id, Record: routergate.CAARecord(g.Domain, accounts[id]),
-				State: caa.State(accounts[id])})
+		for _, a := range accounts {
+			out.Caa = append(out.Caa, &routergatev1.RouterGateCaa{DeviceId: a.DeviceID, Record: routergate.CAARecord(g.Domain, a.Account),
+				State: caa.State(a.Account), Model: a.Model, UserName: a.UserName})
 		}
 		out.CaaExtra = caa.Extra(accounts)
 	}

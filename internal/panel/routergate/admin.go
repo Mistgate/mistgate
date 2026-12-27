@@ -269,10 +269,10 @@ func (c CAA) State(account string) string {
 
 // Extra returns the records that let somebody other than the routers of accounts get a certificate, each as `issue "<value>"`: the
 // line of a router that is gone, another authority, a line without an account. While there is one, the records protect nobody.
-func (c CAA) Extra(accounts map[string]string) []string {
+func (c CAA) Extra(accounts []store.RouterAccount) []string {
 	ours := map[string]bool{}
-	for _, uri := range accounts {
-		ours[uri] = true
+	for _, a := range accounts {
+		ours[a.Account] = true
 	}
 	var out []string
 	add := func(tag, value string) {

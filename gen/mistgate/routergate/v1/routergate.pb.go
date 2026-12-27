@@ -219,7 +219,10 @@ type RouterGateCaa struct {
 	// The whole record, for the owner to copy into the DNS.
 	Record string `protobuf:"bytes,2,opt,name=record,proto3" json:"record,omitempty"`
 	// Whether this record is in the DNS: present | absent | unknown
-	State         string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// What the device told of itself; "" = nothing.
+	Model         string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	UserName      string `protobuf:"bytes,5,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -271,6 +274,20 @@ func (x *RouterGateCaa) GetRecord() string {
 func (x *RouterGateCaa) GetState() string {
 	if x != nil {
 		return x.State
+	}
+	return ""
+}
+
+func (x *RouterGateCaa) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *RouterGateCaa) GetUserName() string {
+	if x != nil {
+		return x.UserName
 	}
 	return ""
 }
@@ -1086,11 +1103,13 @@ const file_mistgate_routergate_v1_routergate_proto_rawDesc = "" +
 	"\rreported_unix\x18\x01 \x01(\x03B\x020\x02R\freportedUnix\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x18\n" +
 	"\arouters\x18\x03 \x01(\rR\arouters\x12\x1a\n" +
-	"\bbrowsers\x18\x04 \x01(\rR\bbrowsers\"Z\n" +
+	"\bbrowsers\x18\x04 \x01(\rR\bbrowsers\"\x8d\x01\n" +
 	"\rRouterGateCaa\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x16\n" +
 	"\x06record\x18\x02 \x01(\tR\x06record\x12\x14\n" +
-	"\x05state\x18\x03 \x01(\tR\x05state\"\xe9\x01\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12\x1b\n" +
+	"\tuser_name\x18\x05 \x01(\tR\buserName\"\xe9\x01\n" +
 	"\vRouterLogin\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x12\n" +

@@ -9,7 +9,7 @@ import { RouterPage } from "./users/router-page";
 
 // The scenes of /dev-kit?only=pn-router draw the real page on made-up data: every state a frame names must draw.
 
-vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, users: {}, userNotify: {}, devices: {}, instance: {} }));
+vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, users: {}, userNotify: {}, devices: {}, instance: {}, routerGate: {} }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, className }: { children?: ReactNode; className?: string }) => <a className={className}>{children}</a>,
   useBlocker: () => ({ status: "idle" }),
@@ -44,6 +44,9 @@ it.each([...new Set(frames.map((f) => f.state))])("the scene %s draws", async (s
     ),
   );
   expect(host.textContent).not.toContain("undefined");
-  expect(host.querySelector("h1")?.textContent).toBe(state === "missing" ? undefined : "Бабушка");
+  expect(host.querySelector("h1")?.textContent).toBe(state === "missing" ? undefined : state.startsWith("login-") ? "Keenetic Giga" : "Бабушка");
   expect(!!host.querySelector(".rt-st")).toBe(!["missing", "loading", "error"].includes(state));
+  const known = !["missing", "loading", "error", "absent"].includes(state);
+  expect(!!host.querySelector(".rt-login")).toBe(known);
+  expect(host.textContent).not.toMatch(/\brtr\.[a-z]/);
 });

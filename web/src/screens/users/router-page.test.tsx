@@ -12,8 +12,8 @@ import { meQuery } from "@/lib/session";
 import { RouterCards } from "./router-card";
 import { RouterScreen } from "./router-page";
 
-const api = vi.hoisted(() => ({ getUser: vi.fn(), getRouter: vi.fn() }));
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), users: { getUser: api.getUser }, routers: { getRouter: api.getRouter } }));
+const api = vi.hoisted(() => ({ getUser: vi.fn(), getRouter: vi.fn(), getRouterLogin: vi.fn() }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), users: { getUser: api.getUser }, routers: { getRouter: api.getRouter }, routerGate: { getRouterLogin: api.getRouterLogin } }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, params, search, className }: { children?: ReactNode; to: string; params?: object; search?: object; className?: string }) => (
     <a href={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)} className={className}>
@@ -46,6 +46,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOON });
   api.getUser.mockReset().mockImplementation(() => Promise.resolve(person()));
+  api.getRouterLogin.mockReset().mockImplementation(() => Promise.resolve({ blocked: ["not_set_up"], caaRecord: "", caaExtra: [] }));
   api.getRouter.mockReset().mockImplementation(() => Promise.resolve({ router: status(), commands: [] }));
 });
 
@@ -288,13 +289,27 @@ describe("the page of a router", () => {
 
   it("is the same for an observer, with the menu of the card", async () => {
     await draw(<RouterScreen />, Role.OWNER);
-    // all but the card of commands: an observer has none to give
-    host!.querySelector("[aria-labelledby=rt-cmds]")!.remove();
+    // all but the cards of commands and of the remote sign-in: an observer has none to give
+    for (const id of ["rt-cmds", "rt-login"]) host!.querySelector(`[aria-labelledby=${id}]`)!.remove();
     const text = host!.textContent;
     host!.remove();
     await draw(<RouterScreen />, Role.READONLY);
     expect(host!.textContent).toBe(text);
     expect(host!.querySelector("button[aria-label='Actions for Granny']")).not.toBeNull();
+  });
+
+  it("asks of the remote sign-in for the owner alone, and only of a router the panel knows", async () => {
+    await draw(<RouterScreen />, Role.HELPER);
+    expect(host!.querySelector(".rt-login")).toBeNull();
+    host!.remove();
+    api.getRouter.mockImplementation(() => Promise.resolve({ router: undefined, commands: [] }));
+    await draw(<RouterScreen />, Role.OWNER);
+    expect(host!.querySelector(".rt-login")).toBeNull();
+    expect(api.getRouterLogin).not.toHaveBeenCalled();
+    host!.remove();
+    api.getRouter.mockImplementation(() => Promise.resolve({ router: status(), commands: [] }));
+    await draw(<RouterScreen />, Role.OWNER);
+    expect(host!.querySelector(".rt-login")!.textContent).toContain(en["rtr.login.no.not_set_up.t"]);
   });
 
   it("while the router's answer is on its way: the head is there, no state is made up", async () => {

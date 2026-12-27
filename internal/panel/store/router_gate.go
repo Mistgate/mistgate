@@ -188,23 +188,27 @@ func (s *Store) RouterGateMembers(ctx context.Context, now time.Time) ([]RouterG
 	return out, rows.Err()
 }
 
-// RouterGateAccounts returns the ACME accounts of the linked routers that told one, by device id. A blocked device is among them:
-// it comes back with its account, and blocking one router must not close the sign-in to the others. The gate leads no name to it
-// meanwhile, so it gets no certificate.
-func (s *Store) RouterGateAccounts(ctx context.Context) (map[string]string, error) {
-	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.acme_account FROM router r JOIN device d ON d.id = r.device_id
-		AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL WHERE r.acme_account <> ''`)
+// RouterAccount is a router's account with the certificate authority, and whose router it is. Model is "" when the app told none.
+type RouterAccount struct{ DeviceID, Account, Model, UserName string }
+
+// RouterGateAccounts returns the ACME accounts of the linked routers that told one, by the person's name. A blocked device is among
+// them: it comes back with its account, and blocking one router must not close the sign-in to the others. The gate leads no name to
+// it meanwhile, so it gets no certificate.
+func (s *Store) RouterGateAccounts(ctx context.Context) ([]RouterAccount, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.acme_account, d.model, u.name FROM router r JOIN device d ON d.id = r.device_id
+		AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL JOIN user u ON u.id = d.user_id WHERE r.acme_account <> ''
+		ORDER BY u.name COLLATE NOCASE, r.device_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	var out []RouterAccount
 	for rows.Next() {
-		var id, account string
-		if err := rows.Scan(&id, &account); err != nil {
+		var a RouterAccount
+		if err := rows.Scan(&a.DeviceID, &a.Account, &a.Model, &a.UserName); err != nil {
 			return nil, err
 		}
-		out[id] = account
+		out = append(out, a)
 	}
 	return out, rows.Err()
 }

@@ -649,8 +649,8 @@ func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
 	g.ready()
 	e := g.e
 	hash := bytes.Repeat([]byte{2}, 32)
-	e.exec(`INSERT INTO device (id, user_id, kind, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at)
-		VALUES ('dev_2', 'usr_g', 'link', ?, ?, ?, 1, 1, 1)`, bytes.Repeat([]byte{17}, 32), hash, bytes.Repeat([]byte{18}, 32))
+	e.exec(`INSERT INTO device (id, user_id, kind, model, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at)
+		VALUES ('dev_2', 'usr_g', 'link', 'Keenetic Giga', ?, ?, ?, 1, 1, 1)`, bytes.Repeat([]byte{17}, 32), hash, bytes.Repeat([]byte{18}, 32))
 	e.exec(`INSERT INTO router (device_id, device_key_hash, public_key, bound_at, acme_account) VALUES ('dev_2', ?, ?, 1, ?)`, hash, hash, account)
 	g.caa = []string{line(gateAccount), line(account)}
 
@@ -682,6 +682,9 @@ func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
 	old := `issue "` + line(account) + `"`
 
 	free("both linked")
+	if caa := gate().Caa; len(caa) != 2 || caa[0].DeviceId != "dev_2" || caa[0].UserName != "alice" || caa[0].Model != "Keenetic Giga" || caa[1].Model != "" {
+		t.Fatalf("whose records = %v", caa)
+	}
 	e.exec(`UPDATE device SET blocked_at = 1 WHERE id = 'dev_2'`)
 	free("the other one blocked")
 	e.exec(`UPDATE device SET blocked_at = NULL WHERE id = 'dev_2'`)

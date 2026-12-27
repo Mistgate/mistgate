@@ -4,6 +4,7 @@ import { AuthService } from "@/gen/mistgate/admin/v1/auth_pb";
 import { BackupService } from "@/gen/mistgate/admin/v1/backup_pb";
 import { BlocklistService } from "@/gen/mistgate/admin/v1/blocklist_pb";
 import { FirewallService } from "@/gen/mistgate/firewall/v1/firewall_pb";
+import { RouterGateService } from "@/gen/mistgate/routergate/v1/routergate_pb";
 import { BsbordService } from "@/gen/mistgate/admin/v1/bsbord_pb";
 import { CheburcheckService } from "@/gen/mistgate/admin/v1/cheburcheck_pb";
 import { ClientApiService } from "@/gen/mistgate/admin/v1/client_api_pb";
@@ -70,6 +71,8 @@ export const subscriptions = createClient(SubscriptionService, transport);
 export const subHost = createClient(SubscriptionHostService, transport);
 // The nodes that serve subscriptions when the panel cannot be reached (submirror.proto, design/adr/0020-subscription-mirrors.md).
 export const subMirror = createClient(SubscriptionMirrorService, transport);
+// The owner's remote sign-in to the page of a person's router (routergate.proto).
+export const routerGate = createClient(RouterGateService, transport);
 export const dns = createClient(DnsService, transport);
 export const health = createClient(HealthService, transport);
 export const updates = createClient(UpdateService, transport);

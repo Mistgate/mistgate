@@ -170,6 +170,11 @@ export const errorCodes = [
   "router_gate_inbound_unfit",
   "router_gate_relay_conflict",
   "router_gate_address_taken",
+  // choosing that node and its domain; the refusals of a sign-in ("router_login_<code>") read as the card of the router's page does: routerLoginWhy
+  "router_gate_domain_invalid",
+  "router_gate_domain_taken",
+  "router_gate_node_unfit",
+  "router_gate_dns_mismatch",
   // choosing the node of a mirror (submirror.proto)
   "sub_mirror_name_invalid",
   "sub_mirror_node_unfit",
@@ -336,11 +341,41 @@ export function mirrorDns(found: readonly string[], expected: readonly string[])
   return { key: found.length ? "err.sub_mirror_dns_mismatch" : "set.domains.mirror.dnsNone", vars: list } as const;
 }
 
+const gateWhy = ["names_invalid", "site_name_required", "role_invalid", "site_certificate_unavailable"] as const;
+
+/** Why remote sign-in to the routers cannot run on a node, or has stopped there: mostly what stops a mirror. A code without words reads as "see the node's log". */
+export function gateUnfit(t: T, code: string): string {
+  const own = gateWhy.find((c) => c === code);
+  if (own) return t(`set.domains.gate.why.${own}`);
+  const why = mirrorWhy.find((c) => c === code);
+  return t(why ? `set.domains.mirror.why.${why}` : "err.router_gate_node_unfit");
+}
+
+/** Where the names of the routers lead instead of the node. Some may lead to it already: then the record is of one name, not of all. */
+export function gateDns(found: readonly string[], expected: readonly string[]) {
+  const dns = mirrorDns(found, expected);
+  if (dns.key !== "err.sub_mirror_dns_mismatch") return dns;
+  return { ...dns, key: found.every((a) => expected.includes(a)) ? "set.domains.gate.dnsPartly" : "err.router_gate_dns_mismatch" } as const;
+}
+
+/** Why a sign-in to a router cannot be opened (GetRouterLoginResponse.blocked, and the refusal "router_login_<code>"). */
+export const routerLoginBlocks = ["not_set_up", "node_old", "node_offline", "gate_down", "not_linked", "untrusted", "unsupported", "level", "switch_off", "offline", "no_account", "needs_caa", "caa_extra", "caa_unknown", "open"] as const;
+
+export function routerLoginWhy(t: T, code: string): { title: string; line: string } {
+  const why = routerLoginBlocks.find((c) => c === code) ?? "other";
+  return { title: t(`rtr.login.no.${why}.t`), line: t(`rtr.login.no.${why}.b`, { code }) };
+}
+
 /** A comma-separated list of a coded message. */
 export const listVar = (v: string | undefined) => (v ?? "").split(",").filter(Boolean);
 
 /** Our sentence for a message whose code is listed, else undefined. */
 function known(c: ConnectError, t: T): string | undefined {
+  const login = /^router_login_([a-z0-9_]+)$/.exec(c.rawMessage)?.[1];
+  if (login) {
+    const { title, line } = routerLoginWhy(t, login);
+    return `${title}. ${line}`;
+  }
   const code = errorCode(c.rawMessage) as (typeof errorCodes)[number];
   if (!errorCodes.includes(code)) return undefined;
   const vars = errorVars(c.rawMessage);
@@ -358,6 +393,11 @@ function known(c: ConnectError, t: T): string | undefined {
   if (code === "port_taken" && /^relay($| )/.test(vars.profile ?? "")) return t("err.port_taken_relay", vars);
   if (code === "sni_taken" || code === "share_unsupported") return shareRefusalText(t, code, vars);
   if (code === "sub_mirror_node_unfit") return mirrorUnfit(t, vars.reason ?? "");
+  if (code === "router_gate_node_unfit") return gateUnfit(t, vars.reason ?? "");
+  if (code === "router_gate_dns_mismatch") {
+    const dns = gateDns(listVar(vars.found), listVar(vars.expected));
+    return t(dns.key, dns.vars);
+  }
   if (code === "sub_mirror_dns_mismatch") {
     const dns = mirrorDns(listVar(vars.found), listVar(vars.expected));
     return t(dns.key, dns.vars);

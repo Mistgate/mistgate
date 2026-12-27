@@ -58,6 +58,9 @@ message RouterGateCaa {
   string record = 2;
   // Whether this record is in the DNS: present | absent | unknown
   string state = 3;
+  // What the device told of itself; "" = nothing.
+  string model = 4;
+  string user_name = 5;
 }
 
 message RouterLogin {

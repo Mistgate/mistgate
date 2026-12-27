@@ -476,3 +476,83 @@
     transition: none;
   }
 }
+
+/* remote sign-in to the routers (router-gate.tsx, router-gate-dialogs.tsx): a value beside its label, the CAA records, the switch of the window */
+.sx .gt-v {
+  padding-block: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.sx span.gt-v:not(.mono) {
+  font-weight: 400;
+}
+.sx .gt-r {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+.sx .gt-r > b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.sx .gt-r > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.sx .gt-r ul {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sx .gt-r li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sx .gt-r li:first-child {
+  margin-top: 16px;
+}
+.sx .gt-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.sx .gt-h .rw-gl {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.sx .gt-h bdi {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sx .gt-x {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.sx .gt-x b {
+  display: block;
+  font-weight: 500;
+}
+.sx .gt-sw {
+  padding: 0;
+  font-size: 14px;
+}
+.sx .mr-m.gt-q {
+  font-size: 13px;
+  color: var(--sec);
+}
+.sx .mr-m.gt-c {
+  color: var(--sec);
+}

@@ -205,6 +205,18 @@ describe("the commands of a router", () => {
     expect(sent()[0]![0]).toBe("strange.act");
   });
 
+  it("the commands of a sign-in have their names and reasons, and are ended from its own card", async () => {
+    const of = (name: string, c: object, id: string) => ({ ...c, act: name, id });
+    await draw(status({ online: false }), [of("login.open", command("queued"), "a"), of("login.open", ended("failed", "busy"), "b"), of("login.open", ended("failed", "not_allowed"), "c"), of("login.close", ended("done"), "d")]);
+    expect(sent().map(([name, , line]) => [name, line])).toEqual([
+      [en["rtr.act.login.open"], en["rtr.login.cmdOffline"]],
+      [en["rtr.act.login.open"], en["rtr.login.end.busy"]],
+      [en["rtr.act.login.open"], en["rtr.login.end.not_allowed"]],
+      [en["rtr.act.login.close"], undefined],
+    ]);
+    expect(button("Cancel")).toBeUndefined(); // the panel would refuse
+  });
+
   it("cancels a command in the queue, once", async () => {
     await draw(status(), [command("queued")]);
     answer(status(), [command("cancelled", { closedUnix: now })]);
