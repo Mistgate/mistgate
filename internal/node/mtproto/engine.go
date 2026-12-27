@@ -655,13 +655,7 @@ func (e *Engine) Collect(ctx context.Context) (engine.Collected, error) {
 		for _, cs := range ix.current {
 			flush(cs)
 		}
-		var kept []*credState
-		for _, cs := range ix.retired {
-			flush(cs)
-			if cs.sessions.Load() > 0 {
-				kept = append(kept, cs)
-			}
-		}
+		kept := engine.DrainRetired(ix.retired, func(cs *credState) bool { return cs.sessions.Load() > 0 }, flush)
 		if len(kept) != len(ix.retired) {
 			in.idx.Store(&credIndex{current: ix.current, retired: kept})
 		}

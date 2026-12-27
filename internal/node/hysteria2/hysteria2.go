@@ -582,15 +582,12 @@ func (e *eng) Collect(ctx context.Context) (engine.Collected, error) {
 		}
 		links(in.takeLinkStats())
 	}
-	kept := e.retired[:0]
-	for _, cs := range e.retired {
+	e.retired = engine.DrainRetired(e.retired, func(cs *credState) bool {
+		return cs.conns.Load() > 0 || cs.inflight.Load() > 0 // in this order: a callback begins only while its connection is open
+	}, func(cs *credState) {
 		flush(cs)
 		links(cs.takeLinkStats())
-		if cs.inflight.Load() > 0 || cs.conns.Load() > 0 { // callbacks or open sessions can still add counters
-			kept = append(kept, cs)
-		}
-	}
-	e.retired = kept
+	})
 	for _, in := range e.retiredInbounds {
 		links(in.takeLinkStats())
 	}
