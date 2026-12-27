@@ -90,6 +90,8 @@ func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.Lis
 	if user := s.newMemory(ctx, admin); user != nil {
 		resp.NewMemory = true
 		// both lists as of one moment: a note that comes over in between would be in neither or in both
+		ctx, cancel := context.WithTimeout(ctx, memoryOpenWait) // the lock is one for all admins
+		defer cancel()
 		if err = s.memory.lockMoving(ctx); err != nil {
 			return nil, err
 		}

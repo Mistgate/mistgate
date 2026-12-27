@@ -231,8 +231,9 @@ export function useChat() {
         if (ConnectError.from(e).code !== Code.NotFound) throw e;
         if (/^\d+$/.test(noteId)) return { undoId: "" }; // forgotten already: by a second press, or on the page
         // an old "mem_…" leads nowhere once its note was forgotten; brought back, the note lives on under a number, with the same words
-        const text = s.messages.flatMap((m) => m.remembered).find((n) => n.id === noteId)?.text;
-        const same = (await assistant.listMemory({})).notes.find((n) => n.text === text);
+        const words = (v?: string) => v?.replace(/\s+/g, " ").trim(); // the new memory keeps a note in one line
+        const text = words(s.messages.flatMap((m) => m.remembered).find((n) => n.id === noteId)?.text);
+        const same = (await assistant.listMemory({})).notes.find((n) => words(n.text) === text);
         if (!same) throw e;
         return assistant.deleteMemory({ id: same.id });
       });

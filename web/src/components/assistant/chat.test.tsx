@@ -350,7 +350,7 @@ describe("the assistant's chat", () => {
 
     deleteMemory.mockClear();
     deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound)).mockResolvedValueOnce({ undoId: "9" });
-    listMemory.mockResolvedValueOnce({ notes: [{ id: "7", text: "corrected since" }, { id: "8", text: remembered.text }] });
+    listMemory.mockResolvedValueOnce({ notes: [{ id: "7", text: "corrected since" }, { id: "8", text: ` ${remembered.text.replace(" ", "\n ")}` }] });
     await click(button("Forget"));
     await settle();
     expect(deleteMemory.mock.calls.map((c) => c[0])).toEqual([{ id: "mem_1" }, { id: "8" }]);

@@ -393,11 +393,8 @@ func TestAHundredOldNotes(t *testing.T) {
 	f.delete(t, waiting[0].Id)
 	f.delete(t, "1")
 	got := list()
-	for i, n := range got.Waiting {
-		if n.Id != waiting[i+2].Id {
-			t.Errorf("waiting now: %v, before: %v", got.Waiting, waiting)
-			break
-		}
+	if !slices.EqualFunc(got.Waiting, waiting[2:], func(a, b *adminv1.MemoryNote) bool { return a.Id == b.Id }) {
+		t.Errorf("waiting now: %v, before: %v", got.Waiting, waiting)
 	}
 	if len(got.Notes) != 200 || len(got.Waiting) != len(waiting)-2 || slices.ContainsFunc(got.Notes, func(n *adminv1.MemoryNote) bool { return n.Text == waiting[0].Text }) ||
 		!slices.ContainsFunc(got.Notes, func(n *adminv1.MemoryNote) bool { return n.Text == waiting[1].Text }) {
@@ -441,16 +438,13 @@ func TestTheCopyWaitsForForgetAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied := make(chan error, 1)
-	go func() { copied <- f.service.carryNotes(t.Context(), f.admin.ID, user) }()
-	select {
-	case err := <-copied:
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := f.service.carryNotes(short, f.admin.ID, user); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("the copy did not wait: %v", err)
-		copied <- err
-	case <-time.After(100 * time.Millisecond):
 	}
 	close(goOn)
-	if err := errors.Join(<-forgotten, <-copied); err != nil {
+	if err := <-forgotten; err != nil {
 		t.Fatal(err)
 	}
 	if got := f.listed(t); len(got) != 0 {
