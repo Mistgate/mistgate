@@ -43,14 +43,15 @@ func (f *memoryFixture) undo(t *testing.T, id string) string {
 	t.Helper()
 	resp, err := f.service.UndoMemory(f.ctx(t), connect.NewRequest(&adminv1.UndoMemoryRequest{UndoId: id}))
 	if err != nil {
-		if c := connect.CodeOf(err); c != connect.CodeFailedPrecondition && c != connect.CodeInvalidArgument {
-			t.Errorf("the refusal is %v", err)
-		}
 		var ce *connect.Error
 		errors.As(err, &ce)
 		for _, d := range ce.Details() {
 			if v, err := d.Value(); err == nil {
-				return v.(*adminv1.AssistantError).Code
+				code := v.(*adminv1.AssistantError).Code
+				if ce.Code() != connect.CodeFailedPrecondition && code != "too_many_notes" {
+					t.Errorf("the refusal is %v", ce)
+				}
+				return code
 			}
 		}
 		return ""
@@ -451,6 +452,16 @@ func TestUndoTakesThePlaceBackFromANoteThatWaited(t *testing.T) {
 		if got := f.undo(t, undo); !strings.HasPrefix(got, "an earlier note") {
 			t.Errorf("undo gave %q", got)
 		}
+		if undo == first {
+			break
+		}
+		// a second press that found no place a moment ago: the note is back by now, and no other one makes way
+		if _, err := f.service.undoInPlace(t.Context(), f.admin.ID, user, must(strconv.ParseInt(undo, 10, 64))); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.marks(t); got["mem_a"] <= 0 || got["mem_b"] != -2 {
+			t.Errorf("after a second press: %v", got)
+		}
 	}
 	got := f.listed(t)
 	slices.Sort(before)
@@ -469,6 +480,18 @@ func TestUndoTakesThePlaceBackFromANoteThatWaited(t *testing.T) {
 	}
 	if got := f.listed(t); len(got) != 200 || !slices.Contains(got, "sg1 is new") || !slices.Contains(got, "nl1 is the test node") {
 		t.Errorf("%d notes after the refusal", len(got))
+	}
+
+	// the note that has the place is being corrected, its old row is still there: the corrected words stay
+	f.oldNote(t, "mem_c", "est1 is slow")
+	fourth := f.delete(t, id("an earlier note 3"))
+	f.listed(t)
+	if _, err := user.Notes.Edit(t.Context(), f.marks(t)["mem_c"], "est1 is fast now", ""); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.service.undoInPlace(t.Context(), f.admin.ID, user, must(strconv.ParseInt(fourth, 10, 64)))
+	if err != nil || !noPlace(result) || must(noteWithText(t.Context(), user, "est1 is fast now")) == 0 {
+		t.Errorf("undo beside a correction: %+v, %v", result, err)
 	}
 }
 
