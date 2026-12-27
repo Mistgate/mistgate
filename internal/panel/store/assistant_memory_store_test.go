@@ -101,6 +101,10 @@ func assistantMemoryStoreProof(t *testing.T, st *Store) {
 	counts("", "2026-12-27", "2026-12-27", a27, in27, b27)
 	counts("adm_a", "2026-12-26", "2026-12-28", AssistantMemoryCount{"adm_a", "2026-12-26", "added", 1}, a27, in27)
 
+	// a failure of a new kind is a row like any other: no migration
+	add("adm_f", "2026-12-29", map[string]int64{"failed_contract": 1, "failed_newer": 2})
+	counts("adm_f", "2026-12-29", "2026-12-29", AssistantMemoryCount{"adm_f", "2026-12-29", "failed_contract", 1}, AssistantMemoryCount{"adm_f", "2026-12-29", "failed_newer", 2})
+
 	// a writer that read before the forgetting does not bring the notes back, not even into a record as young as the one it read
 	save("adm_e", "before", 0, time.Time{}, true)
 	old := load("adm_e", "before")
