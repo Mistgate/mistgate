@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -639,6 +640,69 @@ func TestDeletingOneOfTwoLikeNotes(t *testing.T) {
 				t.Errorf("the old memory has %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// An old note without a number when its text was deleted or corrected does not bring the text back, copied in between or not.
+func TestGoneTextDoesNotComeBackWithALateCopy(t *testing.T) {
+	for _, edit := range []bool{false, true} {
+		for _, copied := range []bool{false, true} {
+			t.Run(fmt.Sprintf("edit=%v copied=%v", edit, copied), func(t *testing.T) {
+				f := newMemoryFixture(t, nil)
+				f.oldNote(t, "mem_1", "nl1 is the test node")
+				f.listed(t)
+				user, err := f.service.memoryOf(f.admin.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var want []string
+				var changes []quipuembed.Change
+				if edit {
+					want = []string{"backups go at night"}
+					changes, err = editNote(t.Context(), user, 1, want[0])
+				} else {
+					changes, err = user.Notes.Remove(t.Context(), 1)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.exec(t, `UPDATE assistant_memory SET moved_id=0`)
+				if copied {
+					if err := f.service.carryNotes(t.Context(), f.admin.ID, user); err != nil {
+						t.Fatal(err)
+					}
+				}
+				f.service.dropOldNotes(t.Context(), f.admin.ID, changes)
+				if got := f.listed(t); !slices.Equal(got, want) {
+					t.Errorf("the new memory has %q, want %q", got, want)
+				}
+				f.as(t, store.RoleHelper)
+				if got := f.listed(t); len(got) != 0 {
+					t.Errorf("the old memory has %q", got)
+				}
+			})
+		}
+	}
+}
+
+// The button under an old answer still removes the old note when its copy is gone already.
+func TestOldButtonAfterTheCopyIsGone(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.listed(t)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := user.Notes.Remove(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "mem_1"})); err != nil {
+		t.Fatal(err)
+	}
+	f.as(t, store.RoleHelper)
+	if got := f.listed(t); len(got) != 0 {
+		t.Fatalf("the old memory has %q", got)
 	}
 }
 

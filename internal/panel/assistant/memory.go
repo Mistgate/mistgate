@@ -201,13 +201,17 @@ func (s *Service) saveAssistantMemory(ctx context.Context, adminID, conversation
 func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, id string) error {
 	if user := s.newMemory(ctx, admin); user != nil {
 		number, err := strconv.ParseInt(id, 10, 64)
-		if err != nil {
+		old := err != nil
+		if old {
 			if _, number, err = s.st.AssistantNoteMoved(ctx, id, admin.ID); err != nil {
 				return err
 			}
 		}
 		if number > 0 {
 			changes, err := user.Notes.Remove(ctx, number)
+			if old && quipuembed.CodeOf(err) == quipuembed.CodeID {
+				changes, err = []quipuembed.Change{{Do: "remove", ID: number}}, nil // gone there already, and the old note stayed
+			}
 			if err != nil {
 				return memoryNotFound(err)
 			}
@@ -256,6 +260,8 @@ func (s *Service) dropCarried(ctx context.Context, adminID, id string) error {
 		return err
 	}
 	// a like note that shared the copy stays on the old memory, so it is to be copied anew
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
 	return s.st.UnmarkAssistantNotes(ctx, adminID, moved)
 }
 
@@ -297,7 +303,7 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 				return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 			}
 		}
-		changes, err = user.Notes.Edit(ctx, number, text, "")
+		changes, err = editNote(ctx, user, number, text)
 	}
 	switch quipuembed.CodeOf(err) {
 	case "":
@@ -325,6 +331,21 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 		}
 	}
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
+}
+
+// editNote corrects a note and says what it was: the module tells that only of the model's changes.
+func editNote(ctx context.Context, user *quipuembed.UserMemory, number int64, text string) ([]quipuembed.Change, error) {
+	notes, err := user.Notes.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	changes, err := user.Notes.Edit(ctx, number, text, "")
+	if at := slices.IndexFunc(notes, func(n quipuembed.Note) bool { return n.ID == number }); at >= 0 {
+		for i := range changes {
+			changes[i].Before = &notes[at].Text
+		}
+	}
+	return changes, err
 }
 
 // clearNewMemory erases the notes of the new memory at once, those kept for an undo too, and says how many there were. It writes a

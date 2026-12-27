@@ -313,16 +313,17 @@ func noteWithText(ctx context.Context, user *quipuembed.UserMemory, text string)
 	if err != nil {
 		return 0, err
 	}
-	plain := func(v string) string {
-		v = strings.ReplaceAll(strings.ToLower(v), "ё", "е")
-		return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
-	}
 	for _, n := range notes {
-		if plain(n.Text) == plain(text) {
+		if plainNote(n.Text) == plainNote(text) {
 			return n.ID, nil
 		}
 	}
 	return 0, nil
+}
+
+func plainNote(v string) string {
+	v = strings.ReplaceAll(strings.ToLower(v), "ё", "е")
+	return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
 }
 
 // dropOldNotes removes the old notes behind what was corrected or forgotten in the new memory. It waits for a copy under way: the
@@ -343,10 +344,56 @@ func (s *Service) dropOldNotes(ctx context.Context, adminID string, changes []qu
 		if c.Do == "add" {
 			continue
 		}
-		if err := s.st.DeleteMovedAssistantNote(ctx, adminID, c.ID); err != nil {
+		_, err := s.st.DeleteMovedAssistantNote(ctx, adminID, c.ID)
+		if err == nil {
+			err = s.dropOldText(ctx, adminID, c)
+		}
+		if err != nil {
 			s.log.Warn("assistant memory: an old note stayed", "code", "store")
 		}
 	}
+}
+
+// dropOldText removes an old note that had no number yet when c was made. A copy that got in between c and the lock brought the old
+// text back under another number, and that one goes too.
+func (s *Service) dropOldText(ctx context.Context, adminID string, c quipuembed.Change) error {
+	gone := c.Text
+	if c.Do == "replace" {
+		gone = ""
+		if c.Before != nil {
+			gone = *c.Before
+		}
+	}
+	if plainNote(gone) == "" || c.Do == "replace" && plainNote(gone) == plainNote(c.Text) {
+		return nil
+	}
+	old, err := s.st.AssistantNotesToMove(ctx, adminID)
+	if err != nil {
+		return err
+	}
+	for _, note := range old {
+		if text, err := openText(s.vault, note.Sealed, MemoryAAD(note.ID)); err != nil || plainNote(text) != plainNote(gone) {
+			continue
+		}
+		if _, err := s.st.DeleteAssistantMemory(ctx, note.ID, adminID); err != nil {
+			return err
+		}
+	}
+	user, err := s.memoryOf(adminID)
+	if err != nil {
+		return err
+	}
+	again, err := noteWithText(ctx, user, gone)
+	if err != nil || again == 0 || again == c.ID {
+		return err
+	}
+	// only a copy of an old note: the same words may also have been noted anew
+	copied, err := s.st.DeleteMovedAssistantNote(ctx, adminID, again)
+	if err != nil || !copied {
+		return err
+	}
+	_, err = user.Notes.Remove(ctx, again)
+	return err
 }
 
 // memoryCall is what the module's model call needs of the turn behind it.
