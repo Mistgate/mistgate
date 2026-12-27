@@ -25,9 +25,11 @@ var _ quipuembed.Store = memoryStore{}
 // errMemoryDamaged: the record is there and does not open; asking again does not help.
 var errMemoryDamaged = errors.New("assistant memory record does not open")
 
-// memoryBusy tells a failure of the moment (the database, the time) from a record that can never be read.
+// memoryBusy tells a failure of the moment (the database, the time, the core itself) from a record that cannot be read: a damaged
+// one, or one this core does not fit. What is not known to be the second is the first: nothing is thrown away for it.
 func memoryBusy(err error) bool {
-	return !errors.Is(err, errMemoryDamaged) && slices.Contains([]quipuembed.Code{quipuembed.CodeStore, quipuembed.CodeTimeout, quipuembed.CodeAborted}, quipuembed.CodeOf(err))
+	return err != nil && !errors.Is(err, errMemoryDamaged) &&
+		!slices.Contains([]quipuembed.Code{quipuembed.CodeState, quipuembed.CodeNewer, quipuembed.CodeContract}, quipuembed.CodeOf(err))
 }
 
 // Load gives nil, nil only when there is no record. One that does not open is an error: taken for "no notes yet", it would be written

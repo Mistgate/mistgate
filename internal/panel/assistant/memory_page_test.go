@@ -310,6 +310,17 @@ func TestForgottenNoteStaysForgottenAfterTheSwitch(t *testing.T) {
 	}
 	f.exec(t, `ALTER TABLE away RENAME TO assistant_memory_state`)
 
+	// nor while the core of the memory fails
+	whole := f.useMemory(closedMemory(t, f))
+	if _, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{})); err == nil {
+		t.Error("the page shows notes nobody checked: the core failed")
+	}
+	f.say(t, "", "and then")
+	if system := f.lastAnswerRequest().System; strings.Contains(system, "nl1 is the test node") {
+		t.Errorf("the model gets:\n%s", system)
+	}
+	f.useMemory(whole)
+
 	// a record that never opens: the old notes are all there is
 	f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, []byte("not sealed"))
 	if got := f.listed(t); len(got) != 3 {
@@ -387,32 +398,46 @@ func TestForgetByNumberWithTheNewMemoryOff(t *testing.T) {
 func TestForgetEverythingWhileTheMemoryDoesNotAnswer(t *testing.T) {
 	f := newMemoryFixture(t, nil)
 	f.save(t, "", "nl1 is the test node")
-	f.service.memory.mu.Lock()
-	whole := f.service.memory.current
 	failing, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: failingLoad{memoryStore{st: f.st, vault: f.vault, now: time.Now}}, Model: f.service.memoryModel})
-	if err == nil {
-		f.service.memory.current = failing
-	}
-	f.service.memory.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err == nil {
-		t.Error("it says that everything is forgotten")
+	whole := f.useMemory(failing)
+	for _, what := range []string{"the database", "the core"} {
+		if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err == nil {
+			t.Errorf("%s fails, and it says that everything is forgotten", what)
+		}
+		f.useMemory(closedMemory(t, f))
 	}
-	f.service.memory.mu.Lock()
-	f.service.memory.current = nil
-	f.service.memory.mu.Unlock()
+	f.useMemory(nil)
 	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Errorf("without the module it says %v", err)
 	}
-	f.service.memory.mu.Lock()
-	f.service.memory.current = whole
-	f.service.memory.mu.Unlock()
+	f.useMemory(whole)
 	_ = failing.Close()
 	if got := f.listed(t); !slices.Equal(got, []string{"nl1 is the test node"}) {
 		t.Errorf("the record was thrown away: %q", got)
 	}
+}
+
+// useMemory puts another module in place and gives the one that was there.
+func (f *memoryFixture) useMemory(m *quipuembed.Memory) *quipuembed.Memory {
+	f.service.memory.mu.Lock()
+	defer f.service.memory.mu.Unlock()
+	was := f.service.memory.current
+	f.service.memory.current = m
+	return was
+}
+
+// closedMemory reads the record and fails in its core.
+func closedMemory(t *testing.T, f *memoryFixture) *quipuembed.Memory {
+	t.Helper()
+	m, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: memoryStore{st: f.st, vault: f.vault, now: time.Now}, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = m.Close()
+	return m
 }
 
 type failingLoad struct{ memoryStore }
