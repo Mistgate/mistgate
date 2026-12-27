@@ -153,13 +153,13 @@ export function amzActions({ data, st, render, api, reveal, focus, press, locked
       am().errorAt = "";
       am().confirm = null;
       am().menu = null;
-      if (id === null || am().configs[id]) {
+      if (id === null || (am().configs[id] && !(wg(id) && am().configs[id]!.length === 0))) { // no server gave a file: "Retry" asks again
         am().open = id;
         return render();
       }
       if (wg(id)) {
         // its window opens at once, with the place of the code kept, and says itself that the file did not come
-        if (am().busy || !urlFor(id)) return;
+        if (am().busy || !urlFor(id)) return render(); // the menu it came from closes all the same
         am().open = id;
         void run(id, urlFor(id), (url) => api.getConfigs(url, id), (r) => received(id, r));
         return;
@@ -179,18 +179,23 @@ export function amzActions({ data, st, render, api, reveal, focus, press, locked
       if (!id && was) focus?.(back(was));
     },
     renew(id) {
-      if (wg(id)) {
+      const w = wg(id);
+      if (w) {
+        let opened = false;
         void run(
           `renew:${id}`,
           urlFor(id),
           (url) => api.getConfigs(url, id),
           (r) => {
             received(id, r);
+            opened = am().stale === id;
+            if (!opened || r.configs.length === 0) w.stale = true; // the person has no new file yet: the row goes on asking
+            if (!opened) return; // the window was closed meanwhile: it does not come back and nothing is downloaded
             am().stale = null;
             am().open = id;
           },
           // the file comes at once; with several servers the panel cannot say whose file the device holds, so the person picks it in the window
-        ).then((ok) => ok && am().configs[id]?.length === 1 && press?.("wg-dl"));
+        ).then((ok) => ok && opened && am().configs[id]?.length === 1 && press?.("wg-dl"));
         return;
       }
       const open = () => {

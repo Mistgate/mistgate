@@ -5,7 +5,7 @@ import { ApiError, type Answer } from "./api";
 import { sampleWgQr } from "./dev-data";
 import { dialogClosed, dialogOpen, dialogView } from "./dialogs";
 import { dict, langs } from "./i18n";
-import { awgConfig, isReturning, normalize } from "./logic";
+import { awgConfig, isReturning, normalize, wgOnly } from "./logic";
 import type { Ctx } from "./state";
 import { actions, data, state, text } from "./test-kit";
 import type { MgData } from "./types";
@@ -157,6 +157,23 @@ describe("the window of a key", () => {
     expect(p.win().querySelector(".u-qr")).not.toBeNull();
   });
 
+  it("only these keys: the page opens on the devices; with any other way to connect it does not", () => {
+    expect(wgOnly(data("wireguard-only"))).toBe(true);
+    for (const way of ["happ", "amnezia", "trust_tunnel"] as const) expect(wgOnly(data("wireguard-only", (d) => (d.access[way] = true))), way).toBe(false);
+    expect(wgOnly(data("wireguard-only", (d) => (d.wireguard = [])))).toBe(false);
+  });
+
+  it("no server gave a file: the window says so and 'Retry' asks the panel again", async () => {
+    const answers = [ok(), ok(file("DE"))];
+    const p = page("wireguard", { getConfigs: async () => answers.shift()! });
+    p.a.amz.show("w1");
+    await p.settle();
+    expect(text(p.win())).toContain("Сервер ещё настраивается");
+    click(p.win(), "wg-retry");
+    await p.settle();
+    expect(p.win().querySelector(".u-qr")).not.toBeNull();
+  });
+
   it("a window closed while the file is on its way does not come back", async () => {
     const p = page();
     p.a.amz.show("w1");
@@ -198,6 +215,16 @@ describe("what can be done with a key", () => {
     await p.settle();
     expect(p.pressed).toEqual([]);
     expect(p.win().querySelectorAll(".a-ri")).toHaveLength(2);
+  });
+
+  it("the window closed while the new file is on its way: nothing opens, nothing is downloaded, the mark stays", async () => {
+    const p = page();
+    p.a.amz.stale("w3");
+    click(p.win(), "dlg-yes");
+    dialogClosed(p.c());
+    await p.settle();
+    expect([dialogOpen(p.c()), p.pressed]).toEqual([false, []]);
+    expect(p.row("w3")!.querySelector(".mk")).not.toBeNull();
   });
 
   it("the new file did not come: the question stays and says why, the mark too", async () => {

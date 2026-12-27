@@ -483,6 +483,9 @@ export const hasLinkApp = (d: MgData) => usableApps(d).some((a) => a.kind === "h
 /** TrustTunnel is all this person has to connect with: the page opens on its key. */
 export const ttOnly = (d: MgData) => d.access.trust_tunnel === true && !d.access.happ && !d.access.amnezia;
 
+/** Plain WireGuard keys are all there is: nothing on the page's other tab is for this person. */
+export const wgOnly = (d: MgData) => d.wireguard.length > 0 && !d.access.happ && !d.access.amnezia && d.access.trust_tunnel !== true;
+
 export function storeLabel(url: string, t: Dict): string {
   let host = "";
   try {
