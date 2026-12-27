@@ -153,12 +153,18 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 		}
 		return nil, codeConnect("undo_gone")
 	}
+	full := func(r quipuembed.UndoResult) bool {
+		return len(r.Undone) == 0 && len(r.Refused) > 0 && r.Refused[0].Reason == quipuembed.CodeFull
+	}
 	result, err := user.Undo(ctx, []int64{number})
+	if err == nil && full(result) {
+		result, err = s.undoInPlace(ctx, admin.ID, user, number)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if len(result.Undone) == 0 {
-		if len(result.Refused) > 0 && result.Refused[0].Reason == quipuembed.CodeFull {
+		if full(result) {
 			return nil, codeConnect("too_many_notes")
 		}
 		return nil, codeConnect("undo_gone")
@@ -174,6 +180,36 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// undoInPlace takes a change back when the memory is full because an old note that waited has taken the place: that one waits again.
+// It is the last note to come, or the place went to something else and there is nothing to give back.
+func (s *Service) undoInPlace(ctx context.Context, adminID string, user *quipuembed.UserMemory, number int64) (result quipuembed.UndoResult, err error) {
+	if err = s.memory.lockMoving(ctx); err != nil {
+		return result, err
+	}
+	defer s.memory.unlockMoving()
+	// a closed tab does not stop it halfway
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
+	notes, err := user.Notes.List(ctx)
+	if err != nil {
+		return result, err
+	}
+	old, err := s.st.AssistantOldNotes(ctx, adminID)
+	if err != nil {
+		return result, err
+	}
+	var last int64
+	for _, n := range notes {
+		last = max(last, n.ID)
+	}
+	if i := slices.IndexFunc(old, func(n store.AssistantOldNote) bool { return n.Moved > 0 && n.Moved == last }); i >= 0 {
+		if err = s.dropCarried(ctx, adminID, old[i].ID); err != nil {
+			return result, err
+		}
+	}
+	return user.Undo(ctx, []int64{number})
 }
 
 func (s *Service) SaveMemory(ctx context.Context, req *connect.Request[adminv1.SaveMemoryRequest]) (*connect.Response[adminv1.SaveMemoryResponse], error) {

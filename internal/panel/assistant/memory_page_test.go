@@ -43,7 +43,7 @@ func (f *memoryFixture) undo(t *testing.T, id string) string {
 	t.Helper()
 	resp, err := f.service.UndoMemory(f.ctx(t), connect.NewRequest(&adminv1.UndoMemoryRequest{UndoId: id}))
 	if err != nil {
-		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if c := connect.CodeOf(err); c != connect.CodeFailedPrecondition && c != connect.CodeInvalidArgument {
 			t.Errorf("the refusal is %v", err)
 		}
 		var ce *connect.Error
@@ -409,11 +409,67 @@ func TestAHundredOldNotes(t *testing.T) {
 	}
 }
 
-func must(n int, err error) int {
+func must[T any](n T, err error) T {
 	if err != nil {
 		panic(err)
 	}
 	return n
+}
+
+// A deletion can be taken back though an old note that waited has the place by then: that one waits again, and nothing is lost. A place
+// that went to a new note is not taken from anybody.
+func TestUndoTakesThePlaceBackFromANoteThatWaited(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_first", "nl1 is the test node")
+	f.listed(t)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var there []quipuembed.ImportNote
+	for i := range 199 {
+		there = append(there, quipuembed.ImportNote{Text: fmt.Sprintf("an earlier note %d", i)})
+	}
+	if _, err := user.Notes.Import(t.Context(), there, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.oldNote(t, "mem_a", "de1 is for guests")
+	f.oldNote(t, "mem_b", "fi1 is for friends")
+	id := func(text string) string {
+		t.Helper()
+		return strconv.FormatInt(must(noteWithText(t.Context(), user, text)), 10)
+	}
+	before := f.listed(t)
+	first := f.delete(t, id("an earlier note 0"))
+	f.listed(t)
+	second := f.delete(t, id("an earlier note 1"))
+	f.listed(t)
+	if got := f.marks(t); got["mem_a"] <= 0 || got["mem_b"] <= 0 {
+		t.Fatalf("the places were not taken: %v", got)
+	}
+	for _, undo := range []string{second, first} {
+		if got := f.undo(t, undo); !strings.HasPrefix(got, "an earlier note") {
+			t.Errorf("undo gave %q", got)
+		}
+	}
+	got := f.listed(t)
+	slices.Sort(before)
+	slices.Sort(got)
+	if marks := f.marks(t); !slices.Equal(got, before) || marks["mem_a"] != -2 || marks["mem_b"] != -2 || marks["mem_first"] <= 0 {
+		t.Errorf("%d notes, %d before, marks %v", len(got), len(before), marks)
+	}
+
+	// no one waits, and the place goes to a new note: neither it nor the note carried over long ago makes way
+	f.delete(t, "mem_a")
+	f.delete(t, "mem_b")
+	third := f.delete(t, id("an earlier note 2"))
+	f.save(t, "", "sg1 is new")
+	if got := f.undo(t, third); got != "too_many_notes" {
+		t.Errorf("undo with no place: %q", got)
+	}
+	if got := f.listed(t); len(got) != 200 || !slices.Contains(got, "sg1 is new") || !slices.Contains(got, "nl1 is the test node") {
+		t.Errorf("%d notes after the refusal", len(got))
+	}
 }
 
 // The old notes do not come over in the middle of "Forget everything": the copy waits for its end.
