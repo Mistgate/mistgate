@@ -15,6 +15,7 @@ const chat = vi.fn();
 const applyPlan = vi.fn();
 const dismissPlan = vi.fn();
 const deleteMemory = vi.fn();
+const listMemory = vi.fn();
 const undoMemory = vi.fn();
 const approve = vi.fn();
 const setProviderKey = vi.fn();
@@ -30,6 +31,7 @@ vi.mock("@/lib/api", async (orig) => ({
     applyPlan: (...a: unknown[]) => applyPlan(...a),
     dismissPlan: (...a: unknown[]) => dismissPlan(...a),
     deleteMemory: (...a: unknown[]) => deleteMemory(...a),
+    listMemory: (...a: unknown[]) => listMemory(...a),
     undoMemory: (...a: unknown[]) => undoMemory(...a),
     stopTurn: async () => ({}),
     setProviderKey: (...a: unknown[]) => setProviderKey(...a),
@@ -331,7 +333,7 @@ describe("the assistant's chat", () => {
     deleteMemory.mockReset();
   });
 
-  it("a note of the old memory that is not found keeps its line: it may live on in the new one", async () => {
+  it("a note of the old memory that is not found: what lives on with the same words is forgotten, else the line stays and says so", async () => {
     chat.mockImplementation(async function* () {
       yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
       yield ev("remembered", { ...remembered, id: "mem_1" });
@@ -340,10 +342,20 @@ describe("the assistant's chat", () => {
     await mount();
     await send("de1 is for the family");
     deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    listMemory.mockResolvedValueOnce({ notes: [{ id: "7", text: "corrected since" }] });
     await click(button("Forget"));
     await settle();
     expect(text()).toContain("Remembered:");
     expect(document.querySelector("[data-slot=error]")?.textContent).toContain("This note is no longer in the memory");
+
+    deleteMemory.mockClear();
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound)).mockResolvedValueOnce({ undoId: "9" });
+    listMemory.mockResolvedValueOnce({ notes: [{ id: "7", text: "corrected since" }, { id: "8", text: remembered.text }] });
+    await click(button("Forget"));
+    await settle();
+    expect(deleteMemory.mock.calls.map((c) => c[0])).toEqual([{ id: "mem_1" }, { id: "8" }]);
+    expect(text()).toContain("Forgot:");
+    expect(text()).not.toContain("Remembered:");
   });
 
   it("says that the memory writes until the answer begins", async () => {

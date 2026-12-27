@@ -184,10 +184,15 @@ describe("what a scene shows", () => {
     // deleted meanwhile in another tab: said in words, and the list is read again
     const { assistant } = await import("@/lib/api");
     assistant.deleteMemory = () => Promise.reject(new ConnectError("none", Code.NotFound));
-    await press("Delete");
-    await press("Delete");
-    await wait(100);
+    const list = assistant.listMemory;
+    let reads = 0;
+    assistant.listMemory = (...args) => (reads++, list(...args));
+    const inWaiting = () => [...all(".ai-notes")[1]!.querySelectorAll("button")];
+    await act(async () => inWaiting()[0]!.click());
+    await act(async () => inWaiting()[1]!.click());
+    await wait(400);
     expect(document.body.textContent).toContain("This note is no longer in the memory");
+    expect(reads).toBe(1);
   });
 
   it("tasks: each task says what it is, when it runs, how its last run ended", async () => {

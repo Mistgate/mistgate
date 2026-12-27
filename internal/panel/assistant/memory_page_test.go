@@ -393,6 +393,12 @@ func TestAHundredOldNotes(t *testing.T) {
 	f.delete(t, waiting[0].Id)
 	f.delete(t, "1")
 	got := list()
+	for i, n := range got.Waiting {
+		if n.Id != waiting[i+2].Id {
+			t.Errorf("waiting now: %v, before: %v", got.Waiting, waiting)
+			break
+		}
+	}
 	if len(got.Notes) != 200 || len(got.Waiting) != len(waiting)-2 || slices.ContainsFunc(got.Notes, func(n *adminv1.MemoryNote) bool { return n.Text == waiting[0].Text }) ||
 		!slices.ContainsFunc(got.Notes, func(n *adminv1.MemoryNote) bool { return n.Text == waiting[1].Text }) {
 		t.Errorf("after two deletions: %d notes, %d waiting", len(got.Notes), len(got.Waiting))
@@ -467,6 +473,34 @@ func (h heldSave) Save(ctx context.Context, adminID, data string, rev int64, pur
 	return h.memoryStore.Save(ctx, adminID, data, rev, purgeAt)
 }
 
+// The page reads the new notes and those that wait as of one moment: no note comes over in between.
+func TestThePageReadsBothListsAtOnce(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.save(t, "", "nl1 is the test node")
+	var held []bool // for each read of the new memory: was the lock of the move held
+	seen, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: seenLoad{memoryStore{st: f.st, vault: f.vault, now: time.Now}, func() {
+		held = append(held, len(f.service.memory.moving) > 0)
+	}}, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole := f.useMemory(seen)
+	defer func() { _ = whole.Close() }()
+	if got := f.listed(t); len(got) != 1 || len(held) == 0 || !held[len(held)-1] {
+		t.Errorf("notes %q, the lock at each read: %v; the last one is the list", got, held)
+	}
+}
+
+type seenLoad struct {
+	memoryStore
+	seen func()
+}
+
+func (s seenLoad) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
+	s.seen()
+	return s.memoryStore.Load(ctx, adminID)
+}
+
 // Notes without a letter are one note to the module. The copy keeps the old rows of all; deleting
 // or correcting that note takes them all.
 func TestNotesWithoutLetters(t *testing.T) {
@@ -476,6 +510,10 @@ func TestNotesWithoutLetters(t *testing.T) {
 	f.listed(t)
 	if got := f.marks(t); !maps.Equal(got, map[string]int64{"mem_1": 1, "mem_2": 1}) {
 		t.Errorf("marks = %v", got)
+	}
+	f.delete(t, "1")
+	if got := f.marks(t); len(got) != 0 {
+		t.Errorf("left after the deletion: %v", got)
 	}
 }
 

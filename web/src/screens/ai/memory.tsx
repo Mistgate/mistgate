@@ -45,7 +45,7 @@ function Notes() {
   const [fresh, setFresh] = useState(() => (scene.has("fresh-note") ? (q.data?.notes[0]?.id ?? "") : ""));
   const [forget, setForget] = useState(scene.has("dlg-forget"));
   const refusal = (e: unknown) => {
-    const k = ConnectError.from(e).code === Code.NotFound ? "ai.mem.gone" : assistantErrorKey(e); // gone meanwhile: in another tab, in the chat
+    const k = assistantErrorKey(e);
     toast.error(k ? t(k, { n: q.data?.newMemory ? 200 : 100 }) : errorText(e, t));
   };
   const done = () => void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
@@ -71,7 +71,8 @@ function Notes() {
   const del = useMutation({
     mutationFn: (id: string) => assistant.deleteMemory({ id }),
     onSuccess: (r) => (setAsking(""), toast(t("ai.mem.deleted"), back(r.undoId))),
-    onError: refusal,
+    // gone meanwhile: in another tab, in the chat
+    onError: (e) => (ConnectError.from(e).code === Code.NotFound ? toast.error(t("ai.mem.gone")) : refusal(e)),
     onSettled: done,
   });
   const all = useMutation({ mutationFn: () => assistant.forgetAll({}), onSuccess: () => (setForget(false), toast(t("aip.mem.forgotToast"))), onError: refusal, onSettled: done });
