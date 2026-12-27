@@ -114,6 +114,8 @@ message WarpHealthView {
   WarpProbeResult probe_other = 15;
   // When the node's latest health check finished (0 = unknown, an old agent).
   int64 checked_unix = 16 [jstype = JS_NUMBER];
+  // The country Cloudflare reports for the exit address: two capital letters, "" = unknown (an old agent does not send it).
+  string exit_country = 17;
 }
 
 message WarpProbeResult {

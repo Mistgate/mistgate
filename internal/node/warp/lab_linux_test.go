@@ -228,7 +228,7 @@ func TestLabPeer(t *testing.T) {
 			}
 		}
 		mss, _ := r.Context().Value(mssKey{}).(int)
-		fmt.Fprintf(w, "fl=lab\nip=%s\ncolo=TST\nwarp=%s\nmss=%d\n", a.Unmap(), flag, mss)
+		fmt.Fprintf(w, "fl=lab\nip=%s\ncolo=TST\nloc=DE\nwarp=%s\nmss=%d\n", a.Unmap(), flag, mss)
 	})
 	mux.HandleFunc("/generate_204", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	ln, err := net.Listen("tcp", ":80")
@@ -564,7 +564,7 @@ func direct(addr string) (net.Conn, error) { return net.DialTimeout("tcp", addr,
 
 func traceOf(t testing.TB, body string) (ip, warp string) {
 	t.Helper()
-	w, _ := parseTrace(body)
+	w := parseTrace(body).flag
 	for _, l := range strings.Split(body, "\n") {
 		if v, ok := strings.CutPrefix(l, "ip="); ok {
 			ip = v
@@ -638,7 +638,7 @@ func (l *lab) table(t *testing.T, backend string) {
 	}
 	go m.Run(ctx)
 	h := waitState(t, m, StateUp, 25*time.Second)
-	if h.Backend != backend || h.Colo != "TST" || h.WarpFlag != "on" || !h.ProbeCloudflareOK || !h.ProbeOtherOK || time.Since(h.LastHandshake) > 30*time.Second {
+	if h.Backend != backend || h.Colo != "TST" || h.ExitCountry != "DE" || h.WarpFlag != "on" || !h.ProbeCloudflareOK || !h.ProbeOtherOK || time.Since(h.LastHandshake) > 30*time.Second {
 		t.Fatalf("health: %+v", h)
 	}
 	if h.Endpoint != "192.0.2.2:2408" {

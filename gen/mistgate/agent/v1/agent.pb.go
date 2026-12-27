@@ -4768,7 +4768,10 @@ type WarpHealth struct {
 	ProbeCloudflare *WarpProbeResult `protobuf:"bytes,13,opt,name=probe_cloudflare,json=probeCloudflare,proto3" json:"probe_cloudflare,omitempty"`
 	ProbeOther      *WarpProbeResult `protobuf:"bytes,14,opt,name=probe_other,json=probeOther,proto3" json:"probe_other,omitempty"`
 	// When the latest health check finished (0 = unknown), whatever it found.
-	CheckedUnix   int64 `protobuf:"varint,15,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	CheckedUnix int64 `protobuf:"varint,15,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	// The country Cloudflare reports for the exit address in the same trace as colo (loc=): two capital letters, "" = unknown
+	// (the trace failed, Cloudflare does not know it, or an agent that predates this field).
+	ExitCountry   string `protobuf:"bytes,16,opt,name=exit_country,json=exitCountry,proto3" json:"exit_country,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4906,6 +4909,13 @@ func (x *WarpHealth) GetCheckedUnix() int64 {
 		return x.CheckedUnix
 	}
 	return 0
+}
+
+func (x *WarpHealth) GetExitCountry() string {
+	if x != nil {
+		return x.ExitCountry
+	}
+	return ""
 }
 
 // One probe of the latest health check.
@@ -11825,7 +11835,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\fpeers_online\x18\x06 \x01(\rR\vpeersOnline\x122\n" +
 	"\x15newest_handshake_unix\x18\a \x01(\x03R\x13newestHandshakeUnix\x12$\n" +
 	"\x0eudp_rx_packets\x18\b \x01(\x04R\fudpRxPackets\x12.\n" +
-	"\x13unknown_peer_events\x18\t \x01(\rR\x11unknownPeerEvents\"\xec\x04\n" +
+	"\x13unknown_peer_events\x18\t \x01(\rR\x11unknownPeerEvents\"\x8f\x05\n" +
 	"\n" +
 	"WarpHealth\x122\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1c.mistgate.agent.v1.WarpStateR\x05state\x12\x18\n" +
@@ -11845,7 +11855,8 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x10probe_cloudflare\x18\r \x01(\v2\".mistgate.agent.v1.WarpProbeResultR\x0fprobeCloudflare\x12C\n" +
 	"\vprobe_other\x18\x0e \x01(\v2\".mistgate.agent.v1.WarpProbeResultR\n" +
 	"probeOther\x12!\n" +
-	"\fchecked_unix\x18\x0f \x01(\x03R\vcheckedUnix\"|\n" +
+	"\fchecked_unix\x18\x0f \x01(\x03R\vcheckedUnix\x12!\n" +
+	"\fexit_country\x18\x10 \x01(\tR\vexitCountry\"|\n" +
 	"\x0fWarpProbeResult\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1d\n" +
 	"\n" +

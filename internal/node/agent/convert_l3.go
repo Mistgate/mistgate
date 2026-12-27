@@ -108,7 +108,7 @@ func warpStateToPB(s warp.State) pb.WarpState {
 // clock, like every other timestamp the agent reports.
 func warpHealthToPB(h warp.Health, off time.Duration) *pb.WarpHealth {
 	out := &pb.WarpHealth{
-		State: warpStateToPB(h.State), Backend: h.Backend, Endpoint: h.Endpoint, WarpFlag: h.WarpFlag, Colo: h.Colo,
+		State: warpStateToPB(h.State), Backend: h.Backend, Endpoint: h.Endpoint, WarpFlag: h.WarpFlag, Colo: h.Colo, ExitCountry: h.ExitCountry,
 		ProbeCloudflareOk: h.ProbeCloudflareOK, ProbeOtherOk: h.ProbeOtherOK, ConsecutiveFailures: h.Failures,
 		RxBytes: h.RxBytes, TxBytes: h.TxBytes, LastError: h.LastError,
 	}

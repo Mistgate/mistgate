@@ -77,20 +77,20 @@ func (p *httpProber) get(ctx context.Context, url string) (status int, body stri
 	return resp.StatusCode, string(b), err
 }
 
-// A asks Cloudflare's trace endpoint through the tunnel and returns its warp= flag ("on", "plus", "off") and colo.
-func (p *httpProber) A(ctx context.Context) (flag, colo string, err error) {
+// A asks Cloudflare's trace endpoint through the tunnel and returns its warp= flag ("on", "plus", "off"), colo and country.
+func (p *httpProber) A(ctx context.Context) (trace, error) {
 	st, body, err := p.get(ctx, p.aURL)
 	if err != nil {
-		return "", "", err
+		return trace{}, err
 	}
 	if st != http.StatusOK {
-		return "", "", &probeHTTPStatusError{probe: "probe A", status: st}
+		return trace{}, &probeHTTPStatusError{probe: "probe A", status: st}
 	}
-	flag, colo = parseTrace(body)
-	if flag == "" {
-		return "", colo, errProbeTraceMissing
+	tr := parseTrace(body)
+	if tr.flag == "" {
+		return tr, errProbeTraceMissing
 	}
-	return flag, colo, nil
+	return tr, nil
 }
 
 // B fetches a host that is not Cloudflare: any 2xx answer counts.
@@ -152,7 +152,7 @@ func probeFailureCode(err error, warpFlag string) string {
 }
 
 // parseTrace reads "key=value" lines of /cdn-cgi/trace.
-func parseTrace(body string) (warp, colo string) {
+func parseTrace(body string) (tr trace) {
 	for _, l := range strings.Split(body, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(l), "=")
 		if !ok {
@@ -160,10 +160,21 @@ func parseTrace(body string) (warp, colo string) {
 		}
 		switch k {
 		case "warp":
-			warp = v
+			tr.flag = v
 		case "colo":
-			colo = v
+			tr.colo = v
+		case "loc":
+			tr.country = countryCode(v)
 		}
 	}
-	return warp, colo
+	return tr
+}
+
+// countryCode is a country as two capital letters, or "" for anything else and for "XX", Cloudflare's word for "unknown".
+func countryCode(v string) string {
+	v = strings.ToUpper(v)
+	if len(v) != 2 || v[0] < 'A' || v[0] > 'Z' || v[1] < 'A' || v[1] > 'Z' || v == "XX" {
+		return ""
+	}
+	return v
 }

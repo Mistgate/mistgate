@@ -68,8 +68,11 @@ type stat struct {
 	Endpoint    netip.AddrPort
 }
 
+// trace is what Cloudflare's trace endpoint said about the exit; country is "" when it did not name one.
+type trace struct{ flag, colo, country string }
+
 // prober measures the path. A fetches Cloudflare's trace through the tunnel, B a host that is not Cloudflare.
 type prober interface {
-	A(ctx context.Context) (flag, colo string, err error)
+	A(ctx context.Context) (trace, error)
 	B(ctx context.Context) error
 }

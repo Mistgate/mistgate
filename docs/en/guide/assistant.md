@@ -79,6 +79,7 @@ Ask "make a decoy site for the node alpha". The assistant picks a subject and a 
 ## Memory
 
 - **Notes.** The assistant saves what it should remember ("Remembered: …" in the chat, with **Forget**). **AI → Memory** lists them: add, edit and delete any, or **Forget everything**. Every note goes into every conversation; at most 100 notes of 400 characters.
+- **New memory.** The owner's only, for now. The assistant decides by itself what to remember from a conversation. This takes one more short request to the model per message. A deleted note stays sealed in the database for about a day, so that it can be brought back, and is then erased. **Forget everything** erases the notes at once. If the new memory is switched off, its notes stay sealed in the database: the assistant does not read them and they do not go to the provider; they return when it is switched on again.
 - **Notes for the assistant** (the owner's, in **AI → Assistant**): what every admin's assistant should know about this panel.
 - **Conversations.** The assistant knows the titles of your recent conversations and can search and read the earlier ones when you refer to them. **AI → Memory → Conversations** opens one in the chat, or deletes one or all.
 

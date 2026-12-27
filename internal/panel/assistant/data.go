@@ -57,12 +57,14 @@ func (s *Service) providerSpend(ctx context.Context, p adminv1.AssistantProvider
 	if _, err := s.st.DeleteStaleAssistantBudgetReservations(ctx, now.Add(-providerTimeout-30*time.Second), now); err != nil {
 		return 0, err
 	}
+	held := s.memoryHolds(p) // before the sum: a call that ends in between is not counted against an answer
 	var amount float64
 	err := s.st.R.QueryRowContext(ctx, `SELECT
 		COALESCE((SELECT SUM(usd) FROM assistant_usage WHERE month=? AND provider=?),0) +
 		COALESCE((SELECT SUM(estimate_usd) FROM assistant_budget_reservation WHERE month=? AND provider=? AND state='reserved'),0)`,
 		month, int32(p), month, int32(p)).Scan(&amount)
-	return amount, err
+	// what a running call of the memory holds is not spent yet, and an answer gets it back by waiting (reserveProviderCall)
+	return max(amount-held, 0), err
 }
 
 type callReservation struct {
@@ -91,7 +93,25 @@ func estimateRequestInputTokens(req modelRequest) int64 {
 	return max(1, int64(size))
 }
 
+// reserveProviderCall reserves a call; the memory's calls give way to every other one: a call holds more money than it spends in the
+// end, so when the budget seems taken, those that run now are waited for,
+// though not for ever.
 func (s *Service) reserveProviderCall(ctx context.Context, adminID string, p adminv1.AssistantProvider, model string, budget float64, req modelRequest) (callReservation, error) {
+	running := s.memoryCalls(p) // before: one that ends right after the refusal has freed its money too
+	reservation, err := s.reserveCall(ctx, adminID, p, model, budget, req)
+	if assistantErrorCode(err) == "budget_reached" {
+		if running = append(running, s.memoryCalls(p)...); len(running) == 0 {
+			return reservation, err
+		}
+		waitCtx, cancel := context.WithTimeout(ctx, memoryMoneyWait)
+		defer cancel()
+		waitMemoryCalls(waitCtx, running)
+		return s.reserveCall(ctx, adminID, p, model, budget, req) // one stuck call does not hide the money another gave back
+	}
+	return reservation, err
+}
+
+func (s *Service) reserveCall(ctx context.Context, adminID string, p adminv1.AssistantProvider, model string, budget float64, req modelRequest) (callReservation, error) {
 	maxOutput := maxOutputTokens(req.MaxOutputTokens, defaultMaxOutputTokens)
 	inTokens := estimateRequestInputTokens(req)
 	price, err := s.providerPrice(ctx, p, model)
