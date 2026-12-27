@@ -518,7 +518,7 @@ describe("the row of the exit", () => {
 
   it("says quietly that the node is in another country", async () => {
     await mount(data({ exitCountry: "NL", colo: "AMS" }), Fragment, "DE");
-    expect(row()!.querySelector(".wo-n")!.textContent).toBe("The node is in Germany, sites see the Netherlands");
+    expect(row()?.querySelector(".wo-n")?.textContent).toBe("The node is in Germany, sites see the Netherlands");
   });
 
   it("keeps the data centre when the country is unknown, as an old node leaves it", async () => {
