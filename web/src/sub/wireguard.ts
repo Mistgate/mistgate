@@ -65,7 +65,7 @@ export function wgWindow(c: Ctx): Kid[] {
     return serverView(c, srv, { name: l.label || String(k + 1), cc: l.country_code, host: note ? "" : srv?.host, note });
   });
   const cur = rows[i];
-  const servers = rows.length > 1 && serverPicker(t, { k: "wg-node", count: String(rows.length), rows, at: i, pick: (k) => a.amz.node(x.id, k) });
+  const servers = rows.length > 1 && serverPicker(t, { k: "wg-node", rows, at: i, pick: (k) => a.amz.node(x.id, k) });
   if (servers) servers.append(h("p", { class: "u-hint" }, t.wgEach));
 
   const drawn = cfg ? qrCard(cfg.qr, t.wgQr, qrLogoSrc(d), { cls: "wg-q" }) : null;
@@ -113,7 +113,7 @@ export function wgWindow(c: Ctx): Kid[] {
       h(
         "div",
         { class: "wg-m" },
-        h("div", { class: "wg-i" }, h("p", { class: "nm" }, h("bdi", null, wgName(x, t))), cur && keyHead({ cap: t.adSrvL, cur, cls: servers ? "only-w" : "" })),
+        h("div", { class: "wg-i" }, h("p", { class: "k", title: wgName(x, t) }, h("bdi", null, wgName(x, t))), cur && keyHead({ cur, cls: servers ? "only-w" : "" })),
         code,
         h("div", { class: "wg-d" }, dl, h("p", { class: "f" }, cfg ? filename : "\u00a0")),
       ),

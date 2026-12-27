@@ -10,7 +10,7 @@ import type { Lang, MgData } from "./types";
 import { view } from "./view";
 
 // The page does not show where a server is, unless the owner turned that on ("Show the node name and address": the panel then sends
-// `node_name` and `host` with each server and link, cases node-names and tt-*): no node host and no node IP, neither in the data it reads nor in anything
+// `node_name` and `host` with each server and link, cases node-names, tt-* and wireguard-names): no node host and no node IP, neither in the data it reads nor in anything
 // it draws, in any of its five languages. What stays is what a person's own links and keys carry: the Telegram link (its `server=`),
 // the subscription and app links (the page's own address), and the tunnel address a key gives the device.
 
@@ -36,7 +36,7 @@ function keys(v: unknown, out = new Set<string>()): Set<string> {
 }
 
 /** The cases of an owner who shows the node names: the only ones that carry an address. */
-const shown = ["node-names", "tt-names", "tt-twins"];
+const shown = ["node-names", "tt-names", "tt-twins", "wireguard-names"];
 const hidden = Object.keys(cases).filter((x) => !shown.includes(x));
 
 describe("the page data holds no node address", () => {

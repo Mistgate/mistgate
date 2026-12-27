@@ -16,7 +16,7 @@ import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, Dns
 //   windows  &sheet=pick|link|conn|key|full|made   &key=d3[&country=1]   &renew=d3 (stale)   &menu=d3|l1   &rename=d3   &ask=remove:d3|rotate:d3   &stale=d3
 //            &dns=de1|link [&dnsall=0|1] [&dnsdone=1 [&dnsskip=nl1]]   (cases dns-both, dns-link, stale-dns)       password: case=locked[&lockerr=wrong|short|latin|later|net]
 //   all      &lang=en|ru|zh|fa|tr  &theme=light|dark  &as=ios|android|windows|macos|linux
-//   WireGuard  case=wireguard | wireguard-only | wireguard-off | wireguard-disabled | wireguard-quota  &tab=devices  &key=w1|w2|w3|w4 [&country=1]  &stale=w3  &menu=w1  &ask=remove:w1
+//   WireGuard  case=wireguard | wireguard-names | wireguard-only | wireguard-off | wireguard-disabled | wireguard-quota  &tab=devices  &key=w1|w2|w3|w4 [&country=1]  &stale=w3  &menu=w1  &ask=remove:w1
 //              (w2: a key too long for a QR code; &fail=wait: the file is still on its way)
 // Dev only, besides ?case: `&as=ios|android|windows|macos|linux` pretends the page is open on that device (main.ts), `&fail=<code>`
 // makes every self-service and DNS call fail with that code (dev-api.ts).
@@ -774,6 +774,8 @@ const wgKeys: WgKey[] = [
   { id: "w4", platform: "phone", label: "Роутер Keenetic Giga в загородном доме у родителей", last_handshake_unix: now - day, online: false, stale: false },
 ];
 cases.wireguard = { ...returning, user: { ...returning.user, device_limit: 10, devices_used: 7 }, wireguard: wgKeys };
+// the owner shows the node names and addresses
+cases["wireguard-names"] = { ...cases.wireguard, servers: returning.servers.map((x, i) => ({ ...x, node_name: ["de1", "nl1", "fi1"][i]!, host: `${["de1", "nl1", "fi1"][i]}.example.com` })) };
 cases["wireguard-only"] = { ...base, announcement: "", access: { happ: false, amnezia: false }, amnezia: null, apps: [], devices: [], user: withUser({ devices_used: 1 }), wireguard: [wgKeys[0]!] };
 cases["wireguard-off"] = { ...off({ status: "expired", expires_unix: now - 2 * day }), wireguard: wgKeys.slice(0, 2) };
 cases["wireguard-disabled"] = { ...off({ status: "disabled" }), wireguard: wgKeys.slice(0, 2) };

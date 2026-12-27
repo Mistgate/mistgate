@@ -23,8 +23,11 @@
 .wg-q > .i { color: var(--muted); }
 .wg-q.ld > .i { width: 32px; height: 32px; animation: wg-ld 1.6s var(--e) infinite alternate; }
 @keyframes wg-ld { from { opacity: 0.3; } to { opacity: 1; } }
-.wg-i { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-top: 4px; }
-.wg-i .nm { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; overflow-wrap: anywhere; }
+.wg-i { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 4px; }
+.wg-i > .k { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin: 0; font-size: 14px; line-height: 20px; color: var(--sec); overflow: hidden; overflow-wrap: anywhere; }
+.wg-i .a-kq .l1 { margin-top: 0; font-size: 18px; }
+.wg-i .a-kq .id { font-weight: 400; }
+.wg-i .a-kq .dom { margin-top: 4px; }
 .wg-d { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .wg-d .u-btn { width: 100%; }
 .wg-d .u-btn.got { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
@@ -55,6 +58,7 @@
   .a-rk.wg-k { gap: 20px; }
   .wg-m { display: flex; flex-direction: column; gap: 20px; }
   .wg-q { align-self: center; width: min(100%, 304px); height: auto; aspect-ratio: 1; }
+  .wg-k.many .wg-i > .k { font-size: 16px; line-height: 24px; font-weight: 500; color: var(--text); } /* the server is said by the list above */
   .wg-d .u-btn { height: 48px; }
   .wg-st { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .wg-no { flex-direction: column; align-items: flex-start; }

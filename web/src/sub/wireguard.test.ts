@@ -134,6 +134,21 @@ describe("the window of a key", () => {
     expect(p.a.log).toContain("download mistgate-nl.conf");
   });
 
+  it("the head is the board's: the quiet name, then the country and its address; no word above it and no count on the list", async () => {
+    const two = page("wireguard-names", { getConfigs: vi.fn(async () => ok(file("DE", { node_id: "nod_fra" }), file("NL", { node_id: "nod_ams" }))) });
+    two.a.amz.show("w1");
+    await two.settle();
+    const lines = (w: Element) => [...w.querySelectorAll(".wg-i p")].map((x) => text(x));
+    expect(lines(two.win())).toEqual(["Домашний роутер", expect.stringContaining("Германия"), "de1.example.com"]);
+    expect(text(two.win().querySelector(".a-rcol .a-lbl"))).toBe("Сервер");
+    expect([...two.win().querySelectorAll(".a-ri .dom")].map((x) => text(x))).toEqual(["de1.example.com", "nl1.example.com"]);
+
+    const one = page("wireguard-only", { getConfigs: vi.fn(async () => ok(file("DE", { node_id: "nod_fra" }))) });
+    one.a.amz.show("w1");
+    await one.settle();
+    expect(lines(one.win())).toEqual(["Домашний роутер", expect.stringContaining("Германия")]); // the owner hides the addresses here
+  });
+
   it("a key too long for a code says so, and a phone is not told to scan", async () => {
     const p = page("wireguard", { getConfigs: async () => ok(file("DE", { qr: null })) });
     p.a.amz.show("w4");
