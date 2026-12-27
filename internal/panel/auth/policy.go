@@ -28,6 +28,35 @@ const (
 	NodeSniScanProcedure = "/mistgate.probe.v1.ProbeService/NodeSniScan"
 )
 
+// The AssistantService procedures (proto/mistgate/admin/v1/assistant.proto) as strings, for the same reason: the generated code is
+// the VPS edition's only (the build line at the top of the proto). A test compares them with the generated names.
+const (
+	AssistantServicePath = "/mistgate.admin.v1.AssistantService/"
+
+	AssistantGetAccessProcedure              = AssistantServicePath + "GetAssistantAccess"
+	AssistantGetSettingsProcedure            = AssistantServicePath + "GetAssistantSettings"
+	AssistantUpdateSettingsProcedure         = AssistantServicePath + "UpdateAssistantSettings"
+	AssistantSetNodeAddressesProcedure       = AssistantServicePath + "SetAssistantNodeAddresses"
+	AssistantSetProviderKeyProcedure         = AssistantServicePath + "SetProviderKey"
+	AssistantRemoveProviderKeyProcedure      = AssistantServicePath + "RemoveProviderKey"
+	AssistantListProviderModelsProcedure     = AssistantServicePath + "ListProviderModels"
+	AssistantListConversationsProcedure      = AssistantServicePath + "ListConversations"
+	AssistantRecentQuestionsProcedure        = AssistantServicePath + "RecentQuestions"
+	AssistantGetConversationProcedure        = AssistantServicePath + "GetConversation"
+	AssistantDeleteConversationProcedure     = AssistantServicePath + "DeleteConversation"
+	AssistantDeleteAllConversationsProcedure = AssistantServicePath + "DeleteAllConversations"
+	AssistantChatProcedure                   = AssistantServicePath + "Chat"
+	AssistantStopTurnProcedure               = AssistantServicePath + "StopTurn"
+	AssistantApplyPlanProcedure              = AssistantServicePath + "ApplyPlan"
+	AssistantDismissPlanProcedure            = AssistantServicePath + "DismissPlan"
+	AssistantCancelFollowUpProcedure         = AssistantServicePath + "CancelFollowUp"
+	AssistantListMemoryProcedure             = AssistantServicePath + "ListMemory"
+	AssistantSaveMemoryProcedure             = AssistantServicePath + "SaveMemory"
+	AssistantDeleteMemoryProcedure           = AssistantServicePath + "DeleteMemory"
+	AssistantUndoMemoryProcedure             = AssistantServicePath + "UndoMemory"
+	AssistantForgetAllProcedure              = AssistantServicePath + "ForgetAll"
+)
+
 // level is how much of the admin API a procedure needs.
 type level int
 
@@ -434,28 +463,28 @@ var procedureLevels = map[string]level{
 	adminv1connect.UserServiceRevokeTelegramKeyProcedure:   levelWrite,
 
 	// AssistantService is a signed-in UI surface only; token access is deliberately absent from policy_tokens.go.
-	adminv1connect.AssistantServiceGetAssistantAccessProcedure:        levelRead,
-	adminv1connect.AssistantServiceGetAssistantSettingsProcedure:      levelOwner,
-	adminv1connect.AssistantServiceUpdateAssistantSettingsProcedure:   levelOwner,
-	adminv1connect.AssistantServiceSetAssistantNodeAddressesProcedure: levelOwner, // also needs a step-up
-	adminv1connect.AssistantServiceSetProviderKeyProcedure:            levelOwner,
-	adminv1connect.AssistantServiceRemoveProviderKeyProcedure:         levelOwner,
-	adminv1connect.AssistantServiceListProviderModelsProcedure:        levelOwner,
-	adminv1connect.AssistantServiceListConversationsProcedure:         levelRead,
-	adminv1connect.AssistantServiceRecentQuestionsProcedure:           levelRead,
-	adminv1connect.AssistantServiceGetConversationProcedure:           levelRead,
-	adminv1connect.AssistantServiceDeleteConversationProcedure:        levelRead,
-	adminv1connect.AssistantServiceDeleteAllConversationsProcedure:    levelRead,
-	adminv1connect.AssistantServiceChatProcedure:                      levelRead,
-	adminv1connect.AssistantServiceStopTurnProcedure:                  levelRead,
-	adminv1connect.AssistantServiceApplyPlanProcedure:                 levelRead,
-	adminv1connect.AssistantServiceDismissPlanProcedure:               levelRead,
-	adminv1connect.AssistantServiceCancelFollowUpProcedure:            levelRead,
-	adminv1connect.AssistantServiceListMemoryProcedure:                levelRead,
-	adminv1connect.AssistantServiceSaveMemoryProcedure:                levelRead,
-	adminv1connect.AssistantServiceDeleteMemoryProcedure:              levelRead,
-	adminv1connect.AssistantServiceUndoMemoryProcedure:                levelRead,
-	adminv1connect.AssistantServiceForgetAllProcedure:                 levelRead,
+	AssistantGetAccessProcedure:              levelRead,
+	AssistantGetSettingsProcedure:            levelOwner,
+	AssistantUpdateSettingsProcedure:         levelOwner,
+	AssistantSetNodeAddressesProcedure:       levelOwner, // also needs a step-up
+	AssistantSetProviderKeyProcedure:         levelOwner,
+	AssistantRemoveProviderKeyProcedure:      levelOwner,
+	AssistantListProviderModelsProcedure:     levelOwner,
+	AssistantListConversationsProcedure:      levelRead,
+	AssistantRecentQuestionsProcedure:        levelRead,
+	AssistantGetConversationProcedure:        levelRead,
+	AssistantDeleteConversationProcedure:     levelRead,
+	AssistantDeleteAllConversationsProcedure: levelRead,
+	AssistantChatProcedure:                   levelRead,
+	AssistantStopTurnProcedure:               levelRead,
+	AssistantApplyPlanProcedure:              levelRead,
+	AssistantDismissPlanProcedure:            levelRead,
+	AssistantCancelFollowUpProcedure:         levelRead,
+	AssistantListMemoryProcedure:             levelRead,
+	AssistantSaveMemoryProcedure:             levelRead,
+	AssistantDeleteMemoryProcedure:           levelRead,
+	AssistantUndoMemoryProcedure:             levelRead,
+	AssistantForgetAllProcedure:              levelRead,
 }
 
 // levelOf is the level a procedure path needs; unknown paths need the owner.

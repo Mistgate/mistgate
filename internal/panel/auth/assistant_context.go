@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 
-	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -107,7 +106,7 @@ func (s *Service) serveAssistant(w http.ResponseWriter, r *http.Request, next ht
 		// a turn the admin is having and an unattended follow-up alike: the admin's own profile, while the assistant is on and
 		// the admin is in its audience
 		enabled, audience, err := s.st.AssistantAccess(r.Context())
-		if profile == "" || err != nil || !enabled || !AssistantAudienceAllows(adminv1.AssistantAudience(audience), current.Role) {
+		if profile == "" || err != nil || !enabled || !AssistantAudienceAllows(audience, current.Role) {
 			_ = s.st.RevokeAssistantToken(r.Context(), id.tokenID, id.adminID, s.now())
 			writeJSONError(w, http.StatusUnauthorized, unauthenticatedBody)
 			return
@@ -190,14 +189,15 @@ func AssistantProfile(role string) string {
 	}
 }
 
-// AssistantAudienceAllows reports whether an admin of the role is in the audience the owner set for the assistant.
-func AssistantAudienceAllows(audience adminv1.AssistantAudience, role string) bool {
+// AssistantAudienceAllows reports whether an admin of the role is in the audience the owner set for the assistant. The
+// audience is a number of adminv1.AssistantAudience, whose code the Cloudflare edition does not have.
+func AssistantAudienceAllows(audience int64, role string) bool {
 	switch audience {
-	case adminv1.AssistantAudience_ASSISTANT_AUDIENCE_EVERYONE:
+	case 3: // ASSISTANT_AUDIENCE_EVERYONE
 		return AssistantProfile(role) != ""
-	case adminv1.AssistantAudience_ASSISTANT_AUDIENCE_ADMINS:
+	case 2: // ASSISTANT_AUDIENCE_ADMINS
 		return role == store.RoleOwner || role == store.RoleHelper
-	case adminv1.AssistantAudience_ASSISTANT_AUDIENCE_OWNER:
+	case 1: // ASSISTANT_AUDIENCE_OWNER
 		return role == store.RoleOwner
 	default:
 		return false

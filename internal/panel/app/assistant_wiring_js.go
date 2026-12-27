@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 )
 
 const assistantUnavailableMessage = "assistant is available on the VPS edition"
@@ -15,32 +15,32 @@ const assistantUnavailableMessage = "assistant is available on the VPS edition"
 type assistantUnavailableRPC struct{}
 
 func (assistantUnavailableRPC) Handler(...connect.HandlerOption) (string, http.Handler) {
-	return "/" + adminv1connect.AssistantServiceName + "/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return auth.AssistantServicePath, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case adminv1connect.AssistantServiceGetAssistantAccessProcedure:
+		case auth.AssistantGetAccessProcedure:
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Connect-Protocol-Version", "1")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"available":false,"reason":"edition"}`))
-		case adminv1connect.AssistantServiceGetAssistantSettingsProcedure,
-			adminv1connect.AssistantServiceUpdateAssistantSettingsProcedure,
-			adminv1connect.AssistantServiceSetAssistantNodeAddressesProcedure,
-			adminv1connect.AssistantServiceSetProviderKeyProcedure,
-			adminv1connect.AssistantServiceRemoveProviderKeyProcedure,
-			adminv1connect.AssistantServiceListProviderModelsProcedure,
-			adminv1connect.AssistantServiceListConversationsProcedure,
-			adminv1connect.AssistantServiceGetConversationProcedure,
-			adminv1connect.AssistantServiceDeleteConversationProcedure,
-			adminv1connect.AssistantServiceDeleteAllConversationsProcedure,
-			adminv1connect.AssistantServiceChatProcedure,
-			adminv1connect.AssistantServiceStopTurnProcedure,
-			adminv1connect.AssistantServiceApplyPlanProcedure,
-			adminv1connect.AssistantServiceDismissPlanProcedure,
-			adminv1connect.AssistantServiceCancelFollowUpProcedure,
-			adminv1connect.AssistantServiceListMemoryProcedure,
-			adminv1connect.AssistantServiceSaveMemoryProcedure,
-			adminv1connect.AssistantServiceDeleteMemoryProcedure,
-			adminv1connect.AssistantServiceForgetAllProcedure:
+		case auth.AssistantGetSettingsProcedure,
+			auth.AssistantUpdateSettingsProcedure,
+			auth.AssistantSetNodeAddressesProcedure,
+			auth.AssistantSetProviderKeyProcedure,
+			auth.AssistantRemoveProviderKeyProcedure,
+			auth.AssistantListProviderModelsProcedure,
+			auth.AssistantListConversationsProcedure,
+			auth.AssistantGetConversationProcedure,
+			auth.AssistantDeleteConversationProcedure,
+			auth.AssistantDeleteAllConversationsProcedure,
+			auth.AssistantChatProcedure,
+			auth.AssistantStopTurnProcedure,
+			auth.AssistantApplyPlanProcedure,
+			auth.AssistantDismissPlanProcedure,
+			auth.AssistantCancelFollowUpProcedure,
+			auth.AssistantListMemoryProcedure,
+			auth.AssistantSaveMemoryProcedure,
+			auth.AssistantDeleteMemoryProcedure,
+			auth.AssistantForgetAllProcedure:
 			writeAssistantUnavailable(w, r)
 		default:
 			http.NotFound(w, r)

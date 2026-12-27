@@ -172,6 +172,11 @@ unavailable feature (`edition.Assistant`, its runtime left out of every `js/wasm
 the VPS edition", the AI page says so), and it comes together with MCP, in a Worker script of its own (the ADR 0009
 pattern), not in the admin script.
 
+Amended 2026-12-28: its messages stay out too. The admin messages are one Go package, which registers every message it has, so each
+of the Workers carried about 365 KiB of the assistant's. The first line of `assistant.proto` is a build line that the generators
+copy into the Go files; the names of the RPCs, which the Worker needs to refuse them, are strings in `auth/policy.go`, held to the
+generated ones by a test. `scripts/check-edge-sizes.sh` fails when the messages come back.
+
 ### The assistant's credential
 
 Each admin gets a hidden token row with the profile of their role and no secret ever issued: it is never listed among
