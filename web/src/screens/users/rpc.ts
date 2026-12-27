@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { queryOptions } from "@tanstack/react-query";
 import { FieldErrorSchema, type FieldError } from "@/gen/mistgate/admin/v1/profile_pb";
-import { groups, profiles, routers, users } from "@/lib/api";
+import { groups, profiles, routerGate, routers, users } from "@/lib/api";
 import { plain } from "@/lib/plain";
 import { pollMs } from "@/lib/queries";
 import { detailN } from "./model";
@@ -34,6 +34,23 @@ export const routerQuery = (deviceId: string) =>
       return { router: router ?? null, commands };
     },
     refetchInterval: (q) => (q.state.data?.commands.some((c) => c.closedUnix === 0) ? 10_000 : 30_000),
+  });
+
+/** Whether a sign-in is on its way or open. */
+export const loginOpen = (login: { state: string } | undefined) => !!login && login.state !== "closed";
+
+/**
+ * The remote sign-in to a router: whether one can be opened, and the open or the last one. The answer can hold a link that signs in, so it is
+ * dropped as soon as nobody looks at it. A failed read is not repeated: the next one comes by itself, and meanwhile nothing old passes for new.
+ */
+export const routerLoginQuery = (deviceId: string) =>
+  queryOptions({
+    queryKey: ["users", "routerLogin", deviceId],
+    queryFn: async ({ signal }) => plain(await routerGate.getRouterLogin({ deviceId }, { signal })),
+    refetchInterval: (q) => (loginOpen(q.state.data?.login) ? 3_000 : 30_000),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 
 /** A set as it stands now with a form's own changes on top: what was taken out is left out, what was put in is in once. */

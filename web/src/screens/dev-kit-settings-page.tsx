@@ -11,14 +11,14 @@ import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { BundleStatus } from "@/gen/mistgate/admin/v1/update_pb";
 import { SubscriptionHostState } from "@/gen/mistgate/subhost/v1/subhost_pb";
 import { isLang, setLang, useLang, useT } from "@/i18n";
-import { instance as instanceApi, ops as opsApi, updates as updatesApi, auth as authApi, backups as backupsApi, warpReach as warpReachApi, subHost as subHostApi, subMirror as subMirrorApi } from "@/lib/api";
+import { instance as instanceApi, ops as opsApi, updates as updatesApi, auth as authApi, backups as backupsApi, warpReach as warpReachApi, subHost as subHostApi, subMirror as subMirrorApi, routerGate as routerGateApi } from "@/lib/api";
 import { sanitizeLogo } from "@/lib/brand";
 import { setEffectsEnabled } from "@/lib/effects";
 import { instanceQuery } from "@/lib/instance";
 import { awaitingQuery } from "@/lib/integrations";
 import { checksQuery } from "@/lib/health";
 import { defaultLogFilter, logSettingsQuery, logsQuery, metricsQuery, retentionQuery } from "@/lib/ops";
-import { mirrorsQuery, nodesQuery, overviewQuery, userCountQuery } from "@/lib/queries";
+import { mirrorsQuery, nodesQuery, overviewQuery, routerGateQuery, userCountQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { updatesQuery } from "@/lib/updates";
@@ -26,6 +26,7 @@ import { warpReachQuery } from "@/lib/warpreach";
 import { mirrorCheck, mirrorList, mirrorNodeRows, mirrorsDemo } from "@/screens/dev-kit-mirrors";
 import { NODES, NOW, nodeRows, checksOf } from "@/screens/dev-kit-profiles-data";
 import { Shot } from "@/screens/dev-kit-redesign";
+import { gateCheck, gateDemo, gateOf } from "@/screens/dev-kit-routergate";
 import { SettingsFrame, SettingsTab, isPage, type PageId } from "@/screens/settings";
 import { AuditPage, type AuditDemo } from "@/screens/settings-pages/audit";
 import { DomainsPage } from "@/screens/settings-pages/domains";
@@ -51,7 +52,7 @@ import { ShellLayout } from "./shell";
 // The state is the tab's own. Interface: load | err | big | bad | busy | new | dirty | saving | saved. System: load | err | hot | none (a panel that
 // is not Linux) | nologs (a Cloudflare panel) | token (the metrics window) | made (the new token) | warp-own | warp-off | warp-full | warp-bad |
 // warp-many | warp-typed | warp-refused | warp-busy | warp-load | warp-err (the card of the sites WARP is checked against; the built-in list otherwise). Admins: load | err. Domains: load | err | nosub, and the subscription mirrors: mr-…
-// (dev-kit-mirrors.ts: mr-empty | mr-full | mr-states | mr-loading | mr-fail for the card, mr-form | mr-dns | mr-ok | mr-rename | mr-off … for the windows).
+// (dev-kit-mirrors.ts: mr-empty | mr-full | mr-states | mr-loading | mr-fail for the card, mr-form | mr-dns | mr-ok | mr-rename | mr-off … for the windows), and the remote sign-in to the routers: rg-… (dev-kit-routergate.ts).
 // Part B adds its states in `partB` below (Security: lock | nosec, Sessions: one, Audit: none, Backups: none | fail | r2bad, and the windows).
 // Made-up data: a panel called owner, the documentation addresses, nodes de1 … spb1.
 
@@ -190,6 +191,12 @@ function fakeCalls(v: Variant, nosub: boolean, hot: boolean, none: boolean) {
     setSubscriptionMirror: async () => ({}),
     removeSubscriptionMirror: async () => ({}),
   });
+  set(routerGateApi, {
+    getRouterGate: v.state === "rg-loading" ? hang : v.state === "rg-fail" ? fail : async () => ({ gate: gateOf(v.state) }),
+    checkRouterGate: async () => gateCheck(v.state),
+    setRouterGate: async () => ({}),
+    removeRouterGate: async () => ({}),
+  });
   const calm = async () => updatesData();
   set(updatesApi, {
     getUpdates: stalls("system") ?? calm,
@@ -269,6 +276,7 @@ export function seeded(v: Variant) {
   c.setQueryData(logsQuery(defaultLogFilter, false).queryKey, logPage({ minLevel: "info" }) as never);
   if (v.state !== "warp-load" && v.state !== "warp-err") c.setQueryData(warpReachQuery.queryKey, reachData(v.state) as never);
   if (v.state !== "mr-loading" && v.state !== "mr-fail") c.setQueryData(mirrorsQuery.queryKey, mirrorList(v.state) as never);
+  if (v.state !== "rg-loading" && v.state !== "rg-fail") c.setQueryData(routerGateQuery.queryKey, gateOf(v.state) as never);
   c.setQueryData(retentionQuery.queryKey, { items: RETENTION } as never);
   c.setQueryData(metricsQuery.queryKey, { enabled: true, hasToken: true } as never);
   c.setQueryData(panelResourcesQuery.queryKey, resources(hot, none) as never);
@@ -307,7 +315,7 @@ export function SettingsSceneBody({ tab, state }: { tab: PageId; state: string }
       ) : section === "backups" ? (
         <BackupsPage demo={demo.backups} />
       ) : section === "domains" ? (
-        <DomainsPage mirrors={mirrorsDemo(section === tab ? state : "", { reality: t("set.domains.mirror.why.reality_foreign_target"), name: t("err.sub_mirror_name_invalid"), failed: t("set.domains.mirror.saveFailed") })} />
+        <DomainsPage mirrors={mirrorsDemo(section === tab ? state : "", { reality: t("set.domains.mirror.why.reality_foreign_target"), name: t("err.sub_mirror_name_invalid"), failed: t("set.domains.mirror.saveFailed") })} gate={gateDemo(section === tab ? state : "")} />
       ) : (
         <SettingsTab id={section} />
       )}
@@ -416,6 +424,27 @@ export const frames: Frame[] = [
   f("settings-dom-err", "dom", "Data: failed", 520, "err"),
   f("settings-dom-helper", "dom", "Role: a helper (the owner sees the addresses)", 520, "", 1440, "&role=helper"),
   f("settings-dom-copy", "dom", "Buffer: the copy did not work (press Copy)", 980, "", 1440, "&copy=fail"),
+  f("settings-dom-rg-empty", "dom", "Remote sign-in: not set up", 760, "rg-empty"),
+  f("settings-dom-rg-works", "dom", "Remote sign-in: it works, the records of the routers", 1240, "rg-works"),
+  f("settings-dom-rg-extra", "dom", "Remote sign-in: extra CAA records", 1300, "rg-extra"),
+  f("settings-dom-rg-nocaa", "dom", "Remote sign-in: no CAA record is required", 1000, "rg-nocaa"),
+  f("settings-dom-rg-wait", "dom", "Remote sign-in: the node has not reported yet", 1000, "rg-wait"),
+  f("settings-dom-rg-stopped", "dom", "Remote sign-in: it does not run on the node", 1240, "rg-stopped"),
+  f("settings-dom-rg-old", "dom", "Remote sign-in: the agent is too old", 1240, "rg-old"),
+  f("settings-dom-rg-offline", "dom", "Remote sign-in: the node is offline", 1240, "rg-offline"),
+  f("settings-dom-rg-loading", "dom", "Remote sign-in: loading", 760, "rg-loading"),
+  f("settings-dom-rg-fail", "dom", "Remote sign-in: failed to load", 760, "rg-fail"),
+  f("settings-dom-rg-new", "dom", "Remote sign-in: window: nothing typed yet", 900, "rg-new"),
+  f("settings-dom-rg-badname", "dom", "Remote sign-in: window: not a domain", 900, "rg-badname"),
+  f("settings-dom-rg-unfit", "dom", "Remote sign-in: window: the node does not fit", 900, "rg-unfit"),
+  f("settings-dom-rg-dns", "dom", "Remote sign-in: window: the domain leads elsewhere", 1000, "rg-dns"),
+  f("settings-dom-rg-dns-none", "dom", "Remote sign-in: window: no DNS record", 1000, "rg-dns-none"),
+  f("settings-dom-rg-dns-partly", "dom", "Remote sign-in: window: the record is not of every name; no CAA record required", 1000, "rg-dns-partly"),
+  f("settings-dom-rg-form", "dom", "Remote sign-in: window: ready to be saved", 1000, "rg-form"),
+  f("settings-dom-rg-edit", "dom", "Remote sign-in: window: another domain", 1000, "rg-edit"),
+  f("settings-dom-rg-off", "dom", "Remote sign-in: window: turn off", 900, "rg-off"),
+  f("settings-dom-rg-works-phone", "dom", "Remote sign-in: a phone, 400 wide", 2200, "rg-works", 400),
+  f("settings-dom-rg-works-fa", "dom", "Remote sign-in: right to left", 1240, "rg-works", 1440, "&lang=fa"),
   f("settings-dom-mr-open", "dom", "Mirrors: a row open", 1180, "mr-open"),
   f("settings-dom-mr-empty", "dom", "Mirrors: none yet", 1040, "mr-empty"),
   f("settings-dom-mr-one", "dom", "Mirrors: one mirror", 820, "mr-one"),

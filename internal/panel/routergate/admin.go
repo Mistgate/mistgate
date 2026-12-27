@@ -250,34 +250,48 @@ func (a Admin) ReadCAA(ctx context.Context, domain string) CAA {
 	return c
 }
 
-// State says whether the router with account has its record: present, and then no record lets anybody but the routers of
-// accounts get a certificate; absent; or unknown, when the DNS did not answer.
-func (c CAA) State(account string, accounts map[string]string) string {
-	if c.err != nil {
+// maxExtra and maxExtraLen bound what is shown of records that others may have written.
+const (
+	maxExtra    = 10
+	maxExtraLen = 300
+)
+
+// State says whether the router with account has its record: present, absent, or unknown when the DNS did not answer.
+func (c CAA) State(account string) string {
+	switch {
+	case c.err != nil:
 		return CAAUnknown
+	case account != "" && slices.ContainsFunc(c.issue, func(v string) bool { return caaAccount(v) == account }):
+		return CAAPresent
 	}
+	return CAAAbsent
+}
+
+// Extra returns the records that let somebody other than the routers of accounts get a certificate, each as `issue "<value>"`: the
+// line of a router that is gone, another authority, a line without an account. While there is one, the records protect nobody.
+func (c CAA) Extra(accounts []store.RouterAccount) []string {
 	ours := map[string]bool{}
-	for _, uri := range accounts {
-		ours[uri] = true
+	for _, a := range accounts {
+		ours[a.Account] = true
 	}
-	mine := false
+	var out []string
+	add := func(tag, value string) {
+		if len(out) < maxExtra {
+			if len(value) > maxExtraLen {
+				value = strings.ToValidUTF8(value[:maxExtraLen], "") + "…"
+			}
+			out = append(out, tag+` "`+value+`"`)
+		}
+	}
 	for _, v := range c.issue {
-		if caaIssuerOf(v) == "" {
-			continue // ";" lets nobody
+		if caaIssuerOf(v) != "" && !ours[caaAccount(v)] { // ";" lets nobody
+			add("issue", v)
 		}
-		uri := caaAccount(v)
-		if uri == "" || !ours[uri] {
-			return CAAAbsent
-		}
-		mine = mine || uri == account
 	}
 	for _, v := range c.issuewild {
 		if issuer := caaIssuerOf(v); issuer != "" && issuer != caaIssuer {
-			return CAAAbsent
+			add("issuewild", v)
 		}
 	}
-	if !mine || account == "" {
-		return CAAAbsent
-	}
-	return CAAPresent
+	return out
 }

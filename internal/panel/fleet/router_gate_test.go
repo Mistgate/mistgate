@@ -637,3 +637,87 @@ func TestRouterGateRefusals(t *testing.T) {
 		t.Fatalf("the role stayed: %v", g.role)
 	}
 }
+
+// The CAA line of another router: while that one is linked, parked too, it stands in nobody's way. Once it is removed, blocked
+// or linked anew with another account, its old line lets a stranger get a certificate, and the panel names the line to remove.
+func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
+	const account = "https://acme-v02.api.letsencrypt.org/acme/acct/456"
+	line := func(account string) string {
+		return "letsencrypt.org; validationmethods=tls-alpn-01; accounturi=" + account
+	}
+	g := newGateRig(t)
+	g.ready()
+	e := g.e
+	hash := bytes.Repeat([]byte{2}, 32)
+	e.exec(`INSERT INTO device (id, user_id, kind, model, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at)
+		VALUES ('dev_2', 'usr_g', 'link', 'Keenetic Giga', ?, ?, ?, 1, 1, 1)`, bytes.Repeat([]byte{17}, 32), hash, bytes.Repeat([]byte{18}, 32))
+	e.exec(`INSERT INTO router (device_id, device_key_hash, public_key, bound_at, acme_account) VALUES ('dev_2', ?, ?, 1, ?)`, hash, hash, account)
+	g.caa = []string{line(gateAccount), line(account)}
+
+	gate := func() *routergatev1.RouterGate {
+		t.Helper()
+		res, err := g.api.GetRouterGate(e.ctx, connect.NewRequest(&routergatev1.GetRouterGateRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg.Gate
+	}
+	free := func(when string) {
+		t.Helper()
+		if got := g.get(); len(got.Blocked) != 0 || len(got.CaaExtra) != 0 || len(gate().CaaExtra) != 0 {
+			t.Fatalf("%s: blocked = %v, extra = %q, %q", when, got.Blocked, got.CaaExtra, gate().CaaExtra)
+		}
+	}
+	extra := func(when string, blocked []string, want ...string) {
+		t.Helper()
+		got := g.get()
+		if !slices.Equal(got.Blocked, blocked) || !slices.Equal(got.CaaExtra, want) || !slices.Equal(gate().CaaExtra, want) {
+			t.Fatalf("%s: blocked = %v, extra = %q, %q", when, got.Blocked, got.CaaExtra, gate().CaaExtra)
+		}
+		if _, err := g.openLogin(); err == nil || !strings.HasSuffix(err.Error(), "router_login_"+blocked[0]) {
+			t.Fatalf("%s: open = %v", when, err)
+		}
+	}
+	only := []string{"caa_extra"}
+	old := `issue "` + line(account) + `"`
+
+	free("both linked")
+	if caa := gate().Caa; len(caa) != 2 || caa[0].DeviceId != "dev_2" || caa[0].UserName != "alice" || caa[0].Model != "Keenetic Giga" || caa[1].Model != "" {
+		t.Fatalf("whose records = %v", caa)
+	}
+	e.exec(`UPDATE device SET parked_at = 1 WHERE id = 'dev_2'`)
+	free("the other one parked")
+
+	e.exec(`UPDATE router SET acme_account = ? WHERE device_id = 'dev_2'`, account+"7")
+	extra("the other one linked anew", only, old)
+	if got := g.get(); got.CaaRecord != "" {
+		t.Fatalf("asks to add %q, which is there", got.CaaRecord)
+	}
+	e.exec(`UPDATE router SET acme_account = ? WHERE device_id = 'dev_2'`, account)
+
+	// Blocking revokes the device, as removing does.
+	if _, err := e.st.Access().BlockDevice(e.ctx, "dev_2", g.now); err != nil {
+		t.Fatal(err)
+	}
+	extra("the other one blocked", only, old)
+	e.exec(`UPDATE device SET blocked_at = NULL WHERE id = 'dev_2'`)
+	extra("the other one removed", only, old)
+	g.caa = []string{line(account)}
+	extra("the own line missing too", []string{"needs_caa", "caa_extra"}, old)
+	g.caa = []string{line(gateAccount), "ca.example.net"}
+	extra("another authority", only, `issue "ca.example.net"`)
+
+	// The owner removes the line, and the sign-in opens. Without the requirement an extra line is only told about.
+	g.caa = []string{line(gateAccount)}
+	free("the line removed")
+	g.caa = append(g.caa, line(account))
+	if _, err := g.api.SetRouterGate(e.ctx, connect.NewRequest(&routergatev1.SetRouterGateRequest{NodeId: g.nodeID, Domain: gateDomain, CaaRequired: new(bool)})); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.get(); len(got.Blocked) != 0 {
+		t.Fatalf("not required: %v", got.Blocked)
+	}
+	if l, err := g.openLogin(); err != nil || l.CaaPresent {
+		t.Fatalf("not required: open = %v, %v", l, err)
+	}
+}

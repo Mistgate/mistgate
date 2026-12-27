@@ -14,6 +14,7 @@ import { meQuery } from "@/lib/session";
 import { subHostBridgeDown } from "@/lib/subhost-bridge";
 import { useNow } from "@/lib/time";
 import { MirrorsCard, type MirrorsDemo } from "./mirrors";
+import { RouterGateCard, type GateDemo } from "./router-gate";
 import { BusyButton, CmdRow, Foot, ICONS, Mono, Pb, Row, Rows, Sec, slots, SxGate } from "./sx-bits";
 import { SubscriptionHostDialog } from "./subscription-host-dialog";
 
@@ -22,7 +23,7 @@ import { SubscriptionHostDialog } from "./subscription-host-dialog";
  * the latter (design/adr/0018-panel-behind-nat.md). `mistgate setup` sets both addresses; a subscription host moves the subscription
  * address onto a node's subdomain once it is ready. The server fills the addresses for the owner only.
  */
-export function DomainsPage({ mirrors }: { mirrors?: MirrorsDemo }) {
+export function DomainsPage({ mirrors, gate }: { mirrors?: MirrorsDemo; gate?: GateDemo }) {
   const heading = useRef<HTMLSpanElement>(null);
   const t = useT();
   const owner = useQuery(meQuery).data?.admin?.role === Role.OWNER;
@@ -63,6 +64,7 @@ export function DomainsPage({ mirrors }: { mirrors?: MirrorsDemo }) {
           </Sec>
         )}
         {owner && i && <MirrorsCard addressed={!!i.subscriptionBase} demo={mirrors} />}
+        {owner && i && <RouterGateCard demo={gate} />}
       </div>
     </SxGate>
   );

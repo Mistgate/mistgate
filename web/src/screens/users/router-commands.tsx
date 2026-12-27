@@ -9,6 +9,7 @@ import { errorText } from "@/lib/errors";
 import type { Plain } from "@/lib/plain";
 import { slots } from "@/screens/settings-pages/sx-bits";
 import { Mono, useMoment } from "./router-card";
+import { endText } from "./router-login";
 import { routerQuery } from "./rpc";
 import { useTx, type Key, type Tx } from "./t";
 import { useReadonly } from "./user-actions";
@@ -18,6 +19,8 @@ type Router = Plain<RouterStatus>;
 type Command = Plain<RouterCommand>;
 
 const REFRESH = "subs.refresh";
+/** Sent by the card of the remote sign-in (router-login.tsx): it is not kept for a day, and its refusals have words of their own. */
+const LOGIN = "login.open";
 /** How many of the sent commands stand open; the rest come by a button. */
 const SHOWN = 5;
 
@@ -138,13 +141,13 @@ function SentList({ commands, silent, untrusted, busy, onCancel }: { commands: C
             <li key={c.id}>
               <div>
                 <b>{t.opt(`rtr.act.${c.act}`) ?? <Mono>{c.act}</Mono>}</b>
-                {c.state === "queued" && onCancel && (
+                {c.state === "queued" && onCancel && !c.act.startsWith("login.") && (
                   <Button size="sm" variant="ghost" focusableWhenDisabled disabled={busy} onClick={() => onCancel(c.id)}>
                     {t("rtr.cmd.cancel")}
                   </Button>
                 )}
               </div>
-              <ol>
+              <ol className="rt-steps">
                 {steps.map((s, i) => (
                   // a step not reached yet is a hollow dot to the eye; read aloud, its word would say that it was
                   <li key={i} className={s.look} aria-hidden={s.look === "" || undefined}>
@@ -180,7 +183,7 @@ function storyOf(c: Command, silent: boolean, untrusted: boolean, t: Tx): { step
   const last = (word: ReactNode, look: Step["look"]): Step[] => [sent, taken, { word, at: c.closedUnix, look }];
   switch (c.state) {
     case "queued":
-      return { steps: [sent, { word: t("rtr.cmd.queued"), look: silent || untrusted ? "hold" : "run" }, ahead], line: t(untrusted ? "err.router_untrusted" : silent ? "rtr.offline" : "rtr.line.queued") };
+      return { steps: [sent, { word: t("rtr.cmd.queued"), look: silent || untrusted ? "hold" : "run" }, ahead], line: t(untrusted ? "err.router_untrusted" : silent ? (c.act === LOGIN ? "rtr.login.cmdOffline" : "rtr.offline") : "rtr.line.queued") };
     case "given":
       return { steps: [sent, { word: t("rtr.cmd.given"), look: "run" }, ahead], line: t("rtr.line.given") };
     case "waiting":
@@ -192,6 +195,7 @@ function storyOf(c: Command, silent: boolean, untrusted: boolean, t: Tx): { step
     case "failed":
       // cut off half-way: nobody knows whether it was carried out
       if (c.code === "interrupted") return { steps: last(t("rtr.cmd.unknown"), "warn"), line: t("rtr.line.interrupted") };
+      if (c.act === LOGIN) return { steps: last(t("rtr.cmd.failed"), "bad"), line: endText(t, c.code) };
       return { steps: last(t("rtr.cmd.failed"), "bad"), line: t.opt(`rtr.fail.${c.code || "failed"}`) ?? slots(t("rtr.line.whyOther"), { code: <Mono>{c.code}</Mono> }) };
     case "expired":
       return { steps: last(t("rtr.cmd.expired"), "off"), line: t("rtr.line.expired") };

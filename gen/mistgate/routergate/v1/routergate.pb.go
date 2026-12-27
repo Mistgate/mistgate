@@ -36,7 +36,10 @@ type RouterGate struct {
 	// Unset = the node has not said anything in the last five minutes.
 	Status *RouterGateState `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
 	// One per router that told its ACME account.
-	Caa           []*RouterGateCaa `protobuf:"bytes,9,rep,name=caa,proto3" json:"caa,omitempty"`
+	Caa []*RouterGateCaa `protobuf:"bytes,9,rep,name=caa,proto3" json:"caa,omitempty"`
+	// The records at the domain that let somebody other than these routers get a certificate, each as `issue "<value>"`: for the owner
+	// to remove (a router that is gone, another authority). At most ten.
+	CaaExtra      []string `protobuf:"bytes,10,rep,name=caa_extra,json=caaExtra,proto3" json:"caa_extra,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -134,6 +137,13 @@ func (x *RouterGate) GetCaa() []*RouterGateCaa {
 	return nil
 }
 
+func (x *RouterGate) GetCaaExtra() []string {
+	if x != nil {
+		return x.CaaExtra
+	}
+	return nil
+}
+
 type RouterGateState struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	ReportedUnix int64                  `protobuf:"varint,1,opt,name=reported_unix,json=reportedUnix,proto3" json:"reported_unix,omitempty"`
@@ -208,8 +218,11 @@ type RouterGateCaa struct {
 	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// The whole record, for the owner to copy into the DNS.
 	Record string `protobuf:"bytes,2,opt,name=record,proto3" json:"record,omitempty"`
-	// present | absent | unknown
-	State         string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// Whether this record is in the DNS: present | absent | unknown
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// What the device told of itself; "" = nothing.
+	Model         string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	UserName      string `protobuf:"bytes,5,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -265,6 +278,20 @@ func (x *RouterGateCaa) GetState() string {
 	return ""
 }
 
+func (x *RouterGateCaa) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *RouterGateCaa) GetUserName() string {
+	if x != nil {
+		return x.UserName
+	}
+	return ""
+}
+
 type RouterLogin struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -278,7 +305,7 @@ type RouterLogin struct {
 	ClosedUnix int64 `protobuf:"varint,6,opt,name=closed_unix,json=closedUnix,proto3" json:"closed_unix,omitempty"`
 	// The link that signs in: only while ready, and for five minutes from ready_unix. A secret.
 	Url string `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
-	// The CAA record of this router was there when the sign-in was opened.
+	// The CAA records let only the owner's routers get a certificate when the sign-in was opened.
 	CaaPresent    bool `protobuf:"varint,8,opt,name=caa_present,json=caaPresent,proto3" json:"caa_present,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -806,12 +833,14 @@ func (x *GetRouterLoginRequest) GetDeviceId() string {
 type GetRouterLoginResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty = a sign-in can be opened. In this order: not_set_up, node_old, node_offline, gate_down, not_linked, untrusted,
-	// unsupported, level, switch_off, offline, no_account, needs_caa, caa_unknown, open.
+	// unsupported, level, switch_off, offline, no_account, needs_caa, caa_extra, caa_unknown, open.
 	Blocked []string `protobuf:"bytes,1,rep,name=blocked,proto3" json:"blocked,omitempty"`
 	// The open sign-in, or the last one of the past day.
 	Login *RouterLogin `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
 	// With needs_caa.
-	CaaRecord     string `protobuf:"bytes,3,opt,name=caa_record,json=caaRecord,proto3" json:"caa_record,omitempty"`
+	CaaRecord string `protobuf:"bytes,3,opt,name=caa_record,json=caaRecord,proto3" json:"caa_record,omitempty"`
+	// With caa_extra: the records to remove, as RouterGate.caa_extra.
+	CaaExtra      []string `protobuf:"bytes,4,rep,name=caa_extra,json=caaExtra,proto3" json:"caa_extra,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -865,6 +894,13 @@ func (x *GetRouterLoginResponse) GetCaaRecord() string {
 		return x.CaaRecord
 	}
 	return ""
+}
+
+func (x *GetRouterLoginResponse) GetCaaExtra() []string {
+	if x != nil {
+		return x.CaaExtra
+	}
+	return nil
 }
 
 type OpenRouterLoginRequest struct {
@@ -1048,7 +1084,7 @@ var File_mistgate_routergate_v1_routergate_proto protoreflect.FileDescriptor
 
 const file_mistgate_routergate_v1_routergate_proto_rawDesc = "" +
 	"\n" +
-	"'mistgate/routergate/v1/routergate.proto\x12\x16mistgate.routergate.v1\"\xde\x02\n" +
+	"'mistgate/routergate/v1/routergate.proto\x12\x16mistgate.routergate.v1\"\xfb\x02\n" +
 	"\n" +
 	"RouterGate\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -1060,16 +1096,20 @@ const file_mistgate_routergate_v1_routergate_proto_rawDesc = "" +
 	"nodeOnline\x12'\n" +
 	"\x0fagent_supported\x18\a \x01(\bR\x0eagentSupported\x12?\n" +
 	"\x06status\x18\b \x01(\v2'.mistgate.routergate.v1.RouterGateStateR\x06status\x127\n" +
-	"\x03caa\x18\t \x03(\v2%.mistgate.routergate.v1.RouterGateCaaR\x03caa\"\x86\x01\n" +
+	"\x03caa\x18\t \x03(\v2%.mistgate.routergate.v1.RouterGateCaaR\x03caa\x12\x1b\n" +
+	"\tcaa_extra\x18\n" +
+	" \x03(\tR\bcaaExtra\"\x86\x01\n" +
 	"\x0fRouterGateState\x12'\n" +
 	"\rreported_unix\x18\x01 \x01(\x03B\x020\x02R\freportedUnix\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x18\n" +
 	"\arouters\x18\x03 \x01(\rR\arouters\x12\x1a\n" +
-	"\bbrowsers\x18\x04 \x01(\rR\bbrowsers\"Z\n" +
+	"\bbrowsers\x18\x04 \x01(\rR\bbrowsers\"\x8d\x01\n" +
 	"\rRouterGateCaa\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x16\n" +
 	"\x06record\x18\x02 \x01(\tR\x06record\x12\x14\n" +
-	"\x05state\x18\x03 \x01(\tR\x05state\"\xe9\x01\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12\x1b\n" +
+	"\tuser_name\x18\x05 \x01(\tR\buserName\"\xe9\x01\n" +
 	"\vRouterLogin\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x12\n" +
@@ -1105,12 +1145,13 @@ const file_mistgate_routergate_v1_routergate_proto_rawDesc = "" +
 	"\x17RemoveRouterGateRequest\"\x1a\n" +
 	"\x18RemoveRouterGateResponse\"4\n" +
 	"\x15GetRouterLoginRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\x8c\x01\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xa9\x01\n" +
 	"\x16GetRouterLoginResponse\x12\x18\n" +
 	"\ablocked\x18\x01 \x03(\tR\ablocked\x129\n" +
 	"\x05login\x18\x02 \x01(\v2#.mistgate.routergate.v1.RouterLoginR\x05login\x12\x1d\n" +
 	"\n" +
-	"caa_record\x18\x03 \x01(\tR\tcaaRecord\"5\n" +
+	"caa_record\x18\x03 \x01(\tR\tcaaRecord\x12\x1b\n" +
+	"\tcaa_extra\x18\x04 \x03(\tR\bcaaExtra\"5\n" +
 	"\x16OpenRouterLoginRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"T\n" +
 	"\x17OpenRouterLoginResponse\x129\n" +

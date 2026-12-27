@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { AddNodeProvider } from "@/components/add-node";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { isLang, setLang, useLang } from "@/i18n";
+import { routerGate } from "@/lib/api";
 import { clientLogsQuery } from "@/lib/client-debug";
 import { setEffectsEnabled } from "@/lib/effects";
 import { setTheme, useTheme } from "@/lib/theme";
@@ -19,7 +20,8 @@ import { routerQuery, userDetailQuery } from "./users/rpc";
 // Development only. /dev-kit?only=pn-router: the page of a person's router in every state, each in a frame of its own width (an iframe); each
 // frame is a page of its own: /dev-kit?only=router-page&state=<state>[&lang=…][&theme=…][&role=helper|readonly]. The states are the keys of
 // `routers` and `sentTo` below, and: loading (the router has not answered yet) | error (it did not come) | missing (no such router with this person).
-// Made-up data of the board: bob, his grandmother's router, de1, fi1 and nl1.
+// Made-up data of the board: bob, his grandmother's router, de1, fi1 and nl1. The scenes of the remote sign-in (`logins`, "login-…") are of alice, whose
+// router is on de1; the panel's calls of the card answer with the scene and change nothing.
 
 const NOW = Math.floor(Date.now() / 1000);
 const D = 86_400;
@@ -80,12 +82,58 @@ const sentTo: Record<string, [object | null, object[]]> = {
   "cmd-unsupported": [status({}, state({ acts: ["vpn.reconnect"] })), []],
 };
 
+const CAA = 'r.example.com. CAA 0 issue "letsencrypt.org; validationmethods=tls-alpn-01; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/1234567890"';
+const EXTRA = ['issue "letsencrypt.org; validationmethods=tls-alpn-01; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/1234560000"', 'issue "ca.example.com"'];
+const blocked = (...codes: string[]) => ({ blocked: codes, caaRecord: codes.includes("needs_caa") ? CAA : "", caaExtra: codes.includes("caa_extra") ? EXTRA : [] });
+const login = (st: string, over: object = {}) => ({ blocked: st === "closed" ? [] : ["open"], caaRecord: "", caaExtra: [], login: { id: "rln_1", state: st, code: "", createdUnix: NOW - 200, readyUnix: 0, closedUnix: 0, url: "", caaPresent: true, ...over } });
+const over = (code: string, readyUnix = NOW - 3000) => login("closed", { code, readyUnix, closedUnix: NOW - 1500 });
+const link = { readyUnix: NOW - 40, url: "https://k3v9q0x7m2t5h8r1.r.example.com/e/example" };
+
+/** The scenes of the remote sign-in: what the panel answers of it. Every reason and every ending are in the tests of the words; here is a scene of each look. */
+const logins: Record<string, object | null> = {
+  "login-can": blocked(),
+  "login-can-full": blocked(),
+  "login-not-set-up": blocked("not_set_up"),
+  "login-gate-down": blocked("gate_down"),
+  "login-level": blocked("level", "switch_off"),
+  "login-switch-off": blocked("switch_off"),
+  "login-offline": blocked("offline"),
+  "login-needs-caa": blocked("needs_caa"),
+  "login-caa-extra": blocked("caa_extra"),
+  "login-caa-both": blocked("needs_caa", "caa_extra"),
+  "login-caa-unknown": blocked("caa_unknown"),
+  "login-other": blocked("strange_new_code"),
+  "login-preparing": login("preparing"),
+  "login-asking": login("asking"),
+  "login-asking-full": login("asking"),
+  "login-consent": login("waiting_consent"),
+  "login-connecting": login("connecting"),
+  "login-again": login("connecting", { readyUnix: NOW - 900 }),
+  "login-certificate": login("certificate"),
+  "login-ready": login("ready", link),
+  "login-ready-nocaa": login("ready", { ...link, caaPresent: false }),
+  "login-ready-over": login("ready", { readyUnix: NOW - 400 }),
+  "login-active": login("active", { readyUnix: NOW - 400 }),
+  "login-refused": over("refused", 0),
+  "login-lost": over("link_lost"),
+  "login-ended": over("idle"),
+  "login-ended-blocked": { ...over("cert_caa", 0), ...blocked("needs_caa") },
+  "login-ended-other": over("strange_new_code", 0),
+  "login-error": null,
+};
+
 export function cacheOf(scene: string, role: Role) {
+  const signIn = scene in logins;
+  Object.assign(routerGate, {
+    getRouterLogin: async () => logins[scene] ?? (signIn ? Promise.reject(new Error("no answer")) : blocked("not_set_up")),
+    openRouterLogin: async () => ({}),
+    closeRouterLogin: async () => ({}),
+  });
   const c = personCache({ state: "router", tab: "devices", role, ui: "" });
   const base = detailOf("router");
   const online = scene !== "offline" && scene !== "cmd-offline";
-  const devices = scene === "missing" ? [] : base.devices.filter((d) => d.id === RT).map((d) => ({ ...d, model: "Бабушка", online, onlineNodeIds: online ? ["nod_nl1"] : [] }));
-  c.setQueryData(userDetailQuery(BOB).queryKey, { ...base, user: { ...base.user, id: BOB, name: "bob" }, nodeAccess: base.nodeAccess.filter((n) => NODES.includes(n.nodeName)), devices });
+  const devices = scene === "missing" ? [] : base.devices.filter((d) => d.id === RT).map((d) => ({ ...d, model: signIn ? "Keenetic Giga" : "Бабушка", online, onlineNodeIds: online ? [signIn ? "nod_de1" : "nod_nl1"] : [] }));
+  c.setQueryData(userDetailQuery(BOB).queryKey, { ...base, user: { ...base.user, id: BOB, name: signIn ? "alice" : "bob" }, nodeAccess: base.nodeAccess.filter((n) => NODES.includes(n.nodeName)), devices });
   c.setQueryData(clientLogsQuery(BOB).queryKey, { items: [] } as never);
   const { queryKey } = routerQuery(RT);
   if (scene === "loading") void c.prefetchQuery({ queryKey, queryFn: () => new Promise<never>(() => {}) });
@@ -93,7 +141,8 @@ export function cacheOf(scene: string, role: Role) {
     c.setQueryDefaults(queryKey, { retryOnMount: false });
     c.getQueryCache().build(c, { queryKey }).setState({ status: "error", fetchStatus: "idle", error: new Error("no answer"), errorUpdateCount: 1, errorUpdatedAt: Date.now(), fetchFailureCount: 1 });
   } else {
-    const [router, commands] = sentTo[scene] ?? [routers[scene] ?? null, scene in routers && routers[scene] ? ended : []];
+    const at = scene.endsWith("-full") ? "full" : scene === "login-level" ? "subscription" : "consent";
+    const [router, commands] = signIn ? [status({ level: at }, state({ nodeId: "nod_de1" })), []] : sentTo[scene] ?? [routers[scene] ?? null, scene in routers && routers[scene] ? ended : []];
     c.setQueryData(queryKey, { router, commands } as never);
   }
   return c;
@@ -157,6 +206,42 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "router-cmd-ended-phone", state: "cmd-ended", title: "The same on a phone", w: 390, h: 1700 },
   { id: "router-cmd-ended-fa", state: "cmd-ended", title: "The same right to left", w: 1440, h: 1200, params: "&lang=fa" },
   { id: "router-cmd-unsupported", state: "cmd-unsupported", title: "This version does not know the command", w: 1440, h: 720 },
+  { id: "router-login-can", state: "login-can", title: "Remote sign-in: it can be opened, home will be asked", w: 1440, h: 900 },
+  { id: "router-login-can-full", state: "login-can-full", title: "The same at full access: nobody is asked", w: 1440, h: 900 },
+  { id: "router-login-can-phone", state: "login-can", title: "The same on a phone", w: 390, h: 1300 },
+  { id: "router-login-not-set-up", state: "login-not-set-up", title: "It is not set up in the panel", w: 1440, h: 900 },
+  { id: "router-login-gate-down", state: "login-gate-down", title: "It does not run on the node", w: 1440, h: 900 },
+  { id: "router-login-level", state: "login-level", title: "The router does not allow it: only home can", w: 1440, h: 900 },
+  { id: "router-login-switch-off", state: "login-switch-off", title: "The switch on the router is off", w: 1440, h: 900 },
+  { id: "router-login-offline", state: "login-offline", title: "The router is not reached", w: 1440, h: 900 },
+  { id: "router-login-needs-caa", state: "login-needs-caa", title: "A CAA record is needed", w: 1440, h: 900 },
+  { id: "router-login-needs-caa-phone", state: "login-needs-caa", title: "The same on a phone", w: 390, h: 1400 },
+  { id: "router-login-needs-caa-fa", state: "login-needs-caa", title: "The same right to left", w: 1440, h: 900, params: "&lang=fa" },
+  { id: "router-login-caa-extra", state: "login-caa-extra", title: "Extra CAA records are to be removed", w: 1440, h: 1000 },
+  { id: "router-login-caa-both", state: "login-caa-both", title: "One is to be added, others removed", w: 1440, h: 1100 },
+  { id: "router-login-caa-both-phone", state: "login-caa-both", title: "The same on a phone", w: 390, h: 1800 },
+  { id: "router-login-caa-unknown", state: "login-caa-unknown", title: "The CAA record could not be checked", w: 1440, h: 900 },
+  { id: "router-login-other", state: "login-other", title: "A reason this page does not know", w: 1440, h: 900 },
+  { id: "router-login-preparing", state: "login-preparing", title: "The node is being prepared", w: 1440, h: 900 },
+  { id: "router-login-asking", state: "login-asking", title: "Waiting for the router to ask", w: 1440, h: 900 },
+  { id: "router-login-asking-full", state: "login-asking-full", title: "The same at full access: no step of consent", w: 1440, h: 900 },
+  { id: "router-login-consent", state: "login-consent", title: "Waiting for consent at home", w: 1440, h: 900 },
+  { id: "router-login-consent-phone", state: "login-consent", title: "The same on a phone", w: 390, h: 1400 },
+  { id: "router-login-connecting", state: "login-connecting", title: "The router is connecting", w: 1440, h: 900 },
+  { id: "router-login-again", state: "login-again", title: "The connection broke, it connects again", w: 1440, h: 900 },
+  { id: "router-login-certificate", state: "login-certificate", title: "The router is getting its certificate", w: 1440, h: 900 },
+  { id: "router-login-ready", state: "login-ready", title: "Ready: the link and its time", w: 1440, h: 900 },
+  { id: "router-login-ready-light", state: "login-ready", title: "The same on the light theme", w: 1440, h: 900, params: "&theme=light" },
+  { id: "router-login-ready-phone", state: "login-ready", title: "The same on a phone", w: 390, h: 1400 },
+  { id: "router-login-ready-nocaa", state: "login-ready-nocaa", title: "Ready without a CAA record", w: 1440, h: 900 },
+  { id: "router-login-ready-over", state: "login-ready-over", title: "The time of the link is over", w: 1440, h: 900 },
+  { id: "router-login-active", state: "login-active", title: "Somebody has signed in", w: 1440, h: 900 },
+  { id: "router-login-refused", state: "login-refused", title: "Home refused; it can be opened again", w: 1440, h: 900 },
+  { id: "router-login-lost", state: "login-lost", title: "The connection was lost", w: 1440, h: 900 },
+  { id: "router-login-ended", state: "login-ended", title: "Nothing was done, it ended", w: 1440, h: 900 },
+  { id: "router-login-ended-blocked", state: "login-ended-blocked", title: "It ended, and the way to a new one is closed", w: 1440, h: 900 },
+  { id: "router-login-ended-other", state: "login-ended-other", title: "An ending this page does not know", w: 1440, h: 900 },
+  { id: "router-login-error", state: "login-error", title: "The panel did not say", w: 1440, h: 900 },
   { id: "router-loading", state: "loading", title: "Loading", w: 1440, h: 480 },
   { id: "router-error", state: "error", title: "The state did not come", w: 1440, h: 480 },
   { id: "router-missing", state: "missing", title: "No such router with this person", w: 1440, h: 480 },

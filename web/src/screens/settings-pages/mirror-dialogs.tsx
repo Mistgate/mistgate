@@ -14,7 +14,7 @@ import { errorCode, errorText, errorVars, isTransient, listVar, mirrorDns, mirro
 import { plain } from "@/lib/plain";
 import { mirrorsQuery, nodesQuery } from "@/lib/queries";
 import { lostSave, mirrorNodes, type Mirror, type MirrorCheck } from "@/lib/submirror";
-import { dnsLine, dnsRecord, shareName, validShareName } from "@/lib/tcpshare";
+import { dnsLine, dnsRecord, shareName, validShareName, type DnsRecord } from "@/lib/tcpshare";
 import { G } from "../users/user-bits";
 import { BusyButton, ICONS, Pb, slots } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
@@ -27,7 +27,7 @@ const PLUG = "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4";
 /** What a dev-kit scene opens the window with. */
 export type MirrorFormDemo = { nodeId?: string; name?: string; check?: MirrorCheck; force?: boolean; nodeError?: string; nameError?: string; failure?: string; busy?: "check" | "save" };
 
-const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
+export const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 
 const moment = () => Date.now();
 /** Sooner than a person reads what a window has just said: a double click. */
@@ -37,9 +37,37 @@ const justAfter = (at: number) => moment() - at < 500;
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
 /** The warnings that "anyway" brings up take the focus: the button that had it is gone. */
 const takeFocus = (el: HTMLElement | null) => el?.focus();
-const Failure = ({ children }: { children: ReactNode }) => (
+export const Failure = ({ children }: { children: ReactNode }) => (
   <p ref={intoView} className="mr-m bad" role="alert"><i className="rw-gl bad" aria-hidden /><span>{children}</span></p>
 );
+
+/** The records to make in the DNS, to be copied. */
+export function DnsRecords({ records }: { records: DnsRecord[] }) {
+  const t = useT();
+  return (
+    <>
+      <div className="mr-bh">
+        <b>{t("set.domains.mirror.dns")}</b>
+        <CopyButton value={records.map(dnsLine).join("\n")} label={t("set.domains.mirror.copyRecords")} />
+      </div>
+      <table className="mr-t">
+        <thead>
+          <tr><th>{t("share.dns.type")}</th><th>{t("share.dns.name")}</th><th>{t("share.dns.value")}</th></tr>
+        </thead>
+        <tbody>
+          {records.map((r) => (
+            <tr key={r.value}>
+              <td className="mono">{r.type}</td>
+              <td className="mono"><Ltr>{r.name}</Ltr></td>
+              <td className="mono"><Ltr>{r.value}</Ltr></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mr-h">{t("set.domains.mirror.cloud")}</p>
+    </>
+  );
+}
 
 /** A new mirror, or (`mirror`) another name for one: the node, the name, a check of both, and what turning it on means. */
 export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirror; mirrors: readonly Mirror[]; onClose: () => void; demo?: MirrorFormDemo }) {
@@ -267,29 +295,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
 
         {check && (
           <div className="mr-b">
-            {records.length > 0 && (
-              <>
-                <div className="mr-bh">
-                  <b>{t("set.domains.mirror.dns")}</b>
-                  <CopyButton value={records.map(dnsLine).join("\n")} label={t("set.domains.mirror.copyRecords")} />
-                </div>
-                <table className="mr-t">
-                  <thead>
-                    <tr><th>{t("share.dns.type")}</th><th>{t("share.dns.name")}</th><th>{t("share.dns.value")}</th></tr>
-                  </thead>
-                  <tbody>
-                    {records.map((r) => (
-                      <tr key={r.value}>
-                        <td className="mono">{r.type}</td>
-                        <td className="mono"><Ltr>{r.name}</Ltr></td>
-                        <td className="mono"><Ltr>{r.value}</Ltr></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="mr-h">{t("set.domains.mirror.cloud")}</p>
-              </>
-            )}
+            {records.length > 0 && <DnsRecords records={records} />}
             <div role="status">
               {wrong ? (
                 <p className="mr-m part">

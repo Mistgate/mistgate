@@ -21,7 +21,7 @@ const nodes = vi.hoisted(() => ({ listNodes: vi.fn() }));
 const subHost = vi.hoisted(() => ({ getSubscriptionHost: vi.fn() }));
 const subMirror = vi.hoisted(() => ({ listSubscriptionMirrors: vi.fn(), checkSubscriptionMirror: vi.fn(), setSubscriptionMirror: vi.fn(), removeSubscriptionMirror: vi.fn() }));
 const stepUp = vi.hoisted(() => ({ beforeCall: vi.fn<(what?: string) => Promise<void>>() }));
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), auth, instance, nodes, subHost, subMirror }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), auth, instance, nodes, subHost, subMirror, routerGate: { getRouterGate: async () => ({}) } }));
 vi.mock("@/components/step-up", async () => ({
   ...(await vi.importActual<typeof StepUpModule>("@/components/step-up")),
   useStepUp: () => async <T,>(call: () => Promise<T>, what?: string) => {
