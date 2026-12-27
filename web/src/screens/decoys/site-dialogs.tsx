@@ -15,7 +15,7 @@ import { dialogWidth } from "./create";
 import { Arrow, DeliveryWord, DzIcon, Msg, onText, PanelGlyph, TargetMark } from "./parts";
 import { Flag } from "@/components/ui/flag";
 import type { Place } from "./site-side";
-import { reveal } from "@/lib/private";
+import { reveal, veilText } from "@/lib/private";
 
 // The windows of a site's page: assign, take off, delete, replace the files, revert a version. Each one asks the panel for what it
 // would do before it does it where the panel can say (the assignment), and says in words what a refusal means.
@@ -452,7 +452,7 @@ export function ReplaceDialog({ site, where, onClose, demo }: { site: Site; wher
         <span className="g" aria-hidden>
           <DzIcon kind="upload" />
         </span>
-        <b dir="auto" className={meta ? "dz-m" : undefined}>{meta ? meta.name : t("dz.drop.title")}</b>
+        <b dir="auto" className={meta ? "dz-m" : undefined}>{meta ? veilText(meta.name) : t("dz.drop.title")}</b>
         <span>{meta ? fmt.bytes(meta.size, 1024) : t("dz.drop.sub")}</span>
       </button>
       {problem && (

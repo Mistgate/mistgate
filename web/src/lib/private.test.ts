@@ -304,6 +304,34 @@ test("nothing asks the panel past the common place", () => {
       "screens/updates/update-dialog.tsx",
     ]
   `);
+  // so is the name of a file picked on this computer (a copy is named after the panel): on a screen it goes through veilText
+  const picks = files(/type="file"|dataTransfer/).flatMap((f) => (src[`../${f}`] ?? "").split("\n").filter((l) => /\b(?:file|f|meta|ownKey)\??\.name\b/.test(l)).map((l) => `${f}: ${l.trim()}`)); // prettier-ignore
+  expect(picks).toMatchInlineSnapshot(`
+    [
+      "components/ssh-login.tsx: if (!gone.current) take(text, f.name);",
+      "components/ssh-login.tsx: {login.ownKey.name && (",
+      "components/ssh-login.tsx: {veilText(login.ownKey.name)}",
+      "screens/decoys/create.tsx: mutationFn: async (f: File) => plain(await decoySites.createDecoySite({ name: nameFromFile(f.name, sites.map((s) => s.name)), note: "", bundleArchive: new Uint8Array(await f.arrayBuffer()), state: "ready", source: "upload" })),",
+      "screens/decoys/create.tsx: setFile({ name: f.name, size: f.size });",
+      "screens/decoys/create.tsx: {veilText(file.name)}",
+      "screens/decoys/site-dialogs.tsx: setMeta({ name: f.name, size: f.size });",
+      "screens/decoys/site-dialogs.tsx: <b dir="auto" className={meta ? "dz-m" : undefined}>{meta ? veilText(meta.name) : t("dz.drop.title")}</b>",
+      "screens/decoys/site-files.tsx: if (f.size > maxBundleBytes) return setProblem(t("dz.v.big", { name: veilText(f.name), size: fmt.bytes(f.size, 1024) }));",
+      "screens/node/decoy.tsx: const made = await decoySites.createDecoySite({ name: nameFromFile(f.name, taken), bundleArchive: new Uint8Array(await f.arrayBuffer()), state: "ready", source: "upload" });",
+      "screens/node/decoy.tsx: if (f.size > maxBundleBytes) return setProblem(t("decoy.own.tooBig", { name: veilText(f.name), size: Math.ceil((f.size / 1048576) * 10) / 10 }));",
+      "screens/settings-pages/restore.tsx: const sourceName = source === "file" ? veilText(file?.name ?? demo?.fileName ?? "") : r2Key;",
+      "screens/settings-pages/restore.tsx: const name = veilText(file?.name ?? fallback ?? "");",
+    ]
+  `);
+  // what the browser keeps: ids, numbers and choices, but for the hint of a key (secret-card.tsx) and the brand
+  expect(files(/localStorage\.(?:get|set)Item/)).toMatchInlineSnapshot(`
+    [
+      "components/assistant/secret-card.tsx",
+      "components/graph/graph.tsx",
+      "lib/backup-download.ts",
+      "lib/storage.ts",
+    ]
+  `);
   expect(src["./api.ts"]!.match(/createConnectTransport\(/g)).toHaveLength(2);
   expect(src["./api.ts"]).toContain("interceptors: [privateInterceptor, versionInterceptor]");
 });

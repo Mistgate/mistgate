@@ -15,7 +15,7 @@ import { useFmt } from "@/lib/format";
 import { plain } from "@/lib/plain";
 import { useNow } from "@/lib/time";
 import { DzIcon, Field, Msg, useAssistant } from "./parts";
-import { reveal } from "@/lib/private";
+import { reveal, veilText } from "@/lib/private";
 
 // The windows that make a site (the board's "New site", "Upload an archive" and "Task for an external agent"). One site can come
 // from an archive, from the assistant's chat (which saves a draft by itself) or from an external agent over MCP (also a draft).
@@ -277,7 +277,7 @@ export function UploadDialog({ onClose, demo }: { onClose: () => void; demo?: Up
           </span>
           <div>
             <b className="dz-m" dir="auto">
-              {file.name}
+              {veilText(file.name)}
             </b>
             <span>{fileInfo}</span>
           </div>

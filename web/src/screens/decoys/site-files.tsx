@@ -10,7 +10,7 @@ import { decoyErrorText, fileQuery, isHtmlPath, isImagePath, isTextPath, treeRow
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { CardHead, DzCard } from "./parts";
-import { reveal } from "@/lib/private";
+import { reveal, veilText } from "@/lib/private";
 
 const icons = { dir: "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z", file: "M6 3.5h8l4 4V20.5H6zM14 3.5v4h4", img: "M4.5 5.5h15v13h-15zM4.5 15l4.5-4.5 4 4 2.5-2.5 4 4M15 9.5h.01", more: "M6 12h.01M12 12h.01M18 12h.01" } as const;
 const Glyph = ({ d }: { d: string }) => (
@@ -59,7 +59,7 @@ export function FilesCard({ site, files, demo }: { site: Pick<Site, "id" | "stat
   });
   async function replaceWith(f: File | undefined) {
     if (!f || !sel) return;
-    if (f.size > maxBundleBytes) return setProblem(t("dz.v.big", { name: f.name, size: fmt.bytes(f.size, 1024) }));
+    if (f.size > maxBundleBytes) return setProblem(t("dz.v.big", { name: veilText(f.name), size: fmt.bytes(f.size, 1024) }));
     edit.mutate({ path: sel.path, content: new Uint8Array(await f.arrayBuffer()) });
   }
 

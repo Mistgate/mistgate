@@ -20,7 +20,7 @@ import { panelHeld } from "@/lib/updates";
 import { backupTime, formatBytes } from "./backup-format";
 import { BusyButton, CmdRow, ICONS, Pb, Sec, Spin } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
-import { reveal } from "@/lib/private";
+import { reveal, veilText } from "@/lib/private";
 
 // Settings -> Backups -> "Restore from a backup" (ADR 0013): the window that checks a backup and then hands it to the restore
 // helper, the result of the last restore, the data kept from before each restore, and the way to restore on a new server.
@@ -238,7 +238,7 @@ export function RestoreDialog({ open, onOpenChange, r2, initialR2, demo }: { ope
     onOpenChange(v);
   };
 
-  const sourceName = source === "file" ? (file?.name ?? demo?.fileName ?? "") : r2Key;
+  const sourceName = source === "file" ? veilText(file?.name ?? demo?.fileName ?? "") : r2Key;
   const ready = (source === "file" ? file !== null : r2Key !== "") && (keyKind === "identity" ? identity !== null : passphrase.length > 0);
 
   async function check() {
@@ -499,7 +499,7 @@ function Choice({ checked, disabled, onPick, title, hint, children }: { checked:
 function FilePick({ label, accept, file, fallback, onFile }: { label: string; accept: string; file: File | null; fallback?: string; onFile: (f: File | null) => void }) {
   const { locale } = useFmt();
   const input = useRef<HTMLInputElement>(null);
-  const name = file?.name ?? fallback;
+  const name = veilText(file?.name ?? fallback ?? "");
   return (
     <div className="sx-pick">
       <input ref={input} type="file" accept={accept} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => onFile(e.target.files?.[0] ?? null)} />

@@ -21,7 +21,7 @@ import { Msg } from "@/screens/decoys/parts";
 import { Glyph } from "@/screens/overview-parts";
 import { Spin } from "./parts";
 import { SvCard, SvHead, SvOpt } from "./server-parts";
-import { reveal } from "@/lib/private";
+import { reveal, veilText } from "@/lib/private";
 
 type Node = Plain<NodeMsg>;
 
@@ -164,7 +164,7 @@ export function DecoyCard({ node }: { node: Node }) {
 
   function take(f: File | undefined) {
     if (!f) return;
-    if (f.size > maxBundleBytes) return setProblem(t("decoy.own.tooBig", { name: f.name, size: Math.ceil((f.size / 1048576) * 10) / 10 }));
+    if (f.size > maxBundleBytes) return setProblem(t("decoy.own.tooBig", { name: veilText(f.name), size: Math.ceil((f.size / 1048576) * 10) / 10 }));
     setProblem("");
     drop.mutate(f);
   }
