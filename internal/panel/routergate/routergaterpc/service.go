@@ -156,8 +156,9 @@ func (r rpc) view(ctx context.Context) (*routergatev1.RouterGate, error) {
 		caa := r.c.ReadCAA(ctx, g.Domain)
 		for _, id := range slices.Sorted(maps.Keys(accounts)) {
 			out.Caa = append(out.Caa, &routergatev1.RouterGateCaa{DeviceId: id, Record: routergate.CAARecord(g.Domain, accounts[id]),
-				State: caa.State(accounts[id], accounts)})
+				State: caa.State(accounts[id])})
 		}
+		out.CaaExtra = caa.Extra(accounts)
 	}
 	return out, nil
 }
@@ -268,6 +269,7 @@ type readiness struct {
 	node       store.NodeRow
 	router     store.Router
 	record     string
+	extra      []string // the records to remove
 	caaPresent bool
 }
 
@@ -344,10 +346,15 @@ func (r rpc) ready(ctx context.Context, deviceID string, opening bool) (readines
 			return s, r.internal("read the routers", err)
 		}
 		s.record = routergate.CAARecord(g.Domain, s.router.ACMEAccount)
-		state := r.c.ReadCAA(ctx, g.Domain).State(s.router.ACMEAccount, accounts)
-		s.caaPresent = state == routergate.CAAPresent
+		caa := r.c.ReadCAA(ctx, g.Domain)
+		state := caa.State(s.router.ACMEAccount)
+		s.extra = caa.Extra(accounts)
+		s.caaPresent = state == routergate.CAAPresent && len(s.extra) == 0
 		if g.CAARequired && state == routergate.CAAAbsent {
 			block("needs_caa")
+		}
+		if g.CAARequired && len(s.extra) > 0 {
+			block("caa_extra")
 		}
 		if g.CAARequired && state == routergate.CAAUnknown {
 			block("caa_unknown")
@@ -392,6 +399,9 @@ func (r rpc) GetRouterLogin(ctx context.Context, req *connect.Request[routergate
 	out := &routergatev1.GetRouterLoginResponse{Blocked: s.blocked}
 	if slices.Contains(s.blocked, "needs_caa") {
 		out.CaaRecord = s.record
+	}
+	if slices.Contains(s.blocked, "caa_extra") {
+		out.CaaExtra = s.extra
 	}
 	l, err := r.c.Store.LatestRouterLogin(ctx, id, r.c.Now())
 	switch {

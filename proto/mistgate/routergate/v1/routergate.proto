@@ -39,6 +39,9 @@ message RouterGate {
   RouterGateState status = 8;
   // One per router that told its ACME account.
   repeated RouterGateCaa caa = 9;
+  // The records at the domain that let somebody other than these routers get a certificate, each as `issue "<value>"`: for the owner
+  // to remove (a router that is gone, another authority). At most ten.
+  repeated string caa_extra = 10;
 }
 
 message RouterGateState {
@@ -53,7 +56,7 @@ message RouterGateCaa {
   string device_id = 1;
   // The whole record, for the owner to copy into the DNS.
   string record = 2;
-  // present | absent | unknown
+  // Whether this record is in the DNS: present | absent | unknown
   string state = 3;
 }
 
@@ -69,7 +72,7 @@ message RouterLogin {
   int64 closed_unix = 6 [jstype = JS_NUMBER];
   // The link that signs in: only while ready, and for five minutes from ready_unix. A secret.
   string url = 7;
-  // The CAA record of this router was there when the sign-in was opened.
+  // The CAA records let only the owner's routers get a certificate when the sign-in was opened.
   bool caa_present = 8;
 }
 
@@ -112,12 +115,14 @@ message GetRouterLoginRequest {
 }
 message GetRouterLoginResponse {
   // Empty = a sign-in can be opened. In this order: not_set_up, node_old, node_offline, gate_down, not_linked, untrusted,
-  // unsupported, level, switch_off, offline, no_account, needs_caa, caa_unknown, open.
+  // unsupported, level, switch_off, offline, no_account, needs_caa, caa_extra, caa_unknown, open.
   repeated string blocked = 1;
   // The open sign-in, or the last one of the past day.
   RouterLogin login = 2;
   // With needs_caa.
   string caa_record = 3;
+  // With caa_extra: the records to remove, as RouterGate.caa_extra.
+  repeated string caa_extra = 4;
 }
 
 message OpenRouterLoginRequest {

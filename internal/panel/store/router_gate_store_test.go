@@ -189,6 +189,9 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	// A late word of a closed sign-in does not bring it back.
 	poll(live(l, "ready"))
 	is("closed", LoginEndedPanel)
+	// The node cut the link at once: the router met the site and closed the sign-in with a reason of its own.
+	poll(&routerlink.PollLogin{ID: l.ID, State: "closed", Code: "gate_refused"})
+	is("closed", LoginEndedPanel)
 
 	// The whole way: states, the first ready, a foreign id, an unknown state, then closed after it was taken.
 	now = now.Add(time.Second)

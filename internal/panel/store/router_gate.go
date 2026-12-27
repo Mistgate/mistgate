@@ -188,10 +188,12 @@ func (s *Store) RouterGateMembers(ctx context.Context, now time.Time) ([]RouterG
 	return out, rows.Err()
 }
 
-// RouterGateAccounts returns the ACME accounts of the live routers that told one, by device id.
+// RouterGateAccounts returns the ACME accounts of the linked routers that told one, by device id. A blocked device is among them:
+// it comes back with its account, and blocking one router must not close the sign-in to the others. The gate leads no name to it
+// meanwhile, so it gets no certificate.
 func (s *Store) RouterGateAccounts(ctx context.Context) (map[string]string, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.acme_account FROM router r JOIN device d ON d.id = r.device_id
-		AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL AND d.blocked_at IS NULL WHERE r.acme_account <> ''`)
+		AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL WHERE r.acme_account <> ''`)
 	if err != nil {
 		return nil, err
 	}
