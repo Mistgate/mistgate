@@ -411,7 +411,13 @@ func TestAutoReregisterCarriesTheKey(t *testing.T) {
 }
 
 func TestLicenseFailureClasses(t *testing.T) {
-	api := func(status int, msg string) error { return &APIError{Status: status, Message: msg} }
+	api := func(status int, msg string) error {
+		e := &APIError{Status: status, Message: msg}
+		if msg != "" { // the words only come with a code
+			e.Code = 1006
+		}
+		return e
+	}
 	for name, c := range map[string]struct {
 		err  error
 		want string

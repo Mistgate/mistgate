@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,8 +23,9 @@ import (
 // needs: register a device, read it back, bind a WARP+ license key to it, delete it. Every call is made on the owner's click (see the package
 // comment). It never logs a body, a header or a token.
 type Client struct {
-	base string
-	hc   *http.Client
+	base  string
+	hc    *http.Client
+	sleep func(context.Context, time.Duration) error
 }
 
 // NewClient returns a client for APIURL whose TLS ClientHello imitates the Android app, per p.TLSSpecID.
@@ -33,19 +35,32 @@ func NewClient(p Params) (*Client, error) {
 		return nil, err
 	}
 	// the body of a redirected request may hold the WARP+ key
-	return &Client{base: APIURL, hc: httpheaders.Redirects(&http.Client{Transport: tr, Timeout: 30 * time.Second}, httpheaders.SameHost)}, nil
+	return NewClientFor(APIURL, httpheaders.Redirects(&http.Client{Transport: tr, Timeout: 30 * time.Second}, httpheaders.SameHost)), nil
 }
 
 // NewClientFor is a client for another base URL and transport (tests run a fake API).
 func NewClientFor(base string, hc *http.Client) *Client {
-	return &Client{base: strings.TrimRight(base, "/"), hc: hc}
+	return &Client{base: strings.TrimRight(base, "/"), hc: hc, sleep: sleep}
+}
+
+// sleep waits d or until ctx ends.
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // APIError is a non-2xx answer. Message is Cloudflare's own error text (it carries no secret of ours), cut short.
 type APIError struct {
-	Status  int
-	Code    int
-	Message string
+	Status     int
+	Code       int // of Cloudflare's error envelope; 0 when the answer is not one: some other page with this status
+	Message    string
+	RetryAfter time.Duration // how long Cloudflare asks to wait, 0 when it does not say
 }
 
 func (e *APIError) Error() string {
@@ -148,7 +163,7 @@ func (c *Client) SetLicense(ctx context.Context, p Params, id, token, key string
 // Delete removes our own device. An answer of 404 or 410 (already gone) is success.
 func (c *Client) Delete(ctx context.Context, p Params, id, token string) error {
 	_, err := c.roundTrip(ctx, p, http.MethodDelete, "/reg/"+url.PathEscape(id), token, nil)
-	if s := apiStatus(err); s == http.StatusNotFound || s == http.StatusGone {
+	if revoked(err) && apiStatus(err) != http.StatusUnauthorized {
 		return nil
 	}
 	return err
@@ -171,7 +186,53 @@ func (c *Client) do(ctx context.Context, p Params, method, path, token string, b
 	return r.registration()
 }
 
+// What may be asked twice (a read, the deletion of our own device) is asked up to 1+len(retryWaits) times, each at most
+// tryTimeout and all of them within retryBudget: less than any caller's own limit.
+const (
+	tryTimeout  = 7 * time.Second
+	retryBudget = 14 * time.Second
+)
+
+var retryWaits = []time.Duration{500 * time.Millisecond, time.Second}
+
+var errTimedOut = errors.New("cloudflare request timed out")
+
+// roundTrip makes the call. A registration and a license change are made once: an answer that was lost does not say that
+// nothing was done, and a repeat could leave a second device.
 func (c *Client) roundTrip(ctx context.Context, p Params, method, path, token string, body []byte) ([]byte, error) {
+	if method != http.MethodGet && method != http.MethodDelete {
+		return c.once(ctx, p, method, path, token, body)
+	}
+	ctx, cancel := context.WithTimeout(ctx, retryBudget)
+	defer cancel()
+	for try := 0; ; try++ {
+		tryCtx, cancel := context.WithTimeout(ctx, tryTimeout)
+		raw, err := c.once(tryCtx, p, method, path, token, body)
+		cancel()
+		if err == nil || try >= len(retryWaits) || !passing(err) {
+			return raw, err
+		}
+		wait := retryWaits[try]
+		var ae *APIError
+		if errors.As(err, &ae) {
+			wait = max(wait, ae.RetryAfter)
+		}
+		if end, ok := ctx.Deadline(); ok && time.Until(end) <= wait || c.sleep(ctx, wait) != nil {
+			return nil, err
+		}
+	}
+}
+
+// passing: the failure may be over a moment later. A 429 only counts when Cloudflare says how long it lasts.
+func passing(err error) bool {
+	var ae *APIError
+	if !errors.As(err, &ae) {
+		return errors.Is(err, errTimedOut)
+	}
+	return ae.Status == http.StatusRequestTimeout || ae.Status/100 == 5 || ae.Status == http.StatusTooManyRequests && ae.RetryAfter > 0
+}
+
+func (c *Client) once(ctx context.Context, p Params, method, path, token string, body []byte) ([]byte, error) {
 	p = p.fill()
 	req, err := http.NewRequestWithContext(ctx, method, c.base+"/"+p.APIVersion+path, bytes.NewReader(body))
 	if err != nil {
@@ -192,21 +253,42 @@ func (c *Client) roundTrip(ctx context.Context, p Params, method, path, token st
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		// The URL and the transport error carry no secret, but keep it to the class: the caller logs and maps it.
-		var ne net.Error
-		if errors.As(err, &ne) && ne.Timeout() {
-			return nil, errors.New("cloudflare request timed out")
+		if timedOut(err) {
+			return nil, errTimedOut
 		}
 		return nil, fmt.Errorf("cloudflare request failed: %w", unwrapURLError(err))
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode/100 != 2 { // the status counts also when the text was cut off
+		e := apiError(resp.StatusCode, raw)
+		e.RetryAfter = retryAfter(resp.Header.Get("Retry-After"), time.Now())
+		return nil, e
+	}
 	if err != nil {
+		if timedOut(err) {
+			return nil, errTimedOut
+		}
 		return nil, errors.New("cloudflare answer cut off")
 	}
-	if resp.StatusCode/100 != 2 {
-		return nil, apiError(resp.StatusCode, raw)
-	}
 	return raw, nil
+}
+
+func timedOut(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// retryAfter reads the header: seconds or a date (RFC 9110). 0 when it is absent, past or not readable.
+func retryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if n, err := strconv.ParseInt(v, 10, 32); err == nil {
+		return time.Duration(max(n, 0)) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		return max(at.Sub(now), 0)
+	}
+	return 0
 }
 
 func unwrapURLError(err error) error {
@@ -222,12 +304,13 @@ func unwrapURLError(err error) error {
 func apiError(status int, raw []byte) *APIError {
 	e := &APIError{Status: status}
 	var env struct {
-		Errors []struct {
+		Success *bool `json:"success"`
+		Errors  []struct {
 			Code    int    `json:"code"`
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
-	if json.Unmarshal(raw, &env) == nil && len(env.Errors) > 0 {
+	if json.Unmarshal(raw, &env) == nil && env.Success != nil && !*env.Success && len(env.Errors) > 0 {
 		e.Code = env.Errors[0].Code
 		m := strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {

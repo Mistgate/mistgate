@@ -45,6 +45,8 @@ type fakeCF struct {
 	onRegister func() // runs inside a POST, before the answer
 	onGet      func() // runs inside a GET of a device, before the answer
 	getStatus  int    // a GET of a device answers this instead; -1 cuts the connection
+	foreign    bool   // getStatus comes with a page that is not the API's
+	retryAfter string // the Retry-After of a refused registration
 	issued     []string
 	// WARP+ keys the fake knows: key -> "ok" (Cloudflare takes it), "limit" (it is on all the devices it allows), "429",
 	// "down" (the connection is cut); a key that is not listed is invalid. bound records the PUT bodies in order.
@@ -84,6 +86,9 @@ func (f *fakeCF) serve(w http.ResponseWriter, r *http.Request) {
 		f.bodies = append(f.bodies, body)
 		if f.rate429 > 0 {
 			f.rate429--
+			if f.retryAfter != "" {
+				w.Header().Set("Retry-After", f.retryAfter)
+			}
 			http.Error(w, `{"success":false,"errors":[{"code":10000,"message":"Too many requests"}]}`, http.StatusTooManyRequests)
 			return
 		}
@@ -144,7 +149,11 @@ func (f *fakeCF) serve(w http.ResponseWriter, r *http.Request) {
 			case f.getStatus < 0:
 				panic(http.ErrAbortHandler)
 			case f.getStatus > 0:
-				http.Error(w, `{"success":false,"errors":[]}`, f.getStatus)
+				body := `{"result":null,"success":false,"errors":[{"code":1006,"message":"Registration not found"}],"messages":[]}`
+				if f.foreign {
+					body = "Not Found"
+				}
+				http.Error(w, body, f.getStatus)
 				return
 			}
 		}
@@ -264,7 +273,9 @@ func newEnv(t *testing.T) *env {
 		StepUp: func(ctx context.Context) error { return e.stepUp(ctx) },
 		Actor:  func(context.Context) string { return "adm_test" },
 		NewClient: func(Params) (*Client, error) {
-			return NewClientFor(e.cf.srv.URL, e.cf.srv.Client()), nil
+			c := NewClientFor(e.cf.srv.URL, e.cf.srv.Client())
+			c.sleep = func(context.Context, time.Duration) error { return nil }
+			return c, nil
 		},
 		Resolver: func(_ context.Context, host string) ([]netip.Addr, error) {
 			if a, ok := e.dns[host]; ok {

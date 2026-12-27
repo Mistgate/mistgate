@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -196,6 +197,34 @@ func TestRegisterRateLimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.st.WarpAccount(e.ctx, node); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Cloudflare says how long to wait: a short wait is waited out, a long one is told at once and kept to by the next click.
+func TestRegisterHeedsRetryAfter(t *testing.T) {
+	e := newEnv(t)
+	node := e.addNode("de1")
+	e.cf.rate429, e.cf.retryAfter = 1, "7"
+	if _, err := e.register(node); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.sleeps, []time.Duration{7 * time.Second}) {
+		t.Errorf("waits = %v", e.sleeps)
+	}
+
+	e = newEnv(t)
+	node = e.addNode("de1")
+	e.cf.rate429, e.cf.retryAfter = 1, "600"
+	for range 2 { // the second click comes before the ten minutes are over: nothing is sent
+		_, err := e.register(node)
+		e.wantErr(err, connect.CodeResourceExhausted, "cloudflare_rate_limited: status=429")
+		if n := e.cf.count("POST"); n != 1 || len(e.sleeps) != 0 {
+			t.Fatalf("%d attempts, waits %v", n, e.sleeps)
+		}
+	}
+	e.now = e.now.Add(10 * time.Minute)
+	if _, err := e.register(node); err != nil {
 		t.Fatal(err)
 	}
 }
