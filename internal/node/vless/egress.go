@@ -53,6 +53,7 @@ type credState struct {
 	limit      atomic.Pointer[ratelimit.Limiter] // the device limit: this credential's own bucket
 	person     atomic.Pointer[ratelimit.Limiter] // the person limit: the bucket of the whole user on this node (ratelimit.Registry)
 	up, down   atomic.Uint64
+	copies     atomic.Int32 // copy loops running: one may count its last bytes after its link is gone
 	removed    atomic.Bool
 	// links/3 events (links.go): connections whose first request carried this key, and how many of them stalled.
 	connects, tcpStalls, tcpStalls16K atomic.Uint32
@@ -510,7 +511,9 @@ func (in *inbound) dispatchTCP(handle *linkHandle, cs *credState, addr string) e
 	}
 	upDone := make(chan error, 1)
 	downDone := make(chan error, 1)
+	cs.copies.Add(2)
 	go func() {
+		defer cs.copies.Add(-1)
 		err := buf.Copy(handle.link.Reader, countWriter{Writer: buf.NewWriter(conn), cred: cs, up: true, ctx: handle.ctx}, buf.UpdateActivity(handle.activity))
 		if cw, ok := conn.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
@@ -518,6 +521,7 @@ func (in *inbound) dispatchTCP(handle *linkHandle, cs *credState, addr string) e
 		upDone <- err
 	}()
 	go func() {
+		defer cs.copies.Add(-1)
 		downDone <- buf.Copy(buf.NewReader(conn), countWriter{Writer: handle.link.Writer, cred: cs, ctx: handle.ctx}, buf.UpdateActivity(handle.activity))
 	}()
 	select {
@@ -584,8 +588,15 @@ func (in *inbound) dispatchUDP(handle *linkHandle, cs *credState, initial xnet.D
 		})
 	}
 	done := make(chan error, 2)
-	go func() { done <- in.udpUpload(handle.ctx, handle.link, cs, guarded, initial, handle.activity) }()
-	go func() { done <- in.udpDownload(handle.ctx, handle.link, cs, guarded, initial, handle.activity) }()
+	cs.copies.Add(2)
+	go func() {
+		defer cs.copies.Add(-1)
+		done <- in.udpUpload(handle.ctx, handle.link, cs, guarded, initial, handle.activity)
+	}()
+	go func() {
+		defer cs.copies.Add(-1)
+		done <- in.udpDownload(handle.ctx, handle.link, cs, guarded, initial, handle.activity)
+	}()
 	first := <-done
 	if handle.ctx.Err() != nil {
 		return handle.ctx.Err()

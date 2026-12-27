@@ -515,17 +515,11 @@ func (e *eng) Collect(ctx context.Context) (engine.Collected, error) {
 			out.Links = append(out.Links, stat)
 		}
 	}
-	kept := e.retired[:0]
-	for _, cs := range e.retired {
-		flushCredential(cs, &out)
+	e.retired = engine.DrainRetired(e.retired, func(cs *credState) bool {
 		cs.mu.Lock()
-		live := cs.active != 0 || len(cs.connections) != 0
-		cs.mu.Unlock()
-		if live {
-			kept = append(kept, cs)
-		}
-	}
-	e.retired = kept
+		defer cs.mu.Unlock()
+		return cs.active != 0 || len(cs.connections) != 0
+	}, func(cs *credState) { flushCredential(cs, &out) })
 	for _, in := range e.retiredInbounds {
 		if stat, ok := in.inboundStat(); ok {
 			out.Links = append(out.Links, stat)

@@ -231,15 +231,7 @@ func (e *eng) Collect(ctx context.Context) (engine.Collected, error) {
 			}
 		}
 	}
-	kept := e.retired[:0]
-	for _, cs := range e.retired {
-		held := cs.held.Load() > 0 // before the counters: what is counted between the two stays for the next Collect
-		flush(cs)
-		if held {
-			kept = append(kept, cs)
-		}
-	}
-	e.retired = kept
+	e.retired = engine.DrainRetired(e.retired, func(cs *credState) bool { return cs.held.Load() > 0 }, flush)
 	sort.Slice(out.Traffic, func(i, j int) bool {
 		a, b := out.Traffic[i], out.Traffic[j]
 		return a.InboundID < b.InboundID || (a.InboundID == b.InboundID && a.CredID < b.CredID)

@@ -587,16 +587,13 @@ func (e *eng) Collect(context.Context) (engine.Collected, error) {
 			}
 		}
 	}
-	keep := e.retired[:0]
-	for _, cs := range e.retired {
+	e.retired = engine.DrainRetired(e.retired, func(cs *credState) bool {
+		_, open := cs.session()
+		return open || cs.copies.Load() > 0 // in this order: a copy begins only while its link is open
+	}, func(cs *credState) {
 		flush(cs)
 		links(cs.takeLinkStats())
-		_, open := cs.session()
-		if open || cs.up.Load() != 0 || cs.down.Load() != 0 {
-			keep = append(keep, cs)
-		}
-	}
-	e.retired = keep
+	})
 	e.unknownMu.Lock()
 	rows := make(map[string]plugin.LinkStat, len(e.handshakes))
 	for inboundID, counters := range e.handshakes {

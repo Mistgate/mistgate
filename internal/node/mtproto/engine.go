@@ -655,18 +655,12 @@ func (e *Engine) Collect(ctx context.Context) (engine.Collected, error) {
 		for _, cs := range ix.current {
 			flush(cs)
 		}
-		var kept []*credState
-		for _, cs := range ix.retired {
-			flush(cs)
-			if cs.sessions.Load() > 0 {
-				kept = append(kept, cs)
-			}
-		}
+		// under smu, as Opened takes a state from the index and counts its session: one it has just taken must not be dropped
+		in.smu.Lock()
+		kept := engine.DrainRetired(ix.retired, func(cs *credState) bool { return cs.sessions.Load() > 0 }, flush)
 		if len(kept) != len(ix.retired) {
 			in.idx.Store(&credIndex{current: ix.current, retired: kept})
 		}
-
-		in.smu.Lock()
 		for _, s := range in.sessions {
 			out.Sessions = append(out.Sessions, plugin.Session{
 				CredID: s.info.CredentialID, InboundID: in.spec.ID, Since: s.info.Since,
