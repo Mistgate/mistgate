@@ -159,6 +159,10 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if ok, err := st.SaveAssistantMemoryState(ctx, owner.ID, vlt.Seal([]byte(`{"golden":"memory record"}`), assistant.MemoryStateAAD(owner.ID)), 0, time.Time{}, assistantNow); err != nil || !ok {
+		t.Fatalf("golden memory record: %v, %v", ok, err)
+	}
+
 	taskID := "tsk_golden"
 	if _, err := st.W.ExecContext(ctx, `INSERT INTO scheduled_task(id,name,kind,schedule_kind,every_minutes,prompt_enc,created_by,created_at,updated_at) VALUES(?,?,'assistant','every',60,?,?,?,?)`,
 		taskID, "golden task", vlt.Seal([]byte("golden task prompt"), tasks.PromptAAD(taskID)), owner.ID, assistantNow.Unix(), assistantNow.Unix()); err != nil {
@@ -507,6 +511,7 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 		"assistant plan confirmation":      "SELECT count(*) FROM assistant_plan WHERE length(confirm_enc) > 0",
 		"assistant plan card":              "SELECT count(*) FROM assistant_plan WHERE length(card_enc) > 0",
 		"assistant memory note":            "SELECT count(*) FROM assistant_memory WHERE length(text_enc) > 0",
+		"assistant memory record":          "SELECT count(*) FROM assistant_memory_state",
 		"scheduled task prompt":            "SELECT count(*) FROM scheduled_task WHERE length(prompt_enc) > 0",
 		"assistant follow-up note":         "SELECT count(*) FROM assistant_follow_up WHERE length(note_enc) > 0",
 		"Turnstile secret setting":         "SELECT count(*) FROM setting WHERE k = 'turnstile_secret' AND length(v) > 0",

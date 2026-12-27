@@ -29,6 +29,9 @@ func PlanCardAAD(id string) string            { return "assistant-plan-card:" + 
 func MemoryAAD(id string) string              { return "assistant-memory:" + id }
 func PanelNotesAAD() string                   { return "assistant-settings:panel-notes" }
 
+// MemoryStateAAD binds the record of the new memory to its admin: it does not open under another one.
+func MemoryStateAAD(adminID string) string { return "assistant-memory-state:" + adminID }
+
 func providerSlug(p adminv1.AssistantProvider) string {
 	if isCustomProvider(p) {
 		return "custom-" + strconv.Itoa(int(p))
