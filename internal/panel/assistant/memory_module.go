@@ -289,7 +289,7 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		default:
 			return err
 		}
-		if err := s.st.MarkAssistantNoteMoved(ctx, note, adminID, moved); err != nil {
+		if err := s.st.MarkAssistantNoteMoved(context.WithoutCancel(ctx), note, adminID, moved); err != nil {
 			return err
 		}
 	}

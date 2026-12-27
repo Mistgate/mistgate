@@ -161,14 +161,16 @@ func (s *Store) MarkAssistantNoteMoved(ctx context.Context, n AssistantOldNote, 
 	return err
 }
 
-// AssistantNoteMoved gives the id an old note has in the new memory (0 none, -1 refused); ErrNotFound when there is no such note.
-func (s *Store) AssistantNoteMoved(ctx context.Context, id, adminID string) (int64, error) {
+// AssistantNoteMoved gives an old note's text and the id it has in the new memory (0 none, -1 refused); ErrNotFound when there is no
+// such note.
+func (s *Store) AssistantNoteMoved(ctx context.Context, id, adminID string) (AssistantOldNote, int64, error) {
+	note := AssistantOldNote{ID: id}
 	var moved int64
-	err := s.R.QueryRowContext(ctx, `SELECT moved_id FROM assistant_memory WHERE id=? AND admin_id=?`, id, adminID).Scan(&moved)
+	err := s.R.QueryRowContext(ctx, `SELECT text_enc,moved_id FROM assistant_memory WHERE id=? AND admin_id=?`, id, adminID).Scan(&note.Sealed, &moved)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, ErrNotFound
+		return note, 0, ErrNotFound
 	}
-	return moved, err
+	return note, moved, err
 }
 
 // DeleteMovedAssistantNote removes the old note behind a note of the new memory, so that what was forgotten or corrected there does

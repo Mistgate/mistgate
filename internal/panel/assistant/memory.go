@@ -228,13 +228,23 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 
 // dropCarried removes what an old note became in the new memory: a note deleted or edited on the old one must not come back as it was.
 func (s *Service) dropCarried(ctx context.Context, adminID, id string) error {
-	moved, err := s.st.AssistantNoteMoved(ctx, id, adminID)
-	if err != nil || moved <= 0 {
+	note, moved, err := s.st.AssistantNoteMoved(ctx, id, adminID)
+	if err != nil || moved < 0 || s.memory.module() == nil && moved == 0 {
 		return err
 	}
 	user, err := s.memoryOf(adminID)
 	if err != nil {
 		return err
+	}
+	if moved == 0 {
+		// a copy cut off before its mark: found by its text. Without a copy there is nothing to do, a record that does not open included.
+		text, err := openText(s.vault, note.Sealed, MemoryAAD(id))
+		if err != nil {
+			return nil
+		}
+		if moved, err = noteWithText(ctx, user, text); err != nil {
+			return nil
+		}
 	}
 	if _, err = user.Notes.Remove(ctx, moved); err != nil && !errors.Is(memoryNotFound(err), store.ErrNotFound) {
 		return err
@@ -276,7 +286,7 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 		number, parseErr := strconv.ParseInt(id, 10, 64)
 		if parseErr != nil {
 			// a tab opened before the switch: the note it knows has a number now
-			if number, err = s.st.AssistantNoteMoved(ctx, id, adminID); err != nil || number <= 0 {
+			if _, number, err = s.st.AssistantNoteMoved(ctx, id, adminID); err != nil || number <= 0 {
 				return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 			}
 		}

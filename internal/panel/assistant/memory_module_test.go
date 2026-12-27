@@ -597,6 +597,21 @@ func TestDeletingWaitsForTheCopy(t *testing.T) {
 	}
 }
 
+// A copy cut off before the old note got its number is found by its text, so deleting the note on the old memory deletes both.
+func TestDeletingFindsACopyWithoutANumber(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.listed(t)
+	f.exec(t, `UPDATE assistant_memory SET moved_id=0`)
+	f.as(t, store.RoleHelper)
+	if _, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "mem_1"})); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.stored(t); len(got) != 0 {
+		t.Fatalf("the new memory still has %q", got)
+	}
+}
+
 // A turn that waits for somebody's copy of the old notes still heeds a stop.
 func TestWaitingForTheCopyHeedsAStop(t *testing.T) {
 	f := newMemoryFixture(t, nil)
