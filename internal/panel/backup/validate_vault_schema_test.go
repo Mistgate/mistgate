@@ -89,7 +89,7 @@ func TestRestoreChecksEverySealedSetting(t *testing.T) {
 	}
 }
 
-// A task prompt and a follow-up note sealed under another master.key refuse the restore, each by its own name.
+// A task prompt, a follow-up note and a memory record sealed under another master.key refuse the restore, each by its own name.
 func TestRestoreRefusesForeignTaskPromptAndFollowUpNote(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "panel.sqlite"))
@@ -109,6 +109,7 @@ func TestRestoreRefusesForeignTaskPromptAndFollowUpNote(t *testing.T) {
 	for _, c := range []struct{ name, stmt, aad string }{
 		{"scheduled task prompt", `INSERT INTO scheduled_task(id,name,kind,schedule_kind,prompt_enc,created_by,created_at,updated_at) VALUES('tsk_a','a','assistant','every',?,'adm_a',1,1)`, tasks.PromptAAD("tsk_a")},
 		{"assistant follow-up note", `INSERT INTO assistant_follow_up(id,conversation_id,admin_id,note_enc,created_at) VALUES('fup_a','cnv_a','adm_a',?,1)`, assistant.FollowUpAAD("fup_a")},
+		{"assistant memory record", `INSERT INTO assistant_memory_state(admin_id,state_enc,rev,updated_at) VALUES('adm_a',?,1,1)`, assistant.MemoryStateAAD("adm_a")},
 	} {
 		if _, err := st.W.ExecContext(ctx, c.stmt, ownVault.Seal([]byte("text"), c.aad)); err != nil {
 			t.Fatal(err)
@@ -120,7 +121,7 @@ func TestRestoreRefusesForeignTaskPromptAndFollowUpNote(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.name) {
 			t.Errorf("%s under a foreign key: %v", c.name, err)
 		}
-		if _, err := st.W.ExecContext(ctx, `DELETE FROM scheduled_task; DELETE FROM assistant_follow_up`); err != nil {
+		if _, err := st.W.ExecContext(ctx, `DELETE FROM scheduled_task; DELETE FROM assistant_follow_up; DELETE FROM assistant_memory_state`); err != nil {
 			t.Fatal(err)
 		}
 	}

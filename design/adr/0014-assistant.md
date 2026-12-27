@@ -100,6 +100,13 @@ assistant act, a chat that reaches anything its human cannot.
 - Conversations and notes are sealed at rest (vault, associated data = their id), private to their admin (the owner can
   delete everyone's, not read them). Conversations are kept 90 days by default (owner setting: 7 to 365, or until
   deleted); notes are durable facts the admin sees and edits, and stay until deleted. The owner's panel notes are sealed too.
+- **The new memory** (December 2026, in steps; the notes above stay in use until it is switched on). A second, tool-less model
+  call beside the answer decides what is worth keeping, and quipu-embed, a WebAssembly core run in the panel by wazero, checks
+  what it proposes. Everything of an admin is one sealed record (`assistant_memory_state`, associated data = the admin's id):
+  the notes, and the changes of the last day for an undo. A save names the revision it read, so of two conversations that learn
+  at once the later one reads again; revisions are random, never counted up, so a writer from before "Forget everything" cannot
+  bring notes back. A record that does not open is an error, never an empty memory. `assistant_memory_count` holds numbers only.
+  It is the VPS edition's; the Cloudflare edition has the tables and leaves them empty.
 
 ### Limits
 

@@ -86,6 +86,8 @@ var transactionShape1 = map[string]string{
 	"assistant_follow_up.go:ArmAssistantFollowUps":   "Follow-ups of applied plans get their time and those of plans that ended otherwise go, in one fixed batch.",
 	"assistant.go:ReconcileAssistantBudget":          "Usage is added only for a live reservation, then that reservation is deleted in one fixed batch.",
 	"assistant.go:SaveAssistantSettings":             "Provider choices and shared assistant settings are saved in one batch.",
+	"assistant_memory.go:AddAssistantMemoryCounts":   "Adds to each named counter of one admin's day in one atomic batch of upserts.",
+	"assistant_memory.go:ForgetAssistantMemory":      "Deletes the admin's memory record and counters in one fixed batch.",
 	"token.go:RevokeAssistantToken":                  "The hidden identity is revoked and its pending MCP plans are cancelled in one fixed batch.",
 	"scheduled_task.go:DeleteScheduledTask":          "A task's runs and the task are deleted in one fixed batch.",
 	"scheduled_task.go:RecoverScheduledRuns":         "Runs left running are marked interrupted and every lease is given back in one fixed batch.",
