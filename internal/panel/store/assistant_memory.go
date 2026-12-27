@@ -130,15 +130,26 @@ func (s *Store) AssistantMemoryAudience(ctx context.Context) (int, error) {
 	return audience, err
 }
 
-// AssistantOldNote is a note of the old memory that was not carried over yet.
+// What moved_id says of an old note besides the number it has in the new memory.
+const (
+	AssistantNoteToMove  = 0
+	AssistantNoteRefused = -1 // the new memory did not take it
+	// AssistantNoteAgain is one to be moved even if the new memory forgot the same words: the panel took its copy away because the old
+	// notes were changed.
+	AssistantNoteAgain = -2
+)
+
+// AssistantOldNote is a note of the old memory. Moved is its number in the new one, or one of the marks above.
 type AssistantOldNote struct {
-	ID     string
-	Sealed []byte
+	ID      string
+	Sealed  []byte
+	Created int64 // Unix seconds
+	Moved   int64
 }
 
-// AssistantNotesToMove gives the admin's old notes that were not carried over to the new memory, the oldest first.
-func (s *Store) AssistantNotesToMove(ctx context.Context, adminID string) ([]AssistantOldNote, error) {
-	rows, err := s.R.QueryContext(ctx, `SELECT id,text_enc FROM assistant_memory WHERE admin_id=? AND moved_id=0 ORDER BY created_at,id`, adminID)
+// AssistantNotesNotMoved gives the admin's old notes that have no number in the new memory, the refused ones too, the oldest first.
+func (s *Store) AssistantNotesNotMoved(ctx context.Context, adminID string) ([]AssistantOldNote, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT id,text_enc,created_at,moved_id FROM assistant_memory WHERE admin_id=? AND moved_id<=0 ORDER BY created_at,id`, adminID)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +157,7 @@ func (s *Store) AssistantNotesToMove(ctx context.Context, adminID string) ([]Ass
 	var out []AssistantOldNote
 	for rows.Next() {
 		var n AssistantOldNote
-		if err := rows.Scan(&n.ID, &n.Sealed); err != nil {
+		if err := rows.Scan(&n.ID, &n.Sealed, &n.Created, &n.Moved); err != nil {
 			return nil, err
 		}
 		out = append(out, n)
@@ -154,23 +165,28 @@ func (s *Store) AssistantNotesToMove(ctx context.Context, adminID string) ([]Ass
 	return out, rows.Err()
 }
 
-// MarkAssistantNoteMoved writes the id a note got in the new memory, -1 when it was refused. The text must still be the one that was
-// carried over: a note edited meanwhile stays to be moved.
-func (s *Store) MarkAssistantNoteMoved(ctx context.Context, n AssistantOldNote, adminID string, movedID int64) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET moved_id=? WHERE id=? AND admin_id=? AND text_enc=?`, movedID, n.ID, adminID, n.Sealed)
+// MarkAssistantNotesMoved writes what became of the notes, all of them or none. A text must still be the one that was carried over: a
+// note edited meanwhile stays to be moved.
+func (s *Store) MarkAssistantNotesMoved(ctx context.Context, adminID string, notes []AssistantOldNote) error {
+	if len(notes) == 0 {
+		return nil
+	}
+	stmts := make([]Stmt, 0, len(notes))
+	for _, n := range notes {
+		stmts = append(stmts, Stmt{Query: `UPDATE assistant_memory SET moved_id=? WHERE id=? AND admin_id=? AND text_enc=?`, Args: []any{n.Moved, n.ID, adminID, n.Sealed}})
+	}
+	_, err := s.batch(ctx, stmts...)
 	return err
 }
 
-// AssistantNoteMoved gives an old note's text and the id it has in the new memory (0 none, -1 refused); ErrNotFound when there is no
-// such note.
-func (s *Store) AssistantNoteMoved(ctx context.Context, id, adminID string) (AssistantOldNote, int64, error) {
+// AssistantNoteMoved gives one old note; ErrNotFound when there is no such note.
+func (s *Store) AssistantNoteMoved(ctx context.Context, id, adminID string) (AssistantOldNote, error) {
 	note := AssistantOldNote{ID: id}
-	var moved int64
-	err := s.R.QueryRowContext(ctx, `SELECT text_enc,moved_id FROM assistant_memory WHERE id=? AND admin_id=?`, id, adminID).Scan(&note.Sealed, &moved)
+	err := s.R.QueryRowContext(ctx, `SELECT text_enc,created_at,moved_id FROM assistant_memory WHERE id=? AND admin_id=?`, id, adminID).Scan(&note.Sealed, &note.Created, &note.Moved)
 	if errors.Is(err, sql.ErrNoRows) {
-		return note, 0, ErrNotFound
+		return note, ErrNotFound
 	}
-	return note, moved, err
+	return note, err
 }
 
 // DeleteMovedAssistantNote removes the old note behind a note of the new memory, so that what was forgotten or corrected there does
@@ -186,6 +202,6 @@ func (s *Store) DeleteMovedAssistantNote(ctx context.Context, adminID string, mo
 
 // UnmarkAssistantNotes makes the old notes behind a removed note of the new memory notes to be moved again.
 func (s *Store) UnmarkAssistantNotes(ctx context.Context, adminID string, movedID int64) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET moved_id=0 WHERE admin_id=? AND moved_id=? AND moved_id>0`, adminID, movedID)
+	_, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET moved_id=? WHERE admin_id=? AND moved_id=? AND moved_id>0`, AssistantNoteAgain, adminID, movedID)
 	return err
 }

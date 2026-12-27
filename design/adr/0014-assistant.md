@@ -112,9 +112,13 @@ assistant act, a chat that reaches anything its human cannot.
   has the tables and leaves them empty.
   - **Who has it:** `assistant_settings.memory_audience`, 1 the owner (the default), 2 everybody the assistant is open to. A turn asks
     once, and gets the notes, the tools and the learning of one memory, never of both. `memory_save` is not offered with the new one.
-  - **The old notes** are copied at the first use and marked with the number they got (`moved_id`, -1 for one that looks like a
-    password, which the assistant no longer reads). What is forgotten or corrected in the new memory is deleted in the old one too, and
-    the other way round, so a switch brings nothing back. If the copy fails, the turn uses the old notes and the next one tries again.
+  - **The old notes** come over at the first use, in one import and with their dates. Each old row is then marked with the number its
+    note got (`moved_id`): a stop between the two makes no copies, for the module knows its notes, also the deleted ones, by their
+    words. -1 is a note the module refused (a password, too long, or deleted there before): it stays in the old table and the
+    assistant no longer reads it. -2 is one whose copy the panel took away because the old notes were changed: it comes over again.
+    What finds no place waits. What is forgotten or corrected in the new memory is deleted in the old one too, and the other way
+    round, so a switch brings nothing back. "Forget everything" waits for a move under way and empties the old table first. If the
+    move fails, the turn uses the old notes and the next one tries again.
   - **Beside the answer:** the call uses the turn's provider and model at the lightest effort, for at most 20 seconds. A ready answer
     waits 3 seconds for it; a later note appears on the page. A direct "remember" or "forget" goes first, and the answer is told what
     came of it. A stop, a closed tab, a revoked access and the turn's time limit end it. Before the record is written, the access and the

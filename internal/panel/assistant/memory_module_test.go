@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -613,6 +614,223 @@ func TestOldNotesAreCarriedOverOnce(t *testing.T) {
 	}
 	if got := f.listed(t); len(got) != 0 {
 		t.Fatalf("after forgetting everything: %q", got)
+	}
+}
+
+// marks gives moved_id of the old notes that are left.
+func (f *memoryFixture) marks(t *testing.T) map[string]int64 {
+	t.Helper()
+	rows, err := f.st.R.QueryContext(t.Context(), `SELECT id,moved_id FROM assistant_memory`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var moved int64
+		if err := rows.Scan(&id, &moved); err != nil {
+			t.Fatal(err)
+		}
+		out[id] = moved
+	}
+	return out
+}
+
+// The dates come over with the notes; one that is not known or still to come is now.
+func TestOldNotesKeepTheirDates(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	start := time.Now().Unix()
+	for id, created := range map[string]int64{"mem_1": 1_600_000_000, "mem_2": 1_700_000_000, "mem_3": 0, "mem_4": start + 1_000_000} {
+		f.oldNote(t, id, "the note "+id)
+		f.exec(t, `UPDATE assistant_memory SET created_at=? WHERE id=?`, created, id)
+	}
+	resp, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, n := range resp.Msg.Notes {
+		if n.CreatedUnix != n.UpdatedUnix {
+			t.Errorf("%q changed at %d, created at %d", n.Text, n.UpdatedUnix, n.CreatedUnix)
+		}
+		if n.CreatedUnix >= start && n.CreatedUnix <= time.Now().Unix() {
+			n.CreatedUnix = start
+		}
+		got[n.Text] = n.CreatedUnix
+	}
+	want := map[string]int64{"the note mem_1": 1_600_000_000, "the note mem_2": 1_700_000_000, "the note mem_3": start, "the note mem_4": start}
+	if !maps.Equal(got, want) {
+		t.Fatalf("dates = %v, want %v", got, want)
+	}
+}
+
+// Notes that do not fit wait for a place, the refused ones stay in the old table with their mark, and the log counts them without text.
+func TestEveryOldNoteIsAccountedFor(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var there []quipuembed.ImportNote
+	for i := range 197 {
+		there = append(there, quipuembed.ImportNote{Text: fmt.Sprintf("an earlier note %d", i)})
+	}
+	if _, err := user.Notes.Import(t.Context(), there, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.oldNote(t, "mem_01", "the password is hunter2-Xy7!qP")
+	f.oldNote(t, "mem_02", strings.Repeat("long ", 100))
+	for i := 3; i <= 7; i++ {
+		f.oldNote(t, fmt.Sprintf("mem_%02d", i), fmt.Sprintf("the old note %d", i))
+	}
+	f.exec(t, `UPDATE assistant_memory SET created_at=1700000000`)
+	f.listed(t)
+	want := map[string]int64{"mem_01": -1, "mem_02": -1, "mem_03": 198, "mem_04": 199, "mem_05": 200, "mem_06": 0, "mem_07": 0}
+	if got := f.marks(t); !maps.Equal(got, want) {
+		t.Fatalf("marks = %v, want %v", got, want)
+	}
+	if log := f.log.String(); !strings.Contains(log, `refused="map[long:1 secret:1]"`) || strings.Contains(log, "hunter2") {
+		t.Fatalf("the log = %s", log)
+	}
+	if _, err := user.Notes.Remove(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	f.listed(t)
+	want["mem_06"] = 201
+	if got := f.marks(t); !maps.Equal(got, want) {
+		t.Fatalf("marks after a place came free = %v, want %v", got, want)
+	}
+}
+
+// The panel stops after the notes came over and before they were marked. The next run makes no copies, and what was deleted or
+// forgotten in between stays gone.
+func TestStopBetweenTheCopyAndItsMark(t *testing.T) {
+	for name, c := range map[string]struct {
+		between func(*testing.T, *memoryFixture, *quipuembed.UserMemory)
+		want    []string
+		marks   map[string]int64
+	}{
+		"nothing happens": {func(*testing.T, *memoryFixture, *quipuembed.UserMemory) {}, []string{"answer briefly", "nl1 is the test node"}, map[string]int64{"mem_1": 1, "mem_2": 2}},
+		"a note is deleted": {func(t *testing.T, _ *memoryFixture, user *quipuembed.UserMemory) {
+			if _, err := user.Notes.Remove(t.Context(), 1); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"answer briefly"}, map[string]int64{"mem_1": -1, "mem_2": 2}},
+		"everything is forgotten": {func(t *testing.T, f *memoryFixture, _ *quipuembed.UserMemory) {
+			if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, map[string]int64{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "nl1 is the test node")
+			f.oldNote(t, "mem_2", "answer briefly")
+			user, err := f.service.memoryOf(f.admin.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `CREATE TRIGGER stop BEFORE UPDATE ON assistant_memory BEGIN SELECT RAISE(ABORT,'stopped'); END`)
+			if err := f.service.carryNotes(t.Context(), f.admin.ID, user); err == nil {
+				t.Fatal("the marks were written")
+			}
+			if got := f.stored(t); len(got) != 2 {
+				t.Fatalf("copied before the stop = %q", got)
+			}
+			c.between(t, f, user)
+			f.exec(t, `DROP TRIGGER stop`)
+			if got := f.listed(t); !slices.Equal(got, c.want) {
+				t.Errorf("notes = %q, want %q", got, c.want)
+			}
+			if got := f.marks(t); !maps.Equal(got, c.marks) {
+				t.Errorf("marks = %v, want %v", got, c.marks)
+			}
+		})
+	}
+}
+
+// "Forget everything" pressed while the old notes come over waits for them and takes both.
+func TestForgetAllDuringTheCopy(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.memory.lockMoving(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	forgotten := make(chan error, 1)
+	go func() {
+		_, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
+		forgotten <- err
+	}()
+	select {
+	case err := <-forgotten:
+		t.Fatalf("it did not wait for the copy: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := user.Notes.Import(t.Context(), []quipuembed.ImportNote{{Text: "nl1 is the test node"}}, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE assistant_memory SET moved_id=1`)
+	f.service.memory.unlockMoving()
+	if err := <-forgotten; err != nil {
+		t.Fatal(err)
+	}
+	if got, marks := f.listed(t), f.marks(t); len(got) != 0 || len(marks) != 0 {
+		t.Fatalf("notes = %q, old ones %v", got, marks)
+	}
+}
+
+// "Forget everything" that fails halfway says so and leaves nothing that would come over again; pressed once more, it takes the rest.
+func TestForgetAllThatFailsHalfway(t *testing.T) {
+	for name, c := range map[string]struct {
+		trigger  string
+		old, now int
+	}{
+		"at the old notes": {`CREATE TRIGGER stop BEFORE DELETE ON assistant_memory BEGIN SELECT RAISE(ABORT,'stopped'); END`, 1, 1},
+		"at the new ones":  {`CREATE TRIGGER stop BEFORE UPDATE ON assistant_memory_state BEGIN SELECT RAISE(ABORT,'stopped'); END`, 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "nl1 is the test node")
+			f.listed(t)
+			forget := func() error {
+				_, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
+				return err
+			}
+			f.exec(t, c.trigger)
+			if err := forget(); err == nil {
+				t.Fatal("it says that all is forgotten")
+			}
+			if old, now := len(f.marks(t)), len(f.stored(t)); old != c.old || now != c.now {
+				t.Fatalf("%d old and %d new notes are left, want %d and %d", old, now, c.old, c.now)
+			}
+			f.exec(t, `DROP TRIGGER stop`)
+			if err := forget(); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.listed(t); len(got) != 0 || len(f.marks(t)) != 0 {
+				t.Fatalf("notes = %q", got)
+			}
+		})
+	}
+}
+
+// A note edited on the old memory so little that the module calls it the same comes over again.
+func TestSmallEditOnTheOldMemoryComesOver(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "answer briefly")
+	f.listed(t)
+	f.as(t, store.RoleHelper)
+	if _, err := f.service.SaveMemory(f.ctx(t), connect.NewRequest(&adminv1.SaveMemoryRequest{Id: "mem_1", Text: "Answer briefly!"})); err != nil {
+		t.Fatal(err)
+	}
+	f.as(t, store.RoleOwner)
+	if got := f.listed(t); !slices.Equal(got, []string{"Answer briefly!"}) {
+		t.Fatalf("notes = %q", got)
 	}
 }
 

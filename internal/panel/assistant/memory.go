@@ -16,14 +16,10 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// listMemory reads the notes of the old memory. forModel leaves out those the new memory refused as a password or a key: they are for
-// the admin's eyes only, whichever memory is on.
+// listMemory reads the notes of the old memory. forModel leaves out those the new memory refused, a password or a key for one: they
+// are for the admin's eyes only, whichever memory is on.
 func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool) ([]*adminv1.MemoryNote, error) {
-	least := -1
-	if forModel {
-		least = 0
-	}
-	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at FROM assistant_memory WHERE admin_id=? AND moved_id>=? ORDER BY updated_at DESC,id`, adminID, least)
+	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at FROM assistant_memory WHERE admin_id=? AND NOT (? AND moved_id=?) ORDER BY updated_at DESC,id`, adminID, forModel, store.AssistantNoteRefused)
 	if err != nil {
 		return nil, err
 	}
@@ -164,11 +160,15 @@ func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.Forg
 		return nil, err
 	}
 	defer s.memory.unlockMoving()
-	cleared, err := s.clearNewMemory(ctx, admin.ID)
+	// Both or, after a failure, the old ones first: with those left behind, the next turn would carry them over again. A closed tab does
+	// not stop it halfway.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
+	deleted, err := s.st.DeleteAssistantMemoryAll(ctx, admin.ID)
 	if err != nil {
 		return nil, err
 	}
-	deleted, err := s.st.DeleteAssistantMemoryAll(ctx, admin.ID)
+	cleared, err := s.clearNewMemory(ctx, admin.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -203,9 +203,11 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 		number, err := strconv.ParseInt(id, 10, 64)
 		old := err != nil
 		if old {
-			if _, number, err = s.st.AssistantNoteMoved(ctx, id, admin.ID); err != nil {
+			note, err := s.st.AssistantNoteMoved(ctx, id, admin.ID)
+			if err != nil {
 				return err
 			}
+			number = note.Moved
 		}
 		if number > 0 {
 			changes, err := user.Notes.Remove(ctx, number)
@@ -238,15 +240,16 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 
 // dropCarried removes what an old note became in the new memory: a note deleted or edited on the old one must not come back as it was.
 func (s *Service) dropCarried(ctx context.Context, adminID, id string) error {
-	note, moved, err := s.st.AssistantNoteMoved(ctx, id, adminID)
-	if err != nil || moved < 0 || s.memory.module() == nil && moved == 0 {
+	note, err := s.st.AssistantNoteMoved(ctx, id, adminID)
+	moved := note.Moved
+	if err != nil || moved == store.AssistantNoteRefused || s.memory.module() == nil && moved <= 0 {
 		return err
 	}
 	user, err := s.memoryOf(adminID)
 	if err != nil {
 		return err
 	}
-	if moved == 0 {
+	if moved <= 0 {
 		// a copy cut off before its mark: found by its text.
 		text, err := openText(s.vault, note.Sealed, MemoryAAD(id))
 		if err != nil {
@@ -299,9 +302,11 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 		number, parseErr := strconv.ParseInt(id, 10, 64)
 		if parseErr != nil {
 			// a tab opened before the switch: the note it knows has a number now
-			if _, number, err = s.st.AssistantNoteMoved(ctx, id, adminID); err != nil || number <= 0 {
+			note, err := s.st.AssistantNoteMoved(ctx, id, adminID)
+			if err != nil || note.Moved <= 0 {
 				return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 			}
+			number = note.Moved
 		}
 		changes, err = editNote(ctx, user, number, text)
 	}

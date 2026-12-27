@@ -256,56 +256,90 @@ func (s *Service) memoryOf(adminID string) (*quipuembed.UserMemory, error) {
 	return module.ForUser(adminID)
 }
 
-// carryNotes copies the admin's old notes to the new memory. Each is marked once it is there, so that a note deleted later is not
-// copied again; a stop between the two is mended by the next run, which finds the note known.
+// carryNotes copies the admin's old notes to the new memory in one step, with their dates. Each is marked once it is there, so that a
+// note deleted later is not copied again; a stop between the two is mended by the next run, which finds the note known or forgotten.
 func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuembed.UserMemory) error {
 	if err := s.memory.lockMoving(ctx); err != nil {
 		return err
 	}
 	defer s.memory.unlockMoving()
-	old, err := s.st.AssistantNotesToMove(ctx, adminID)
+	left, err := s.st.AssistantNotesNotMoved(ctx, adminID)
 	if err != nil {
 		return err
 	}
-	refused, unread := 0, 0
-	for _, note := range old {
+	unread := 0
+	var old []store.AssistantOldNote
+	var notes []quipuembed.ImportNote
+	for _, note := range left {
+		if note.Moved == store.AssistantNoteRefused {
+			continue
+		}
 		text, err := openText(s.vault, note.Sealed, MemoryAAD(note.ID))
 		if err != nil {
 			unread++ // one damaged note must not keep the others, and the answers, from the new memory
 			continue
 		}
-		var moved int64
-		changes, err := user.Notes.Add(ctx, text, quipuembed.AddOptions{NoModel: true})
-		switch code := quipuembed.CodeOf(err); {
-		case err == nil && len(changes) > 0:
-			moved = changes[0].ID
-		case code == quipuembed.CodeKnown:
-			if moved, err = noteWithText(ctx, user, text); err != nil {
-				return err
-			}
-			if moved == 0 {
-				return errors.New("the known note is not in the list")
-			}
-		case code == quipuembed.CodeFull:
-			return nil // the rest waits until there is a place
-		case code == quipuembed.CodeSecret || code == quipuembed.CodeText || code == quipuembed.CodeLong:
-			moved = -1
-			refused++
-		default:
-			return err
-		}
-		// after a stop too: the copy is there already
-		markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
-		err = s.st.MarkAssistantNoteMoved(markCtx, note, adminID, moved)
-		cancel()
-		if err != nil {
-			return err
-		}
+		old = append(old, note)
+		notes = append(notes, quipuembed.ImportNote{Text: text, Created: time.Unix(note.Created, 0)})
 	}
-	if refused > 0 || unread > 0 {
+	// an admin has at most 100 old notes, one import takes 200
+	results, err := user.Notes.Import(ctx, notes, quipuembed.ImportOptions{})
+	if err != nil {
+		return err
+	}
+	var marks []store.AssistantOldNote
+	refused := map[string]int{}
+	var failed error
+	for i, result := range results {
+		id, reason := result.ID, result.Reason
+		if reason == quipuembed.CodeForgotten && old[i].Moved == store.AssistantNoteAgain {
+			if id, reason, failed = addAgain(ctx, user, notes[i].Text); failed != nil {
+				break // what was taken is marked all the same
+			}
+		}
+		switch reason {
+		case "", quipuembed.CodeKnown:
+			old[i].Moved = id
+		case quipuembed.CodeFull:
+			continue // waits until there is a place
+		default:
+			old[i].Moved = store.AssistantNoteRefused
+			refused[string(reason)]++
+		}
+		marks = append(marks, old[i])
+	}
+	// after a stop too: the copies are there already
+	markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
+	if err := s.st.MarkAssistantNotesMoved(markCtx, adminID, marks); err != nil {
+		return err
+	}
+	if len(refused) > 0 || unread > 0 {
 		s.log.Info("assistant memory: old notes not carried over", "refused", refused, "damaged", unread)
 	}
-	return nil
+	return failed
+}
+
+// addAgain writes by hand a note whose words the new memory forgot only because the panel took the copy away.
+func addAgain(ctx context.Context, user *quipuembed.UserMemory, text string) (int64, quipuembed.Code, error) {
+	changes, err := user.Notes.Add(ctx, text, quipuembed.AddOptions{NoModel: true})
+	switch code := quipuembed.CodeOf(err); code {
+	case "":
+		if len(changes) == 0 {
+			return 0, "", errors.New("the added note has no number")
+		}
+		return changes[0].ID, "", nil
+	case quipuembed.CodeKnown:
+		id, err := noteWithText(ctx, user, text)
+		if err == nil && id == 0 {
+			err = errors.New("the known note is not in the list")
+		}
+		return id, "", err
+	case quipuembed.CodeFull, quipuembed.CodeSecret, quipuembed.CodeText, quipuembed.CodeLong:
+		return 0, code, nil
+	default:
+		return 0, "", err
+	}
 }
 
 // noteWithText finds the note the module calls the same: equal words, whatever the letters' case, the punctuation and ё or е; 0 when
@@ -369,7 +403,7 @@ func (s *Service) dropOldText(ctx context.Context, adminID string, c quipuembed.
 	if plainNote(gone) == "" || c.Do == "replace" && plainNote(gone) == plainNote(c.Text) {
 		return nil
 	}
-	old, err := s.st.AssistantNotesToMove(ctx, adminID)
+	old, err := s.st.AssistantNotesNotMoved(ctx, adminID)
 	if err != nil {
 		return err
 	}
