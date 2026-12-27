@@ -97,6 +97,7 @@ type Service struct {
 
 	mu      sync.Mutex // serialises every change of an account, and therefore every call to Cloudflare
 	lastReg time.Time  // when the last registration call ended (mu)
+	quiet   time.Time  // until when Cloudflare asked not to register again (mu)
 
 	// The checks of the reach sites in flight and how the newest ended (reach_now.go: the VPS edition's).
 	reachMu   sync.Mutex
@@ -153,16 +154,7 @@ func New(st *store.Store, v *vault.Vault, fl Fleet, cfg Config) (*Service, error
 		cfg.RestartPolls = 80
 	}
 	if cfg.Sleep == nil {
-		cfg.Sleep = func(ctx context.Context, d time.Duration) error {
-			t := time.NewTimer(d)
-			defer t.Stop()
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-t.C:
-				return nil
-			}
-		}
+		cfg.Sleep = sleep
 	}
 	return &Service{st: st, v: v, fl: fl, cfg: cfg, log: cfg.Log, now: cfg.Now}, nil
 }
@@ -240,7 +232,7 @@ func (s *Service) cloudflareErr(nodeID, what string, err error) error {
 	switch {
 	case st == http.StatusTooManyRequests:
 		return fail(connect.CodeResourceExhausted, fmt.Sprintf("cloudflare_rate_limited: status=%d", st)) // import a wgcf profile instead
-	case what == "refresh" && revoked(st):
+	case what == "refresh" && revoked(err):
 		return fail(connect.CodeFailedPrecondition, "account_revoked")
 	case st != 0:
 		return fail(connect.CodeUnavailable, fmt.Sprintf("cloudflare_rejected: status=%d", st))
@@ -249,9 +241,11 @@ func (s *Service) cloudflareErr(nodeID, what string, err error) error {
 }
 
 // revoked: Cloudflare no longer knows the device (404, 410) or its token (401). A 403 can be a block of the panel's
-// address, not of the account, so it does not count.
-func revoked(status int) bool {
-	return status == http.StatusUnauthorized || status == http.StatusNotFound || status == http.StatusGone
+// address, not of the account, so it does not count. Nor does a page that is not the API's own answer (no error code): the API
+// says 404 in plain text about an address it does not have.
+func revoked(err error) bool {
+	var e *APIError
+	return errors.As(err, &e) && e.Code != 0 && (e.Status == http.StatusUnauthorized || e.Status == http.StatusNotFound || e.Status == http.StatusGone)
 }
 
 // licenseFailure names why Cloudflare did not take a WARP+ key, as a code the card words. Cloudflare's text for a
@@ -266,13 +260,13 @@ func licenseFailure(err error) string {
 	switch {
 	case ae.Status == http.StatusTooManyRequests:
 		return "license_rate_limited"
-	case ae.Status == http.StatusUnauthorized: // the device token, not the key
+	case ae.Status == http.StatusUnauthorized && revoked(err): // the device token, not the key
 		return "account_revoked"
 	case strings.Contains(m, "limit") || strings.Contains(m, "maximum") || strings.Contains(m, "too many"):
 		return "license_device_limit"
 	case strings.Contains(m, "licen") || strings.Contains(m, "invalid") || strings.Contains(m, "key"):
 		return "license_invalid"
-	case revoked(ae.Status):
+	case revoked(err):
 		return "account_revoked"
 	case ae.Status == http.StatusBadRequest || ae.Status == http.StatusUnprocessableEntity:
 		return "license_invalid"
@@ -353,6 +347,40 @@ func newKey() (priv, pub string, err error) {
 	return base64.StdEncoding.EncodeToString(k[:]), base64.StdEncoding.EncodeToString(p), nil
 }
 
+// maxQuietWait is the longest Retry-After a registration waits out itself; after a longer one the owner is told at once, and
+// nothing is sent until it is over.
+const maxQuietWait = 10 * time.Second
+
+// registerTime is what a registration needs of its caller's time. With less left it is not sent: Cloudflare could make a device
+// whose answer comes too late to be stored.
+const registerTime = 10 * time.Second
+
+// timeToRegister tells whether a registration that begins after d leaves ctx enough time for its answer.
+func timeToRegister(ctx context.Context, d time.Duration) bool {
+	end, ok := ctx.Deadline()
+	return !ok || time.Until(end) >= max(d, 0)+registerTime
+}
+
+// beforeRegister is how long the next registration has to wait: what Cloudflare asked for and the gap to the previous one.
+func (s *Service) beforeRegister() time.Duration {
+	wait := s.quiet.Sub(s.now())
+	if !s.lastReg.IsZero() {
+		wait = max(wait, s.cfg.Pause()-s.now().Sub(s.lastReg))
+	}
+	return wait
+}
+
+// waitToRegister waits d before a registration, or says at once that there would be no time left for it.
+func (s *Service) waitToRegister(ctx context.Context, d time.Duration) error {
+	if !timeToRegister(ctx, d) {
+		return context.DeadlineExceeded
+	}
+	if d <= 0 {
+		return nil
+	}
+	return s.cfg.Sleep(ctx, d)
+}
+
 // registerWith creates a device at Cloudflare (sequential, with the gap and the 429 back-off) and returns the account row
 // for node n, not yet stored. The caller holds s.mu.
 func (s *Service) registerWith(ctx context.Context, n store.NodeRow, p Params, tosURL, acceptedBy string) (store.WarpAccountRow, secrets, error) {
@@ -364,22 +392,23 @@ func (s *Service) registerWith(ctx context.Context, n store.NodeRow, p Params, t
 	if err != nil {
 		return store.WarpAccountRow{}, secrets{}, s.internal("make key", err)
 	}
-	if !s.lastReg.IsZero() { // keep the gap to the previous registration
-		if wait := s.cfg.Pause() - s.now().Sub(s.lastReg); wait > 0 {
-			if err := s.cfg.Sleep(ctx, wait); err != nil {
-				return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
-			}
-		}
+	if wait := s.quiet.Sub(s.now()); wait > maxQuietWait { // Cloudflare asked to be left alone for longer than a click waits
+		return store.WarpAccountRow{}, secrets{}, s.cloudflareErr(n.ID, "register", &APIError{Status: http.StatusTooManyRequests, RetryAfter: wait})
+	}
+	if err := s.waitToRegister(ctx, s.beforeRegister()); err != nil {
+		return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
 	}
 	var reg Registration
 	for try := 0; ; try++ {
 		reg, err = client.Register(ctx, p, pub, s.now())
 		s.lastReg = s.now()
-		if apiStatus(err) != http.StatusTooManyRequests || try >= len(s.cfg.Backoff) {
+		var ae *APIError
+		if !errors.As(err, &ae) || ae.Status != http.StatusTooManyRequests {
 			break
 		}
-		if err := s.cfg.Sleep(ctx, s.cfg.Backoff[try]); err != nil {
-			return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
+		s.quiet = s.lastReg.Add(min(ae.RetryAfter, time.Hour))
+		if try >= len(s.cfg.Backoff) || ae.RetryAfter > maxQuietWait || s.waitToRegister(ctx, max(s.cfg.Backoff[try], ae.RetryAfter)) != nil {
+			break
 		}
 	}
 	if err != nil {
@@ -812,7 +841,7 @@ func (s *Service) refreshLocked(ctx context.Context, nodeID, actor string) (stor
 	}
 	reg, err := c.Get(ctx, p, x.RegID, x.Token)
 	if err != nil {
-		if revoked(apiStatus(err)) {
+		if revoked(err) {
 			if aerr := s.st.SetWarpAttention(ctx, nodeID, attentionRevoked, s.now()); aerr != nil {
 				s.log.Warn("warp: record attention", "code", "warp_attention_record_failed", "node", nodeID, "err", aerr)
 			}
@@ -906,7 +935,7 @@ func (s *Service) confirmRevoked(ctx context.Context, a store.WarpAccountRow, x 
 	switch {
 	case err == nil:
 		found = attentionAlive
-	case revoked(apiStatus(err)):
+	case revoked(err):
 		found = attentionRevoked
 	}
 	s.log.Info("warp: account checked before a replacement", "node", a.NodeID, "found", found, "status", apiStatus(err), "err", err)
@@ -960,6 +989,10 @@ func (s *Service) AutoReregister(ctx context.Context, nodeID string) (bool, erro
 	}
 	now := s.now()
 	if !last.IsZero() && now.Sub(last) < time.Hour {
+		return false, nil
+	}
+	// nothing would be sent, so the hour is not spent on it; the second is for the two calls below
+	if s.quiet.Sub(now) > maxQuietWait || !timeToRegister(ctx, s.beforeRegister()+time.Second) {
 		return false, nil
 	}
 	n, err := s.node(ctx, nodeID, true)
