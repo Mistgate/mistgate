@@ -136,6 +136,14 @@ entries=(
 )
 
 status=0
+# The assistant's messages are the VPS edition's only: a Worker links every message of the package, used or not, and these are about
+# 365 KiB in each. The build line at the top of assistant.proto keeps their files out.
+files="$(GOOS=js GOARCH=wasm go list -f '{{range .GoFiles}}{{$.ImportPath}}/{{.}}{{"\n"}}{{end}}' ./gen/mistgate/admin/v1/...)"
+grep -q '/user\.pb\.go$' <<<"$files" || { echo "::error::the files of the admin messages were not listed"; status=1; }
+if grep -E '/assistant\.[a-z.]+$' <<<"$files"; then
+  echo "::error::the Workers would carry the assistant's messages; see the comment above this check"
+  status=1
+fi
 for entry in "${entries[@]}"; do
   name="${entry%%:*}"
   limit=$(( ${entry##*:} * 1048576 ))
@@ -164,12 +172,6 @@ for entry in "${entries[@]}"; do
   deps="$(GOOS=js GOARCH=wasm go list -deps "./cmd/$name")"
   if grep -E '^(github.com/limeflash/quipu-embed|github.com/tetratelabs/wazero)(/|$)|/assistant/memorycore$' <<<"$deps"; then
     echo "::error::cmd/$name links the assistant's memory; see the comment above this check"
-    status=1
-  fi
-  # So are the assistant's messages: about 365 KiB in every Worker, whether it uses them or not. They stay out by the build line at
-  # the top of assistant.proto; a message is looked for by its full name, which the wasm holds when the message is linked.
-  if grep -qaF 'mistgate/admin/v1/assistant.proto' "$wasm"; then
-    echo "::error::$name.wasm carries the messages of assistant.proto; see the comment above this check"
     status=1
   fi
 done
