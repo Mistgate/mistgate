@@ -287,11 +287,24 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	if err != nil {
 		return err
 	}
+	texts := map[int64]string{}
+	if slices.ContainsFunc(results, func(r quipuembed.ImportResult) bool { return r.Reason == quipuembed.CodeKnown }) {
+		now, err := user.Notes.List(ctx)
+		if err != nil {
+			return err
+		}
+		for _, n := range now {
+			texts[n.ID] = n.Text
+		}
+	}
 	var marks []store.AssistantOldNote
-	refused := map[string]int{}
+	refused, waiting := map[string]int{}, 0
 	var failed error
 	for i, result := range results {
 		id, reason := result.ID, result.Reason
+		if reason == quipuembed.CodeKnown && plainNote(texts[id]) != plainNote(notes[i].Text) {
+			reason = quipuembed.CodeForgotten // that note came from these words and was corrected since: it is not this one
+		}
 		if reason == quipuembed.CodeForgotten && old[i].Moved == store.AssistantNoteAgain {
 			if id, reason, failed = addAgain(ctx, user, notes[i].Text); failed != nil {
 				break // what was taken is marked all the same
@@ -301,7 +314,8 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		case "", quipuembed.CodeKnown:
 			old[i].Moved = id
 		case quipuembed.CodeFull:
-			continue // waits until there is a place
+			waiting++
+			continue // until there is a place
 		default:
 			old[i].Moved = store.AssistantNoteRefused
 			refused[string(reason)]++
@@ -314,8 +328,8 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	if err := s.st.MarkAssistantNotesMoved(markCtx, adminID, marks); err != nil {
 		return err
 	}
-	if len(refused) > 0 || unread > 0 {
-		s.log.Info("assistant memory: old notes not carried over", "refused", refused, "damaged", unread)
+	if len(refused) > 0 || unread > 0 || waiting > 0 {
+		s.log.Info("assistant memory: old notes not carried over", "refused", refused, "damaged", unread, "waiting", waiting)
 	}
 	return failed
 }

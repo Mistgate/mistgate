@@ -690,7 +690,7 @@ func TestEveryOldNoteIsAccountedFor(t *testing.T) {
 	if got := f.marks(t); !maps.Equal(got, want) {
 		t.Fatalf("marks = %v, want %v", got, want)
 	}
-	if log := f.log.String(); !strings.Contains(log, `refused="map[long:1 secret:1]"`) || strings.Contains(log, "hunter2") {
+	if log := f.log.String(); !strings.Contains(log, `refused="map[long:1 secret:1]" damaged=0 waiting=2`) || strings.Contains(log, "hunter2") {
 		t.Fatalf("the log = %s", log)
 	}
 	if _, err := user.Notes.Remove(t.Context(), 1); err != nil {
@@ -859,6 +859,94 @@ func TestLikeNotesAreCarriedOverAsOne(t *testing.T) {
 	}
 	if got := f.listed(t); !slices.Equal(got, []string{"answer at length"}) {
 		t.Fatalf("what was forgotten or corrected came back: %q", got)
+	}
+}
+
+// The module knows an imported note by the words it came with, also after its correction. The same words noted on the old memory later
+// are not that note: its number would tie the two together.
+func TestOldWordsOfACorrectedNote(t *testing.T) {
+	for name, c := range map[string]struct {
+		mark, want int64
+		notes      []string
+	}{
+		"noted again":             {0, -1, []string{"answer at length"}},
+		"edited back by a person": {-2, 2, []string{"answer at length", "answer briefly"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "answer briefly")
+			f.listed(t)
+			if _, err := f.service.SaveMemory(f.ctx(t), connect.NewRequest(&adminv1.SaveMemoryRequest{Id: "1", Text: "answer at length"})); err != nil {
+				t.Fatal(err)
+			}
+			f.oldNote(t, "mem_2", "answer briefly")
+			f.exec(t, `UPDATE assistant_memory SET moved_id=?`, c.mark)
+			for range 2 {
+				if got := f.listed(t); !slices.Equal(got, c.notes) {
+					t.Fatalf("notes = %q, want %q", got, c.notes)
+				}
+			}
+			if got := f.marks(t); !maps.Equal(got, map[string]int64{"mem_2": c.want}) {
+				t.Fatalf("marks = %v, want %d", got, c.want)
+			}
+			if log := f.log.String(); strings.Contains(log, "forgotten:1") != (c.want < 0) {
+				t.Fatalf("the log = %s", log)
+			}
+		})
+	}
+}
+
+// closedTab is the context of a request whose tab closes the moment the lock of the move is taken.
+type closedTab struct {
+	context.Context
+	moving chan struct{}
+}
+
+func (c closedTab) Err() error {
+	if len(c.moving) > 0 {
+		return context.Canceled
+	}
+	return c.Context.Err()
+}
+
+func (c closedTab) Done() <-chan struct{} {
+	if len(c.moving) > 0 {
+		closed := make(chan struct{})
+		close(closed)
+		return closed
+	}
+	return c.Context.Done()
+}
+
+// A tab closed while a note is deleted or edited on the old memory leaves neither half done: the copy gone and the old text still
+// there would bring that text back.
+func TestClosedTabDoesNotStopADeletionHalfway(t *testing.T) {
+	for name, c := range map[string]struct {
+		do   func(*memoryFixture, context.Context) error
+		want []string
+	}{
+		"deleted": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.DeleteMemory(ctx, connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "mem_1"}))
+			return err
+		}, nil},
+		"edited": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.SaveMemory(ctx, connect.NewRequest(&adminv1.SaveMemoryRequest{Id: "mem_1", Text: "answer at length"}))
+			return err
+		}, []string{"answer at length"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "answer briefly")
+			f.listed(t)
+			f.as(t, store.RoleHelper)
+			if err := c.do(f, closedTab{f.ctx(t), f.service.memory.moving}); err != nil {
+				t.Errorf("err = %v", err)
+			}
+			f.as(t, store.RoleOwner)
+			if got := f.listed(t); !slices.Equal(got, c.want) {
+				t.Errorf("notes = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 

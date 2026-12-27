@@ -111,6 +111,9 @@ func (s *Service) SaveMemory(ctx context.Context, req *connect.Request[adminv1.S
 			return nil, err
 		}
 		defer s.memory.unlockMoving()
+		// a closed tab does not stop it halfway: the copy gone and the old text left would bring that text back
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+		defer cancel()
 		if err = s.dropCarried(ctx, admin.ID, id); err != nil {
 			return nil, err
 		}
@@ -225,6 +228,9 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 		return err
 	}
 	defer s.memory.unlockMoving()
+	// a closed tab does not stop it halfway: the copy gone and the old note left would bring the note back
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
 	if err := s.dropCarried(ctx, admin.ID, id); err != nil {
 		return err
 	}
