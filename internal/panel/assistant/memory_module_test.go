@@ -508,6 +508,30 @@ func TestAnswerWaitsForTheMoneyTheMemoryHolds(t *testing.T) {
 	<-l.done
 }
 
+// A memory call that never ends holds an answer up for a while, not for the whole turn.
+func TestAnswerStopsWaitingForAStuckMemoryCall(t *testing.T) {
+	was := memoryMoneyWait
+	memoryMoneyWait = 50 * time.Millisecond
+	t.Cleanup(func() { memoryMoneyWait = was })
+	f := newMemoryFixture(t, nil)
+	provider := adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK
+	stuck := &memoryCallRun{provider: provider, done: make(chan struct{})}
+	f.service.memory.mu.Lock()
+	f.service.memory.calls[stuck] = struct{}{}
+	f.service.memory.mu.Unlock()
+	t.Cleanup(func() {
+		f.service.memory.mu.Lock()
+		delete(f.service.memory.calls, stuck)
+		f.service.memory.mu.Unlock()
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err := f.service.reserveProviderCall(ctx, f.admin.ID, provider, "deepseek-flash", 0, modelRequest{MaxOutputTokens: defaultMaxOutputTokens})
+	if assistantErrorCode(err) != "budget_reached" || ctx.Err() != nil {
+		t.Fatalf("err = %v, the turn's time: %v", err, ctx.Err())
+	}
+}
+
 // The old notes come over once: neither a second run nor the old table brings back what was forgotten.
 func TestOldNotesAreCarriedOverOnce(t *testing.T) {
 	f := newMemoryFixture(t, nil)

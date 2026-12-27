@@ -94,12 +94,17 @@ func estimateRequestInputTokens(req modelRequest) int64 {
 }
 
 // reserveProviderCall reserves a call; the memory's calls give way to every other one: a call holds more money than it spends in the
-// end, so when the budget seems taken, those that run now are waited for.
+// end, so when the budget seems taken, those that run now are waited for,
+// though not for ever.
 func (s *Service) reserveProviderCall(ctx context.Context, adminID string, p adminv1.AssistantProvider, model string, budget float64, req modelRequest) (callReservation, error) {
 	running := s.memoryCalls(p) // before: one that ends right after the refusal has freed its money too
 	reservation, err := s.reserveCall(ctx, adminID, p, model, budget, req)
-	if assistantErrorCode(err) == "budget_reached" && waitMemoryCalls(ctx, append(running, s.memoryCalls(p)...)) {
-		return s.reserveCall(ctx, adminID, p, model, budget, req)
+	if assistantErrorCode(err) == "budget_reached" {
+		waitCtx, cancel := context.WithTimeout(ctx, memoryMoneyWait)
+		defer cancel()
+		if waitMemoryCalls(waitCtx, append(running, s.memoryCalls(p)...)) {
+			return s.reserveCall(ctx, adminID, p, model, budget, req)
+		}
 	}
 	return reservation, err
 }

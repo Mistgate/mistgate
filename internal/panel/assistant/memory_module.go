@@ -38,6 +38,9 @@ const (
 // memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more.
 var memoryRecallTime = 300 * time.Millisecond
 
+// memoryMoneyWait is how long an answer waits for the money a memory call holds: a call that heeds its end is over by then.
+var memoryMoneyWait = memoryLearnTime + memoryCloseWait
+
 var memoryRules = quipuembed.Rules{
 	Remember: "how the administrator works with the panel and what they want from it; what nodes and groups are for; standing decisions and bans (\"nl1 is a test node\", \"do not touch Family\")",
 	Skip:     "one-time states (\"de1 is down now\"), passwords, keys, tokens, server addresses, private facts about the people in the groups",
@@ -454,7 +457,9 @@ func (s *Service) memoryModel(ctx context.Context, r quipuembed.ModelRequest) (q
 	m.mu.Lock()
 	run.usd = 0
 	m.mu.Unlock()
-	if e := s.st.AddAssistantMemoryCounts(context.WithoutCancel(ctx), r.UserID, s.now().UTC().Format(time.DateOnly), map[string]int64{memorySpent: int64(usd * 1e6)}); e != nil {
+	countCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
+	if e := s.st.AddAssistantMemoryCounts(countCtx, r.UserID, s.now().UTC().Format(time.DateOnly), map[string]int64{memorySpent: int64(usd * 1e6)}); e != nil {
 		s.log.Warn("assistant memory spending is not counted", "code", "store")
 	}
 	if err != nil {
