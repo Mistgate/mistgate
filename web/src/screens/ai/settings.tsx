@@ -181,7 +181,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
             <div className={cx("pp-rows ai-body", !draft.enabled && "off")}>
               <Row label={t("ai.set.audience")} hint={t("aip.aud.hint")}>
                 <Segmented
-                  className="ai-seg"
+                  className="ai-seg who"
                   aria-label={t("ai.set.audience")}
                   value={String(draft.audience)}
                   onValueChange={(v) => set({ audience: Number(v) as AssistantAudience })}
@@ -194,7 +194,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
               </Row>
               <Row label={t("ai.set.memory")} hint={t("ai.set.memoryHint")}>
                 <Segmented
-                  className="ai-seg col"
+                  className="ai-seg two"
                   aria-label={t("ai.set.memory")}
                   value={String(draft.memoryAudience)}
                   onValueChange={(v) => set({ memoryAudience: Number(v) as AssistantMemoryAudience })}
@@ -207,7 +207,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
               <NodeAddressesRow on={!!settings.nodeAddresses} />
               <Row label={t("ai.set.retention")}>
                 <Segmented
-                  className="ai-seg"
+                  className="ai-seg six"
                   aria-label={t("ai.set.retention")}
                   value={String(draft.retentionDays)}
                   onValueChange={(v) => set({ retentionDays: Number(v) })}

@@ -72,7 +72,7 @@ function Notes() {
     onSuccess: (r) => (setAsking(""), toast(t("ai.mem.deleted"), back(r.undoId)), done()),
     onError: refusal,
   });
-  const all = useMutation({ mutationFn: () => assistant.forgetAll({}), onSuccess: () => (setForget(false), toast(t("aip.mem.forgotToast")), done()), onError: refusal });
+  const all = useMutation({ mutationFn: () => assistant.forgetAll({}), onSuccess: () => (setForget(false), toast(t("aip.mem.forgotToast"))), onError: refusal, onSettled: done });
   const { notes = [], notCarried = [], newMemory = false } = q.data ?? {};
 
   return (

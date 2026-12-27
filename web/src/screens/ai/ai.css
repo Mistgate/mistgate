@@ -167,8 +167,13 @@
 .aip .ai-hb svg { width: 14px; height: 14px; }
 /* L3253-3254, L6119-6120: a segmented control in a row or in a window fills the width, its items share it */
 .aip .ai-seg, .ai-dlg .us-seg { display: flex; width: 100%; max-width: 100%; }
-/* the board draws three retention choices; the panel has six (7, 30, 90, 180, 365 days, forever): they scroll inside the control instead of leaving the card */
+/* longer words than the control scroll inside it instead of leaving the card */
 .aip .ai-seg { overflow-x: auto; scrollbar-width: none; }
+/* the board draws three retention choices; the panel has six (7, 30, 90, 180, 365 days, forever): two rows of three */
+.aip .ai-seg.six { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: auto; }
+/* two long choices: one under the other */
+.aip .ai-seg.two { display: grid; grid-template-columns: minmax(0, 1fr); height: auto; }
+.aip .ai-seg.six > [role="radio"], .aip .ai-seg.who > [role="radio"] { padding-inline: 4px; }
 .aip .ai-seg > [role="radio"], .ai-dlg .us-seg > [role="radio"] { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
 
 /* L4081 */
@@ -348,7 +353,7 @@
 .aip .ai-conv b > span:first-child, .aip .ai-tok b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .aip .ai-conv em, .aip .ai-tok em, .aip .ai-rec em { font-style: normal; font-size: 12px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
 .aip .ai-conv .ai-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
-.aip .ai-search { margin: 0 20px 8px; width: calc(100% - 40px); }
+.aip .an-i.ai-search { margin: 0 20px 8px; width: calc(100% - 40px); }
 .aip .ai-tok b > span { color: var(--muted); font-weight: 400; }
 .aip .ai-tok { grid-template-columns: minmax(0, 1fr) auto auto; }
 .aip .ai-toks.old { padding-bottom: 12px; animation: aip-up 0.25s var(--e); }
@@ -572,8 +577,10 @@
   .aip .ai-hb button { flex: 1; }
   .aip .ai-note.new { margin-inline: 16px; }
   .aip .ai-nc { padding-inline: 16px; }
-  .aip .ai-seg.col { flex-direction: column; align-items: stretch; height: auto; }
-  .aip .ai-seg.col > * { min-height: 40px; }
+  .aip .an-i.ai-search { margin-inline: 16px; width: calc(100% - 32px); }
+  .aip .ai-seg.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aip .ai-seg.who { display: grid; grid-template-columns: minmax(0, 1fr); height: auto; }
+  .aip .ai-seg.who > [role="radio"], .aip .ai-seg.two > [role="radio"], .aip .ai-seg.six > [role="radio"] { height: 40px; }
   .aip .rc-pb.ai-pb { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
   .aip .rc-pb.ai-pb > button { grid-column: 2; justify-self: start; }
   .aip .ai-seg > [role="radio"] { flex: 1 0 auto; padding-inline: 10px; }
