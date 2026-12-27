@@ -450,16 +450,21 @@ func TestMemoryLeavesTheBudgetToAnswers(t *testing.T) {
 	if got := len(f.adapter.memoryRequests()); got != calls {
 		t.Fatalf("the memory called the model %d times with the budget of one answer", got-calls)
 	}
+	spend(need*2 + memory*0.5) // enough for both now, not for an answer that begins right after
+	f.say(t, "", "a turn with a little more")
+	if got := len(f.adapter.memoryRequests()); got != calls {
+		t.Fatal("the memory left nothing for an answer that begins after it")
+	}
 
 	// another conversation of the same admin answers now and will need as much once more
-	spend(need*2 + memory*0.5)
+	spend(need*3 + memory*0.5)
 	f.service.answerNeeds("another turn", provider, need)
 	f.say(t, "", "a turn beside another")
 	if got := len(f.adapter.memoryRequests()); got != calls {
 		t.Fatal("the memory took what the other conversation's answer needs")
 	}
 	f.service.answerNeeds("another turn", provider, 0)
-	spend(need*3 + memory*1.5)
+	spend(need*4 + memory*1.5)
 	f.say(t, "", "a turn with room for both")
 	if got := len(f.adapter.memoryRequests()); got != calls+1 {
 		t.Fatalf("memory calls = %d, want 1", got-calls)
@@ -570,7 +575,9 @@ func TestLikeNotesAreCarriedOverAsOne(t *testing.T) {
 func TestDeletingWaitsForTheCopy(t *testing.T) {
 	f := newMemoryFixture(t, nil)
 	f.oldNote(t, "mem_1", "nl1 is the test node")
-	f.service.memory.moving.Lock()
+	if err := f.service.memory.lockMoving(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	dropped := make(chan struct{})
 	go func() {
 		defer close(dropped)
@@ -582,11 +589,32 @@ func TestDeletingWaitsForTheCopy(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	f.exec(t, `UPDATE assistant_memory SET moved_id=1`)
-	f.service.memory.moving.Unlock()
+	f.service.memory.unlockMoving()
 	<-dropped
 	var left int
 	if err := f.st.R.QueryRowContext(t.Context(), `SELECT count(*) FROM assistant_memory`).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d old notes left, %v", left, err)
+	}
+}
+
+// A turn that waits for somebody's copy of the old notes still heeds a stop.
+func TestWaitingForTheCopyHeedsAStop(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	if err := f.service.memory.lockMoving(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer f.service.memory.unlockMoving()
+	ctx, stop := context.WithCancel(t.Context())
+	time.AfterFunc(20*time.Millisecond, stop)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		f.service.newMemory(ctx, f.admin)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the turn waits on")
 	}
 }
 
@@ -641,6 +669,19 @@ func TestMemorySwitchedOffAndOn(t *testing.T) {
 
 // A record the module cannot read costs the new memory of the turn, not the answer: the old notes serve it.
 func TestDamagedMemoryFallsBackToTheOldNotes(t *testing.T) {
+	t.Run("after the copy", func(t *testing.T) {
+		f := newMemoryFixture(t, nil)
+		f.oldNote(t, "mem_1", "the old note")
+		f.listed(t)
+		f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, []byte("not sealed"))
+		f.say(t, "", "is the old note there")
+		if got := f.lastAnswerRequest().System; !strings.Contains(got, oldMemoryHead) {
+			t.Fatalf("the answer went without the old notes:\n%s", got)
+		}
+		if got := f.listed(t); !slices.Equal(got, []string{"the old note"}) {
+			t.Fatalf("the page shows %q", got)
+		}
+	})
 	f := newMemoryFixture(t, asModel(remembers))
 	f.exec(t, `INSERT INTO assistant_memory_state(admin_id,state_enc,rev,purge_at,updated_at) VALUES(?,?,1,0,0)`, f.admin.ID, []byte("not sealed"))
 	f.oldNote(t, "mem_1", "the old note")

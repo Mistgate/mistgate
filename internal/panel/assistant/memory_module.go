@@ -58,7 +58,7 @@ type memoryModule struct {
 	life    context.Context // ends every Learn when the panel stops
 	end     context.CancelFunc
 	// moving is held while old notes are carried over, edited or forgotten
-	moving sync.Mutex
+	moving chan struct{}
 	// answers: what the last call of every running answer reserved, by the turn's lease; calls: the memory's model calls that run
 	answers map[string]answerNeed
 	calls   map[*memoryCallRun]struct{}
@@ -78,6 +78,7 @@ type memoryCallRun struct {
 func (s *Service) openMemory() {
 	m := &s.memory
 	m.life, m.end = context.WithCancel(context.Background())
+	m.moving = make(chan struct{}, 1)
 	m.answers, m.calls = map[string]answerNeed{}, map[*memoryCallRun]struct{}{}
 	module, err := quipuembed.New(quipuembed.Options{
 		Wasm:  memorycore.Wasm,
@@ -117,6 +118,25 @@ func (m *memoryModule) start(job func()) bool {
 	}
 	m.jobs.Go(job)
 	return true
+}
+
+// lockMoving takes the lock of the old notes, unless ctx ends first: a turn waiting for it still heeds a stop.
+func (m *memoryModule) lockMoving(ctx context.Context) error {
+	if m.moving == nil {
+		return nil
+	}
+	select {
+	case m.moving <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (m *memoryModule) unlockMoving() {
+	if m.moving != nil {
+		<-m.moving
+	}
 }
 
 // CloseMemory ends the memory's background work, waits for it and frees the module. The store must still be open.
@@ -210,6 +230,9 @@ func (s *Service) newMemory(ctx context.Context, admin store.Admin) *quipuembed.
 	if err == nil {
 		err = s.carryNotes(ctx, admin.ID, user)
 	}
+	if err == nil {
+		_, err = user.Enabled(ctx) // reads the record: with one that does not open, the old notes serve
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Warn("assistant memory: the old notes are used", "code", string(quipuembed.CodeOf(err)))
@@ -230,8 +253,10 @@ func (s *Service) memoryOf(adminID string) (*quipuembed.UserMemory, error) {
 // carryNotes copies the admin's old notes to the new memory. Each is marked once it is there, so that a note deleted later is not
 // copied again; a stop between the two is mended by the next run, which finds the note known.
 func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuembed.UserMemory) error {
-	s.memory.moving.Lock()
-	defer s.memory.moving.Unlock()
+	if err := s.memory.lockMoving(ctx); err != nil {
+		return err
+	}
+	defer s.memory.unlockMoving()
 	old, err := s.st.AssistantNotesToMove(ctx, adminID)
 	if err != nil {
 		return err
@@ -294,13 +319,19 @@ func (s *Service) dropOldNotes(ctx context.Context, adminID string, changes []qu
 	if !slices.ContainsFunc(changes, func(c quipuembed.Change) bool { return c.Do != "add" }) {
 		return
 	}
-	s.memory.moving.Lock()
-	defer s.memory.moving.Unlock()
+	// not the caller's: the change is made, so a stop must not leave the old note behind
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
+	if err := s.memory.lockMoving(ctx); err != nil {
+		s.log.Warn("assistant memory: an old note stayed", "code", "timeout")
+		return
+	}
+	defer s.memory.unlockMoving()
 	for _, c := range changes {
 		if c.Do == "add" {
 			continue
 		}
-		if err := s.st.DeleteMovedAssistantNote(context.WithoutCancel(ctx), adminID, c.ID); err != nil {
+		if err := s.st.DeleteMovedAssistantNote(ctx, adminID, c.ID); err != nil {
 			s.log.Warn("assistant memory: an old note stayed", "code", "store")
 		}
 	}
@@ -314,7 +345,7 @@ type memoryCall struct {
 type memoryCallKey struct{}
 
 // memoryModel is the module's model: the turn's own, at the lightest effort. It never takes the money an answer needs: every running
-// answer on the provider keeps as much as its last call reserved.
+// answer on the provider keeps as much as its last call reserved, and there is room for one more that begins meanwhile.
 func (s *Service) memoryModel(ctx context.Context, r quipuembed.ModelRequest) (quipuembed.ModelReply, error) {
 	call, ok := ctx.Value(memoryCallKey{}).(*memoryCall)
 	if !ok {
@@ -335,12 +366,14 @@ func (s *Service) memoryModel(ctx context.Context, r quipuembed.ModelRequest) (q
 		m.mu.Unlock()
 		return quipuembed.ModelReply{}, errors.New("assistant memory is closed")
 	}
-	kept := 0.0
+	kept, most := 0.0, 0.0
 	for _, need := range m.answers {
 		if need.provider == p.provider {
 			kept += need.usd
+			most = max(most, need.usd)
 		}
 	}
+	kept += most // for an answer that begins once this call has its money
 	m.calls[run] = struct{}{}
 	m.mu.Unlock()
 	defer func() {
@@ -359,6 +392,9 @@ func (s *Service) memoryModel(ctx context.Context, r quipuembed.ModelRequest) (q
 	m.mu.Unlock()
 	response, err := p.adapter.Stream(ctx, string(p.key), request, nil)
 	usd := s.reconcileProviderCall(ctx, reservation, r.UserID, p.provider, p.model, response.InputTokens, response.OutputTokens, response.UsageReported, false)
+	m.mu.Lock()
+	run.usd = 0
+	m.mu.Unlock()
 	if e := s.st.AddAssistantMemoryCounts(context.WithoutCancel(ctx), r.UserID, s.now().UTC().Format(time.DateOnly), map[string]int64{memorySpent: int64(usd * 1e6)}); e != nil {
 		s.log.Warn("assistant memory spending is not counted", "code", "store")
 	}

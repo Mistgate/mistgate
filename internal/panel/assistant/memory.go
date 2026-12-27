@@ -104,8 +104,11 @@ func (s *Service) SaveMemory(ctx context.Context, req *connect.Request[adminv1.S
 			return nil, err
 		}
 		created = old
-		s.memory.moving.Lock() // a copy of the old text that is on its way to the new memory would stay there
-		defer s.memory.moving.Unlock()
+		// a copy of the old text that is on its way to the new memory would stay there
+		if err = s.memory.lockMoving(ctx); err != nil {
+			return nil, err
+		}
+		defer s.memory.unlockMoving()
 		if err = s.dropCarried(ctx, admin.ID, id); err != nil {
 			return nil, err
 		}
@@ -151,8 +154,10 @@ func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.Forg
 	}
 	// both memories, whichever is on: what was forgotten must not come back with the switch
 	user := s.newMemory(ctx, admin)
-	s.memory.moving.Lock()
-	defer s.memory.moving.Unlock()
+	if err = s.memory.lockMoving(ctx); err != nil {
+		return nil, err
+	}
+	defer s.memory.unlockMoving()
 	cleared, err := s.clearNewMemory(ctx, admin.ID)
 	if err != nil {
 		return nil, err
@@ -198,8 +203,10 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 			return nil
 		}
 	}
-	s.memory.moving.Lock()
-	defer s.memory.moving.Unlock()
+	if err := s.memory.lockMoving(ctx); err != nil {
+		return err
+	}
+	defer s.memory.unlockMoving()
 	if err := s.dropCarried(ctx, admin.ID, id); err != nil {
 		return err
 	}

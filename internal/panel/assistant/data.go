@@ -57,13 +57,14 @@ func (s *Service) providerSpend(ctx context.Context, p adminv1.AssistantProvider
 	if _, err := s.st.DeleteStaleAssistantBudgetReservations(ctx, now.Add(-providerTimeout-30*time.Second), now); err != nil {
 		return 0, err
 	}
+	held := s.memoryHolds(p) // before the sum: a call that ends in between is not counted against an answer
 	var amount float64
 	err := s.st.R.QueryRowContext(ctx, `SELECT
 		COALESCE((SELECT SUM(usd) FROM assistant_usage WHERE month=? AND provider=?),0) +
 		COALESCE((SELECT SUM(estimate_usd) FROM assistant_budget_reservation WHERE month=? AND provider=? AND state='reserved'),0)`,
 		month, int32(p), month, int32(p)).Scan(&amount)
 	// what a running call of the memory holds is not spent yet, and an answer gets it back by waiting (reserveProviderCall)
-	return amount - s.memoryHolds(p), err
+	return max(amount-held, 0), err
 }
 
 type callReservation struct {
