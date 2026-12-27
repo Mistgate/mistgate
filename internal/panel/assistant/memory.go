@@ -155,11 +155,14 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 		return nil, codeConnect("undo_gone")
 	}
 	result, err := user.Undo(ctx, []int64{number})
+	if err == nil && noPlace(result) {
+		result, err = s.undoInPlace(ctx, admin.ID, user, number)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if len(result.Undone) == 0 {
-		if len(result.Refused) > 0 && result.Refused[0].Reason == quipuembed.CodeFull {
+		if noPlace(result) {
 			return nil, codeConnect("too_many_notes")
 		}
 		return nil, codeConnect("undo_gone")
@@ -175,6 +178,56 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+func noPlace(r quipuembed.UndoResult) bool {
+	return len(r.Undone) == 0 && len(r.Refused) > 0 && r.Refused[0].Reason == quipuembed.CodeFull
+}
+
+// undoInPlace takes a change back when the memory is full because an old note that waited has taken the place: that one waits again.
+// Only the last note that came makes way, and only as it was copied: with a new note there, or one being corrected, none does.
+func (s *Service) undoInPlace(ctx context.Context, adminID string, user *quipuembed.UserMemory, number int64) (result quipuembed.UndoResult, err error) {
+	if err = s.memory.lockMoving(ctx); err != nil {
+		return result, err
+	}
+	defer s.memory.unlockMoving()
+	// a closed tab does not stop it halfway
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+	defer cancel()
+	// once more under the lock: another press may have done it meanwhile, and then no note is to make way
+	if result, err = user.Undo(ctx, []int64{number}); err != nil || !noPlace(result) {
+		return result, err
+	}
+	notes, err := user.Notes.List(ctx)
+	if err != nil {
+		return result, err
+	}
+	old, err := s.st.AssistantOldNotes(ctx, adminID)
+	if err != nil {
+		return result, err
+	}
+	last := slices.MaxFunc(notes, func(a, b quipuembed.Note) int { return cmp.Compare(a.ID, b.ID) }) // it is full: there are notes
+	i := slices.IndexFunc(old, func(n store.AssistantOldNote) bool { return n.Moved == last.ID })
+	if i < 0 {
+		return result, nil
+	}
+	text, err := openText(s.vault, old[i].Sealed, MemoryAAD(old[i].ID))
+	if err != nil || plainNote(text) != plainNote(last.Text) {
+		return result, nil // corrected, and its old row is about to go
+	}
+	// the mark goes first, as in dropCarried
+	if err = s.st.UnmarkAssistantNotes(ctx, adminID, last.ID); err != nil {
+		return result, err
+	}
+	removed, err := user.Notes.Remove(ctx, last.ID)
+	if err != nil && !errors.Is(memoryNotFound(err), store.ErrNotFound) {
+		return result, err
+	}
+	if len(removed) > 0 && plainNote(removed[0].Text) != plainNote(text) { // corrected this very moment: a correction does not wait for the lock
+		_, err = user.Undo(ctx, []int64{removed[0].N})
+		return result, err
+	}
+	return user.Undo(ctx, []int64{number})
 }
 
 func (s *Service) SaveMemory(ctx context.Context, req *connect.Request[adminv1.SaveMemoryRequest]) (*connect.Response[adminv1.SaveMemoryResponse], error) {

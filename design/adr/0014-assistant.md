@@ -117,7 +117,8 @@ assistant act, a chat that reaches anything its human cannot.
     words. -1 is a note the module refused (a password, too long): it stays in the old table, the assistant no longer reads it, and the
     page lists it under "Not carried over". -3 is one that was deleted or corrected there before its row was gone: nobody sees it. -2 is one whose copy the panel took away because the old notes were changed, or one written on the old memory: it comes over even if the new one forgot the same words.
     What finds no place waits, listed on the page. Notes without a letter (a smile, signs) are one note to the module: the page shows
-    one, the old rows of the others stay until that one is deleted or corrected. What is forgotten or corrected in the new memory is deleted in the old one too, and the other way
+    one, the old rows of the others stay until that one is deleted or corrected. When a deletion is taken back and
+    a note that waited has the place by then, that note waits again. What is forgotten or corrected in the new memory is deleted in the old one too, and the other way
     round, so a switch brings nothing back. "Forget everything" waits for a move under way and empties the old table first. If the
     move fails, the turn uses the old notes and the next one tries again.
   - **Beside the answer:** the call uses the turn's provider and model at the lightest effort, for at most 20 seconds. A ready answer
