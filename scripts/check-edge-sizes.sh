@@ -161,7 +161,8 @@ for entry in "${entries[@]}"; do
     status=1
   fi
   # The assistant and its memory (a WebAssembly core and the wazero that runs it) are the VPS edition's only.
-  if GOOS=js GOARCH=wasm go list -deps "./cmd/$name" | grep -E '^(github.com/limeflash/quipu-embed|github.com/tetratelabs/wazero)(/|$)|/assistant/memorycore$'; then
+  deps="$(GOOS=js GOARCH=wasm go list -deps "./cmd/$name")"
+  if grep -E '^(github.com/limeflash/quipu-embed|github.com/tetratelabs/wazero)(/|$)|/assistant/memorycore$' <<<"$deps"; then
     echo "::error::cmd/$name links the assistant's memory; see the comment above this check"
     status=1
   fi
