@@ -511,16 +511,15 @@ func (s *Service) memoryHolds(p adminv1.AssistantProvider) float64 {
 	return held
 }
 
-// waitMemoryCalls waits for the calls to end; false when there were none or ctx ended first.
-func waitMemoryCalls(ctx context.Context, runs []*memoryCallRun) bool {
+// waitMemoryCalls waits for the calls to end, or for ctx.
+func waitMemoryCalls(ctx context.Context, runs []*memoryCallRun) {
 	for _, run := range runs {
 		select {
 		case <-run.done:
 		case <-ctx.Done():
-			return false
+			return
 		}
 	}
-	return len(runs) > 0
 }
 
 // learning is one Learn beside an answer.

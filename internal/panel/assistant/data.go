@@ -100,11 +100,13 @@ func (s *Service) reserveProviderCall(ctx context.Context, adminID string, p adm
 	running := s.memoryCalls(p) // before: one that ends right after the refusal has freed its money too
 	reservation, err := s.reserveCall(ctx, adminID, p, model, budget, req)
 	if assistantErrorCode(err) == "budget_reached" {
+		if running = append(running, s.memoryCalls(p)...); len(running) == 0 {
+			return reservation, err
+		}
 		waitCtx, cancel := context.WithTimeout(ctx, memoryMoneyWait)
 		defer cancel()
-		if waitMemoryCalls(waitCtx, append(running, s.memoryCalls(p)...)) {
-			return s.reserveCall(ctx, adminID, p, model, budget, req)
-		}
+		waitMemoryCalls(waitCtx, running)
+		return s.reserveCall(ctx, adminID, p, model, budget, req) // one stuck call does not hide the money another gave back
 	}
 	return reservation, err
 }

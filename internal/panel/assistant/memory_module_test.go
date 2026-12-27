@@ -433,6 +433,42 @@ func TestTurnCutShortRemembersNothing(t *testing.T) {
 	}
 }
 
+// A closed tab may first show as a send that fails, while the request's context still lives.
+func TestFailedSendEndsTheMemoryCall(t *testing.T) {
+	slow := newSlowMemory()
+	ended := make(chan struct{})
+	f := newMemoryFixture(t, func(ctx context.Context, r modelRequest) (modelResponse, error) {
+		defer close(ended)
+		return slow.answer(ctx, r)
+	})
+	settings, err := f.service.readSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversation, err := f.service.createConversation(t.Context(), f.admin.ID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "nl1 is the test node"
+	_, _ = f.service.runTurn(f.ctx(t), f.admin, turnInput{conversationID: conversation, settings: settings, providers: []adminv1.AssistantProvider{settings.provider}, effort: settings.effort, userText: text, modelText: text},
+		func(e *adminv1.ChatResponse) error {
+			if e.GetTextDelta() == "" {
+				return nil
+			}
+			<-slow.started
+			return errors.New("the tab is gone")
+		})
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the memory's call goes on")
+	}
+	f.settle()
+	if _, err := f.st.AssistantMemoryState(t.Context(), f.admin.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a record was written: %v", err)
+	}
+}
+
 // Near the end of the month's budget the memory gives way to answers: its own, and one of another conversation.
 func TestMemoryLeavesTheBudgetToAnswers(t *testing.T) {
 	f := newMemoryFixture(t, nil)
@@ -526,9 +562,13 @@ func TestAnswerStopsWaitingForAStuckMemoryCall(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
+	start := time.Now()
 	_, err := f.service.reserveProviderCall(ctx, f.admin.ID, provider, "deepseek-flash", 0, modelRequest{MaxOutputTokens: defaultMaxOutputTokens})
 	if assistantErrorCode(err) != "budget_reached" || ctx.Err() != nil {
 		t.Fatalf("err = %v, the turn's time: %v", err, ctx.Err())
+	}
+	if time.Since(start) < memoryMoneyWait {
+		t.Fatal("the call was not waited for")
 	}
 }
 

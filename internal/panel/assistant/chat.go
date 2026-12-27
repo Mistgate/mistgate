@@ -544,8 +544,8 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 		return response, nil
 	}
 	defer func() { s.answerNeeds(leaseID, current.provider, 0) }()
-	// Learn runs beside the answer in a context of its own. A stop, a closed tab, a revoked access and the turn's time limit end it
-	// too, and then it writes nothing.
+	// Learn runs beside the answer in a context of its own. A stop, a closed tab, a revoked access, the turn's time limit and an error end
+	// it too, and then it writes nothing.
 	var learned *learning
 	if learns && turnCtx.Err() == nil {
 		first := modelRequest{System: turnSystem, Stable: assistantFixedPrompt, History: history}
@@ -756,6 +756,9 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 		}
 	}
 
+	if learned != nil && terminalError != "" {
+		learned.cancel() // a closed tab may show as a failed send first, before the turn's context ends
+	}
 	// a turn that did not end as usual does not wait, but what is remembered by then is shown: it is in the memory
 	if learned != nil && (learned.finished() || end == "end" && terminalError == "" && learned.wait(turnCtx, memoryWait)) {
 		for _, note := range rememberedNotes(learned.result, conversationID, s.now()) {
