@@ -1,4 +1,4 @@
-import { revealDeep } from "@/lib/private";
+import { reveal } from "@/lib/private";
 import { readPref, writePref } from "./storage";
 
 // The assistant's interface tools (ADR 0014): ui_open(page, id) and ui_secret_form(kind). The panel checks them against
@@ -69,7 +69,7 @@ const secretProviders = ["anthropic", "deepseek", "zai", "ollama_cloud", "openco
 export function parseSecret(args: unknown): SecretAction | null {
   if (!args || typeof args !== "object") return null;
   const a = args as Record<string, unknown>;
-  const provider = typeof a.provider === "string" ? a.provider : "";
+  const provider = typeof a.provider === "string" ? reveal(a.provider) : "";
   const node = typeof a.node === "string" ? a.node : "";
   switch (a.kind) {
     case "provider_key":
@@ -90,7 +90,7 @@ export function actionOf(tool: { tool: string; argsJson: string; done: boolean; 
   if (!tool.done || !tool.ok || !isNavigationTool(tool.tool)) return null;
   let args: unknown;
   try {
-    args = JSON.parse(tool.tool === "ui_secret_form" ? revealDeep(tool.argsJson) : tool.argsJson); // the card needs the real provider
+    args = JSON.parse(tool.argsJson);
   } catch {
     return null;
   }

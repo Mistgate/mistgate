@@ -102,7 +102,7 @@ function place(v: string, cc: string) {
 const isId = /^(?:[a-z]{2,8}_[A-Za-z0-9]{16,}|[0-9A-HJKMNP-TV-Z]{26})$/;
 const isNumber = /^[-+]?\d{1,6}(?:[.,]\d+)?%?$/;
 const isWord = /^[a-z][a-z0-9_]*$/;
-const ours = new Set(["panel", "globalping", "true", "false", "all", "none", "yes", "no", "ok", "failed", "partial", "unknown", "self", "site", "ssh_session", "install"]);
+const ours = new Set(["panel", "globalping", "true", "false", "all", "none", "yes", "no", "ok", "failed", "partial", "unknown", "self", "site", "ssh_session", "install", "builtin", "panel_dir"]);
 
 /** A name, when it is one that is known by now. */
 function known(v: string): string | undefined {
@@ -149,7 +149,11 @@ function param(key: string, v: string): string {
 
 /** What a model gave a tool: its own words under some keys, and where a word is expected, whatever it wrote. */
 const said = new Set(["reason", "provider", "profile", "en", "ru", "zh"]);
-const arg = (key: string, v: string) => (said.has(key) || (paramKinds.get(key) === "shown" && !idKey.test(key) && (/\s/.test(v) || address.test(v))) ? text(v) : param(key, v));
+function arg(key: string, v: string): string {
+  if (said.has(key)) return text(v);
+  if (idKey.test(key)) return any(v); // it may write the name there
+  return paramKinds.get(key) === "shown" && (/\s/.test(v) || address.test(v)) ? text(v) : param(key, v);
+}
 
 const address = /(?:[a-z][a-z0-9+.-]*:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:\d{1,3}\.){3}\d{1,3}|(?=[0-9a-f:.]*:[0-9a-f:.]*:)[0-9a-f:.]{3,}|(?:[\p{L}\p{N}_-]+\.)+\p{L}[\p{L}\p{N}-]+)/iu;
 const secret = /key|secret|password|token|uuid|seed|short_?id/i;

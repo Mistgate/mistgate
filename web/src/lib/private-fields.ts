@@ -126,7 +126,7 @@ export const paramKinds: ReadonlyMap<string, Kind> = new Map([
     candidates channel check checked client colo control count country crash cur current date days declared detail_code differs direction dpi_hop duration
     effort en enabled error_code evidence failed family fields fix_id flag format from_version from_built from_gen hint hours http_status identity
     ids kernel kind kinds lang latency_ms layer leg level limit list lost lost_networks metric minutes mode ms names_language network new_version note_code off
-    old_version op open other_region outcome package per_day period phase platform policy port ports ports_open preset preset_name prev_version profile
+    old_version op open other_region outcome package page per_day period phase platform policy port ports ports_open preset preset_name prev_version profile
     profile_name profiles protocol protocols proto providers provider reason reasons region resolution result role route runs scope section severity since source
     sources sources_failed sources_used stage state status sync tier to_version to_built to_gen tool tls_mode trend type unit unit_gen used vantage_verdict verdict
     version versions virt votes why window_min model skipped_profiles failed_profiles task_kind handshake telegram sent got noop ru zh port80 confirm confidence variant method armed_until rolled_back`,

@@ -88,6 +88,11 @@ describe("what a screen gets", () => {
     const seenArgs = JSON.parse(seen(argsJson)) as unknown;
     const form = hide(ToolCallSchema, { tool: "ui_secret_form", argsJson: '{"kind":"provider_key","provider":"deepseek"}', done: true, ok: true });
     expect(actionOf(form)).toMatchObject({ provider: "deepseek" }); // the card of a secure field still knows whose key it takes
+    const ids = JSON.parse(seen(hide(ToolCallSchema, { argsJson: JSON.stringify({ node_id: "de1", add_node_ids: ["nl1", "nod_0123456789ABCDEFGH0"], id: "Маша", user_id: "usr_0123456789ABCDEFGH0" }) }).argsJson)) as unknown;
+    expect(ids).toEqual({ node_id: "Нода 1", add_node_ids: [DOTS, "nod_0123456789ABCDEFGH0"], id: DOTS, user_id: "usr_0123456789ABCDEFGH0" });
+    const open = actionOf(hide(ToolCallSchema, { tool: "ui_open", argsJson: '{"page":"node","id":"nod_0123456789ABCDEFGH0","name":"de1"}', done: true, ok: true }));
+    expect(open).toMatchObject({ kind: "open" }); // the card is still there
+    expect(seen(JSON.stringify(open))).not.toContain("de1");
     expect(seenArgs).toEqual({ reason: DOTS, provider: DOTS, titles: { ru: DOTS }, mode: DOTS, country: "RU", action: "enable", hours: 24, node: "Нода 1" });
   });
 
