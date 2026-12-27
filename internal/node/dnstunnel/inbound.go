@@ -137,10 +137,16 @@ var (
 	errNotTCP       = errors.New("only tcp connections are tunneled")
 )
 
-// credential is the state of the device the fork names by kid, or an error when it was removed or has expired.
+// credential is the state of the device the fork names by kid, or an error when it was removed or has expired. It comes
+// held (credState.held): the caller releases it once nothing more can be counted for it.
 func (in *inbound) credential(kid string) (*credState, error) {
 	cs := in.idx.Load().byKID[kid]
-	if cs == nil || cs.removed.Load() || cs.expired(in.e.now()) {
+	if cs == nil {
+		return nil, errNoCredential
+	}
+	cs.held.Add(1) // before the check: a credential removed after it is retired with the hold already there
+	if cs.removed.Load() || cs.expired(in.e.now()) {
+		cs.held.Add(-1)
 		return nil, errNoCredential
 	}
 	return cs, nil
@@ -154,13 +160,14 @@ func (in *inbound) dial(_ context.Context, kid, network, address string) (net.Co
 		return nil, err
 	}
 	if network != "tcp" {
+		cs.held.Add(-1)
 		return nil, errNotTCP
 	}
 	conn, err := engine.ForUser(in.out, cs.userID()).TCP(address)
 	if err != nil {
+		cs.held.Add(-1)
 		return nil, err
 	}
-	cs.conns.Add(1)
 	return &meteredConn{Conn: conn, in: in, cs: cs}, nil
 }
 
@@ -173,7 +180,11 @@ type meteredConn struct {
 	once sync.Once
 }
 
+// Read and Write hold the credential themselves: Close may come while they still wait for a limit, and what they moved is
+// counted after it.
 func (c *meteredConn) Read(p []byte) (int, error) {
+	c.cs.held.Add(1)
+	defer c.cs.held.Add(-1)
 	n, err := c.Conn.Read(p)
 	if n > 0 {
 		if c.cs.expired(c.in.e.now()) || !ratelimit.WaitDown(c.in.ctx, c.cs.limit.Load(), c.cs.person.Load(), uint64(n)) {
@@ -186,6 +197,8 @@ func (c *meteredConn) Read(p []byte) (int, error) {
 }
 
 func (c *meteredConn) Write(p []byte) (int, error) {
+	c.cs.held.Add(1)
+	defer c.cs.held.Add(-1)
 	if c.cs.expired(c.in.e.now()) || !ratelimit.WaitUp(c.in.ctx, c.cs.limit.Load(), c.cs.person.Load(), uint64(len(p))) {
 		_ = c.Close()
 		return 0, errNoCredential
@@ -197,7 +210,7 @@ func (c *meteredConn) Write(p []byte) (int, error) {
 
 func (c *meteredConn) Close() error {
 	err := c.Conn.Close()
-	c.once.Do(func() { c.cs.conns.Add(-1) })
+	c.once.Do(func() { c.cs.held.Add(-1) })
 	return err
 }
 
@@ -211,6 +224,7 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 	if err != nil {
 		return nil, err
 	}
+	defer cs.held.Add(-1)
 	if len(query) < 12 {
 		return nil, errors.New("not a DNS query")
 	}
