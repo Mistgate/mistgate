@@ -3,8 +3,8 @@
 package memorycore
 
 import (
+	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -23,7 +23,7 @@ func TestTheRecordsPassBetweenThisCoreAndThePreviousOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(previous) == string(Wasm) {
+	if bytes.Equal(previous, Wasm) {
 		t.Fatal("previous.wasm is the core of this release")
 	}
 	for name, c := range map[string][2][]byte{"update": {previous, Wasm}, "rollback": {Wasm, previous}} {
@@ -35,29 +35,54 @@ func TestTheRecordsPassBetweenThisCoreAndThePreviousOne(t *testing.T) {
 	}
 }
 
-// The check itself: a core that reads the record otherwise is caught.
+// The check itself: a core that reads or writes the record otherwise is caught.
 func TestAHandOverThatLosesSomethingIsSeen(t *testing.T) {
 	// the same length, so the file stays valid: the core then knows a field of the note under another name
-	broken := []byte(strings.Replace(string(Wasm), "textgrouppersonsourcefrom", "textgrouppersonsourcefrop", 1))
-	if string(broken) == string(Wasm) {
+	broken := bytes.Replace(Wasm, []byte("textgrouppersonsourcefrom"), []byte("textgrouppersonsourcefrop"), 1)
+	if bytes.Equal(broken, Wasm) {
 		t.Fatal("the core has no such names any more: choose others")
 	}
-	err := handOver(t, Wasm, broken)
-	if err == nil {
-		t.Fatal("a core that does not know where a note came from passed")
+	if err := handOver(t, Wasm, broken); err == nil {
+		t.Error("a core that does not know where a note came from passed")
 	}
-	t.Log(err)
 }
 
-// handOver lets one core write a record with everything a record holds, and says what goes wrong when the other one goes on with it.
+// handOver lets one core write a record and the other one go on with it. At every step both must read it alike, and as it is when the
+// first core does everything itself.
 func handOver(t *testing.T, writer, reader []byte) error {
+	t.Helper()
+	want, err := records(t, writer, writer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := records(t, writer, reader)
+	if err != nil {
+		return err
+	}
+	for i := range want {
+		if !reflect.DeepEqual(got[i], want[i]) {
+			return fmt.Errorf("%s:\n%v\nwant\n%v", want[i].when, got[i], want[i])
+		}
+	}
+	return nil
+}
+
+// recordAt is the whole record at a step, as each of the two cores gives it.
+type recordAt struct {
+	when        string
+	first, then any
+}
+
+// records writes a record with the first core, goes on with the second and gives what the record was after each step.
+func records(t *testing.T, writer, reader []byte) ([]recordAt, error) {
 	t.Helper()
 	ctx := t.Context()
 	store := embedtest.NewStore()
 	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
-	open := func(wasm []byte) (*quipuembed.Memory, *quipuembed.UserMemory) {
+	open := func(wasm []byte, replies ...embedtest.Reply) (*quipuembed.Memory, *quipuembed.UserMemory) {
 		memory, err := quipuembed.New(quipuembed.Options{Wasm: wasm, Store: store, Now: func() time.Time { return now },
-			Model:  embedtest.NewModel(embedtest.Reply{Text: `{"said":["nl1 is the test node"],"changes":[{"do":"add","text":"nl1 is the test node","quote":"nl1 is the test node"}]}`}).Ask,
+			Rules:  quipuembed.Rules{Groups: []quipuembed.Group{{ID: "fleet", About: "nodes"}, {ID: "habits", About: "habits"}}, Fallback: "habits"},
+			Model:  embedtest.NewModel(replies...).Ask,
 			Limits: quipuembed.Limits{Learn: time.Minute, Recall: time.Minute}})
 		if err != nil {
 			t.Fatal(err)
@@ -69,81 +94,105 @@ func handOver(t *testing.T, writer, reader []byte) error {
 		}
 		return memory, alice
 	}
-	_, before := open(writer)
-	memory, after := open(reader)
+	fi1 := embedtest.Reply{Text: `{"said":["fi1 is old"],"changes":[{"do":"add","text":"fi1 is old","group":"fleet","quote":"fi1 is old"}]}`}
+	_, first := open(writer,
+		embedtest.Reply{Text: `{"said":["nl1 is the test node"],"changes":[{"do":"add","text":"nl1 is the test node","group":"fleet","person":"bob","quote":"nl1 is the test node"}]}`},
+		embedtest.Reply{Text: `{"said":["nl1 is for guests now"],"changes":[{"do":"replace","id":1,"text":"nl1 is for guests","group":"fleet","person":"bob","quote":"nl1 is for guests now"}]}`},
+		fi1)
+	memory, then := open(reader, fi1)
 
-	// a note with an old date, one from a conversation, one by hand and corrected, one deleted a moment ago
-	_, err := before.Notes.Import(ctx, []quipuembed.ImportNote{{Text: "answer briefly", Created: now.AddDate(0, -2, 0)}}, quipuembed.ImportOptions{})
+	// a note of the model, replaced by it in another conversation, deleted at the end; one with an old date; one by hand and corrected; one of
+	// the model, deleted
+	people := []quipuembed.Person{{ID: "bob", Name: "Bob"}}
+	for _, in := range []quipuembed.LearnInput{{Message: "Remember: nl1 is the test node.", From: "one", People: people}, {Message: "nl1 is for guests now.", From: "two", People: people}} {
+		now = now.Add(time.Minute)
+		if got := first.Learn(ctx, in); got.Err != nil || len(got.Changes) != 1 {
+			return nil, fmt.Errorf("learn: %+v", got)
+		}
+	}
+	notes, err := first.Notes.List(ctx)
+	if err != nil || len(notes) != 1 {
+		return nil, fmt.Errorf("list: %v, %v", notes, err)
+	}
+	for i, v := 0, reflect.ValueOf(notes[0]); i < v.NumField(); i++ {
+		if v.Field(i).IsZero() {
+			t.Fatalf("the note has no %s: its loss would not be seen", v.Type().Field(i).Name)
+		}
+	}
+	_, err = first.Notes.Import(ctx, []quipuembed.ImportNote{{Text: "answer briefly", Created: now.AddDate(0, -2, 0)}}, quipuembed.ImportOptions{})
 	if quipuembed.CodeOf(err) == quipuembed.CodeUnsupported { // a core from before 0.3.0
-		_, err = before.Notes.Add(ctx, "answer briefly", quipuembed.AddOptions{NoModel: true})
+		_, err = first.Notes.Add(ctx, "answer briefly", quipuembed.AddOptions{NoModel: true})
 	}
 	if err != nil {
-		return fmt.Errorf("import: %w", err)
+		return nil, fmt.Errorf("import: %w", err)
 	}
-	if got := before.Learn(ctx, quipuembed.LearnInput{Message: "Remember: nl1 is the test node.", From: "conversation"}); got.Err != nil || len(got.Changes) != 1 {
-		return fmt.Errorf("learn: %+v", got)
-	}
-	added, err := before.Notes.Add(ctx, "de1 is slow", quipuembed.AddOptions{NoModel: true})
+	added, err := first.Notes.Add(ctx, "de1 is slow", quipuembed.AddOptions{NoModel: true})
 	if err != nil {
-		return fmt.Errorf("add: %w", err)
+		return nil, fmt.Errorf("add: %w", err)
 	}
-	if _, err := before.Notes.Edit(ctx, added[0].ID, "de1 is fast now", ""); err != nil {
-		return fmt.Errorf("edit: %w", err)
+	if _, err := first.Notes.Edit(ctx, added[0].ID, "de1 is fast now", ""); err != nil {
+		return nil, fmt.Errorf("edit: %w", err)
 	}
-	gone, err := before.Notes.Add(ctx, "fi1 is for guests", quipuembed.AddOptions{NoModel: true})
+	forgotten := first.Learn(ctx, quipuembed.LearnInput{Message: "By the way, fi1 is old.", From: "two"})
+	if forgotten.Err != nil || len(forgotten.Changes) != 1 {
+		return nil, fmt.Errorf("learn: %+v", forgotten)
+	}
+	if _, err := first.Notes.Remove(ctx, forgotten.Changes[0].ID); err != nil {
+		return nil, fmt.Errorf("remove: %w", err)
+	}
+	gone, err := first.Notes.Remove(ctx, notes[0].ID)
 	if err != nil {
-		return fmt.Errorf("add: %w", err)
-	}
-	if gone, err = before.Notes.Remove(ctx, gone[0].ID); err != nil {
-		return fmt.Errorf("remove: %w", err)
+		return nil, fmt.Errorf("remove: %w", err)
 	}
 
-	same := func(when string) error {
-		var records [2]any
-		for i, user := range []*quipuembed.UserMemory{before, after} {
+	var out []recordAt
+	for _, step := range []struct {
+		when string
+		do   func() error
+	}{
+		{"as it was written", func() error { return nil }},
+		{"after the undo of what the first core removed", func() error {
+			if got, err := then.Undo(ctx, []int64{gone[0].N}); err != nil || len(got.Undone) != 1 {
+				return fmt.Errorf("%+v, %v", got, err)
+			}
+			return nil
+		}},
+		{"after a search", func() error {
+			if got := then.Recall(ctx, "what is nl1?"); got.Err != nil || !strings.Contains(got.Block, "nl1 is for guests") {
+				return fmt.Errorf("%+v", got)
+			}
+			return nil
+		}},
+		{"after the model came with the deleted note again", func() error {
+			got := then.Learn(ctx, quipuembed.LearnInput{Message: "By the way, fi1 is old.", From: "three"})
+			if got.Err != nil || len(got.Refused) != 1 || got.Refused[0].Reason != quipuembed.CodeForgotten {
+				return fmt.Errorf("%+v", got)
+			}
+			return nil
+		}},
+		{"two days later", func() error { now = now.AddDate(0, 0, 2); return nil }},
+		{"after the cleaning", func() error {
+			if got, err := memory.Purge(ctx, 0); err != nil || got.Cleaned != 1 {
+				return fmt.Errorf("%+v, %v", got, err)
+			}
+			return nil
+		}},
+		{"after the memory was switched off", func() error { return then.SetEnabled(ctx, false, quipuembed.EnabledOptions{}) }},
+	} {
+		if err := step.do(); err != nil {
+			return nil, fmt.Errorf("%s: %w", step.when, err)
+		}
+		at := recordAt{when: step.when}
+		for user, into := range map[*quipuembed.UserMemory]*any{first: &at.first, then: &at.then} {
 			raw, err := user.Notes.Export(ctx)
 			if err != nil {
-				return fmt.Errorf("%s, core %d of 2 does not read the record: %w", when, i+1, err)
+				return nil, fmt.Errorf("%s: a core does not read the record: %w", step.when, err)
 			}
-			if err := json.Unmarshal(raw, &records[i]); err != nil {
-				return fmt.Errorf("%s: %w", when, err)
+			if err := json.Unmarshal(raw, into); err != nil {
+				return nil, fmt.Errorf("%s: %w", step.when, err)
 			}
 		}
-		if !reflect.DeepEqual(records[0], records[1]) {
-			return fmt.Errorf("%s the cores read the record differently:\n%v\n%v", when, records[0], records[1])
-		}
-		return nil
+		out = append(out, at)
 	}
-	if err := same("as it was written"); err != nil {
-		return err
-	}
-	if got := after.Recall(ctx, "what is nl1?"); got.Err != nil || !strings.Contains(got.Block, "nl1 is the test node") {
-		return fmt.Errorf("recall: %+v", got)
-	}
-	if got, err := after.Undo(ctx, []int64{gone[0].N}); err != nil || len(got.Undone) != 1 {
-		return fmt.Errorf("undo of what the other core removed: %+v, %v", got, err)
-	}
-	if err := same("after the undo"); err != nil {
-		return err
-	}
-	// two days later the record is cleaned, that is written anew
-	now = now.AddDate(0, 0, 2)
-	if got, err := memory.Purge(ctx, 0); err != nil || got.Cleaned != 1 {
-		return fmt.Errorf("purge: %+v, %v", got, err)
-	}
-	if err := same("after the cleaning"); err != nil {
-		return err
-	}
-	notes, err := before.Notes.List(ctx)
-	if err != nil {
-		return err
-	}
-	var texts []string
-	for _, n := range notes {
-		texts = append(texts, n.Text)
-	}
-	if want := []string{"answer briefly", "nl1 is the test node", "de1 is fast now", "fi1 is for guests"}; !reflect.DeepEqual(texts, want) {
-		return errors.New("the notes at the end are " + strings.Join(texts, ", "))
-	}
-	return nil
+	return out, nil
 }
