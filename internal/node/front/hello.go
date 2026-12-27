@@ -96,13 +96,14 @@ func readHello(conn net.Conn) (name string, buf []byte, v verdict) {
 // replayConn gives out the bytes already read, then the connection. RemoteAddr is the client's own.
 type replayConn struct {
 	net.Conn
+	name    string // the SNI name, normalized
 	mu      sync.Mutex
 	head    []byte
 	drained atomic.Bool
 }
 
-func newReplayConn(conn net.Conn, head []byte) *replayConn {
-	c := &replayConn{Conn: conn, head: head}
+func newReplayConn(conn net.Conn, head []byte, name string) *replayConn {
+	c := &replayConn{Conn: conn, head: head, name: name}
 	c.drained.Store(len(head) == 0)
 	return c
 }
@@ -123,6 +124,15 @@ func (c *replayConn) Read(p []byte) (int, error) {
 		c.mu.Unlock()
 	}
 	return c.Conn.Read(p)
+}
+
+// ServerName is the SNI name conn came with, as the front matched it: a route with several names tells its connections apart
+// by it. "" for a connection that is not from a front, or that named nothing.
+func ServerName(conn net.Conn) string {
+	if c, ok := conn.(*replayConn); ok {
+		return c.name
+	}
+	return ""
 }
 
 func (c *replayConn) CloseWrite() error {

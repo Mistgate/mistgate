@@ -52,7 +52,7 @@ func (a *Agent) ownFront() bool {
 	mirror := a.mirror.servingRole() != nil
 	a.frontMu.Lock()
 	defer a.frontMu.Unlock()
-	return host || mirror || len(a.shared) != 0
+	return host || mirror || a.gateRole() != nil || len(a.shared) != 0
 }
 
 // mirrorExtra is planShares' part: the mirror's route beside the inbounds to run and the host's routes, or none (with the

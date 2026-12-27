@@ -2448,8 +2448,10 @@ type StatsBatch struct {
 	// agent loses at most the last minute; after a long break of the link the agent's queue drops its oldest batches (see
 	// "RELIABLE MESSAGES"), and their counts are lost with them.
 	ResolverCounters *ResolverCounters `protobuf:"bytes,20,opt,name=resolver_counters,json=resolverCounters,proto3" json:"resolver_counters,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The state of the router gate (agents with "router-gate/1" that have the role); unset when the node has none.
+	RouterGate    *RouterGateStatus `protobuf:"bytes,21,opt,name=router_gate,json=routerGate,proto3" json:"router_gate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatsBatch) Reset() {
@@ -2618,6 +2620,13 @@ func (x *StatsBatch) GetResolver() *ResolverHealth {
 func (x *StatsBatch) GetResolverCounters() *ResolverCounters {
 	if x != nil {
 		return x.ResolverCounters
+	}
+	return nil
+}
+
+func (x *StatsBatch) GetRouterGate() *RouterGateStatus {
+	if x != nil {
+		return x.RouterGate
 	}
 	return nil
 }
@@ -8111,8 +8120,11 @@ type NodeSettings struct {
 	// is on: it has to be on the node's disk before the switch goes off. false (the default, and what a panel that predates the
 	// field sends) on a node that never had true changes nothing. Read only by agents with "node-resolver/2".
 	NodeResolverStandby bool `protobuf:"varint,25,opt,name=node_resolver_standby,json=nodeResolverStandby,proto3" json:"node_resolver_standby,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The node is the gate of the owner's routers (see "ROUTER GATE"). Unset = it is not. Sent only to agents with
+	// "router-gate/1".
+	RouterGate    *RouterGateRole `protobuf:"bytes,26,opt,name=router_gate,json=routerGate,proto3" json:"router_gate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeSettings) Reset() {
@@ -8313,6 +8325,13 @@ func (x *NodeSettings) GetNodeResolverStandby() bool {
 	return false
 }
 
+func (x *NodeSettings) GetRouterGate() *RouterGateRole {
+	if x != nil {
+		return x.RouterGate
+	}
+	return nil
+}
+
 // What a subscription mirror serves (see "SUBSCRIPTION MIRROR").
 type SubMirrorRole struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -8439,6 +8458,233 @@ func (x *SubMirrorRule) GetFormat() uint32 {
 	return 0
 }
 
+// The node's part as the gate of the owner's routers (see "ROUTER GATE").
+type RouterGateRole struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The gate's own DNS name, the SNI routers dial with. Lower case, with a dot, no trailing dot.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The secret path of the upgrade request, with its leading slash. Never logged.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The names of the routers, at most 64.
+	Routers []string `protobuf:"bytes,3,rep,name=routers,proto3" json:"routers,omitempty"`
+	// The logins open now, at most one per router.
+	Logins        []*RouterGateLogin `protobuf:"bytes,4,rep,name=logins,proto3" json:"logins,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RouterGateRole) Reset() {
+	*x = RouterGateRole{}
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RouterGateRole) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RouterGateRole) ProtoMessage() {}
+
+func (x *RouterGateRole) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RouterGateRole.ProtoReflect.Descriptor instead.
+func (*RouterGateRole) Descriptor() ([]byte, []int) {
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *RouterGateRole) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RouterGateRole) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *RouterGateRole) GetRouters() []string {
+	if x != nil {
+		return x.Routers
+	}
+	return nil
+}
+
+func (x *RouterGateRole) GetLogins() []*RouterGateLogin {
+	if x != nil {
+		return x.Logins
+	}
+	return nil
+}
+
+type RouterGateLogin struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One of RouterGateRole.routers.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// SHA-256 of the token's 43 characters.
+	TokenSha256   []byte `protobuf:"bytes,2,opt,name=token_sha256,json=tokenSha256,proto3" json:"token_sha256,omitempty"`
+	ExpiresUnix   int64  `protobuf:"varint,3,opt,name=expires_unix,json=expiresUnix,proto3" json:"expires_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RouterGateLogin) Reset() {
+	*x = RouterGateLogin{}
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RouterGateLogin) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RouterGateLogin) ProtoMessage() {}
+
+func (x *RouterGateLogin) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RouterGateLogin.ProtoReflect.Descriptor instead.
+func (*RouterGateLogin) Descriptor() ([]byte, []int) {
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *RouterGateLogin) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RouterGateLogin) GetTokenSha256() []byte {
+	if x != nil {
+		return x.TokenSha256
+	}
+	return nil
+}
+
+func (x *RouterGateLogin) GetExpiresUnix() int64 {
+	if x != nil {
+		return x.ExpiresUnix
+	}
+	return 0
+}
+
+type RouterGateStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Why the gate does not run ("" = it runs): role_invalid, plugin.RouterGateRoutesOn's codes (names_invalid,
+	// reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken, site_name_required), front_down (TCP 443 is
+	// taken by another process) or site_certificate_unavailable.
+	Error string `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	// The gate's name this is about.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// SHA-256, lowercase hex, of the public key (SubjectPublicKeyInfo, DER) of the gate's certificate; "" while it does not run.
+	PinSha256 string `protobuf:"bytes,3,opt,name=pin_sha256,json=pinSha256,proto3" json:"pin_sha256,omitempty"`
+	// Routers connected now.
+	Routers uint32 `protobuf:"varint,4,opt,name=routers,proto3" json:"routers,omitempty"`
+	// Browser connections carried now.
+	Browsers uint32 `protobuf:"varint,5,opt,name=browsers,proto3" json:"browsers,omitempty"`
+	// Upgrade requests turned away since the agent started: a wrong path, token or name.
+	Refused       uint64 `protobuf:"varint,6,opt,name=refused,proto3" json:"refused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RouterGateStatus) Reset() {
+	*x = RouterGateStatus{}
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RouterGateStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RouterGateStatus) ProtoMessage() {}
+
+func (x *RouterGateStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RouterGateStatus.ProtoReflect.Descriptor instead.
+func (*RouterGateStatus) Descriptor() ([]byte, []int) {
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *RouterGateStatus) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *RouterGateStatus) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RouterGateStatus) GetPinSha256() string {
+	if x != nil {
+		return x.PinSha256
+	}
+	return ""
+}
+
+func (x *RouterGateStatus) GetRouters() uint32 {
+	if x != nil {
+		return x.Routers
+	}
+	return 0
+}
+
+func (x *RouterGateStatus) GetBrowsers() uint32 {
+	if x != nil {
+		return x.Browsers
+	}
+	return 0
+}
+
+func (x *RouterGateStatus) GetRefused() uint64 {
+	if x != nil {
+		return x.Refused
+	}
+	return 0
+}
+
 // A node's subscription host role (see "SUBSCRIPTION HOST").
 type SubHostRole struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -8459,7 +8705,7 @@ type SubHostRole struct {
 
 func (x *SubHostRole) Reset() {
 	*x = SubHostRole{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[71]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8471,7 +8717,7 @@ func (x *SubHostRole) String() string {
 func (*SubHostRole) ProtoMessage() {}
 
 func (x *SubHostRole) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[71]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8484,7 +8730,7 @@ func (x *SubHostRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubHostRole.ProtoReflect.Descriptor instead.
 func (*SubHostRole) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{71}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *SubHostRole) GetNames() []string {
@@ -8533,7 +8779,7 @@ type SubHostAgentIdentity struct {
 
 func (x *SubHostAgentIdentity) Reset() {
 	*x = SubHostAgentIdentity{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[72]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8545,7 +8791,7 @@ func (x *SubHostAgentIdentity) String() string {
 func (*SubHostAgentIdentity) ProtoMessage() {}
 
 func (x *SubHostAgentIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[72]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8558,7 +8804,7 @@ func (x *SubHostAgentIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubHostAgentIdentity.ProtoReflect.Descriptor instead.
 func (*SubHostAgentIdentity) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{72}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *SubHostAgentIdentity) GetNodeId() string {
@@ -8599,7 +8845,7 @@ type SubHostAccess struct {
 
 func (x *SubHostAccess) Reset() {
 	*x = SubHostAccess{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[73]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8611,7 +8857,7 @@ func (x *SubHostAccess) String() string {
 func (*SubHostAccess) ProtoMessage() {}
 
 func (x *SubHostAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[73]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8624,7 +8870,7 @@ func (x *SubHostAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubHostAccess.ProtoReflect.Descriptor instead.
 func (*SubHostAccess) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{73}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *SubHostAccess) GetDomain() string {
@@ -8681,7 +8927,7 @@ type SubHostStatus struct {
 
 func (x *SubHostStatus) Reset() {
 	*x = SubHostStatus{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[74]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8693,7 +8939,7 @@ func (x *SubHostStatus) String() string {
 func (*SubHostStatus) ProtoMessage() {}
 
 func (x *SubHostStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[74]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8706,7 +8952,7 @@ func (x *SubHostStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubHostStatus.ProtoReflect.Descriptor instead.
 func (*SubHostStatus) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{74}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *SubHostStatus) GetError() string {
@@ -8798,7 +9044,7 @@ type DesiredState struct {
 
 func (x *DesiredState) Reset() {
 	*x = DesiredState{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[75]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8810,7 +9056,7 @@ func (x *DesiredState) String() string {
 func (*DesiredState) ProtoMessage() {}
 
 func (x *DesiredState) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[75]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8823,7 +9069,7 @@ func (x *DesiredState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesiredState.ProtoReflect.Descriptor instead.
 func (*DesiredState) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{75}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *DesiredState) GetRevision() uint64 {
@@ -8906,7 +9152,7 @@ type RelayForwards struct {
 
 func (x *RelayForwards) Reset() {
 	*x = RelayForwards{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[76]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8918,7 +9164,7 @@ func (x *RelayForwards) String() string {
 func (*RelayForwards) ProtoMessage() {}
 
 func (x *RelayForwards) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[76]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8931,7 +9177,7 @@ func (x *RelayForwards) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayForwards.ProtoReflect.Descriptor instead.
 func (*RelayForwards) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{76}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *RelayForwards) GetItems() []*RelayForward {
@@ -8969,7 +9215,7 @@ type RelayForward struct {
 
 func (x *RelayForward) Reset() {
 	*x = RelayForward{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[77]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8981,7 +9227,7 @@ func (x *RelayForward) String() string {
 func (*RelayForward) ProtoMessage() {}
 
 func (x *RelayForward) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[77]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8994,7 +9240,7 @@ func (x *RelayForward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayForward.ProtoReflect.Descriptor instead.
 func (*RelayForward) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{77}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *RelayForward) GetRelayId() string {
@@ -9071,7 +9317,7 @@ type BridgeServe struct {
 
 func (x *BridgeServe) Reset() {
 	*x = BridgeServe{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[78]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9083,7 +9329,7 @@ func (x *BridgeServe) String() string {
 func (*BridgeServe) ProtoMessage() {}
 
 func (x *BridgeServe) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[78]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9096,7 +9342,7 @@ func (x *BridgeServe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BridgeServe.ProtoReflect.Descriptor instead.
 func (*BridgeServe) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{78}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *BridgeServe) GetPort() uint32 {
@@ -9137,7 +9383,7 @@ type BridgeDials struct {
 
 func (x *BridgeDials) Reset() {
 	*x = BridgeDials{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[79]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9149,7 +9395,7 @@ func (x *BridgeDials) String() string {
 func (*BridgeDials) ProtoMessage() {}
 
 func (x *BridgeDials) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[79]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9162,7 +9408,7 @@ func (x *BridgeDials) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BridgeDials.ProtoReflect.Descriptor instead.
 func (*BridgeDials) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{79}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *BridgeDials) GetItems() []*BridgeDial {
@@ -9199,7 +9445,7 @@ type BridgeDial struct {
 
 func (x *BridgeDial) Reset() {
 	*x = BridgeDial{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[80]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9211,7 +9457,7 @@ func (x *BridgeDial) String() string {
 func (*BridgeDial) ProtoMessage() {}
 
 func (x *BridgeDial) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[80]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9224,7 +9470,7 @@ func (x *BridgeDial) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BridgeDial.ProtoReflect.Descriptor instead.
 func (*BridgeDial) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{80}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *BridgeDial) GetEntryNodeId() string {
@@ -9303,7 +9549,7 @@ type BridgeTarget struct {
 
 func (x *BridgeTarget) Reset() {
 	*x = BridgeTarget{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[81]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9315,7 +9561,7 @@ func (x *BridgeTarget) String() string {
 func (*BridgeTarget) ProtoMessage() {}
 
 func (x *BridgeTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[81]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9328,7 +9574,7 @@ func (x *BridgeTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BridgeTarget.ProtoReflect.Descriptor instead.
 func (*BridgeTarget) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{81}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *BridgeTarget) GetRelayId() string {
@@ -9378,7 +9624,7 @@ type WarpSpec struct {
 
 func (x *WarpSpec) Reset() {
 	*x = WarpSpec{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[82]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9390,7 +9636,7 @@ func (x *WarpSpec) String() string {
 func (*WarpSpec) ProtoMessage() {}
 
 func (x *WarpSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[82]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9403,7 +9649,7 @@ func (x *WarpSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WarpSpec.ProtoReflect.Descriptor instead.
 func (*WarpSpec) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{82}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *WarpSpec) GetEnabled() bool {
@@ -9499,7 +9745,7 @@ type InboundState struct {
 
 func (x *InboundState) Reset() {
 	*x = InboundState{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[83]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9511,7 +9757,7 @@ func (x *InboundState) String() string {
 func (*InboundState) ProtoMessage() {}
 
 func (x *InboundState) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[83]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9524,7 +9770,7 @@ func (x *InboundState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundState.ProtoReflect.Descriptor instead.
 func (*InboundState) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{83}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *InboundState) GetInboundId() string {
@@ -9589,7 +9835,7 @@ type InboundSpec struct {
 
 func (x *InboundSpec) Reset() {
 	*x = InboundSpec{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[84]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9601,7 +9847,7 @@ func (x *InboundSpec) String() string {
 func (*InboundSpec) ProtoMessage() {}
 
 func (x *InboundSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[84]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9614,7 +9860,7 @@ func (x *InboundSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundSpec.ProtoReflect.Descriptor instead.
 func (*InboundSpec) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{84}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *InboundSpec) GetInboundId() string {
@@ -9702,7 +9948,7 @@ type Tunnel struct {
 
 func (x *Tunnel) Reset() {
 	*x = Tunnel{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[85]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9714,7 +9960,7 @@ func (x *Tunnel) String() string {
 func (*Tunnel) ProtoMessage() {}
 
 func (x *Tunnel) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[85]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9727,7 +9973,7 @@ func (x *Tunnel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tunnel.ProtoReflect.Descriptor instead.
 func (*Tunnel) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{85}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *Tunnel) GetAddrV4() string {
@@ -9767,7 +10013,7 @@ type Listen struct {
 
 func (x *Listen) Reset() {
 	*x = Listen{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[86]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9779,7 +10025,7 @@ func (x *Listen) String() string {
 func (*Listen) ProtoMessage() {}
 
 func (x *Listen) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[86]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9792,7 +10038,7 @@ func (x *Listen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Listen.ProtoReflect.Descriptor instead.
 func (*Listen) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{86}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *Listen) GetNetwork() string {
@@ -9833,7 +10079,7 @@ type Tls struct {
 
 func (x *Tls) Reset() {
 	*x = Tls{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[87]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9845,7 +10091,7 @@ func (x *Tls) String() string {
 func (*Tls) ProtoMessage() {}
 
 func (x *Tls) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[87]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9858,7 +10104,7 @@ func (x *Tls) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tls.ProtoReflect.Descriptor instead.
 func (*Tls) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{87}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *Tls) GetMode() TlsMode {
@@ -9902,7 +10148,7 @@ type Credential struct {
 
 func (x *Credential) Reset() {
 	*x = Credential{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[88]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9914,7 +10160,7 @@ func (x *Credential) String() string {
 func (*Credential) ProtoMessage() {}
 
 func (x *Credential) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[88]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9927,7 +10173,7 @@ func (x *Credential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Credential.ProtoReflect.Descriptor instead.
 func (*Credential) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{88}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *Credential) GetCredId() string {
@@ -9990,7 +10236,7 @@ type Kick struct {
 
 func (x *Kick) Reset() {
 	*x = Kick{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[89]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10002,7 +10248,7 @@ func (x *Kick) String() string {
 func (*Kick) ProtoMessage() {}
 
 func (x *Kick) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[89]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10015,7 +10261,7 @@ func (x *Kick) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kick.ProtoReflect.Descriptor instead.
 func (*Kick) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{89}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *Kick) GetRequestId() string {
@@ -10050,7 +10296,7 @@ type RestartInbound struct {
 
 func (x *RestartInbound) Reset() {
 	*x = RestartInbound{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[90]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10062,7 +10308,7 @@ func (x *RestartInbound) String() string {
 func (*RestartInbound) ProtoMessage() {}
 
 func (x *RestartInbound) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[90]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10075,7 +10321,7 @@ func (x *RestartInbound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartInbound.ProtoReflect.Descriptor instead.
 func (*RestartInbound) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{90}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *RestartInbound) GetRequestId() string {
@@ -10104,7 +10350,7 @@ type Retire struct {
 
 func (x *Retire) Reset() {
 	*x = Retire{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[91]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10116,7 +10362,7 @@ func (x *Retire) String() string {
 func (*Retire) ProtoMessage() {}
 
 func (x *Retire) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[91]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10129,7 +10375,7 @@ func (x *Retire) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Retire.ProtoReflect.Descriptor instead.
 func (*Retire) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{91}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *Retire) GetRequestId() string {
@@ -10157,7 +10403,7 @@ type LogRequest struct {
 
 func (x *LogRequest) Reset() {
 	*x = LogRequest{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[92]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10169,7 +10415,7 @@ func (x *LogRequest) String() string {
 func (*LogRequest) ProtoMessage() {}
 
 func (x *LogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[92]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10182,7 +10428,7 @@ func (x *LogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogRequest.ProtoReflect.Descriptor instead.
 func (*LogRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{92}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *LogRequest) GetRequestId() string {
@@ -10236,7 +10482,7 @@ type LogCancel struct {
 
 func (x *LogCancel) Reset() {
 	*x = LogCancel{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[93]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10248,7 +10494,7 @@ func (x *LogCancel) String() string {
 func (*LogCancel) ProtoMessage() {}
 
 func (x *LogCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[93]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10261,7 +10507,7 @@ func (x *LogCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogCancel.ProtoReflect.Descriptor instead.
 func (*LogCancel) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{93}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *LogCancel) GetRequestId() string {
@@ -10280,7 +10526,7 @@ type Ping struct {
 
 func (x *Ping) Reset() {
 	*x = Ping{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[94]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10292,7 +10538,7 @@ func (x *Ping) String() string {
 func (*Ping) ProtoMessage() {}
 
 func (x *Ping) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[94]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10305,7 +10551,7 @@ func (x *Ping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ping.ProtoReflect.Descriptor instead.
 func (*Ping) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{94}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *Ping) GetNonce() uint64 {
@@ -10327,7 +10573,7 @@ type RunDoctor struct {
 
 func (x *RunDoctor) Reset() {
 	*x = RunDoctor{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[95]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10339,7 +10585,7 @@ func (x *RunDoctor) String() string {
 func (*RunDoctor) ProtoMessage() {}
 
 func (x *RunDoctor) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[95]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10352,7 +10598,7 @@ func (x *RunDoctor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunDoctor.ProtoReflect.Descriptor instead.
 func (*RunDoctor) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{95}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *RunDoctor) GetRequestId() string {
@@ -10387,7 +10633,7 @@ type DoctorReport struct {
 
 func (x *DoctorReport) Reset() {
 	*x = DoctorReport{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[96]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10399,7 +10645,7 @@ func (x *DoctorReport) String() string {
 func (*DoctorReport) ProtoMessage() {}
 
 func (x *DoctorReport) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[96]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10412,7 +10658,7 @@ func (x *DoctorReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DoctorReport.ProtoReflect.Descriptor instead.
 func (*DoctorReport) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{96}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *DoctorReport) GetRequestId() string {
@@ -10476,7 +10722,7 @@ type DoctorResult struct {
 
 func (x *DoctorResult) Reset() {
 	*x = DoctorResult{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[97]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10488,7 +10734,7 @@ func (x *DoctorResult) String() string {
 func (*DoctorResult) ProtoMessage() {}
 
 func (x *DoctorResult) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[97]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10501,7 +10747,7 @@ func (x *DoctorResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DoctorResult.ProtoReflect.Descriptor instead.
 func (*DoctorResult) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{97}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *DoctorResult) GetId() string {
@@ -10576,7 +10822,7 @@ type ApplyFix struct {
 
 func (x *ApplyFix) Reset() {
 	*x = ApplyFix{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[98]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10588,7 +10834,7 @@ func (x *ApplyFix) String() string {
 func (*ApplyFix) ProtoMessage() {}
 
 func (x *ApplyFix) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[98]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10601,7 +10847,7 @@ func (x *ApplyFix) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyFix.ProtoReflect.Descriptor instead.
 func (*ApplyFix) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{98}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ApplyFix) GetRequestId() string {
@@ -10661,7 +10907,7 @@ type UpdateAgent struct {
 
 func (x *UpdateAgent) Reset() {
 	*x = UpdateAgent{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[99]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10673,7 +10919,7 @@ func (x *UpdateAgent) String() string {
 func (*UpdateAgent) ProtoMessage() {}
 
 func (x *UpdateAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[99]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10686,7 +10932,7 @@ func (x *UpdateAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgent.ProtoReflect.Descriptor instead.
 func (*UpdateAgent) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{99}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *UpdateAgent) GetRequestId() string {
@@ -10769,7 +11015,7 @@ type RollbackAgent struct {
 
 func (x *RollbackAgent) Reset() {
 	*x = RollbackAgent{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[100]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10781,7 +11027,7 @@ func (x *RollbackAgent) String() string {
 func (*RollbackAgent) ProtoMessage() {}
 
 func (x *RollbackAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[100]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10794,7 +11040,7 @@ func (x *RollbackAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackAgent.ProtoReflect.Descriptor instead.
 func (*RollbackAgent) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{100}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *RollbackAgent) GetRequestId() string {
@@ -10816,7 +11062,7 @@ type FetchUpdateRequest struct {
 
 func (x *FetchUpdateRequest) Reset() {
 	*x = FetchUpdateRequest{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[101]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10828,7 +11074,7 @@ func (x *FetchUpdateRequest) String() string {
 func (*FetchUpdateRequest) ProtoMessage() {}
 
 func (x *FetchUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[101]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10841,7 +11087,7 @@ func (x *FetchUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchUpdateRequest.ProtoReflect.Descriptor instead.
 func (*FetchUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{101}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *FetchUpdateRequest) GetName() string {
@@ -10870,7 +11116,7 @@ type FetchUpdateResponse struct {
 
 func (x *FetchUpdateResponse) Reset() {
 	*x = FetchUpdateResponse{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[102]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10882,7 +11128,7 @@ func (x *FetchUpdateResponse) String() string {
 func (*FetchUpdateResponse) ProtoMessage() {}
 
 func (x *FetchUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[102]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10895,7 +11141,7 @@ func (x *FetchUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchUpdateResponse.ProtoReflect.Descriptor instead.
 func (*FetchUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{102}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *FetchUpdateResponse) GetData() []byte {
@@ -10933,7 +11179,7 @@ type DebugCapture struct {
 
 func (x *DebugCapture) Reset() {
 	*x = DebugCapture{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[103]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10945,7 +11191,7 @@ func (x *DebugCapture) String() string {
 func (*DebugCapture) ProtoMessage() {}
 
 func (x *DebugCapture) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[103]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10958,7 +11204,7 @@ func (x *DebugCapture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugCapture.ProtoReflect.Descriptor instead.
 func (*DebugCapture) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{103}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *DebugCapture) GetRequestId() string {
@@ -11023,7 +11269,7 @@ type DebugCaptureReport struct {
 
 func (x *DebugCaptureReport) Reset() {
 	*x = DebugCaptureReport{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[104]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11035,7 +11281,7 @@ func (x *DebugCaptureReport) String() string {
 func (*DebugCaptureReport) ProtoMessage() {}
 
 func (x *DebugCaptureReport) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[104]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11048,7 +11294,7 @@ func (x *DebugCaptureReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugCaptureReport.ProtoReflect.Descriptor instead.
 func (*DebugCaptureReport) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{104}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *DebugCaptureReport) GetRequestId() string {
@@ -11104,7 +11350,7 @@ type DebugCaptureAck struct {
 
 func (x *DebugCaptureAck) Reset() {
 	*x = DebugCaptureAck{}
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[105]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11116,7 +11362,7 @@ func (x *DebugCaptureAck) String() string {
 func (*DebugCaptureAck) ProtoMessage() {}
 
 func (x *DebugCaptureAck) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[105]
+	mi := &file_mistgate_agent_v1_agent_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11129,7 +11375,7 @@ func (x *DebugCaptureAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugCaptureAck.ProtoReflect.Descriptor instead.
 func (*DebugCaptureAck) Descriptor() ([]byte, []int) {
-	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{105}
+	return file_mistgate_agent_v1_agent_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *DebugCaptureAck) GetCaptureId() string {
@@ -11328,7 +11574,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x04virt\x18\b \x01(\tR\x04virt\x12\x19\n" +
 	"\bhas_ipv6\x18\t \x01(\bR\ahasIpv6\x12\x1b\n" +
 	"\tboot_unix\x18\n" +
-	" \x01(\x03R\bbootUnix\"\x85\t\n" +
+	" \x01(\x03R\bbootUnix\"\xcb\t\n" +
 	"\n" +
 	"StatsBatch\x12.\n" +
 	"\x13interval_start_unix\x18\x01 \x01(\x03R\x11intervalStartUnix\x12*\n" +
@@ -11352,7 +11598,9 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"sub_mirror\x18\x12 \x01(\v2\".mistgate.agent.v1.SubMirrorStatusR\tsubMirror\x12=\n" +
 	"\bresolver\x18\x13 \x01(\v2!.mistgate.agent.v1.ResolverHealthR\bresolver\x12P\n" +
-	"\x11resolver_counters\x18\x14 \x01(\v2#.mistgate.agent.v1.ResolverCountersR\x10resolverCounters\"\xd2\x02\n" +
+	"\x11resolver_counters\x18\x14 \x01(\v2#.mistgate.agent.v1.ResolverCountersR\x10resolverCounters\x12D\n" +
+	"\vrouter_gate\x18\x15 \x01(\v2#.mistgate.agent.v1.RouterGateStatusR\n" +
+	"routerGate\"\xd2\x02\n" +
 	"\x0eResolverHealth\x123\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x1f.mistgate.agent.v1.ResolverModeR\x04mode\x126\n" +
 	"\x05check\x18\x02 \x01(\x0e2 .mistgate.agent.v1.ResolverCheckR\x05check\x12\x1d\n" +
@@ -11864,7 +12112,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"LinkAccept\x12\x1c\n" +
 	"\tsignature\x18\x01 \x01(\fR\tsignature\"!\n" +
 	"\x03Ack\x12\x1a\n" +
-	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\xe7\b\n" +
+	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\xab\t\n" +
 	"\fNodeSettings\x12(\n" +
 	"\x10stats_interval_s\x18\x01 \x01(\rR\x0estatsIntervalS\x120\n" +
 	"\x14keepalive_interval_s\x18\x02 \x01(\rR\x12keepaliveIntervalS\x12.\n" +
@@ -11892,7 +12140,9 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x19resolver_blocklist_sha256\x18\x17 \x01(\tR\x17resolverBlocklistSha256\x12?\n" +
 	"\n" +
 	"sub_mirror\x18\x18 \x01(\v2 .mistgate.agent.v1.SubMirrorRoleR\tsubMirror\x122\n" +
-	"\x15node_resolver_standby\x18\x19 \x01(\bR\x13nodeResolverStandbyJ\x04\b\x10\x10\x11\"\x97\x01\n" +
+	"\x15node_resolver_standby\x18\x19 \x01(\bR\x13nodeResolverStandby\x12B\n" +
+	"\vrouter_gate\x18\x1a \x01(\v2!.mistgate.agent.v1.RouterGateRoleR\n" +
+	"routerGateJ\x04\b\x10\x10\x11\"\x97\x01\n" +
 	"\rSubMirrorRole\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x1f\n" +
@@ -11902,7 +12152,24 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\rSubMirrorRule\x12\x1f\n" +
 	"\vua_contains\x18\x01 \x01(\tR\n" +
 	"uaContains\x12\x16\n" +
-	"\x06format\x18\x02 \x01(\rR\x06format\"\xe3\x01\n" +
+	"\x06format\x18\x02 \x01(\rR\x06format\"\x8e\x01\n" +
+	"\x0eRouterGateRole\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x18\n" +
+	"\arouters\x18\x03 \x03(\tR\arouters\x12:\n" +
+	"\x06logins\x18\x04 \x03(\v2\".mistgate.agent.v1.RouterGateLoginR\x06logins\"k\n" +
+	"\x0fRouterGateLogin\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
+	"\ftoken_sha256\x18\x02 \x01(\fR\vtokenSha256\x12!\n" +
+	"\fexpires_unix\x18\x03 \x01(\x03R\vexpiresUnix\"\xab\x01\n" +
+	"\x10RouterGateStatus\x12\x14\n" +
+	"\x05error\x18\x01 \x01(\tR\x05error\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"pin_sha256\x18\x03 \x01(\tR\tpinSha256\x12\x18\n" +
+	"\arouters\x18\x04 \x01(\rR\arouters\x12\x1a\n" +
+	"\bbrowsers\x18\x05 \x01(\rR\bbrowsers\x12\x18\n" +
+	"\arefused\x18\x06 \x01(\x04R\arefused\"\xe3\x01\n" +
 	"\vSubHostRole\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1b\n" +
@@ -12223,7 +12490,7 @@ func file_mistgate_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_mistgate_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 112)
+var file_mistgate_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 115)
 var file_mistgate_agent_v1_agent_proto_goTypes = []any{
 	(UpdateOutcome)(0),           // 0: mistgate.agent.v1.UpdateOutcome
 	(ResolverMode)(0),            // 1: mistgate.agent.v1.ResolverMode
@@ -12305,47 +12572,50 @@ var file_mistgate_agent_v1_agent_proto_goTypes = []any{
 	(*NodeSettings)(nil),         // 77: mistgate.agent.v1.NodeSettings
 	(*SubMirrorRole)(nil),        // 78: mistgate.agent.v1.SubMirrorRole
 	(*SubMirrorRule)(nil),        // 79: mistgate.agent.v1.SubMirrorRule
-	(*SubHostRole)(nil),          // 80: mistgate.agent.v1.SubHostRole
-	(*SubHostAgentIdentity)(nil), // 81: mistgate.agent.v1.SubHostAgentIdentity
-	(*SubHostAccess)(nil),        // 82: mistgate.agent.v1.SubHostAccess
-	(*SubHostStatus)(nil),        // 83: mistgate.agent.v1.SubHostStatus
-	(*DesiredState)(nil),         // 84: mistgate.agent.v1.DesiredState
-	(*RelayForwards)(nil),        // 85: mistgate.agent.v1.RelayForwards
-	(*RelayForward)(nil),         // 86: mistgate.agent.v1.RelayForward
-	(*BridgeServe)(nil),          // 87: mistgate.agent.v1.BridgeServe
-	(*BridgeDials)(nil),          // 88: mistgate.agent.v1.BridgeDials
-	(*BridgeDial)(nil),           // 89: mistgate.agent.v1.BridgeDial
-	(*BridgeTarget)(nil),         // 90: mistgate.agent.v1.BridgeTarget
-	(*WarpSpec)(nil),             // 91: mistgate.agent.v1.WarpSpec
-	(*InboundState)(nil),         // 92: mistgate.agent.v1.InboundState
-	(*InboundSpec)(nil),          // 93: mistgate.agent.v1.InboundSpec
-	(*Tunnel)(nil),               // 94: mistgate.agent.v1.Tunnel
-	(*Listen)(nil),               // 95: mistgate.agent.v1.Listen
-	(*Tls)(nil),                  // 96: mistgate.agent.v1.Tls
-	(*Credential)(nil),           // 97: mistgate.agent.v1.Credential
-	(*Kick)(nil),                 // 98: mistgate.agent.v1.Kick
-	(*RestartInbound)(nil),       // 99: mistgate.agent.v1.RestartInbound
-	(*Retire)(nil),               // 100: mistgate.agent.v1.Retire
-	(*LogRequest)(nil),           // 101: mistgate.agent.v1.LogRequest
-	(*LogCancel)(nil),            // 102: mistgate.agent.v1.LogCancel
-	(*Ping)(nil),                 // 103: mistgate.agent.v1.Ping
-	(*RunDoctor)(nil),            // 104: mistgate.agent.v1.RunDoctor
-	(*DoctorReport)(nil),         // 105: mistgate.agent.v1.DoctorReport
-	(*DoctorResult)(nil),         // 106: mistgate.agent.v1.DoctorResult
-	(*ApplyFix)(nil),             // 107: mistgate.agent.v1.ApplyFix
-	(*UpdateAgent)(nil),          // 108: mistgate.agent.v1.UpdateAgent
-	(*RollbackAgent)(nil),        // 109: mistgate.agent.v1.RollbackAgent
-	(*FetchUpdateRequest)(nil),   // 110: mistgate.agent.v1.FetchUpdateRequest
-	(*FetchUpdateResponse)(nil),  // 111: mistgate.agent.v1.FetchUpdateResponse
-	(*DebugCapture)(nil),         // 112: mistgate.agent.v1.DebugCapture
-	(*DebugCaptureReport)(nil),   // 113: mistgate.agent.v1.DebugCaptureReport
-	(*DebugCaptureAck)(nil),      // 114: mistgate.agent.v1.DebugCaptureAck
-	nil,                          // 115: mistgate.agent.v1.JournalEntry.AttrsEntry
-	nil,                          // 116: mistgate.agent.v1.Event.ParamsEntry
-	nil,                          // 117: mistgate.agent.v1.CommandResult.ParamsEntry
-	nil,                          // 118: mistgate.agent.v1.LogLine.AttrsEntry
-	nil,                          // 119: mistgate.agent.v1.DoctorResult.ParamsEntry
-	nil,                          // 120: mistgate.agent.v1.ApplyFix.ParamsEntry
+	(*RouterGateRole)(nil),       // 80: mistgate.agent.v1.RouterGateRole
+	(*RouterGateLogin)(nil),      // 81: mistgate.agent.v1.RouterGateLogin
+	(*RouterGateStatus)(nil),     // 82: mistgate.agent.v1.RouterGateStatus
+	(*SubHostRole)(nil),          // 83: mistgate.agent.v1.SubHostRole
+	(*SubHostAgentIdentity)(nil), // 84: mistgate.agent.v1.SubHostAgentIdentity
+	(*SubHostAccess)(nil),        // 85: mistgate.agent.v1.SubHostAccess
+	(*SubHostStatus)(nil),        // 86: mistgate.agent.v1.SubHostStatus
+	(*DesiredState)(nil),         // 87: mistgate.agent.v1.DesiredState
+	(*RelayForwards)(nil),        // 88: mistgate.agent.v1.RelayForwards
+	(*RelayForward)(nil),         // 89: mistgate.agent.v1.RelayForward
+	(*BridgeServe)(nil),          // 90: mistgate.agent.v1.BridgeServe
+	(*BridgeDials)(nil),          // 91: mistgate.agent.v1.BridgeDials
+	(*BridgeDial)(nil),           // 92: mistgate.agent.v1.BridgeDial
+	(*BridgeTarget)(nil),         // 93: mistgate.agent.v1.BridgeTarget
+	(*WarpSpec)(nil),             // 94: mistgate.agent.v1.WarpSpec
+	(*InboundState)(nil),         // 95: mistgate.agent.v1.InboundState
+	(*InboundSpec)(nil),          // 96: mistgate.agent.v1.InboundSpec
+	(*Tunnel)(nil),               // 97: mistgate.agent.v1.Tunnel
+	(*Listen)(nil),               // 98: mistgate.agent.v1.Listen
+	(*Tls)(nil),                  // 99: mistgate.agent.v1.Tls
+	(*Credential)(nil),           // 100: mistgate.agent.v1.Credential
+	(*Kick)(nil),                 // 101: mistgate.agent.v1.Kick
+	(*RestartInbound)(nil),       // 102: mistgate.agent.v1.RestartInbound
+	(*Retire)(nil),               // 103: mistgate.agent.v1.Retire
+	(*LogRequest)(nil),           // 104: mistgate.agent.v1.LogRequest
+	(*LogCancel)(nil),            // 105: mistgate.agent.v1.LogCancel
+	(*Ping)(nil),                 // 106: mistgate.agent.v1.Ping
+	(*RunDoctor)(nil),            // 107: mistgate.agent.v1.RunDoctor
+	(*DoctorReport)(nil),         // 108: mistgate.agent.v1.DoctorReport
+	(*DoctorResult)(nil),         // 109: mistgate.agent.v1.DoctorResult
+	(*ApplyFix)(nil),             // 110: mistgate.agent.v1.ApplyFix
+	(*UpdateAgent)(nil),          // 111: mistgate.agent.v1.UpdateAgent
+	(*RollbackAgent)(nil),        // 112: mistgate.agent.v1.RollbackAgent
+	(*FetchUpdateRequest)(nil),   // 113: mistgate.agent.v1.FetchUpdateRequest
+	(*FetchUpdateResponse)(nil),  // 114: mistgate.agent.v1.FetchUpdateResponse
+	(*DebugCapture)(nil),         // 115: mistgate.agent.v1.DebugCapture
+	(*DebugCaptureReport)(nil),   // 116: mistgate.agent.v1.DebugCaptureReport
+	(*DebugCaptureAck)(nil),      // 117: mistgate.agent.v1.DebugCaptureAck
+	nil,                          // 118: mistgate.agent.v1.JournalEntry.AttrsEntry
+	nil,                          // 119: mistgate.agent.v1.Event.ParamsEntry
+	nil,                          // 120: mistgate.agent.v1.CommandResult.ParamsEntry
+	nil,                          // 121: mistgate.agent.v1.LogLine.AttrsEntry
+	nil,                          // 122: mistgate.agent.v1.DoctorResult.ParamsEntry
+	nil,                          // 123: mistgate.agent.v1.ApplyFix.ParamsEntry
 }
 var file_mistgate_agent_v1_agent_proto_depIdxs = []int32{
 	15,  // 0: mistgate.agent.v1.OsStatus.job:type_name -> mistgate.agent.v1.OsJob
@@ -12357,11 +12627,11 @@ var file_mistgate_agent_v1_agent_proto_depIdxs = []int32{
 	48,  // 6: mistgate.agent.v1.ConnectRequest.command_result:type_name -> mistgate.agent.v1.CommandResult
 	49,  // 7: mistgate.agent.v1.ConnectRequest.log_chunk:type_name -> mistgate.agent.v1.LogChunk
 	51,  // 8: mistgate.agent.v1.ConnectRequest.pong:type_name -> mistgate.agent.v1.Pong
-	105, // 9: mistgate.agent.v1.ConnectRequest.doctor_report:type_name -> mistgate.agent.v1.DoctorReport
+	108, // 9: mistgate.agent.v1.ConnectRequest.doctor_report:type_name -> mistgate.agent.v1.DoctorReport
 	11,  // 10: mistgate.agent.v1.ConnectRequest.renew:type_name -> mistgate.agent.v1.RenewRequest
 	19,  // 11: mistgate.agent.v1.ConnectRequest.update_progress:type_name -> mistgate.agent.v1.UpdateProgress
 	13,  // 12: mistgate.agent.v1.ConnectRequest.os_status:type_name -> mistgate.agent.v1.OsStatus
-	113, // 13: mistgate.agent.v1.ConnectRequest.debug_report:type_name -> mistgate.agent.v1.DebugCaptureReport
+	116, // 13: mistgate.agent.v1.ConnectRequest.debug_report:type_name -> mistgate.agent.v1.DebugCaptureReport
 	17,  // 14: mistgate.agent.v1.ConnectRequest.sub_mirror_sync:type_name -> mistgate.agent.v1.SubMirrorSync
 	22,  // 15: mistgate.agent.v1.Hello.engines:type_name -> mistgate.agent.v1.EngineInfo
 	23,  // 16: mistgate.agent.v1.Hello.facts:type_name -> mistgate.agent.v1.HostFacts
@@ -12378,111 +12648,114 @@ var file_mistgate_agent_v1_agent_proto_depIdxs = []int32{
 	32,  // 27: mistgate.agent.v1.StatsBatch.person_networks:type_name -> mistgate.agent.v1.PersonNetwork
 	45,  // 28: mistgate.agent.v1.StatsBatch.bridges:type_name -> mistgate.agent.v1.BridgeState
 	28,  // 29: mistgate.agent.v1.StatsBatch.shared_ports:type_name -> mistgate.agent.v1.SharedPort
-	83,  // 30: mistgate.agent.v1.StatsBatch.sub_host:type_name -> mistgate.agent.v1.SubHostStatus
+	86,  // 30: mistgate.agent.v1.StatsBatch.sub_host:type_name -> mistgate.agent.v1.SubHostStatus
 	27,  // 31: mistgate.agent.v1.StatsBatch.sub_mirror:type_name -> mistgate.agent.v1.SubMirrorStatus
 	25,  // 32: mistgate.agent.v1.StatsBatch.resolver:type_name -> mistgate.agent.v1.ResolverHealth
 	26,  // 33: mistgate.agent.v1.StatsBatch.resolver_counters:type_name -> mistgate.agent.v1.ResolverCounters
-	1,   // 34: mistgate.agent.v1.ResolverHealth.mode:type_name -> mistgate.agent.v1.ResolverMode
-	2,   // 35: mistgate.agent.v1.ResolverHealth.check:type_name -> mistgate.agent.v1.ResolverCheck
-	29,  // 36: mistgate.agent.v1.SharedPort.routes:type_name -> mistgate.agent.v1.SharedRoute
-	30,  // 37: mistgate.agent.v1.SharedPort.unknown_names:type_name -> mistgate.agent.v1.SharedUnknownName
-	5,   // 38: mistgate.agent.v1.JournalEntry.level:type_name -> mistgate.agent.v1.Severity
-	115, // 39: mistgate.agent.v1.JournalEntry.attrs:type_name -> mistgate.agent.v1.JournalEntry.AttrsEntry
-	38,  // 40: mistgate.agent.v1.HostMetrics.agent:type_name -> mistgate.agent.v1.ProcessUsage
-	3,   // 41: mistgate.agent.v1.InboundHealth.state:type_name -> mistgate.agent.v1.InboundRunState
-	40,  // 42: mistgate.agent.v1.InboundHealth.awg:type_name -> mistgate.agent.v1.AwgHealth
-	4,   // 43: mistgate.agent.v1.WarpHealth.state:type_name -> mistgate.agent.v1.WarpState
-	42,  // 44: mistgate.agent.v1.WarpHealth.probe_cloudflare:type_name -> mistgate.agent.v1.WarpProbeResult
-	42,  // 45: mistgate.agent.v1.WarpHealth.probe_other:type_name -> mistgate.agent.v1.WarpProbeResult
-	5,   // 46: mistgate.agent.v1.Event.severity:type_name -> mistgate.agent.v1.Severity
-	116, // 47: mistgate.agent.v1.Event.params:type_name -> mistgate.agent.v1.Event.ParamsEntry
-	6,   // 48: mistgate.agent.v1.ApplyResult.status:type_name -> mistgate.agent.v1.ApplyStatus
-	47,  // 49: mistgate.agent.v1.ApplyResult.inbounds:type_name -> mistgate.agent.v1.InboundResult
-	46,  // 50: mistgate.agent.v1.ApplyResult.relays:type_name -> mistgate.agent.v1.RelayResult
-	45,  // 51: mistgate.agent.v1.ApplyResult.bridges:type_name -> mistgate.agent.v1.BridgeState
-	3,   // 52: mistgate.agent.v1.InboundResult.state:type_name -> mistgate.agent.v1.InboundRunState
-	117, // 53: mistgate.agent.v1.CommandResult.params:type_name -> mistgate.agent.v1.CommandResult.ParamsEntry
-	50,  // 54: mistgate.agent.v1.LogChunk.lines:type_name -> mistgate.agent.v1.LogLine
-	5,   // 55: mistgate.agent.v1.LogLine.level:type_name -> mistgate.agent.v1.Severity
-	118, // 56: mistgate.agent.v1.LogLine.attrs:type_name -> mistgate.agent.v1.LogLine.AttrsEntry
-	72,  // 57: mistgate.agent.v1.ConnectResponse.hello_ack:type_name -> mistgate.agent.v1.HelloAck
-	76,  // 58: mistgate.agent.v1.ConnectResponse.ack:type_name -> mistgate.agent.v1.Ack
-	84,  // 59: mistgate.agent.v1.ConnectResponse.desired_state:type_name -> mistgate.agent.v1.DesiredState
-	98,  // 60: mistgate.agent.v1.ConnectResponse.kick:type_name -> mistgate.agent.v1.Kick
-	99,  // 61: mistgate.agent.v1.ConnectResponse.restart_inbound:type_name -> mistgate.agent.v1.RestartInbound
-	100, // 62: mistgate.agent.v1.ConnectResponse.retire:type_name -> mistgate.agent.v1.Retire
-	101, // 63: mistgate.agent.v1.ConnectResponse.log_request:type_name -> mistgate.agent.v1.LogRequest
-	102, // 64: mistgate.agent.v1.ConnectResponse.log_cancel:type_name -> mistgate.agent.v1.LogCancel
-	103, // 65: mistgate.agent.v1.ConnectResponse.ping:type_name -> mistgate.agent.v1.Ping
-	104, // 66: mistgate.agent.v1.ConnectResponse.run_doctor:type_name -> mistgate.agent.v1.RunDoctor
-	107, // 67: mistgate.agent.v1.ConnectResponse.apply_fix:type_name -> mistgate.agent.v1.ApplyFix
-	108, // 68: mistgate.agent.v1.ConnectResponse.update_agent:type_name -> mistgate.agent.v1.UpdateAgent
-	109, // 69: mistgate.agent.v1.ConnectResponse.rollback_agent:type_name -> mistgate.agent.v1.RollbackAgent
-	70,  // 70: mistgate.agent.v1.ConnectResponse.prepare_awg_kernel:type_name -> mistgate.agent.v1.PrepareAwgKernel
-	61,  // 71: mistgate.agent.v1.ConnectResponse.measure_bandwidth:type_name -> mistgate.agent.v1.MeasureBandwidth
-	62,  // 72: mistgate.agent.v1.ConnectResponse.udp_count:type_name -> mistgate.agent.v1.UdpCount
-	63,  // 73: mistgate.agent.v1.ConnectResponse.udp_send:type_name -> mistgate.agent.v1.UdpSend
-	12,  // 74: mistgate.agent.v1.ConnectResponse.renew:type_name -> mistgate.agent.v1.RenewResponse
-	65,  // 75: mistgate.agent.v1.ConnectResponse.http_mark:type_name -> mistgate.agent.v1.HttpMark
-	66,  // 76: mistgate.agent.v1.ConnectResponse.tcp_probe:type_name -> mistgate.agent.v1.TcpProbe
-	59,  // 77: mistgate.agent.v1.ConnectResponse.set_decoy:type_name -> mistgate.agent.v1.SetDecoy
-	68,  // 78: mistgate.agent.v1.ConnectResponse.country_probe:type_name -> mistgate.agent.v1.CountryProbe
-	64,  // 79: mistgate.agent.v1.ConnectResponse.path_trace:type_name -> mistgate.agent.v1.PathTrace
-	63,  // 80: mistgate.agent.v1.ConnectResponse.speed_test:type_name -> mistgate.agent.v1.UdpSend
-	112, // 81: mistgate.agent.v1.ConnectResponse.debug_capture:type_name -> mistgate.agent.v1.DebugCapture
-	114, // 82: mistgate.agent.v1.ConnectResponse.debug_capture_ack:type_name -> mistgate.agent.v1.DebugCaptureAck
-	71,  // 83: mistgate.agent.v1.ConnectResponse.update_os:type_name -> mistgate.agent.v1.UpdateOs
-	58,  // 84: mistgate.agent.v1.ConnectResponse.warp_reach:type_name -> mistgate.agent.v1.WarpReach
-	57,  // 85: mistgate.agent.v1.ConnectResponse.sni_scan:type_name -> mistgate.agent.v1.SniScan
-	55,  // 86: mistgate.agent.v1.ConnectResponse.manage_firewall:type_name -> mistgate.agent.v1.ManageFirewall
-	53,  // 87: mistgate.agent.v1.ConnectResponse.node_check:type_name -> mistgate.agent.v1.NodeCheck
-	18,  // 88: mistgate.agent.v1.ConnectResponse.sub_mirror_records:type_name -> mistgate.agent.v1.SubMirrorRecords
-	54,  // 89: mistgate.agent.v1.NodeCheck.sites:type_name -> mistgate.agent.v1.NodeCheckSite
-	56,  // 90: mistgate.agent.v1.ManageFirewall.exceptions:type_name -> mistgate.agent.v1.FirewallException
-	60,  // 91: mistgate.agent.v1.SetDecoy.files:type_name -> mistgate.agent.v1.DecoyFile
-	67,  // 92: mistgate.agent.v1.TcpProbe.targets:type_name -> mistgate.agent.v1.TcpTarget
-	69,  // 93: mistgate.agent.v1.CountryProbe.targets:type_name -> mistgate.agent.v1.CountryProbeTarget
-	77,  // 94: mistgate.agent.v1.HelloAck.settings:type_name -> mistgate.agent.v1.NodeSettings
-	80,  // 95: mistgate.agent.v1.NodeSettings.sub_host:type_name -> mistgate.agent.v1.SubHostRole
-	82,  // 96: mistgate.agent.v1.NodeSettings.sub_host_access:type_name -> mistgate.agent.v1.SubHostAccess
-	78,  // 97: mistgate.agent.v1.NodeSettings.sub_mirror:type_name -> mistgate.agent.v1.SubMirrorRole
-	79,  // 98: mistgate.agent.v1.SubMirrorRole.rules:type_name -> mistgate.agent.v1.SubMirrorRule
-	81,  // 99: mistgate.agent.v1.SubHostRole.control_agents:type_name -> mistgate.agent.v1.SubHostAgentIdentity
-	89,  // 100: mistgate.agent.v1.SubHostAccess.hosts:type_name -> mistgate.agent.v1.BridgeDial
-	92,  // 101: mistgate.agent.v1.DesiredState.inbounds:type_name -> mistgate.agent.v1.InboundState
-	77,  // 102: mistgate.agent.v1.DesiredState.settings:type_name -> mistgate.agent.v1.NodeSettings
-	91,  // 103: mistgate.agent.v1.DesiredState.warp:type_name -> mistgate.agent.v1.WarpSpec
-	85,  // 104: mistgate.agent.v1.DesiredState.relays:type_name -> mistgate.agent.v1.RelayForwards
-	87,  // 105: mistgate.agent.v1.DesiredState.bridge_serve:type_name -> mistgate.agent.v1.BridgeServe
-	88,  // 106: mistgate.agent.v1.DesiredState.bridge_dials:type_name -> mistgate.agent.v1.BridgeDials
-	86,  // 107: mistgate.agent.v1.RelayForwards.items:type_name -> mistgate.agent.v1.RelayForward
-	89,  // 108: mistgate.agent.v1.BridgeDials.items:type_name -> mistgate.agent.v1.BridgeDial
-	90,  // 109: mistgate.agent.v1.BridgeDial.targets:type_name -> mistgate.agent.v1.BridgeTarget
-	93,  // 110: mistgate.agent.v1.InboundState.spec:type_name -> mistgate.agent.v1.InboundSpec
-	97,  // 111: mistgate.agent.v1.InboundState.creds:type_name -> mistgate.agent.v1.Credential
-	95,  // 112: mistgate.agent.v1.InboundSpec.listen:type_name -> mistgate.agent.v1.Listen
-	96,  // 113: mistgate.agent.v1.InboundSpec.tls:type_name -> mistgate.agent.v1.Tls
-	94,  // 114: mistgate.agent.v1.InboundSpec.tunnel:type_name -> mistgate.agent.v1.Tunnel
-	7,   // 115: mistgate.agent.v1.Tls.mode:type_name -> mistgate.agent.v1.TlsMode
-	5,   // 116: mistgate.agent.v1.LogRequest.min_level:type_name -> mistgate.agent.v1.Severity
-	106, // 117: mistgate.agent.v1.DoctorReport.results:type_name -> mistgate.agent.v1.DoctorResult
-	8,   // 118: mistgate.agent.v1.DoctorResult.status:type_name -> mistgate.agent.v1.DoctorStatus
-	119, // 119: mistgate.agent.v1.DoctorResult.params:type_name -> mistgate.agent.v1.DoctorResult.ParamsEntry
-	120, // 120: mistgate.agent.v1.ApplyFix.params:type_name -> mistgate.agent.v1.ApplyFix.ParamsEntry
-	50,  // 121: mistgate.agent.v1.DebugCaptureReport.lines:type_name -> mistgate.agent.v1.LogLine
-	9,   // 122: mistgate.agent.v1.EnrollmentService.Enroll:input_type -> mistgate.agent.v1.EnrollRequest
-	11,  // 123: mistgate.agent.v1.EnrollmentService.Renew:input_type -> mistgate.agent.v1.RenewRequest
-	16,  // 124: mistgate.agent.v1.AgentService.Connect:input_type -> mistgate.agent.v1.ConnectRequest
-	110, // 125: mistgate.agent.v1.AgentService.FetchUpdate:input_type -> mistgate.agent.v1.FetchUpdateRequest
-	10,  // 126: mistgate.agent.v1.EnrollmentService.Enroll:output_type -> mistgate.agent.v1.EnrollResponse
-	12,  // 127: mistgate.agent.v1.EnrollmentService.Renew:output_type -> mistgate.agent.v1.RenewResponse
-	52,  // 128: mistgate.agent.v1.AgentService.Connect:output_type -> mistgate.agent.v1.ConnectResponse
-	111, // 129: mistgate.agent.v1.AgentService.FetchUpdate:output_type -> mistgate.agent.v1.FetchUpdateResponse
-	126, // [126:130] is the sub-list for method output_type
-	122, // [122:126] is the sub-list for method input_type
-	122, // [122:122] is the sub-list for extension type_name
-	122, // [122:122] is the sub-list for extension extendee
-	0,   // [0:122] is the sub-list for field type_name
+	82,  // 34: mistgate.agent.v1.StatsBatch.router_gate:type_name -> mistgate.agent.v1.RouterGateStatus
+	1,   // 35: mistgate.agent.v1.ResolverHealth.mode:type_name -> mistgate.agent.v1.ResolverMode
+	2,   // 36: mistgate.agent.v1.ResolverHealth.check:type_name -> mistgate.agent.v1.ResolverCheck
+	29,  // 37: mistgate.agent.v1.SharedPort.routes:type_name -> mistgate.agent.v1.SharedRoute
+	30,  // 38: mistgate.agent.v1.SharedPort.unknown_names:type_name -> mistgate.agent.v1.SharedUnknownName
+	5,   // 39: mistgate.agent.v1.JournalEntry.level:type_name -> mistgate.agent.v1.Severity
+	118, // 40: mistgate.agent.v1.JournalEntry.attrs:type_name -> mistgate.agent.v1.JournalEntry.AttrsEntry
+	38,  // 41: mistgate.agent.v1.HostMetrics.agent:type_name -> mistgate.agent.v1.ProcessUsage
+	3,   // 42: mistgate.agent.v1.InboundHealth.state:type_name -> mistgate.agent.v1.InboundRunState
+	40,  // 43: mistgate.agent.v1.InboundHealth.awg:type_name -> mistgate.agent.v1.AwgHealth
+	4,   // 44: mistgate.agent.v1.WarpHealth.state:type_name -> mistgate.agent.v1.WarpState
+	42,  // 45: mistgate.agent.v1.WarpHealth.probe_cloudflare:type_name -> mistgate.agent.v1.WarpProbeResult
+	42,  // 46: mistgate.agent.v1.WarpHealth.probe_other:type_name -> mistgate.agent.v1.WarpProbeResult
+	5,   // 47: mistgate.agent.v1.Event.severity:type_name -> mistgate.agent.v1.Severity
+	119, // 48: mistgate.agent.v1.Event.params:type_name -> mistgate.agent.v1.Event.ParamsEntry
+	6,   // 49: mistgate.agent.v1.ApplyResult.status:type_name -> mistgate.agent.v1.ApplyStatus
+	47,  // 50: mistgate.agent.v1.ApplyResult.inbounds:type_name -> mistgate.agent.v1.InboundResult
+	46,  // 51: mistgate.agent.v1.ApplyResult.relays:type_name -> mistgate.agent.v1.RelayResult
+	45,  // 52: mistgate.agent.v1.ApplyResult.bridges:type_name -> mistgate.agent.v1.BridgeState
+	3,   // 53: mistgate.agent.v1.InboundResult.state:type_name -> mistgate.agent.v1.InboundRunState
+	120, // 54: mistgate.agent.v1.CommandResult.params:type_name -> mistgate.agent.v1.CommandResult.ParamsEntry
+	50,  // 55: mistgate.agent.v1.LogChunk.lines:type_name -> mistgate.agent.v1.LogLine
+	5,   // 56: mistgate.agent.v1.LogLine.level:type_name -> mistgate.agent.v1.Severity
+	121, // 57: mistgate.agent.v1.LogLine.attrs:type_name -> mistgate.agent.v1.LogLine.AttrsEntry
+	72,  // 58: mistgate.agent.v1.ConnectResponse.hello_ack:type_name -> mistgate.agent.v1.HelloAck
+	76,  // 59: mistgate.agent.v1.ConnectResponse.ack:type_name -> mistgate.agent.v1.Ack
+	87,  // 60: mistgate.agent.v1.ConnectResponse.desired_state:type_name -> mistgate.agent.v1.DesiredState
+	101, // 61: mistgate.agent.v1.ConnectResponse.kick:type_name -> mistgate.agent.v1.Kick
+	102, // 62: mistgate.agent.v1.ConnectResponse.restart_inbound:type_name -> mistgate.agent.v1.RestartInbound
+	103, // 63: mistgate.agent.v1.ConnectResponse.retire:type_name -> mistgate.agent.v1.Retire
+	104, // 64: mistgate.agent.v1.ConnectResponse.log_request:type_name -> mistgate.agent.v1.LogRequest
+	105, // 65: mistgate.agent.v1.ConnectResponse.log_cancel:type_name -> mistgate.agent.v1.LogCancel
+	106, // 66: mistgate.agent.v1.ConnectResponse.ping:type_name -> mistgate.agent.v1.Ping
+	107, // 67: mistgate.agent.v1.ConnectResponse.run_doctor:type_name -> mistgate.agent.v1.RunDoctor
+	110, // 68: mistgate.agent.v1.ConnectResponse.apply_fix:type_name -> mistgate.agent.v1.ApplyFix
+	111, // 69: mistgate.agent.v1.ConnectResponse.update_agent:type_name -> mistgate.agent.v1.UpdateAgent
+	112, // 70: mistgate.agent.v1.ConnectResponse.rollback_agent:type_name -> mistgate.agent.v1.RollbackAgent
+	70,  // 71: mistgate.agent.v1.ConnectResponse.prepare_awg_kernel:type_name -> mistgate.agent.v1.PrepareAwgKernel
+	61,  // 72: mistgate.agent.v1.ConnectResponse.measure_bandwidth:type_name -> mistgate.agent.v1.MeasureBandwidth
+	62,  // 73: mistgate.agent.v1.ConnectResponse.udp_count:type_name -> mistgate.agent.v1.UdpCount
+	63,  // 74: mistgate.agent.v1.ConnectResponse.udp_send:type_name -> mistgate.agent.v1.UdpSend
+	12,  // 75: mistgate.agent.v1.ConnectResponse.renew:type_name -> mistgate.agent.v1.RenewResponse
+	65,  // 76: mistgate.agent.v1.ConnectResponse.http_mark:type_name -> mistgate.agent.v1.HttpMark
+	66,  // 77: mistgate.agent.v1.ConnectResponse.tcp_probe:type_name -> mistgate.agent.v1.TcpProbe
+	59,  // 78: mistgate.agent.v1.ConnectResponse.set_decoy:type_name -> mistgate.agent.v1.SetDecoy
+	68,  // 79: mistgate.agent.v1.ConnectResponse.country_probe:type_name -> mistgate.agent.v1.CountryProbe
+	64,  // 80: mistgate.agent.v1.ConnectResponse.path_trace:type_name -> mistgate.agent.v1.PathTrace
+	63,  // 81: mistgate.agent.v1.ConnectResponse.speed_test:type_name -> mistgate.agent.v1.UdpSend
+	115, // 82: mistgate.agent.v1.ConnectResponse.debug_capture:type_name -> mistgate.agent.v1.DebugCapture
+	117, // 83: mistgate.agent.v1.ConnectResponse.debug_capture_ack:type_name -> mistgate.agent.v1.DebugCaptureAck
+	71,  // 84: mistgate.agent.v1.ConnectResponse.update_os:type_name -> mistgate.agent.v1.UpdateOs
+	58,  // 85: mistgate.agent.v1.ConnectResponse.warp_reach:type_name -> mistgate.agent.v1.WarpReach
+	57,  // 86: mistgate.agent.v1.ConnectResponse.sni_scan:type_name -> mistgate.agent.v1.SniScan
+	55,  // 87: mistgate.agent.v1.ConnectResponse.manage_firewall:type_name -> mistgate.agent.v1.ManageFirewall
+	53,  // 88: mistgate.agent.v1.ConnectResponse.node_check:type_name -> mistgate.agent.v1.NodeCheck
+	18,  // 89: mistgate.agent.v1.ConnectResponse.sub_mirror_records:type_name -> mistgate.agent.v1.SubMirrorRecords
+	54,  // 90: mistgate.agent.v1.NodeCheck.sites:type_name -> mistgate.agent.v1.NodeCheckSite
+	56,  // 91: mistgate.agent.v1.ManageFirewall.exceptions:type_name -> mistgate.agent.v1.FirewallException
+	60,  // 92: mistgate.agent.v1.SetDecoy.files:type_name -> mistgate.agent.v1.DecoyFile
+	67,  // 93: mistgate.agent.v1.TcpProbe.targets:type_name -> mistgate.agent.v1.TcpTarget
+	69,  // 94: mistgate.agent.v1.CountryProbe.targets:type_name -> mistgate.agent.v1.CountryProbeTarget
+	77,  // 95: mistgate.agent.v1.HelloAck.settings:type_name -> mistgate.agent.v1.NodeSettings
+	83,  // 96: mistgate.agent.v1.NodeSettings.sub_host:type_name -> mistgate.agent.v1.SubHostRole
+	85,  // 97: mistgate.agent.v1.NodeSettings.sub_host_access:type_name -> mistgate.agent.v1.SubHostAccess
+	78,  // 98: mistgate.agent.v1.NodeSettings.sub_mirror:type_name -> mistgate.agent.v1.SubMirrorRole
+	80,  // 99: mistgate.agent.v1.NodeSettings.router_gate:type_name -> mistgate.agent.v1.RouterGateRole
+	79,  // 100: mistgate.agent.v1.SubMirrorRole.rules:type_name -> mistgate.agent.v1.SubMirrorRule
+	81,  // 101: mistgate.agent.v1.RouterGateRole.logins:type_name -> mistgate.agent.v1.RouterGateLogin
+	84,  // 102: mistgate.agent.v1.SubHostRole.control_agents:type_name -> mistgate.agent.v1.SubHostAgentIdentity
+	92,  // 103: mistgate.agent.v1.SubHostAccess.hosts:type_name -> mistgate.agent.v1.BridgeDial
+	95,  // 104: mistgate.agent.v1.DesiredState.inbounds:type_name -> mistgate.agent.v1.InboundState
+	77,  // 105: mistgate.agent.v1.DesiredState.settings:type_name -> mistgate.agent.v1.NodeSettings
+	94,  // 106: mistgate.agent.v1.DesiredState.warp:type_name -> mistgate.agent.v1.WarpSpec
+	88,  // 107: mistgate.agent.v1.DesiredState.relays:type_name -> mistgate.agent.v1.RelayForwards
+	90,  // 108: mistgate.agent.v1.DesiredState.bridge_serve:type_name -> mistgate.agent.v1.BridgeServe
+	91,  // 109: mistgate.agent.v1.DesiredState.bridge_dials:type_name -> mistgate.agent.v1.BridgeDials
+	89,  // 110: mistgate.agent.v1.RelayForwards.items:type_name -> mistgate.agent.v1.RelayForward
+	92,  // 111: mistgate.agent.v1.BridgeDials.items:type_name -> mistgate.agent.v1.BridgeDial
+	93,  // 112: mistgate.agent.v1.BridgeDial.targets:type_name -> mistgate.agent.v1.BridgeTarget
+	96,  // 113: mistgate.agent.v1.InboundState.spec:type_name -> mistgate.agent.v1.InboundSpec
+	100, // 114: mistgate.agent.v1.InboundState.creds:type_name -> mistgate.agent.v1.Credential
+	98,  // 115: mistgate.agent.v1.InboundSpec.listen:type_name -> mistgate.agent.v1.Listen
+	99,  // 116: mistgate.agent.v1.InboundSpec.tls:type_name -> mistgate.agent.v1.Tls
+	97,  // 117: mistgate.agent.v1.InboundSpec.tunnel:type_name -> mistgate.agent.v1.Tunnel
+	7,   // 118: mistgate.agent.v1.Tls.mode:type_name -> mistgate.agent.v1.TlsMode
+	5,   // 119: mistgate.agent.v1.LogRequest.min_level:type_name -> mistgate.agent.v1.Severity
+	109, // 120: mistgate.agent.v1.DoctorReport.results:type_name -> mistgate.agent.v1.DoctorResult
+	8,   // 121: mistgate.agent.v1.DoctorResult.status:type_name -> mistgate.agent.v1.DoctorStatus
+	122, // 122: mistgate.agent.v1.DoctorResult.params:type_name -> mistgate.agent.v1.DoctorResult.ParamsEntry
+	123, // 123: mistgate.agent.v1.ApplyFix.params:type_name -> mistgate.agent.v1.ApplyFix.ParamsEntry
+	50,  // 124: mistgate.agent.v1.DebugCaptureReport.lines:type_name -> mistgate.agent.v1.LogLine
+	9,   // 125: mistgate.agent.v1.EnrollmentService.Enroll:input_type -> mistgate.agent.v1.EnrollRequest
+	11,  // 126: mistgate.agent.v1.EnrollmentService.Renew:input_type -> mistgate.agent.v1.RenewRequest
+	16,  // 127: mistgate.agent.v1.AgentService.Connect:input_type -> mistgate.agent.v1.ConnectRequest
+	113, // 128: mistgate.agent.v1.AgentService.FetchUpdate:input_type -> mistgate.agent.v1.FetchUpdateRequest
+	10,  // 129: mistgate.agent.v1.EnrollmentService.Enroll:output_type -> mistgate.agent.v1.EnrollResponse
+	12,  // 130: mistgate.agent.v1.EnrollmentService.Renew:output_type -> mistgate.agent.v1.RenewResponse
+	52,  // 131: mistgate.agent.v1.AgentService.Connect:output_type -> mistgate.agent.v1.ConnectResponse
+	114, // 132: mistgate.agent.v1.AgentService.FetchUpdate:output_type -> mistgate.agent.v1.FetchUpdateResponse
+	129, // [129:133] is the sub-list for method output_type
+	125, // [125:129] is the sub-list for method input_type
+	125, // [125:125] is the sub-list for extension type_name
+	125, // [125:125] is the sub-list for extension extendee
+	0,   // [0:125] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_agent_v1_agent_proto_init() }
@@ -12539,14 +12812,14 @@ func file_mistgate_agent_v1_agent_proto_init() {
 		(*ConnectResponse_NodeCheck)(nil),
 		(*ConnectResponse_SubMirrorRecords)(nil),
 	}
-	file_mistgate_agent_v1_agent_proto_msgTypes[104].OneofWrappers = []any{}
+	file_mistgate_agent_v1_agent_proto_msgTypes[107].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_agent_v1_agent_proto_rawDesc), len(file_mistgate_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   112,
+			NumMessages:   115,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
