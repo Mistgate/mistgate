@@ -355,12 +355,12 @@ func (f *Front) route(p *pending) bool {
 		}
 	}
 	_ = conn.SetReadDeadline(time.Time{})
-	ok, refused := f.handOff(p, rt, head)
+	ok, refused := f.handOff(p, rt, head, name)
 	// The route's engine did not Accept in time or is gone: a visitor of its name gets what a stranger gets, not a closed
 	// connection (the default route may be down too, then there is nothing left to try).
 	if !ok && refused && t.def != nil && rt != t.def {
 		f.routeDown.Add(1)
-		ok, refused = f.handOff(p, t.def, head)
+		ok, refused = f.handOff(p, t.def, head, name)
 	}
 	if refused {
 		f.refused.Add(1)
@@ -370,14 +370,14 @@ func (f *Front) route(p *pending) bool {
 
 // handOff gives the connection, with the bytes already read in front, to rt's Accept. When it fails, refused says the route
 // did not take it (down, not Accepting in routeWait, gone), as opposed to the connection being evicted or the front closing.
-func (f *Front) handOff(p *pending, rt *route, head []byte) (ok, refused bool) {
+func (f *Front) handOff(p *pending, rt *route, head []byte, name string) (ok, refused bool) {
 	if rt.q.down.Load() {
 		return false, true
 	}
 	if tcp, isTCP := p.conn.(*net.TCPConn); isTCP && rt.ka != nil {
 		_ = tcp.SetKeepAliveConfig(*rt.ka)
 	}
-	return f.deliver(newReplayConn(p.conn, head), rt, p.gone)
+	return f.deliver(newReplayConn(p.conn, head, name), rt, p.gone)
 }
 
 // deliver waits up to routeWait for rt's Accept to take out; gone ends the wait early (the connection was evicted).

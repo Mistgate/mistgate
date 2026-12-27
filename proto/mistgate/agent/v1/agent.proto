@@ -910,6 +910,23 @@ package mistgate.agent.v1;
 //     after a restart without the panel. A reset and another key drop the records and keep the role of the settings. A role
 //     the node's inbounds do not fit installs nothing and they run as before; StatsBatch.sub_mirror says why.
 //
+// ROUTER GATE (additive; capability "router-gate/1")
+//   The owner opens the page of a router at home from outside. The router has no public address, so it dials a node of the
+//   fleet, and the node hands it the browser's TLS as it came: the certificate and its key are the router's, the node never
+//   decrypts.
+//   - ROLE. NodeSettings.router_gate puts two routes on the front of TCP 443, beside the node's inbounds
+//     (internal/plugin RouterGateRoutesOn): the gate's own name, which routers dial, and the names of the routers, which
+//     browsers open. The node needs a site of its own on 443 already; a role that does not fit installs nothing, the
+//     inbounds run as before and StatsBatch.router_gate says why.
+//   - ROUTER. HTTP/1.1 over TLS to the gate's name, whose self-signed certificate the router checks by pin_sha256 alone:
+//     GET <path>, "Upgrade: mistgate-router-gate/1", "Authorization: Bearer <token>", "X-Mistgate-Router: <name>". The path,
+//     the token and the name of an open login get 101; anything else gets the node's ordinary site. After the 101 the
+//     connection is HTTP/2 without TLS, the node its client. A second connection of a name replaces the first.
+//   - BROWSER. A connection to a router's name is one CONNECT stream ("<name>:443") with the bytes from the ClientHello on.
+//     While the router has no connection here the visitor gets what an unknown name gets.
+//   - LOGIN. The settings hold only the SHA-256 of a token. A login that is gone from them, or past expires_unix by the
+//     panel's clock, is cut at once with everything it carries.
+//
 
 // Bootstrap and certificate renewal.
 service EnrollmentService {
@@ -1291,6 +1308,8 @@ message StatsBatch {
   // agent loses at most the last minute; after a long break of the link the agent's queue drops its oldest batches (see
   // "RELIABLE MESSAGES"), and their counts are lost with them.
   ResolverCounters resolver_counters = 20;
+  // The state of the router gate (agents with "router-gate/1" that have the role); unset when the node has none.
+  RouterGateStatus router_gate = 21;
 }
 
 // The node resolver as the node itself sees it (StatsBatch.resolver). No name and no client is in it.
@@ -2359,6 +2378,9 @@ message NodeSettings {
   // is on: it has to be on the node's disk before the switch goes off. false (the default, and what a panel that predates the
   // field sends) on a node that never had true changes nothing. Read only by agents with "node-resolver/2".
   bool node_resolver_standby = 25;
+  // The node is the gate of the owner's routers (see "ROUTER GATE"). Unset = it is not. Sent only to agents with
+  // "router-gate/1".
+  RouterGateRole router_gate = 26;
   // Test builds of an earlier design read field 16.
   reserved 16;
 }
@@ -2379,6 +2401,43 @@ message SubMirrorRule {
   string ua_contains = 1;
   // The number of admin.v1.SubFormat.
   uint32 format = 2;
+}
+
+// The node's part as the gate of the owner's routers (see "ROUTER GATE").
+message RouterGateRole {
+  // The gate's own DNS name, the SNI routers dial with. Lower case, with a dot, no trailing dot.
+  string name = 1;
+  // The secret path of the upgrade request, with its leading slash. Never logged.
+  string path = 2;
+  // The names of the routers, at most 64.
+  repeated string routers = 3;
+  // The logins open now, at most one per router.
+  repeated RouterGateLogin logins = 4;
+}
+
+message RouterGateLogin {
+  // One of RouterGateRole.routers.
+  string name = 1;
+  // SHA-256 of the token's 43 characters.
+  bytes token_sha256 = 2;
+  int64 expires_unix = 3;
+}
+
+message RouterGateStatus {
+  // Why the gate does not run ("" = it runs): role_invalid, plugin.RouterGateRoutesOn's codes (names_invalid,
+  // reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken, site_name_required), front_down (TCP 443 is
+  // taken by another process) or site_certificate_unavailable.
+  string error = 1;
+  // The gate's name this is about.
+  string name = 2;
+  // SHA-256, lowercase hex, of the public key (SubjectPublicKeyInfo, DER) of the gate's certificate; "" while it does not run.
+  string pin_sha256 = 3;
+  // Routers connected now.
+  uint32 routers = 4;
+  // Browser connections carried now.
+  uint32 browsers = 5;
+  // Upgrade requests turned away since the agent started: a wrong path, token or name.
+  uint64 refused = 6;
 }
 
 // A node's subscription host role (see "SUBSCRIPTION HOST").

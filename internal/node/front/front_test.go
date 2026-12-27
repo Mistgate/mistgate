@@ -677,7 +677,7 @@ func TestReplayConn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	rc := newReplayConn(srv, []byte("abc"))
+	rc := newReplayConn(srv, []byte("abc"), "")
 	if rc.Splice() {
 		t.Fatal("unwrapped with the head unread")
 	}
