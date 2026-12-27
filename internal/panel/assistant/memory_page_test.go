@@ -792,5 +792,14 @@ func TestMemoryPageNamesTheModuleVersion(t *testing.T) {
 		if got := s.memoryVersion(t.Context()); got != want {
 			t.Errorf("a core that says %s: version = %q, want %q", reply, got, want)
 		}
+		if want == "" { // the list comes all the same
+			f.as(t, store.RoleOwner)
+			ours := f.service.memory.current
+			f.service.memory.current = other
+			if got := version(); got != "" {
+				t.Errorf("a core that does not fit gives the version %q", got)
+			}
+			f.service.memory.current = ours
+		}
 	}
 }
