@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +77,36 @@ func TestOnlySafeCallsAreRepeated(t *testing.T) {
 				t.Errorf("%d calls, waits %v; want %d, %v", calls, waits, c.calls, c.waits)
 			}
 		})
+	}
+}
+
+// Cloudflare's text goes to the log without our token and key, whole or in part, wherever they stand in it.
+func TestRefusalKeepsSecretsOutOfTheLog(t *testing.T) {
+	const token = "tok-SECRET-1"
+	var cut bool
+	var secrets string // where the text is cut short
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		body := `{"success":false,"errors":[{"code":1001,"message":"` + strings.Repeat("x", 195) + secrets + `"}]}`
+		if cut {
+			w.Header().Set("Content-Length", "9999") // the connection ends before that
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	c := NewClientFor(srv.URL, srv.Client())
+	for i := range 4 {
+		cut, secrets = i%2 == 1, token+keyOne
+		if i > 1 {
+			secrets = keyOne + token
+		}
+		err := c.SetLicense(t.Context(), Defaults(), "d", token, keyOne)
+		if apiStatus(err) != http.StatusUnauthorized || strings.Contains(err.Error(), "tok-") || strings.Contains(err.Error(), keyOne[:4]) || len(err.Error()) > 250 {
+			t.Errorf("cut off %v: %v", cut, err)
+		}
+		if revoked(err) == cut {
+			t.Errorf("cut off %v: revoked = %v", cut, !cut)
+		}
 	}
 }
 

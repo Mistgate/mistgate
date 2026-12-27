@@ -55,7 +55,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// APIError is a non-2xx answer. Message is Cloudflare's own error text (it carries no secret of ours), cut short.
+// APIError is a non-2xx answer. Message is Cloudflare's own error text with our secrets cut out of it; Error cuts it short.
 type APIError struct {
 	Status     int
 	Code       int // of Cloudflare's error envelope; 0 when the answer is not one: some other page with this status
@@ -67,7 +67,7 @@ func (e *APIError) Error() string {
 	if e.Message == "" {
 		return fmt.Sprintf("cloudflare answered HTTP %d", e.Status)
 	}
-	return fmt.Sprintf("cloudflare answered HTTP %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("cloudflare answered HTTP %d: %.200s", e.Status, e.Message)
 }
 
 // apiStatus is the HTTP status of an APIError in err, 0 when err is not one.
@@ -260,8 +260,14 @@ func (c *Client) once(ctx context.Context, p Params, method, path, token string,
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode/100 != 2 { // the status counts also when the text was cut off
+	if resp.StatusCode/100 != 2 {
+		if err != nil {
+			raw = nil // the status counts, a text that was cut off does not
+		}
 		e := apiError(resp.StatusCode, raw)
+		if token != "" {
+			e.Message = strings.ReplaceAll(e.Message, token, "[token]")
+		}
 		e.RetryAfter = retryAfter(resp.Header.Get("Retry-After"), time.Now())
 		return nil, e
 	}
@@ -299,8 +305,8 @@ func unwrapURLError(err error) error {
 	return err
 }
 
-// apiError reads Cloudflare's {"errors":[{"code":1006,"message":"..."}]} envelope; the text is cut to 200 bytes and
-// printable characters so that it is safe in a log line.
+// apiError reads Cloudflare's {"errors":[{"code":1006,"message":"..."}]} envelope; the text keeps printable
+// characters only, so that it is safe in a log line.
 func apiError(status int, raw []byte) *APIError {
 	e := &APIError{Status: status}
 	var env struct {
@@ -312,16 +318,12 @@ func apiError(status int, raw []byte) *APIError {
 	}
 	if json.Unmarshal(raw, &env) == nil && env.Success != nil && !*env.Success && len(env.Errors) > 0 {
 		e.Code = env.Errors[0].Code
-		m := strings.Map(func(r rune) rune {
+		e.Message = strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {
 				return ' '
 			}
 			return r
 		}, env.Errors[0].Message)
-		if len(m) > 200 {
-			m = m[:200]
-		}
-		e.Message = m
 	}
 	return e
 }

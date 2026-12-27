@@ -349,7 +349,22 @@ func newKey() (priv, pub string, err error) {
 
 // maxQuietWait is the longest Retry-After a registration waits out itself; after a longer one the owner is told at once, and
 // nothing is sent until it is over.
-const maxQuietWait = 15 * time.Second
+const maxQuietWait = 10 * time.Second
+
+// registerTime is what a registration needs of its caller's time. With less left it is not sent: Cloudflare could make a device
+// whose answer comes too late to be stored.
+const registerTime = 10 * time.Second
+
+// waitToRegister waits d before a registration, or says at once that there would be no time left for it.
+func (s *Service) waitToRegister(ctx context.Context, d time.Duration) error {
+	if end, ok := ctx.Deadline(); ok && time.Until(end) < max(d, 0)+registerTime {
+		return context.DeadlineExceeded
+	}
+	if d <= 0 {
+		return nil
+	}
+	return s.cfg.Sleep(ctx, d)
+}
 
 // registerWith creates a device at Cloudflare (sequential, with the gap and the 429 back-off) and returns the account row
 // for node n, not yet stored. The caller holds s.mu.
@@ -369,10 +384,8 @@ func (s *Service) registerWith(ctx context.Context, n store.NodeRow, p Params, t
 	if !s.lastReg.IsZero() { // keep the gap to the previous registration
 		wait = max(wait, s.cfg.Pause()-s.now().Sub(s.lastReg))
 	}
-	if wait > 0 {
-		if err := s.cfg.Sleep(ctx, wait); err != nil {
-			return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
-		}
+	if err := s.waitToRegister(ctx, wait); err != nil {
+		return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
 	}
 	var reg Registration
 	for try := 0; ; try++ {
@@ -383,11 +396,8 @@ func (s *Service) registerWith(ctx context.Context, n store.NodeRow, p Params, t
 			break
 		}
 		s.quiet = s.lastReg.Add(min(ae.RetryAfter, time.Hour))
-		if try >= len(s.cfg.Backoff) || ae.RetryAfter > maxQuietWait {
+		if try >= len(s.cfg.Backoff) || ae.RetryAfter > maxQuietWait || s.waitToRegister(ctx, max(s.cfg.Backoff[try], ae.RetryAfter)) != nil {
 			break
-		}
-		if err := s.cfg.Sleep(ctx, max(s.cfg.Backoff[try], ae.RetryAfter)); err != nil {
-			return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
 		}
 	}
 	if err != nil {
@@ -967,8 +977,8 @@ func (s *Service) AutoReregister(ctx context.Context, nodeID string) (bool, erro
 		return false, s.internal("read auto-registration limit", err)
 	}
 	now := s.now()
-	if !last.IsZero() && now.Sub(last) < time.Hour {
-		return false, nil
+	if !last.IsZero() && now.Sub(last) < time.Hour || s.quiet.Sub(now) > maxQuietWait {
+		return false, nil // with Cloudflare asking to wait, nothing would be sent: the hour is not spent on it
 	}
 	n, err := s.node(ctx, nodeID, true)
 	if err != nil {
