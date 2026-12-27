@@ -172,8 +172,12 @@ func TestCollectTotalsAddUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	take()
-	take() // nothing new: the deltas were handed out once
+	// The writer of a chunk counts it after the write, when the reader may already have it: wait for the last ones.
 	const sent = 3000 + 1700 + 900
+	for end := time.Now().Add(5 * time.Second); (up < sent || down < sent || h.echo.sent.Load() < sent) && time.Now().Before(end); take() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	take() // nothing new: the deltas were handed out once
 	if up != sent || down != sent {
 		t.Fatalf("Collect summed to up/down = %d/%d, want %d/%d (what crossed the egress: %d received, %d sent)", up, down, sent, sent, h.echo.received.Load(), h.echo.sent.Load())
 	}
