@@ -9,12 +9,13 @@
  * any     a name of a node, person or group known by now, or a word of the panel ("panel"); else dots
  * code    a machine word, or "code: k=v"; else dots
  * params  a map or a JSON object of values by key (paramKinds)
+ * args    what a model gave a tool: as params, but its own words are dots
  * config  the JSON of a profile: only what looks like an address, a domain or a link is hidden
  * brand   the product's own name; one the owner gave the panel is dots
  * delta   a piece of a text that is still being written: dots once, then nothing
  * text    eight dots
  */
-export type Kind = "shown" | "person" | "node" | "group" | "place" | "any" | "code" | "params" | "config" | "summary" | "networks" | "point" | "brand" | "delta" | "text";
+export type Kind = "shown" | "person" | "node" | "group" | "place" | "any" | "code" | "params" | "args" | "config" | "summary" | "networks" | "point" | "brand" | "delta" | "text";
 
 const by = (kind: Kind, names: string): [string, Kind][] => names.trim().split(/\s+/).map((n) => [n, kind]);
 
@@ -59,7 +60,8 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
   ...by("group", "groupName extraGroupNames sampleGroup"),
   ...by("place", "location"),
   ...by("any", "sender confirmSender senderName by partner takenBy label relayEntries subject realityTarget realityTargetOverride"),
-  ...by("params", "params outcomeParams resultParams pauseParams paramsJson argsJson attrs dissent"),
+  ...by("params", "params outcomeParams resultParams pauseParams paramsJson attrs dissent"),
+  ...by("args", "argsJson"),
   ...by("config", "settingsJson obfuscationJson"),
   ...by("summary", "ProfileSummary.summary PreviewProfileResponse.summary"),
   ...by("brand", "brandHead brandTail"),
@@ -100,7 +102,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
   ),
   ...by(
     "shown",
-    "TaskRun.provider TrustTunnelLink.via TelegramProxyLink.via RouterState.via Approval.danger PlanCard.danger PlanCard.summary ProfileFormat.note LeftOutServer.note TrustTunnelLink.note PortSummary.note DpiTarget.note ListOutdatedDevicesResponse.fingerprints OutdatedDevice.fingerprint",
+    "TaskRun.provider TrustTunnelLink.via TelegramProxyLink.via RouterState.via Approval.danger PlanCard.danger ProfileFormat.note LeftOutServer.note TrustTunnelLink.note PortSummary.note DpiTarget.note ListOutdatedDevicesResponse.fingerprints OutdatedDevice.fingerprint",
   ),
   ...by("point", "LatencyPoint.name"),
   ...by("config", "RoutingProfile.profile"),

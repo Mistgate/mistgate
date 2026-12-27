@@ -147,6 +147,10 @@ function param(key: string, v: string): string {
   }
 }
 
+/** What a model gave a tool: its own words under some keys, and where a word is expected, whatever it wrote. */
+const said = new Set(["reason", "provider", "profile", "en", "ru", "zh"]);
+const arg = (key: string, v: string) => (said.has(key) || (paramKinds.get(key) === "shown" && !idKey.test(key) && (/\s/.test(v) || address.test(v))) ? text(v) : param(key, v));
+
 const address = /(?:[a-z][a-z0-9+.-]*:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:\d{1,3}\.){3}\d{1,3}|(?=[0-9a-f:.]*:[0-9a-f:.]*:)[0-9a-f:.]{3,}|(?:[\p{L}\p{N}_-]+\.)+\p{L}[\p{L}\p{N}-]+)/iu;
 const secret = /key|secret|password|token|uuid|seed|short_?id/i;
 const MASK = "••••"; // the server's own "a secret is stored": the forms compare with it
@@ -195,6 +199,8 @@ function hide(kind: Kind, v: string, { cc, kind: of }: Around, stream: Stream): 
       return code(v);
     case "params":
       return json(v, param);
+    case "args":
+      return json(v, arg);
     case "config":
       return json(v, setting);
     case "summary":

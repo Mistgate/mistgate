@@ -19,7 +19,7 @@ import { G } from "../users/user-bits";
 import { BusyButton, ICONS, Pb, slots } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
 import "./mirrors.css";
-import { reveal } from "@/lib/private";
+import { hidden, reveal } from "@/lib/private";
 
 export const EYE = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
 export const LINK = "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
@@ -281,7 +281,7 @@ export function MirrorDialog({ mirror, mirrors, onClose, demo }: { mirror?: Mirr
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
-            autoFocus={!!mirror}
+            autoFocus={!!mirror && !hidden}
             readOnly={!!busy}
             aria-invalid={!!nameError || undefined}
             aria-describedby={`${id}-error ${id}-hint`}

@@ -5,6 +5,8 @@ import { AssistantService } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { ListOutdatedDevicesResponseSchema } from "@/gen/mistgate/admin/v1/client_compat_pb";
 import { NodeCardSchema } from "@/gen/mistgate/admin/v1/fleet_pb";
 import { GroupService } from "@/gen/mistgate/admin/v1/group_pb";
+import { actionOf } from "@/lib/ui-actions";
+import { ToolCallSchema } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { AlertSchema } from "@/gen/mistgate/admin/v1/health_pb";
 import { GetNodeResponseSchema, NodeService } from "@/gen/mistgate/admin/v1/node_pb";
 import { GetProfileResponseSchema, ProfileSummarySchema } from "@/gen/mistgate/admin/v1/profile_pb";
@@ -79,6 +81,14 @@ describe("what a screen gets", () => {
 
   test("what a task of the assistant says is hidden whole", () => {
     expect(seen(hide(TaskRunSchema, { summary: "nl1 is down · alice has no access" }).summary)).toBe(DOTS);
+  });
+
+  test("what a model tells a tool", () => {
+    const { argsJson } = hide(ToolCallSchema, { argsJson: JSON.stringify({ reason: "alice asked", provider: "Hoster", titles: { ru: "Привет, alice" }, mode: "all of alice", country: "RU", action: "enable", hours: 24, node: "de1" }) });
+    const seenArgs = JSON.parse(seen(argsJson)) as unknown;
+    const form = hide(ToolCallSchema, { tool: "ui_secret_form", argsJson: '{"kind":"provider_key","provider":"deepseek"}', done: true, ok: true });
+    expect(actionOf(form)).toMatchObject({ provider: "deepseek" }); // the card of a secure field still knows whose key it takes
+    expect(seenArgs).toEqual({ reason: DOTS, provider: DOTS, titles: { ru: DOTS }, mode: DOTS, country: "RU", action: "enable", hours: 24, node: "Нода 1" });
   });
 
   test("a message inside a message, one or many", () => {

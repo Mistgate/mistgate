@@ -1,3 +1,4 @@
+import { revealDeep } from "@/lib/private";
 import { readPref, writePref } from "./storage";
 
 // The assistant's interface tools (ADR 0014): ui_open(page, id) and ui_secret_form(kind). The panel checks them against
@@ -89,7 +90,7 @@ export function actionOf(tool: { tool: string; argsJson: string; done: boolean; 
   if (!tool.done || !tool.ok || !isNavigationTool(tool.tool)) return null;
   let args: unknown;
   try {
-    args = JSON.parse(tool.argsJson);
+    args = JSON.parse(tool.tool === "ui_secret_form" ? revealDeep(tool.argsJson) : tool.argsJson); // the card needs the real provider
   } catch {
     return null;
   }
