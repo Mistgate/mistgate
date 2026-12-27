@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	quipuembed "github.com/limeflash/quipu-embed/go"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
@@ -27,9 +29,13 @@ const (
 	memoryBefore    = 2000             // characters of the previous answer the model reads
 	memoryOutput    = 4096             // tokens; a thinking model spends the same limit on its thoughts
 	memoryPurge     = time.Hour
+	memoryCloseWait = 5 * time.Second // for a provider's call that does not heed its end: the panel stops all the same
 	// memorySpent counts what the memory's calls cost, in millionths of a dollar.
 	memorySpent = "usdMicros"
 )
+
+// memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more.
+var memoryRecallTime = 300 * time.Millisecond
 
 var memoryRules = quipuembed.Rules{
 	Remember: "how the administrator works with the panel and what they want from it; what nodes and groups are for; standing decisions and bans (\"nl1 is a test node\", \"do not touch Family\")",
@@ -65,6 +71,7 @@ type answerNeed struct {
 
 type memoryCallRun struct {
 	provider adminv1.AssistantProvider
+	usd      float64 // reserved, under mu
 	done     chan struct{}
 }
 
@@ -79,7 +86,7 @@ func (s *Service) openMemory() {
 		Rules: memoryRules,
 		Now:   s.now,
 		Limits: quipuembed.Limits{
-			Notes: 200, Text: 400, Block: 6000, Learn: memoryLearnTime,
+			Notes: 200, Text: 400, Block: 6000, Learn: memoryLearnTime, Recall: memoryRecallTime,
 		},
 		Background: func(job func()) {
 			if !m.start(job) {
@@ -124,6 +131,16 @@ func (s *Service) CloseMemory() {
 	}
 	m.mu.Unlock()
 	m.jobs.Wait()
+	// the module leaves a cancelled model call behind; it still has to settle what it spent
+	m.mu.Lock()
+	var left []*memoryCallRun
+	for run := range m.calls {
+		left = append(left, run)
+	}
+	m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), memoryCloseWait)
+	waitMemoryCalls(ctx, left)
+	cancel()
 	if module != nil {
 		if err := module.Close(); err != nil {
 			s.log.Warn("assistant memory close", "code", string(quipuembed.CodeOf(err)))
@@ -219,11 +236,12 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	if err != nil {
 		return err
 	}
-	refused := 0
+	refused, unread := 0, 0
 	for _, note := range old {
 		text, err := openText(s.vault, note.Sealed, MemoryAAD(note.ID))
 		if err != nil {
-			return err
+			unread++ // one damaged note must not keep the others, and the answers, from the new memory
+			continue
 		}
 		var moved int64
 		changes, err := user.Notes.Add(ctx, text, quipuembed.AddOptions{NoModel: true})
@@ -233,9 +251,6 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		case code == quipuembed.CodeKnown:
 			if moved, err = noteWithText(ctx, user, text); err != nil {
 				return err
-			}
-			if moved == 0 {
-				continue // it is there in other words; the old one stays as it is
 			}
 		case code == quipuembed.CodeFull:
 			return nil // the rest waits until there is a place
@@ -249,28 +264,38 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 			return err
 		}
 	}
-	if refused > 0 {
-		s.log.Info("assistant memory: old notes not carried over", "count", refused)
+	if refused > 0 || unread > 0 {
+		s.log.Info("assistant memory: old notes not carried over", "refused", refused, "damaged", unread)
 	}
 	return nil
 }
 
+// noteWithText finds the note the module calls the same: equal words, whatever the letters' case, the punctuation and ё or е.
 func noteWithText(ctx context.Context, user *quipuembed.UserMemory, text string) (int64, error) {
 	notes, err := user.Notes.List(ctx)
 	if err != nil {
 		return 0, err
 	}
-	plain := func(v string) string { return strings.ToLower(strings.Join(strings.Fields(v), " ")) }
+	plain := func(v string) string {
+		v = strings.ReplaceAll(strings.ToLower(v), "ё", "е")
+		return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
+	}
 	for _, n := range notes {
 		if plain(n.Text) == plain(text) {
 			return n.ID, nil
 		}
 	}
-	return 0, nil
+	return 0, errors.New("the known note is not in the list")
 }
 
-// dropOldNotes removes the old notes behind what was corrected or forgotten in the new memory.
+// dropOldNotes removes the old notes behind what was corrected or forgotten in the new memory. It waits for a copy under way: the
+// old note gets its number only after the new one is there.
 func (s *Service) dropOldNotes(ctx context.Context, adminID string, changes []quipuembed.Change) {
+	if !slices.ContainsFunc(changes, func(c quipuembed.Change) bool { return c.Do != "add" }) {
+		return
+	}
+	s.memory.moving.Lock()
+	defer s.memory.moving.Unlock()
 	for _, c := range changes {
 		if c.Do == "add" {
 			continue
@@ -306,6 +331,10 @@ func (s *Service) memoryModel(ctx context.Context, r quipuembed.ModelRequest) (q
 	m := &s.memory
 	run := &memoryCallRun{provider: p.provider, done: make(chan struct{})}
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return quipuembed.ModelReply{}, errors.New("assistant memory is closed")
+	}
 	kept := 0.0
 	for _, need := range m.answers {
 		if need.provider == p.provider {
@@ -325,6 +354,9 @@ func (s *Service) memoryModel(ctx context.Context, r quipuembed.ModelRequest) (q
 	if err != nil {
 		return quipuembed.ModelReply{}, err
 	}
+	m.mu.Lock()
+	run.usd = reservation.estimatedUSD
+	m.mu.Unlock()
 	response, err := p.adapter.Stream(ctx, string(p.key), request, nil)
 	usd := s.reconcileProviderCall(ctx, reservation, r.UserID, p.provider, p.model, response.InputTokens, response.OutputTokens, response.UsageReported, false)
 	if e := s.st.AddAssistantMemoryCounts(context.WithoutCancel(ctx), r.UserID, s.now().UTC().Format(time.DateOnly), map[string]int64{memorySpent: int64(usd * 1e6)}); e != nil {
@@ -351,17 +383,36 @@ func (s *Service) answerNeeds(lease string, p adminv1.AssistantProvider, usd flo
 	m.answers[lease] = answerNeed{p, usd}
 }
 
-// memoryCallsDone waits for the memory's calls on the provider that run now; false when there were none.
-func (s *Service) memoryCallsDone(ctx context.Context, p adminv1.AssistantProvider) bool {
+// memoryCalls are the memory's calls on the provider that run now.
+func (s *Service) memoryCalls(p adminv1.AssistantProvider) []*memoryCallRun {
 	m := &s.memory
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	var runs []*memoryCallRun
 	for run := range m.calls {
 		if run.provider == p {
 			runs = append(runs, run)
 		}
 	}
-	m.mu.Unlock()
+	return runs
+}
+
+// memoryHolds is the money the memory's running calls on the provider have reserved.
+func (s *Service) memoryHolds(p adminv1.AssistantProvider) float64 {
+	m := &s.memory
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	held := 0.0
+	for run := range m.calls {
+		if run.provider == p {
+			held += run.usd
+		}
+	}
+	return held
+}
+
+// waitMemoryCalls waits for the calls to end; false when there were none or ctx ended first.
+func waitMemoryCalls(ctx context.Context, runs []*memoryCallRun) bool {
 	for _, run := range runs {
 		select {
 		case <-run.done:
@@ -416,6 +467,15 @@ func (s *Service) learn(admin store.Admin, user *quipuembed.UserMemory, p turnPr
 		return nil
 	}
 	return l
+}
+
+func (l *learning) finished() bool {
+	select {
+	case <-l.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // wait waits for the end of Learn; false when ctx ended or the time ran out first. A zero limit means no limit of its own.

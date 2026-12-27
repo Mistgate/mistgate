@@ -62,7 +62,8 @@ func (s *Service) providerSpend(ctx context.Context, p adminv1.AssistantProvider
 		COALESCE((SELECT SUM(usd) FROM assistant_usage WHERE month=? AND provider=?),0) +
 		COALESCE((SELECT SUM(estimate_usd) FROM assistant_budget_reservation WHERE month=? AND provider=? AND state='reserved'),0)`,
 		month, int32(p), month, int32(p)).Scan(&amount)
-	return amount, err
+	// what a running call of the memory holds is not spent yet, and an answer gets it back by waiting (reserveProviderCall)
+	return amount - s.memoryHolds(p), err
 }
 
 type callReservation struct {
@@ -94,8 +95,9 @@ func estimateRequestInputTokens(req modelRequest) int64 {
 // reserveProviderCall reserves a call; the memory's calls give way to every other one: a call holds more money than it spends in the
 // end, so when the budget seems taken, those that run now are waited for.
 func (s *Service) reserveProviderCall(ctx context.Context, adminID string, p adminv1.AssistantProvider, model string, budget float64, req modelRequest) (callReservation, error) {
+	running := s.memoryCalls(p) // before: one that ends right after the refusal has freed its money too
 	reservation, err := s.reserveCall(ctx, adminID, p, model, budget, req)
-	if assistantErrorCode(err) == "budget_reached" && s.memoryCallsDone(ctx, p) {
+	if assistantErrorCode(err) == "budget_reached" && waitMemoryCalls(ctx, append(running, s.memoryCalls(p)...)) {
 		return s.reserveCall(ctx, adminID, p, model, budget, req)
 	}
 	return reservation, err

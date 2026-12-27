@@ -297,12 +297,10 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("memory note not found"))
 }
 
-// clearNewMemory erases the notes of the new memory at once, those kept for an undo too, and says how many there were.
+// clearNewMemory erases the notes of the new memory at once, those kept for an undo too, and says how many there were. It writes a
+// record even where there is none: a Learn under way then finds its notes stale. A record that does not open is removed whole.
 func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, error) {
 	if s.memory.module() == nil {
-		return 0, nil
-	}
-	if _, err := s.st.AssistantMemoryState(ctx, adminID); errors.Is(err, store.ErrNotFound) {
 		return 0, nil
 	}
 	user, err := s.memoryOf(adminID)
@@ -311,7 +309,7 @@ func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, er
 	}
 	notes, err := user.Notes.List(ctx)
 	if err != nil {
-		return 0, err
+		return 0, user.Forget(ctx)
 	}
 	return int64(len(notes)), user.Notes.Clear(ctx)
 }

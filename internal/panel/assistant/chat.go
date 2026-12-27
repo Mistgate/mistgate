@@ -753,7 +753,8 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 		}
 	}
 
-	if learned != nil && end == "end" && terminalError == "" && learned.wait(turnCtx, memoryWait) {
+	// a turn that did not end as usual does not wait, but what is remembered by then is shown: it is in the memory
+	if learned != nil && (learned.finished() || end == "end" && terminalError == "" && learned.wait(turnCtx, memoryWait)) {
 		for _, note := range rememberedNotes(learned.result, conversationID, s.now()) {
 			remembered = append(remembered, note)
 			// a tab closed at this point changes nothing: the answer and the note are stored
@@ -893,7 +894,7 @@ func (s *Service) assistantSystem(ctx context.Context, admin store.Admin, settin
 	var memory []*adminv1.MemoryNote
 	if oldMemory {
 		if memory, err = s.listMemory(ctx, admin.ID); err != nil {
-			return "", err
+			s.log.Warn("assistant memory: the answer goes without the notes", "code", "store")
 		}
 	}
 	if len(memory) > 0 {

@@ -21,6 +21,8 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
+func init() { memoryRecallTime = time.Minute }
+
 // asModel answers a memory call of the panel with a model of the module.
 func asModel(model quipuembed.Model) func(context.Context, modelRequest) (modelResponse, error) {
 	return func(ctx context.Context, r modelRequest) (modelResponse, error) {
@@ -72,7 +74,6 @@ func newMemoryFixture(t *testing.T, remember func(context.Context, modelRequest)
 	f := &memoryFixture{assistantFixture: newAssistantFixture(t), log: &lockedLog{}}
 	f.service.log = slog.New(slog.NewTextHandler(f.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	f.adapter.remember = remember
-	f.service.memory.module().Asks(t.Context(), "") // compiles the core: Recall's limit is short
 	return f
 }
 
@@ -488,6 +489,12 @@ func TestAnswerWaitsForTheMoneyTheMemoryHolds(t *testing.T) {
 	if _, err := f.service.reserveCall(t.Context(), f.admin.ID, provider, "deepseek-flash", 20, request); assistantErrorCode(err) != "budget_reached" {
 		t.Fatalf("the memory's call does not hold the budget: %v", err)
 	}
+	// a turn that opens now is not turned away for money that comes back
+	f.exec(t, `UPDATE assistant_provider SET budget_usd=(SELECT sum(estimate_usd) FROM assistant_budget_reservation WHERE state='reserved') WHERE provider=?`, int32(provider))
+	if _, code := f.service.openTurnProvider(t.Context(), provider); code != "" {
+		t.Fatalf("a new turn got %q", code)
+	}
+	f.exec(t, `UPDATE assistant_provider SET budget_usd=? WHERE provider=?`, need*1.01, int32(provider))
 	time.AfterFunc(50*time.Millisecond, func() { close(slow.release) })
 	if _, err := f.service.reserveProviderCall(t.Context(), f.admin.ID, provider, "deepseek-flash", 20, request); err != nil {
 		t.Fatalf("the answer did not get its money: %v", err)
@@ -538,6 +545,76 @@ func TestOldNotesAreCarriedOverOnce(t *testing.T) {
 	}
 }
 
+// Notes the module calls the same share a number, so deleting or correcting it takes all of them.
+func TestLikeNotesAreCarriedOverAsOne(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "Ёлка is the test node")
+	f.oldNote(t, "mem_2", "елка is the test node.")
+	f.oldNote(t, "mem_3", "Answer briefly")
+	f.oldNote(t, "mem_4", "answer, briefly!")
+	if got := f.listed(t); len(got) != 2 {
+		t.Fatalf("carried over = %q", got)
+	}
+	if _, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "1"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.SaveMemory(f.ctx(t), connect.NewRequest(&adminv1.SaveMemoryRequest{Id: "2", Text: "answer at length"})); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.listed(t); !slices.Equal(got, []string{"answer at length"}) {
+		t.Fatalf("what was forgotten or corrected came back: %q", got)
+	}
+}
+
+// A note deleted while the old ones are being copied goes from the old memory too: it has its number only at the end of the copy.
+func TestDeletingWaitsForTheCopy(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.service.memory.moving.Lock()
+	dropped := make(chan struct{})
+	go func() {
+		defer close(dropped)
+		f.service.dropOldNotes(t.Context(), f.admin.ID, []quipuembed.Change{{Do: "remove", ID: 1}})
+	}()
+	select {
+	case <-dropped:
+		t.Error("the old note was looked for before it had its number")
+	case <-time.After(100 * time.Millisecond):
+	}
+	f.exec(t, `UPDATE assistant_memory SET moved_id=1`)
+	f.service.memory.moving.Unlock()
+	<-dropped
+	var left int
+	if err := f.st.R.QueryRowContext(t.Context(), `SELECT count(*) FROM assistant_memory`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d old notes left, %v", left, err)
+	}
+}
+
+// "Forget everything" also forgets what is being learned at that moment, with a record and before the first one.
+func TestForgetAllStopsWhatIsBeingLearned(t *testing.T) {
+	for name, earlier := range map[string]bool{"the first note": false, "one more note": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			slow := newSlowMemory()
+			f := newMemoryFixture(t, slow.answer)
+			if earlier {
+				if _, err := f.service.SaveMemory(f.ctx(t), connect.NewRequest(&adminv1.SaveMemoryRequest{Text: "answer briefly"})); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.say(t, "", "nl1 is the test node")
+			if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
+				t.Fatal(err)
+			}
+			close(slow.release)
+			f.settle()
+			if got := f.stored(t); len(got) != 0 {
+				t.Fatalf("notes after forgetting everything = %q", got)
+			}
+		})
+	}
+}
+
 // Off and on again: what was written and deleted in the old memory meanwhile holds in the new one.
 func TestMemorySwitchedOffAndOn(t *testing.T) {
 	f := newMemoryFixture(t, nil)
@@ -570,6 +647,77 @@ func TestDamagedMemoryFallsBackToTheOldNotes(t *testing.T) {
 	f.say(t, "", "is the old note there")
 	if r := f.adapter.requests()[0]; !strings.Contains(r.System, oldMemoryHead) || !slices.Contains(toolNames(r), "memory_save") {
 		t.Fatalf("the answer went without the old notes:\n%s", r.System)
+	}
+	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.listed(t); len(got) != 0 {
+		t.Fatalf("notes after forgetting everything = %q", got)
+	}
+}
+
+// An old note that does not open costs that note, neither the others nor the answer, with either memory.
+func TestDamagedOldNoteLeavesTheAnswer(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "the old note")
+	f.oldNote(t, "mem_2", "another")
+	f.exec(t, `UPDATE assistant_memory SET text_enc=? WHERE id='mem_2'`, []byte("not sealed"))
+	f.say(t, "", "is the old note there")
+	if got := f.lastAnswerRequest().System; !strings.Contains(got, "[1] the old note") {
+		t.Fatalf("the good note is not there:\n%s", got)
+	}
+	f.as(t, store.RoleHelper)
+	f.say(t, "", "and with the old memory")
+}
+
+// What was remembered before a turn was cut short is in the memory, so the stored answer says so.
+func TestCutTurnShowsWhatWasRemembered(t *testing.T) {
+	f := newMemoryFixture(t, asModel(remembers))
+	f.adapter.started = make(chan struct{}, 1)
+	stream, err := f.client.Chat(t.Context(), connect.NewRequest(&adminv1.ChatRequest{Text: "remember that nl1 is a test node"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	conversation := stream.Msg().GetStarted().GetConversationId()
+	<-f.adapter.started // the answer begins once the note is there
+	if _, err := f.client.StopTurn(t.Context(), connect.NewRequest(&adminv1.StopTurnRequest{ConversationId: conversation})); err != nil {
+		t.Fatal(err)
+	}
+	for stream.Receive() {
+		continue
+	}
+	resp, err := f.service.GetConversation(f.ctx(t), connect.NewRequest(&adminv1.GetConversationRequest{Id: conversation}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := resp.Msg.Messages[len(resp.Msg.Messages)-1]
+	if last.End != "stopped" || len(last.Remembered) != 1 {
+		t.Fatalf("the stopped answer (%s) remembers %+v", last.End, last.Remembered)
+	}
+}
+
+// The store closes after CloseMemory: a call it cut off has settled its money by then.
+func TestCloseMemoryWaitsForTheMoneyOfACutCall(t *testing.T) {
+	started := make(chan struct{})
+	f := newMemoryFixture(t, func(ctx context.Context, _ modelRequest) (modelResponse, error) {
+		close(started)
+		<-ctx.Done()
+		time.Sleep(100 * time.Millisecond) // a provider's connection takes a moment to end
+		return modelResponse{}, ctx.Err()
+	})
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service.learn(f.admin, user, turnProvider{provider: adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK, model: "deepseek-flash", budget: 20, adapter: f.adapter}, quipuembed.LearnInput{Message: "nl1 is the test node"})
+	<-started
+	f.service.CloseMemory()
+	var open int
+	if err := f.st.R.QueryRowContext(t.Context(), `SELECT count(*) FROM assistant_budget_reservation WHERE state='reserved'`).Scan(&open); err != nil || open != 0 {
+		t.Fatalf("%d calls are not settled, %v", open, err)
 	}
 }
 
