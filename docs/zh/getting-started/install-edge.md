@@ -178,6 +178,12 @@ Setup link (one-time; the token is valid for 30 minutes from the panel's first s
 
 如果输出的最后一行说主机尚未响应 HTTP 200，自定义域名的 DNS 解析可能需要几分钟，Cloudflare 也可能仍在签发证书。部署本身已完成；几分钟后再打开链接。
 
+#### 面板无法启动（"the panel does not start"）
+
+如果主机有响应但面板没有启动（HTTP 503），命令会以错误结束。最常见的原因是 D1 数据库的某个迁移失败。在 Cloudflare 控制台打开 Worker `<name>-public` 和 `<name>-admin` 的实时日志（Workers 不保存日志），然后打开 `https://panel.example.com/` 和 Admin URL，找到 `panel init failed` 这一行：其中写明了迁移和原因。如果这是在更新之后发生的，`mistgate edge deploy --host panel.example.com --rollback` 会恢复上一个版本的 Workers，见下文「回滚」。请在尝试其他版本之前先回滚：回滚只能退回一次更新。
+
+返回 HTTP 500 时，面板已启动，但无法响应请求。打开同样的日志和同样的两个地址，查找 `panel request failed` 这一行。
+
 #### 无法登录时
 
 将具有 Workers Scripts Edit 权限的令牌设为 `CLOUDFLARE_API_TOKEN`，然后运行 `mistgate edge reset-login --file mistgate-edge-mistgate-edge.json`（添加 `--admin LOGIN` 可预填登录名）。命令会上传一次性令牌的哈希并打印恢复链接；请在 30 分钟内打开。新密码和身份验证器二维码只显示一次，所有会话都会结束，通行密钥仍会保留。之后可在**设置 → 安全**中删除丢失的通行密钥。`--dry-run` 只显示上传计划，不会上传密钥或生成链接。令牌不会写入密钥文件。
