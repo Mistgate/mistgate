@@ -63,6 +63,9 @@ const (
 	// SubMirrorServe: the agent can also serve a subscription mirror on TCP 443 with a certificate of its own. The panel sends
 	// NodeSettings.sub_mirror only to an agent that listed it.
 	SubMirrorServe = "sub-mirror-serve/1"
+	// RouterGate: the agent can be the gate of the owner's routers (agent.proto "ROUTER GATE"). The panel sends
+	// NodeSettings.router_gate only to an agent that listed it.
+	RouterGate = "router-gate/1"
 	// Mist: the agent has the experimental HTTP/2 session engine and a certificate source.
 	Mist = "mist/1"
 	// Warp: the agent can run WARP; the panel registers or imports an account only for a node that listed it.

@@ -54,6 +54,7 @@ func (a *Agent) planShares(next *model) map[uint16]plugin.TCPPortShare {
 	place, noRun := map[string]uint32{}, map[string]string{}
 	extra := a.hostExtra(specs)
 	extra = append(extra, a.mirrorExtra(specs, extra)...)
+	extra = append(extra, a.gateExtra(specs, extra)...)
 	for port, p := range plugin.TCPSharePlan(specs, extra...) {
 		if p.Front() {
 			fronts[port] = p
