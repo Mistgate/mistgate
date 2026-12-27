@@ -179,3 +179,9 @@ func (s *Store) DeleteMovedAssistantNote(ctx context.Context, adminID string, mo
 	_, err := s.W.ExecContext(ctx, `DELETE FROM assistant_memory WHERE admin_id=? AND moved_id=? AND moved_id>0`, adminID, movedID)
 	return err
 }
+
+// UnmarkAssistantNotes makes the old notes behind a removed note of the new memory notes to be moved again.
+func (s *Store) UnmarkAssistantNotes(ctx context.Context, adminID string, movedID int64) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET moved_id=0 WHERE admin_id=? AND moved_id=? AND moved_id>0`, adminID, movedID)
+	return err
+}

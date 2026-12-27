@@ -612,6 +612,36 @@ func TestDeletingFindsACopyWithoutANumber(t *testing.T) {
 	}
 }
 
+// Of two like notes, the button under an old answer takes both with the new memory on; on the old memory the one left stays, there and
+// after the switch.
+func TestDeletingOneOfTwoLikeNotes(t *testing.T) {
+	for name, c := range map[string]struct {
+		fresh bool
+		want  []string
+	}{"with the new memory": {true, nil}, "with the old one": {false, []string{"answer briefly."}}} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "answer briefly")
+			f.oldNote(t, "mem_2", "answer briefly.")
+			f.listed(t)
+			if !c.fresh {
+				f.as(t, store.RoleHelper)
+			}
+			if _, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "mem_1"})); err != nil {
+				t.Fatal(err)
+			}
+			f.as(t, store.RoleOwner)
+			if got := f.listed(t); !slices.Equal(got, c.want) {
+				t.Errorf("the new memory has %q, want %q", got, c.want)
+			}
+			f.as(t, store.RoleHelper)
+			if got := f.listed(t); !slices.Equal(got, c.want) {
+				t.Errorf("the old memory has %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // A turn that waits for somebody's copy of the old notes still heeds a stop.
 func TestWaitingForTheCopyHeedsAStop(t *testing.T) {
 	f := newMemoryFixture(t, nil)

@@ -200,7 +200,13 @@ func (s *Service) saveAssistantMemory(ctx context.Context, adminID, conversation
 // under an answer from before the switch), which stands for the note it became. store.ErrNotFound when there is none.
 func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, id string) error {
 	if user := s.newMemory(ctx, admin); user != nil {
-		if number, err := strconv.ParseInt(id, 10, 64); err == nil {
+		number, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			if _, number, err = s.st.AssistantNoteMoved(ctx, id, admin.ID); err != nil {
+				return err
+			}
+		}
+		if number > 0 {
 			changes, err := user.Notes.Remove(ctx, number)
 			if err != nil {
 				return memoryNotFound(err)
@@ -237,19 +243,20 @@ func (s *Service) dropCarried(ctx context.Context, adminID, id string) error {
 		return err
 	}
 	if moved == 0 {
-		// a copy cut off before its mark: found by its text. Without a copy there is nothing to do, a record that does not open included.
+		// a copy cut off before its mark: found by its text.
 		text, err := openText(s.vault, note.Sealed, MemoryAAD(id))
 		if err != nil {
 			return nil
 		}
-		if moved, err = noteWithText(ctx, user, text); err != nil {
-			return nil
+		if moved, err = noteWithText(ctx, user, text); err != nil || moved == 0 {
+			return err
 		}
 	}
 	if _, err = user.Notes.Remove(ctx, moved); err != nil && !errors.Is(memoryNotFound(err), store.ErrNotFound) {
 		return err
 	}
-	return nil
+	// a like note that shared the copy stays on the old memory, so it is to be copied anew
+	return s.st.UnmarkAssistantNotes(ctx, adminID, moved)
 }
 
 func memoryNotFound(err error) error {

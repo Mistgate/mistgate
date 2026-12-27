@@ -281,6 +281,9 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 			if moved, err = noteWithText(ctx, user, text); err != nil {
 				return err
 			}
+			if moved == 0 {
+				return errors.New("the known note is not in the list")
+			}
 		case code == quipuembed.CodeFull:
 			return nil // the rest waits until there is a place
 		case code == quipuembed.CodeSecret || code == quipuembed.CodeText || code == quipuembed.CodeLong:
@@ -289,7 +292,11 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		default:
 			return err
 		}
-		if err := s.st.MarkAssistantNoteMoved(context.WithoutCancel(ctx), note, adminID, moved); err != nil {
+		// after a stop too: the copy is there already
+		markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
+		err = s.st.MarkAssistantNoteMoved(markCtx, note, adminID, moved)
+		cancel()
+		if err != nil {
 			return err
 		}
 	}
@@ -299,7 +306,8 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	return nil
 }
 
-// noteWithText finds the note the module calls the same: equal words, whatever the letters' case, the punctuation and ё or е.
+// noteWithText finds the note the module calls the same: equal words, whatever the letters' case, the punctuation and ё or е; 0 when
+// there is none.
 func noteWithText(ctx context.Context, user *quipuembed.UserMemory, text string) (int64, error) {
 	notes, err := user.Notes.List(ctx)
 	if err != nil {
@@ -314,7 +322,7 @@ func noteWithText(ctx context.Context, user *quipuembed.UserMemory, text string)
 			return n.ID, nil
 		}
 	}
-	return 0, errors.New("the known note is not in the list")
+	return 0, nil
 }
 
 // dropOldNotes removes the old notes behind what was corrected or forgotten in the new memory. It waits for a copy under way: the
