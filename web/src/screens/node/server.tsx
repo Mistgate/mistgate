@@ -50,6 +50,7 @@ import { useRelaysOf } from "./relays";
 import { Facts, SvCard, SvHead, SvRow, SvSave, SvStep } from "./server-parts";
 import { SSHAccessCard, useServerAccess } from "./ssh-access";
 import { serverSections, type ServerSection } from "./tabs";
+import { reveal } from "@/lib/private";
 
 // Defaults the panel uses when a timeout is 0 (node.proto, NodeTimeouts).
 const timeoutDefs = {
@@ -215,8 +216,8 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
     ];
   }, [fmt, t, startCountry]);
 
-  const nameError = namePattern.test(f.name) ? undefined : t("node.add.nameError");
-  const addressError = addressPattern.test(f.address.trim()) ? undefined : t("node.add.addressError");
+  const nameError = namePattern.test(reveal(f.name)) ? undefined : t("node.add.nameError");
+  const addressError = addressPattern.test(reveal(f.address).trim()) ? undefined : t("node.add.addressError");
   const move = useMoveToRussia({ name: node.name, owner, confirm: () => sec.saveWith({ nodeResolverCountryConfirmed: true }) });
   const fields = () => ({
     name: changed("name") ? f.name : undefined,
@@ -553,7 +554,7 @@ function RetireModal({ nodeId, name, onClose, onUnreached }: { nodeId: string; n
     },
     onError: (e) => toast.error(errorText(e, t)),
   });
-  const ok = typed.trim() === name;
+  const ok = reveal(typed).trim() === reveal(name);
   return (
     <Modal
       open

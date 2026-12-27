@@ -6,6 +6,7 @@ import { elapsedText, minutesUntil, blockOf, stepPill } from "./os-run";
 import { minutesText } from "./format";
 import type { Os, OsRow, OsRun, OsStepRow } from "./os-updates";
 import { isCancelWait } from "./updates";
+import { reveal } from "./private";
 
 // The OS update of several nodes in one run (UpdateService.StartOsRollout with up to 20 node ids): what the window offers and
 // how it orders the nodes, and how a running or stopped run reads (a queue by stages, the state of each node, why one waits).
@@ -197,7 +198,7 @@ export function lockNowText(t: T, s: Pick<Os, "aptLockHolder" | "aptLockSinceUni
 /** Who held the package lock when the node refused a job, from what the finished step kept (params apt_lock_holder / apt_lock_minutes); "" when it kept none. */
 export function lockRefusedText(t: T, params: Record<string, string>, code: string): string {
   const holder = params.apt_lock_holder;
-  if (code !== "apt_lock" || !holder) return "";
+  if (reveal(code) !== "apt_lock" || !holder) return "";
   const minutes = Number(params.apt_lock_minutes) || 0;
   return minutes > 0 ? t("osf.lock.refused", { holder, minutes }) : t("osf.lock.refusedShort", { holder });
 }

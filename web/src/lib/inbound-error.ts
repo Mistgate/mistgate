@@ -1,6 +1,7 @@
 import type { T } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { networkOf } from "./ways-graph";
+import { reveal } from "./private";
 
 // Why a profile did not start on a node, in words: the agent (or the panel, for a profile that cannot be built) leaves an
 // English last_error such as "listen udp :8443: bind: address already in use". This sorts it into a class with a sentence;
@@ -33,12 +34,13 @@ const kinds: [InboundErrorKind, RegExp][] = [
 export const nameFixes = (kind: InboundErrorKind | null): boolean => kind === "cert" || kind === "shadowed";
 
 export function inboundErrorKind(error: string): InboundErrorKind {
-  return kinds.find(([, re]) => re.test(error))?.[0] ?? "other";
+  const real = reveal(error);
+  return kinds.find(([, re]) => re.test(real))?.[0] ?? "other";
 }
 
 /** The port the text names ("listen udp [::]:8443: bind: ...", "udp/8443"); undefined when there is none. */
 export function inboundErrorPort(error: string): number | undefined {
-  const m = /(?:udp|tcp)\/(\d{1,5})|:(\d{1,5})(?=:|\s|$)/i.exec(error);
+  const m = /(?:udp|tcp)\/(\d{1,5})|:(\d{1,5})(?=:|\s|$)/i.exec(reveal(error));
   const n = Number(m?.[1] ?? m?.[2]);
   return n > 0 && n <= 65535 ? n : undefined;
 }
@@ -67,7 +69,7 @@ export function inboundErrorText(t: T, error: string, ctx: { port?: number; proc
   const kind = inboundErrorKind(error);
   const port = ctx.port || inboundErrorPort(error);
   if (kind === "port" && port) {
-    const net = (ctx.protocol && networkOf(ctx.protocol)) || (/listen (tcp|udp)/i.exec(error)?.[1]?.toLowerCase() ?? "udp");
+    const net = (ctx.protocol && networkOf(ctx.protocol)) || (/listen (tcp|udp)/i.exec(reveal(error))?.[1]?.toLowerCase() ?? "udp");
     const vars = { port: `${net}/${port}`, process: ctx.process ?? "" };
     return t(ctx.process ? "node.inbound.err.portProcess" : "node.inbound.err.port", vars);
   }

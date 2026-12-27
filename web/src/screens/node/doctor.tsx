@@ -21,6 +21,7 @@ import { checkMarks, ManualSteps, useAcceptDoctor, useDoctorItem, useRunDoctor }
 import { useFixFlow, type FixFlow } from "@/screens/health/fix";
 import { Glyph, glyphs } from "@/screens/overview-parts";
 import { Spin, Wa } from "./parts";
+import { reveal } from "@/lib/private";
 
 // The Doctor tab (the board's .dr): one card that says how the node is (an icon, a sentence, a cell per check that fills while the node
 // is looked at) and runs the inspection; what needs attention as cards with the reason, the fact and what can be done; what is fine,
@@ -141,7 +142,7 @@ function QuietRow({ nodeId, nodeName, country, item, mute, skipped, fresh }: { n
       </span>
       <b className={cx("truncate font-medium", (mute || skipped) && "text-sec")}>{itemTitle(t, item)}</b>
       <span className="truncate text-[13px] text-sec max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:whitespace-normal">
-        {item.acceptedUnix > 0 ? (item.acceptedBy === me ? t("hl.doctor.acceptedByYou", { date: fmt.date(item.acceptedUnix) }) : t("hl.doctor.acceptedBy", { name: item.acceptedByName || item.acceptedBy, date: fmt.date(item.acceptedUnix) })) : fact}
+        {item.acceptedUnix > 0 ? (reveal(item.acceptedBy) === reveal(me ?? "") ? t("hl.doctor.acceptedByYou", { date: fmt.date(item.acceptedUnix) }) : t("hl.doctor.acceptedBy", { name: item.acceptedByName || item.acceptedBy, date: fmt.date(item.acceptedUnix) })) : fact}
       </span>
       {raw ? <span className="max-w-80 truncate text-end font-mono text-[11px] text-muted max-[1200px]:hidden">{raw}</span> : <span className="max-[1200px]:hidden" />}
       {mute && can.run ? (

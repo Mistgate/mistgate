@@ -9,6 +9,7 @@ import { asDecoyMode, isDecoyReason } from "./decoy";
 import { errorCode, errorText, errorVars, inUseWhere } from "./errors";
 import { plain, type Plain } from "./plain";
 import { pollMs } from "./queries";
+import { reveal, veilText } from "./private";
 
 // The library of decoy sites (docs: the "Decoy sites" page; proto: decoysite.proto). The server decides every rule; this names what the
 // screens need: the queries, the filters of the list, the delivery words of a node, the tree of files and the task texts.
@@ -146,7 +147,7 @@ export const countOfFilter = (sites: readonly Site[], f: SiteFilter) => sites.fi
 /** The sites a filter and a search keep; the search looks at the name and the note, case aside. */
 export function filterSites(sites: readonly Site[], filter: SiteFilter, query: string): Site[] {
   const q = query.trim().toLowerCase();
-  return sites.filter((s) => filterTest[filter](s) && (!q || `${s.name} ${s.note}`.toLowerCase().includes(q)));
+  return sites.filter((s) => filterTest[filter](s) && (!q || reveal(`${s.name} ${s.note}`).toLowerCase().includes(q)));
 }
 
 // ---- sites made from a template
@@ -183,7 +184,10 @@ export function defaultTemplateCountry(nodes: readonly Pick<Node, "countryCode" 
 export const templateNote = (lead: string, kind: string, country: string) => [lead, kind, country].join(" · ");
 
 /** The kind a site was made from ("" for a site that was not): the panel marks a generated site with the source label "template:<kind>". */
-export const templateOf = (s: Pick<Site, "sourceLabel">) => (s.sourceLabel.startsWith("template:") ? s.sourceLabel.slice("template:".length) : "");
+export const templateOf = (s: Pick<Site, "sourceLabel">) => {
+  const label = reveal(s.sourceLabel);
+  return label.startsWith("template:") ? label.slice("template:".length) : "";
+};
 
 /** The name and the one-line description of a kind in the admin's language; a kind the dictionary does not know yet keeps the panel's own English name. */
 export function templateWords(t: T, id: string, fallbackName = id): { name: string; text: string } {
@@ -238,13 +242,13 @@ export function nodeServes(n: Pick<Node, "decoyMode" | "decoySiteId">): { kind: 
 // ---- the files of a site
 
 /** "index.html" is "/", the rest "/path": how the page switcher names a page. */
-export const pageLabel = (path: string) => (path === "index.html" ? "/" : `/${path}`);
+export const pageLabel = (path: string) => (reveal(path) === "index.html" ? "/" : `/${path}`);
 
 const textExts = new Set(["html", "htm", "css", "txt", "svg", "js", "mjs", "json", "xml", "md", "webmanifest"]);
-export const isTextPath = (path: string) => textExts.has(path.split(".").pop()?.toLowerCase() ?? "");
+export const isTextPath = (path: string) => textExts.has(reveal(path).split(".").pop()?.toLowerCase() ?? "");
 const imageExts = new Set(["jpg", "jpeg", "png", "webp", "gif", "avif", "ico"]);
-export const isImagePath = (path: string) => imageExts.has(path.split(".").pop()?.toLowerCase() ?? "");
-export const isHtmlPath = (path: string) => /\.html?$/i.test(path);
+export const isImagePath = (path: string) => imageExts.has(reveal(path).split(".").pop()?.toLowerCase() ?? "");
+export const isHtmlPath = (path: string) => /\.html?$/i.test(reveal(path));
 
 export type TreeRow = { key: string; path: string; name: string; depth: number; kind: "dir" | "file" | "more"; size: number; hidden: number };
 
@@ -288,7 +292,7 @@ export function treeRows(files: readonly SiteFile[], open: ReadonlySet<string> =
 /** A name for a new site from a file's name: no extension, trimmed to the limit, and "2", "3" … after it while it is taken. */
 export function nameFromFile(file: string, taken: readonly string[]): string {
   const base = (file.replace(/\.(tar\.gz|tgz|tar|zip|gz)$/i, "").replace(/[_-]+/g, " ").trim() || "site").slice(0, maxNameLen);
-  const used = new Set(taken.map((n) => n.toLowerCase()));
+  const used = new Set(taken.map((n) => reveal(n).toLowerCase()));
   if (!used.has(base.toLowerCase())) return base;
   for (let i = 2; ; i++) {
     const suffix = ` ${i}`;
@@ -299,12 +303,13 @@ export function nameFromFile(file: string, taken: readonly string[]): string {
 
 /** The name of a copy: "<name> (copy)" trimmed to the limit, numbered while it is taken. */
 export function copyName(t: T, name: string, taken: readonly string[]): string {
-  const used = new Set(taken.map((n) => n.toLowerCase()));
+  const real = reveal(name);
+  const used = new Set(taken.map((n) => reveal(n).toLowerCase()));
   for (let i = 1; ; i++) {
     const mark = t("dz.copyName", { name: "" }).trim();
     const tail = i === 1 ? mark : `${mark} ${i}`;
-    const candidate = `${name.slice(0, maxNameLen - tail.length - 1).trimEnd()} ${tail}`;
-    if (!used.has(candidate.toLowerCase())) return candidate.slice(0, maxNameLen);
+    const candidate = `${real.slice(0, maxNameLen - tail.length - 1).trimEnd()} ${tail}`;
+    if (!used.has(candidate.toLowerCase())) return real === name ? candidate.slice(0, maxNameLen) : veilText(candidate.slice(0, maxNameLen));
   }
 }
 
@@ -326,7 +331,7 @@ export function decoyErrorText(e: unknown, t: T, nodeName: (id: string) => strin
   const c = ConnectError.from(e);
   if (errorCode(c.rawMessage) === "decoy_site_in_use") {
     const v = errorVars(c.rawMessage);
-    return t("err.decoy_site_in_use", { where: inUseWhere(t, (v.nodes ?? "").split(",").filter(Boolean).map(nodeName), v.panel === "1") });
+    return t("err.decoy_site_in_use", { where: inUseWhere(t, reveal(v.nodes ?? "").split(",").filter(Boolean).map(nodeName), v.panel === "1") });
   }
   return errorText(e, t);
 }
@@ -368,7 +373,7 @@ export function saveBytes(filename: string, bytes: Uint8Array, type = "applicati
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = reveal(filename);
   document.body.append(a);
   a.click();
   a.remove();

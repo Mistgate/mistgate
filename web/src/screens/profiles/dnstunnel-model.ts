@@ -1,4 +1,5 @@
 import type { Problem } from "./schema-form";
+import { reveal } from "@/lib/private";
 
 // The DNS tunnel's rules that need no screen: which protocol it is, the check of its domain as it is typed (the server's own
 // rules and codes), and what a check of a server's two DNS records comes to. Pure, so the wizard's model and the tests read it alone.
@@ -37,14 +38,14 @@ export const pageHosts = (): string[] => (typeof location === "undefined" || !lo
  * `ownHosts` are the panel's hosts this page knows; the server's preview still has the last word.
  */
 export function dnsDomainProblems(value: unknown, ownHosts: readonly string[]): Problem[] {
-  const d = typeof value === "string" ? value : "";
+  const d = typeof value === "string" ? reveal(value) : "";
   const bad = (code: string, message: string): Problem[] => [{ pointer: "/base_domain", code, message }];
   if (d.trim() === "") return bad("required", "a domain is required");
   if (d.length > maxBaseDomain) return bad("length", `domain must be at most ${maxBaseDomain} characters`);
   if (!isHostname(d) || !d.includes(".")) return bad("invalid", "must be a domain name such as t.example.com (not an IP address, no port)");
   const base = d.trim().replace(/\.$/, "").toLowerCase();
   for (const raw of ownHosts) {
-    const host = raw.trim().replace(/\.$/, "").toLowerCase();
+    const host = reveal(raw).trim().replace(/\.$/, "").toLowerCase();
     if (host !== "" && (host === base || host.endsWith(`.${base}`))) return bad("panel_domain", "the panel's own domain must not hold the zones of the nodes: use a domain of its own");
   }
   return [];

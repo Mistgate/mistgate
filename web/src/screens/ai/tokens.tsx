@@ -38,6 +38,7 @@ import {
   type Token,
 } from "@/lib/integrations";
 import { CopyBtn, Dlg, ErrCard, Gl, ICONS, Sec, Skeleton, SwRow, useFresh, useScene, type Kind } from "./bits";
+import { veilText } from "@/lib/private";
 
 // API tokens and MCP, as the board draws them (PnAI "MCP и токены"): the list of tokens (last use, expiry, limit, revoke), the create
 // window (the secret is shown once, in the same window) and the card with the address and a ready snippet for each kind of client.
@@ -425,8 +426,8 @@ const langs: Record<Client, string> = { code: "bash", desktop: "json", other: "j
 function McpCard() {
   const t = useT();
   const [client, setClient] = useState<Client>("code");
-  const mcp = mcpUrl();
-  const text = snippet(client, mcp, adminUrl());
+  const mcp = veilText(mcpUrl());
+  const text = snippet(client, mcp, veilText(adminUrl()));
   const unavailable = useEdition().off("mcp");
   const addr = useRef<HTMLElement>(null);
   const code = useRef<HTMLPreElement>(null);

@@ -9,7 +9,9 @@ import { Pending, QueryError } from "@/components/ui/query-error";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import { HiddenNote } from "@/components/hide";
 import { cx } from "@/lib/cx";
+import { hidden } from "@/lib/private";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/health";
 import { useLang } from "@/i18n";
@@ -443,7 +445,11 @@ function PhonePreview({ picked, onPick }: { picked: string; onPick: (id: string)
         </IconButton>
       </div>
       <div className="sb-phone">
-        {src ? (
+        {src && hidden ? (
+          <div className="grid size-full place-items-center">
+            <HiddenNote />
+          </div>
+        ) : src ? (
           // remounted when the user or the reload button change, and with the whole form when the saved settings do.
           // A sandboxed frame has no origin: the session cookie (SameSite) would not go with it and the preview would 401.
           // oxlint-disable-next-line react/iframe-missing-sandbox -- our own page, same origin, locked by its own CSP

@@ -9,6 +9,7 @@ import { shareRefusalText } from "@/lib/errors";
 import { portNotes, sharedNote } from "@/lib/port-check";
 import { dnsLine, dnsRecord, shareFreePort, shareName, shareOffer, validShareName, type ShareCode } from "@/lib/tcpshare";
 import type { InboundCheck } from "./inbound-check";
+import { reveal } from "@/lib/private";
 
 // What the dialogs that put a profile on a node, or change its port or name, say and offer when the node's port is held and may be shared
 // (lib/tcpshare.ts): the name the profile answers to there, the DNS record that name needs, and the way out the old answer had (a free
@@ -132,7 +133,7 @@ export function ShareNotes({ check, node, foreign = false }: { check: InboundChe
   const lost = portNotes(t, check.warnings.filter((w) => w.code === "share_default_lost"));
   if (!shared && faces.length === 0 && lost.length === 0) return null;
   const name = check.inbound?.tlsServerName ?? "";
-  const own = foreign || !name || shareName(name) === shareName(node.address);
+  const own = foreign || !name || shareName(reveal(name)) === shareName(reveal(node.address));
   return (
     <div data-testid="share-notes" className="flex flex-col gap-2">
       {shared && (

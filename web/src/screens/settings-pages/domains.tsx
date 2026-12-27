@@ -17,6 +17,7 @@ import { MirrorsCard, type MirrorsDemo } from "./mirrors";
 import { RouterGateCard, type GateDemo } from "./router-gate";
 import { BusyButton, CmdRow, Foot, ICONS, Mono, Pb, Row, Rows, Sec, slots, SxGate } from "./sx-bits";
 import { SubscriptionHostDialog } from "./subscription-host-dialog";
+import { reveal, veilText } from "@/lib/private";
 
 /**
  * Settings -> Domains (the board's sxIs_dom): where the admin and the subscription links live, and the subscription host that can carry
@@ -155,7 +156,8 @@ function HostDiagnostics({ host, busy, updateLock }: {
   const bridgeDown = bridge && !bridge.up;
   const caaAction = !host.ready && host.notReady.includes("caa") && host.caaStatus !== "account_pending";
   const caaStatus = host.caaStatus === "present" || host.caaStatus === "absent" || host.caaStatus === "account_pending" ? host.caaStatus : "unknown";
-  const caaValue = host.caaRecord.match(/ CAA 0 issue "([^"]+)"$/)?.[1];
+  const caaFound = reveal(host.caaRecord).match(/ CAA 0 issue "([^"]+)"$/)?.[1];
+  const caaValue = caaFound && veilText(caaFound);
   const ask = askFor === host.changeId;
   const missing = steps.filter((step) => host.notReady.includes(step) && !(step === "bridge" && bridge && !bridge.up));
 

@@ -9,6 +9,7 @@ import type { MessageKey } from "@/i18n/en";
 import { assistant, telegram, warp } from "@/lib/api";
 import { assistantErrorKey, providerName } from "@/lib/assistant";
 import { errorText } from "@/lib/errors";
+import { reveal, veilText } from "@/lib/private";
 import { nodesQuery } from "@/lib/queries";
 import { markAction, readMarks, type SecretAction } from "@/lib/ui-actions";
 import { I } from "./as-icons";
@@ -49,7 +50,7 @@ export function SecretCard({ toolId, action, owner }: { toolId: string; action: 
       switch (action.secret) {
         case "provider_key": {
           const r = await guard(() => assistant.setProviderKey({ provider: providerIds[action.provider]!, apiKey: secret.trim() }));
-          return r.status?.keyHint ?? "";
+          return reveal(r.status?.keyHint ?? "");
         }
         case "telegram_token":
           await guard(() => telegram.setTelegramBot({ token: secret.trim() }));
@@ -94,7 +95,7 @@ export function SecretCard({ toolId, action, owner }: { toolId: string; action: 
       ) : done ? (
         <div className="as-ps">
           <I g="check" />
-          <span>{t("ai.secret.entered", { hint: done.hint })}</span>
+          <span>{t("ai.secret.entered", { hint: veilText(done.hint) })}</span>
         </div>
       ) : (
         <form

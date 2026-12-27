@@ -1,6 +1,7 @@
 import { WarpSource, WarpState } from "@/gen/mistgate/admin/v1/common_pb";
 import type { MessageKey } from "@/i18n/en";
 import type { StatusKind } from "@/components/ui/status";
+import { reveal } from "./private";
 
 // What the WARP card of a node shows: the state as a status pill, the source and the links. No server data is made up here.
 
@@ -108,10 +109,13 @@ export const sourceWord: Record<WarpSource, MessageKey> = {
 };
 
 /** The terms link only when it is a plain http(s) URL (it comes from the panel, but a link in the UI is never trusted blind). */
-export const safeHttpUrl = (u: string) => (/^https?:\/\/[^\s]+$/i.test(u.trim()) ? u.trim() : "");
+export const safeHttpUrl = (u: string) => (/^https?:\/\/[^\s]+$/i.test(reveal(u).trim()) ? u.trim() : "");
 
 /** A wgcf profile, as far as the dialog can tell before the panel looks at it: it has an [Interface] and a [Peer]. */
-export const looksLikeWgcfProfile = (text: string) => /\[Interface\]/i.test(text) && /\[Peer\]/i.test(text) && /PrivateKey\s*=/i.test(text);
+export const looksLikeWgcfProfile = (raw: string) => {
+  const text = reveal(raw);
+  return /\[Interface\]/i.test(text) && /\[Peer\]/i.test(text) && /PrivateKey\s*=/i.test(text);
+};
 
 /** "3 min ago" style age of a unix time for the card (seconds, minutes, hours, days); "" for never. */
 export function ageParts(unix: number, now: number): { unit: "s" | "m" | "h" | "d"; n: number } | null {

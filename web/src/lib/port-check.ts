@@ -1,6 +1,7 @@
 import type { T } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { agoOf } from "./format";
+import { reveal } from "./private";
 
 // The UDP delivery check (design/udp-port-check.md) in words: the percentage a verdict stands for, where the packets came
 // from, how long ago, and why a check could not run. Shared by the node's "UDP ports" block, the refusals and warnings of
@@ -125,7 +126,8 @@ type Warning = { code: string; params: Record<string, string> };
 export function decoyNote(t: T, p: Record<string, string | undefined>): string {
   const vars = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? ""]));
   const via = p.via === "self" || p.via === "tls" ? p.via : "site";
-  const port80 = p.port80 === "open" || p.port80 === "closed" || p.port80 === "busy" || p.port80 === "unchecked" ? t(`node.check.decoy.port80.${p.port80}`, vars) : "";
+  const p80 = reveal(vars.port80 ?? "");
+  const port80 = p80 === "open" || p80 === "closed" || p80 === "busy" || p80 === "unchecked" ? t(`node.check.decoy.port80.${p80}`, vars) : "";
   return [t(`node.check.decoy.${via}`, vars), port80].filter(Boolean).join(" ");
 }
 

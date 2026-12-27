@@ -3,6 +3,7 @@ import { DnsCategory, DnsClient, DnsServerKind, DnsTransport, type ClientDnsSupp
 import { Platform, SubFormat, type SubscriptionSettings } from "@/gen/mistgate/admin/v1/subscription_pb";
 import type { Key, Tx } from "@/screens/users/t";
 import type { Plain } from "@/lib/plain";
+import { reveal, veilText } from "@/lib/private";
 
 // Plain shapes of what the screens edit (64-bit free, no protobuf bookkeeping): see lib/plain.ts.
 export type Settings = Plain<SubscriptionSettings>;
@@ -37,7 +38,7 @@ export const formatDescKey: Partial<Record<SubFormat, Key>> = {
 export const ruleFormats = [SubFormat.BASE64_URIS, SubFormat.MIHOMO_YAML, SubFormat.XRAY_JSON, SubFormat.SINGBOX_JSON, SubFormat.USER_PAGE, SubFormat.DECOY] as const;
 
 /** The rule a User-Agent lands on, as the panel picks it (internal/panel/subs/format.go Choose): the first one whose text it contains, case aside; -1 for none. */
-export const ruleFor = (rules: readonly Rule[], ua: string): number => rules.findIndex((r) => r.uaContains !== "" && ua.toLowerCase().includes(r.uaContains.toLowerCase()));
+export const ruleFor = (rules: readonly Rule[], ua: string): number => rules.findIndex((r) => r.uaContains !== "" && reveal(ua).toLowerCase().includes(reveal(r.uaContains).toLowerCase()));
 
 /** What the official sing-box apps send as their User-Agent (sing-box-for-android HTTPClient.kt, sing-box-for-apple HTTPClient.swift). */
 export const singboxAgents = ["SFA (sing-box 1.14.3; language en_US)", "SFI (sing-box 1.14.3; language en_US)", "SFM (sing-box 1.14.3; language en_US)"] as const;
@@ -424,10 +425,10 @@ export function cutAnnounce(text: string, max = announceMax): string {
 }
 
 /** "", https://… and tg://… are links a support button can open; anything else (plain http too) is refused, as by the panel. */
-export const validSupportLink = (s: string) => s.trim() === "" || /^(https:\/\/|tg:\/\/)\S+$/i.test(s.trim());
+export const validSupportLink = (s: string) => s.trim() === "" || /^(https:\/\/|tg:\/\/)\S+$/i.test(reveal(s).trim());
 
 /** "" or https://…: a download link, as the panel takes it (internal/panel/subsettings httpsURL). */
-export const validDownload = (u: string) => u.trim() === "" || /^https:\/\/\S+$/i.test(u.trim());
+export const validDownload = (u: string) => u.trim() === "" || /^https:\/\/\S+$/i.test(reveal(u).trim());
 
 /** Suffixes typed in one go: separated by commas, semicolons or spaces, lower-cased, without repeats. */
 export function parseSuffixes(text: string): string[] {
@@ -456,7 +457,7 @@ function isIpAddr(a: string): boolean {
 
 /** The problem with a server address as a message key. Empty text is not one here: presetProblem asks for it. */
 export function serverProblem(kind: DnsServerKind, address: string): Key | null {
-  const a = address.trim();
+  const a = reveal(address).trim();
   if (a === "") return null;
   if (kind === DnsServerKind.DOH) {
     try {
@@ -548,13 +549,19 @@ function punyDecode(input: string): string {
 }
 
 /** A split suffix for people: ".xn--p1ai" is shown as ".рф"; anything that is not punycode stays as it is. */
-export const unicodeSuffix = (s: string) => s.split(".").map((l) => (l.toLowerCase().startsWith("xn--") ? punyDecode(l.slice(4)) || l : l)).join(".");
+export const unicodeSuffix = (s: string) => {
+  const real = reveal(s);
+  const out = real.split(".").map((l) => (l.toLowerCase().startsWith("xn--") ? punyDecode(l.slice(4)) || l : l)).join(".");
+  return real === s ? out : veilText(out);
+};
 
 /** The host of a server address for a chip: a DoH URL is cut to its host, the rest is shown as is. */
 export function shortAddress(kind: DnsServerKind, address: string): string {
   if (kind !== DnsServerKind.DOH) return address;
   try {
-    return new URL(address).host;
+    const real = reveal(address);
+    const host = new URL(real).host;
+    return real === address ? host : veilText(host);
   } catch {
     return address;
   }
@@ -621,10 +628,12 @@ const byHost: readonly [RegExp, string][] = [
 /** "Cloudflare", "Google", "AdGuard"… for a resolver that is known (a catalog server by its provider), else its address (a DoH URL cut to its host). */
 export function providerName(s: DnsServerN, catalog?: Catalog): string {
   if (s.providerVariant) return catalog?.get(s.providerVariant)?.provider.name ?? s.providerVariant;
-  let host = (s.kind === DnsServerKind.DOH ? shortAddress(s.kind, s.address) : s.address).replace(/^\[([^\]]+)\](:\d+)?$/, "$1"); // "[v6]:53" -> "v6"
+  const shown = s.kind === DnsServerKind.DOH ? shortAddress(s.kind, s.address) : s.address;
+  const real = reveal(shown);
+  let host = real.replace(/^\[([^\]]+)\](:\d+)?$/, "$1"); // "[v6]:53" -> "v6"
   if ((host.match(/:/g)?.length ?? 0) === 1) host = host.split(":")[0]!; // "host:853", "1.1.1.1:53": without the port
   const hit = [...byAddress, ...byHost].find(([re]) => re.test(host.toLowerCase()));
-  return hit ? hit[1] : host;
+  return hit ? hit[1] : real === shown ? host : veilText(host);
 }
 
 /**
@@ -691,7 +700,7 @@ export function headerNameProblem(name: string, reserved: readonly string[]): He
 }
 
 export function headerValueProblem(value: string, base64: boolean): HeaderProblem | null {
-  const v = value.trim();
+  const v = reveal(value).trim();
   if (v === "") return { key: "subs.hdr.err.noValue" };
   if (utf8.encode(v).length > headerLimit.value) return { key: "subs.hdr.err.long", vars: { max: headerLimit.value } };
   if (/\p{Cc}/u.test(v)) return { key: "subs.hdr.err.ctl" };
@@ -701,7 +710,7 @@ export function headerValueProblem(value: string, base64: boolean): HeaderProble
 
 /** The bytes one header takes in an answer, as the panel counts them: the name, the value as sent and the separators. */
 export function headerSize(h: Pick<ResponseHeader, "name" | "value" | "base64">): number {
-  const bytes = utf8.encode(h.value.trim()).length;
+  const bytes = utf8.encode(reveal(h.value).trim()).length;
   return h.name.trim().length + (h.base64 ? 7 + 4 * Math.ceil(bytes / 3) : bytes) + 4;
 }
 
@@ -735,7 +744,7 @@ export const templateLimit = { count: 20, name: 60, bytes: 64 << 10, total: 256 
 /** The largest file the editor takes from a drop or the file button; a template is far smaller, the panel says by how much. */
 export const templateFileMax = 1 << 20;
 
-export const templateBytes = (yaml: string): number => utf8.encode(yaml).length;
+export const templateBytes = (yaml: string): number => utf8.encode(reveal(yaml)).length;
 /** Bytes as KiB with one decimal ("12.3"): the unit of the panel's limits. */
 export const kib = (bytes: number): string => (bytes / 1024).toFixed(1);
 
@@ -773,7 +782,7 @@ export const starterTemplate = (auto: boolean): string =>
 
 // The panel trims Unicode White_Space and uses Go's simple, non-contextual Unicode lowercase.
 export const trimTemplateName = (name: string): string => name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-export const templateNameKey = (name: string): string => Array.from(trimTemplateName(name), (c) => c === "İ" ? "i" : c.toLowerCase()).join("");
+export const templateNameKey = (name: string): string => Array.from(trimTemplateName(reveal(name)), (c) => c === "İ" ? "i" : c.toLowerCase()).join("");
 
 /** What the form can say about a template before the panel does (the panel's save checks all of it again). */
 export function templateProblems(rows: readonly Pick<MihomoTemplate, "name" | "yaml">[], i: number): { name: HeaderProblem | null; text: HeaderProblem | null } {
@@ -783,14 +792,15 @@ export function templateProblems(rows: readonly Pick<MihomoTemplate, "name" | "y
   const taken = rows.some((o, j) => j !== i && templateNameKey(o.name) === key);
   const bytes = templateBytes(r.yaml);
   return {
-    name: name === "" ? { key: "subs.mt.err.noName" } : [...name].length > templateLimit.name ? { key: "subs.mt.err.nameLong", vars: { max: templateLimit.name } } : taken ? { key: "subs.mt.err.nameTaken" } : null,
+    name: name === "" ? { key: "subs.mt.err.noName" } : [...reveal(name)].length > templateLimit.name ? { key: "subs.mt.err.nameLong", vars: { max: templateLimit.name } } : taken ? { key: "subs.mt.err.nameTaken" } : null,
     text: r.yaml.trim() === "" ? { key: "subs.mt.err.empty" } : bytes > templateLimit.bytes ? { key: "subs.mt.err.big", vars: { n: kib(bytes), max: templateLimit.bytes >> 10 } } : null,
   };
 }
 
 /** What the panel's refusal of a template says: the words without the field's path, the line of the text it names, and which template (an index of the list sent). */
 export function templateRefusal(raw: string): { text: string; line?: number; index?: number } {
-  let s = raw.replace(/^invalid subscription settings:\s*/, "");
+  const real = reveal(raw);
+  let s = real.replace(/^invalid subscription settings:\s*/, "");
   let index: number | undefined;
   const m = /^mihomo_templates\[(\d+)\](?: \("(?:[^"\\]|\\.)*"\))?\.yaml:\s*/.exec(s);
   if (m) {
@@ -801,7 +811,7 @@ export function templateRefusal(raw: string): { text: string; line?: number; ind
     if (f) index = Number(f[1]);
   }
   const line = /(?:^|: )line (\d+):/.exec(s)?.[1];
-  return { text: s, ...(line && { line: Number(line) }), ...(index !== undefined && { index }) };
+  return { text: real === raw ? s : veilText(s), ...(line && { line: Number(line) }), ...(index !== undefined && { index }) };
 }
 
 // ---- the owner's own routing profiles for Happ and INCY ("Routing" tab) ----
@@ -813,14 +823,16 @@ export const routingLimit = { count: 20, profile: 32 << 10, input: 128 << 10, he
 
 /** What the panel's refusal of a profile says: the words without the field's path, and which profile (an index of the list sent). */
 export function routingRefusal(raw: string): { text: string; index?: number } {
-  const s = raw.replace(/^invalid subscription settings:\s*/, "");
+  const real = reveal(raw);
+  const s = real.replace(/^invalid subscription settings:\s*/, "");
   const m = /^routing_profiles\[(\d+)\]\.(?:profile|group_ids):\s*/.exec(s);
-  return { text: m ? s.slice(m[0].length) : s, ...(m && { index: Number(m[1]) }) };
+  const text = m ? s.slice(m[0].length) : s;
+  return { text: real === raw ? text : veilText(text), ...(m && { index: Number(m[1]) }) };
 }
 
 /** The mode a pasted link says: `routing/add/` adds only, `routing/onadd/` adds and turns on; null for text that is no such link. */
 export function linkMode(text: string): "add" | "onadd" | null {
-  const m = /:\/\/routing\/(onadd|add)\//i.exec(text.trim());
+  const m = /:\/\/routing\/(onadd|add)\//i.exec(reveal(text).trim());
   return m ? (m[1]!.toLowerCase() as "add" | "onadd") : null;
 }
 
@@ -828,7 +840,9 @@ export function linkMode(text: string): "add" | "onadd" | null {
 export function geoHosts(info: Pick<RoutingInfo, "geoipAddress" | "geositeAddress">): string[] {
   const host = (u: string) => {
     try {
-      return new URL(u).host;
+      const real = reveal(u);
+      const name = new URL(real).host;
+      return real === u ? name : veilText(name);
     } catch {
       return u;
     }

@@ -57,6 +57,7 @@ import {
 import { Grid, path, Row, Section, Svg, Toggle } from "./parts";
 import { useSaveSettings } from "./queries";
 import "./subs-dns.css";
+import { reveal } from "@/lib/private";
 
 type Draft = { name: string; description: string; servers: DnsServerN[]; split: SplitRuleN[]; ipv4Only: boolean; splitDirect: boolean; blockAds: boolean; blockMax: boolean; torrentDirect: boolean; transport: DnsTransport };
 
@@ -603,7 +604,8 @@ function SuffixChips({ suffixes, t, onChange, label }: { suffixes: string[]; t: 
   const commit = () => {
     const more = parseSuffixes(text).map(unicodeSuffix);
     setText("");
-    if (more.length > 0) onChange([...new Set([...suffixes, ...more])]);
+    const have = new Set(suffixes.map(reveal));
+    if (more.length > 0) onChange([...suffixes, ...new Set(more.filter((s) => !have.has(reveal(s))))]);
   };
   return (
     <>

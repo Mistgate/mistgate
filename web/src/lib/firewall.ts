@@ -2,6 +2,7 @@ import { ConnectError } from "@connectrpc/connect";
 import { FirewallState, type FirewallException, type FirewallPlan, type FirewallStatus } from "@/gen/mistgate/firewall/v1/firewall_pb";
 import { errorCode, errorVars } from "./errors";
 import type { Plain } from "./plain";
+import { reveal, veilText } from "./private";
 
 // The server firewall of a node (firewall/v1, issue #82): the plain shapes the Protection card works with, the owner's own
 // ports as the rows of their editor, and the codes the panel answers with. The limits are the panel's (fleet/firewall.go).
@@ -31,8 +32,9 @@ export const guessTotal = (left: number) => rollbackChoices.find((c) => c >= lef
 
 export function exceptionsOfJson(json: string | undefined): FwException[] {
   try {
-    const list: unknown = JSON.parse(json || "[]");
-    return Array.isArray(list) ? list.map((e: Partial<FwException>) => ({ protocol: String(e.protocol ?? "tcp"), from: Number(e.from) || 0, to: Number(e.to) || 0, note: String(e.note ?? "") })) : [];
+    const real = reveal(json ?? "");
+    const list: unknown = JSON.parse(real || "[]");
+    return Array.isArray(list) ? list.map((e: Partial<FwException>) => ({ protocol: String(e.protocol ?? "tcp"), from: Number(e.from) || 0, to: Number(e.to) || 0, note: real === json ? String(e.note ?? "") : veilText(String(e.note ?? "")) })) : [];
   } catch {
     return [];
   }
@@ -107,7 +109,7 @@ export function firewallError(e: unknown): "node_offline" | "agent_too_old" | "s
   const message = ConnectError.from(e).rawMessage;
   const code = errorCode(message);
   if (code === "refused") {
-    const why = errorVars(message).detail ?? "";
+    const why = reveal(errorVars(message).detail ?? "");
     return isRefusal(why) ? why : "";
   }
   return code === "node_offline" || code === "agent_too_old" || code === "stale" || code === "not_managed" || code === "rolled_back" ? code : "";

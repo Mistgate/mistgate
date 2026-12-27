@@ -17,6 +17,7 @@ import { formatKey, move, ruleFormats, singboxAgents, type Rule, type Settings }
 import { Glyph, Grid, path, Section, Svg } from "./parts";
 import { testAgentQuery, useSaveSettings } from "./queries";
 import { sbDemo } from "./demo-sb";
+import { reveal } from "@/lib/private";
 
 // Client User-Agents to try: the chip label and what it fills in.
 export const samples = [
@@ -118,7 +119,7 @@ function RulesCard({ settings }: { settings: Settings }) {
             total={rules.length}
             hit={hit === i}
             t={t}
-            taken={rules.filter((_, j) => j !== i).map((x) => x.uaContains.toLowerCase())}
+            taken={rules.filter((_, j) => j !== i).map((x) => reveal(x.uaContains).toLowerCase())}
             onMove={(from, to) => void run((s) => ({ ...s, rules: move(s.rules, from, to) }), t("subs.rules.moved")).catch(() => {})}
             onEdit={(patch) => run((s) => ({ ...s, rules: s.rules.map((x, j) => (j === i ? { ...x, ...patch } : x)) }), t("subs.saved"))}
             onRemove={() => {
@@ -171,7 +172,7 @@ function RuleRow({ rule, i, total, hit, t, taken, fmtName, onMove, onEdit, onRem
   const commit = () => {
     const v = text.trim();
     if (v === rule.uaContains) return;
-    if (v === "" || taken.includes(v.toLowerCase())) setText(rule.uaContains);
+    if (v === "" || taken.includes(reveal(v).toLowerCase())) setText(rule.uaContains);
     else void onEdit({ uaContains: v }).catch(() => setText(rule.uaContains));
   };
   return (
@@ -220,7 +221,7 @@ function AddRow({ rules, t, fmtName, onAdd, onCancel }: { rules: Rule[]; t: Tx; 
   const [format, setFormat] = useState<SubFormat>(SubFormat.BASE64_URIS);
   const [busy, setBusy] = useState(false);
   const v = ua.trim();
-  const dup = v !== "" && rules.some((r) => r.uaContains.toLowerCase() === v.toLowerCase());
+  const dup = v !== "" && rules.some((r) => reveal(r.uaContains).toLowerCase() === reveal(v).toLowerCase());
   const n = rules.length + 1;
   async function add() {
     if (v === "" || dup || busy) return;

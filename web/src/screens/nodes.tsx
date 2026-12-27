@@ -46,6 +46,7 @@ import { firstSort, NodeList, onlineOf, sortNodes, type Select as Ticking, type 
 import { sortSavedNodes, useNodesOrder } from "./nodes-order";
 import { PanelKeyOffer } from "./nodes-panel-key";
 import { WaysView, type WaysData, type WaysDemo } from "./nodes-ways";
+import { reveal } from "@/lib/private";
 import "./nodes.css";
 
 type Node = Plain<NodeMsg>;
@@ -172,7 +173,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
         (shownStatus === "all" || (shownStatus === "noway" ? noWayIds.has(n.id) : shownStatus === "problems" ? isProblem(n) : nodeKind(n) === "ok")) &&
         (protocol === all || n.protocols.includes(protocol)) &&
         (country === all || n.countryCode === country) &&
-        (!needle || [n.name, n.location, fmt.country(n.countryCode), n.address].some((s) => s.toLowerCase().includes(needle))),
+        (!needle || [n.name, n.location, fmt.country(n.countryCode), n.address].some((s) => reveal(s).toLowerCase().includes(needle))),
     );
     return sort ? sortNodes(matching, sort) : sortSavedNodes(sortNodes(matching, firstSort), savedOrder ?? []);
   }, [nodes, shownStatus, noWayIds, protocol, country, needle, sort, savedOrder, fmt]);

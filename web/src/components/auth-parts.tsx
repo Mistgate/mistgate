@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
+import { HideBar } from "@/components/hide";
 import { AnimatedMark } from "@/components/brand";
 import { LangToggle, ThemeToggle } from "@/components/prefs";
 import { QrCard } from "@/components/qr-code";
@@ -36,6 +37,7 @@ export function AuthFrame({
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-6 pt-12 pb-24">
       <Halo className="left-1/2 top-1/2 h-[640px] w-[900px] -translate-x-1/2 -translate-y-[56%] opacity-30" />
       {wave && <WaveField />}
+      <HideBar className="absolute inset-x-0 bottom-0 z-10 border-t border-b-0" />
       <div className="absolute top-3 inset-e-3 z-10 flex items-center gap-2 md:top-4 md:inset-e-5">
         <LangToggle />
         <ThemeToggle />

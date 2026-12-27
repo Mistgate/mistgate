@@ -16,6 +16,7 @@ import { profileListQuery } from "@/screens/users/rpc";
 import { DecoyNotice, useInboundRefresh } from "./inbound-check";
 import { ShareNotes } from "./share-fix";
 import { asInboundCheck, hostOf, normalizeTarget, useRefusalText, useTargetCheck } from "./reality-target";
+import { reveal } from "@/lib/private";
 
 /**
  * "Apply…" on a neighbour of the "Sites near the node" card: show that site on a REALITY server of this node. The window says what strangers
@@ -35,7 +36,7 @@ export function ApplyDialog({ site, nodeId, nodeName, servers, onClose }: { site
   const [picked, setPicked] = useState(servers[0]?.id ?? "");
   const server = servers.find((s) => s.id === picked) ?? servers[0];
   const target = targetOf(site);
-  const same = server?.realityTargetOverride === normalizeTarget(target);
+  const same = !!server && reveal(server.realityTargetOverride) === normalizeTarget(target);
   const check = useTargetCheck(server && !same ? { inboundId: server.id, target } : null);
   const users = useQuery(profileListQuery).data?.find((p) => p.id === server?.profileId)?.userCount ?? 0;
   const save = useMutation({

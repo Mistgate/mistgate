@@ -21,6 +21,7 @@ import { Msg } from "@/screens/decoys/parts";
 import { Glyph } from "@/screens/overview-parts";
 import { Spin } from "./parts";
 import { SvCard, SvHead, SvOpt } from "./server-parts";
+import { reveal, veilText } from "@/lib/private";
 
 type Node = Plain<NodeMsg>;
 
@@ -149,7 +150,7 @@ export function DecoyCard({ node }: { node: Node }) {
   // an archive dropped here: a site of the library first, then the site of this node
   const drop = useMutation({
     mutationFn: async (f: File) => {
-      const taken = (await qc.fetchQuery({ ...sitesQuery, staleTime: 0 })).sites.map((s) => s.name);
+      const taken = (await qc.fetchQuery({ ...sitesQuery, staleTime: 0 })).sites.map((s) => reveal(s.name));
       const made = await decoySites.createDecoySite({ name: nameFromFile(f.name, taken), bundleArchive: new Uint8Array(await f.arrayBuffer()), state: "ready", source: "upload" });
       return decoySites.assignDecoySite({ siteId: made.site!.id, nodeIds: [node.id], panel: false, dryRun: false });
     },
@@ -163,7 +164,7 @@ export function DecoyCard({ node }: { node: Node }) {
 
   function take(f: File | undefined) {
     if (!f) return;
-    if (f.size > maxBundleBytes) return setProblem(t("decoy.own.tooBig", { name: f.name, size: Math.ceil((f.size / 1048576) * 10) / 10 }));
+    if (f.size > maxBundleBytes) return setProblem(t("decoy.own.tooBig", { name: veilText(f.name), size: Math.ceil((f.size / 1048576) * 10) / 10 }));
     setProblem("");
     drop.mutate(f);
   }

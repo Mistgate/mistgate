@@ -35,6 +35,7 @@ import { ConfirmModal, ResetSelect, resetCode } from "./ui";
 import type { Actions } from "./user-actions";
 import { useReadonly } from "./user-actions";
 import { G, GroupDot, P, Rad, SetHead } from "./user-bits";
+import { reveal } from "@/lib/private";
 
 // ---- small controls of the board ----
 
@@ -392,8 +393,8 @@ function GroupPick({ user, onPick }: { user: User; onPick: (g: Group) => void })
   const [busy, setBusy] = useState(false);
   const all = list.data ?? [];
   const cur = all.find((g) => g.id === user.groupId);
-  const shown = all.filter((g) => !q || g.name.toLowerCase().includes(q.toLowerCase()));
-  const dup = all.some((g) => g.name.toLowerCase() === name.trim().toLowerCase());
+  const shown = all.filter((g) => !q || reveal(g.name).toLowerCase().includes(q.toLowerCase()));
+  const dup = all.some((g) => reveal(g.name).toLowerCase() === name.trim().toLowerCase());
   const ok = name.trim().length >= 2 && !dup;
   const sub = (g: Group) => `${t.n("up.groupPeople", g.userCount + g.extraUserCount)} · ${t.n("up.groupWays", g.profileIds.length)}`;
 
@@ -530,7 +531,7 @@ function ExtraGroups({ user, onAsk }: { user: User; onAsk: (kind: MemberKind, g:
   const all = list.data ?? [];
   const mine = groupIdsOf(user);
   const free = all.filter((g) => !mine.includes(g.id));
-  const shown = free.filter((g) => !q || g.name.toLowerCase().includes(q.toLowerCase()));
+  const shown = free.filter((g) => !q || reveal(g.name).toLowerCase().includes(q.toLowerCase()));
   const sub = (g: Group) => `${t.n("up.groupPeople", g.userCount + g.extraUserCount)} · ${t.n("up.groupWays", g.profileIds.length)}`;
   return (
     <div className="flex flex-col gap-2" data-testid="extra-groups">

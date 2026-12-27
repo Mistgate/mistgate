@@ -15,6 +15,7 @@ import { useTx } from "@/screens/users/t";
 import { rulesDemo } from "./demo";
 import type { Side } from "./rules-model";
 import "./adblock.css";
+import { reveal } from "@/lib/private";
 
 // other: the field of the owner's rules that turns the answer round. "Never block" is above everything, and a protected name is never blocked.
 // cname: a node still looks where the name leads; it does not for a name that an exception covers
@@ -115,7 +116,7 @@ function Answer({ typed, answer, onRule }: Extract<DomainCheckResult, { typed: s
   if (!verdict) return <p className="bl-w">{t("err.generic")}</p>; // a verdict of a newer panel
   const checked = unicodeSuffix(answer.domain);
   const { other } = verdict;
-  const same = [answer.domain, checked].includes(typed.toLowerCase());
+  const same = [reveal(answer.domain), reveal(checked)].includes(reveal(typed).toLowerCase());
   // a line of a list as it stands there; the owner's rule as "Your own rules" shows it
   const rule = answer.listId ? answer.rule : unicodeSuffix(answer.rule);
   return (

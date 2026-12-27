@@ -48,6 +48,7 @@ import { readPref, writePref } from "@/lib/storage";
 import { useIsOwner } from "@/lib/updates";
 import { Facts, SvCode, SvRow } from "./server-parts";
 import "./guard.css";
+import { reveal } from "@/lib/private";
 
 // Node -> Server -> Protection, the firewall block (issue #82, step 3; the board's PnFw): the whole of closing the server with UFW
 // lives in the card. What it shows comes from two places. The doctor's host_firewall item (the last report: UFW, firewalld or
@@ -62,7 +63,7 @@ import "./guard.css";
 /** The result's code without the check's prefix ("ufw", "off"); "" for a skipped check or an agent that sent no code. */
 export const codeOf = (i: DoctorItem | undefined) => (i && i.status !== DoctorStatus.SKIP ? i.detailCode.slice(i.detailCode.indexOf(".") + 1) : "");
 
-export const listOf = (s: string | undefined) => (s ? s.split(",").filter(Boolean) : []);
+export const listOf = (s: string | undefined) => (s ? reveal(s).split(",").filter(Boolean) : []);
 
 /** Ports as plates: each one whole ("20000-30000/udp" never breaks at its dash) and left to right in a Persian line. */
 export function Ports({ list }: { list: readonly string[] }) {
@@ -101,12 +102,12 @@ export type FirewallSeed = { view?: View; plan?: FwPlan; rows?: FwRow[]; problem
 
 /** Where an enable stands as the doctor's last report has it: all a reader gets, and what the owner sees until the node answers. */
 function statusOfReport(p: Record<string, string>, nowS: number): FwStatus {
-  const armed = Number(p.armed_until) || 0;
+  const armed = Number(reveal(p.armed_until ?? "")) || 0;
   const base = { armedUntilUnix: 0, rolledBackUnix: 0, sshProbe: "", sshReachable: false, confirmed: false, sshError: "", exceptions: [] };
   if (p.managed === "1") {
     return armed ? { ...base, state: nowS > armed ? FirewallState.ROLLING_BACK : FirewallState.WAITING, armedUntilUnix: armed } : { ...base, state: FirewallState.MANAGED, exceptions: exceptionsOfJson(p.exceptions_json) };
   }
-  const rolled = Number(p.rolled_back) || 0;
+  const rolled = Number(reveal(p.rolled_back ?? "")) || 0;
   return rolled ? { ...base, state: FirewallState.ROLLED_BACK, rolledBackUnix: rolled } : { ...base, state: FirewallState.OFF };
 }
 

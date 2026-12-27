@@ -1,6 +1,8 @@
 // The rules the panel applies to the metadata of a new node (internal/panel/provision NodeFieldProblem), so the wizard
 // refuses a field before it is sent, in the field's own words. Keep both in step.
 
+import { reveal } from "./private";
+
 /** The refusals StartNodeProvision answers with, one per field. */
 export type NodeField = "name" | "address" | "country" | "location" | "provider";
 
@@ -22,7 +24,7 @@ const labelPattern = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 /** 2 to 24 of a-z, 0-9 and a dash, after lower-casing (the wizard lower-cases what is typed). */
 export function nodeNameValid(name: string): boolean {
-  return namePattern.test(name.trim().toLowerCase());
+  return namePattern.test(reveal(name).trim().toLowerCase());
 }
 
 function ipv6(value: string): boolean {
@@ -39,7 +41,7 @@ function ipv6(value: string): boolean {
  * dash, 63 characters at most): no scheme, port, path or spaces, and no bare name such as "localhost".
  */
 export function nodeAddressValid(address: string): boolean {
-  const value = address.trim();
+  const value = reveal(address).trim();
   if (!value || value.length > 253) return false;
   if (ipv6(value)) return true;
   const host = (value.endsWith(".") ? value.slice(0, -1) : value).toLowerCase();
@@ -49,6 +51,6 @@ export function nodeAddressValid(address: string): boolean {
 
 /** Location and provider: at most 100 characters, no control characters (a line break, a tab). */
 export function nodeTextValid(text: string): boolean {
-  const value = text.trim();
+  const value = reveal(text).trim();
   return [...value].length <= 100 && ![...value].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f);
 }

@@ -18,6 +18,7 @@ import { starterTemplate, templateBytes, templateLimit, templateNameKey, templat
 import { fileTooBig, kb, MtPreview, panelWarnings, problemText, sourceIssueText, TemplateRow, textWarnings, type Check, type Refusal, type Row, type Status } from "./mihomo-parts";
 import { canonicalSource, displaySource, mapTransfer, parseSource, readTransfer, variants, type Transfer } from "./mihomo-source";
 import { mihomoPreviewQuery, pickerUsersQuery, useSaveSettings } from "./queries";
+import { reveal, veil, veilText } from "@/lib/private";
 
 const norm = (r: MihomoTemplate): MihomoTemplate => ({ name: r.name, yaml: r.yaml, groupIds: r.groupIds });
 
@@ -28,13 +29,14 @@ function refusalOf(e: unknown, t: Tx): Refusal & { index?: number } {
 }
 
 /** A name not used yet: `base`, else `base 2`, `base 3` ... (kept within the panel's length). */
-function freeName(base: string, rows: readonly Row[]): string {
+function freeName(shown: string, rows: readonly Row[]): string {
+  const base = reveal(shown);
   const used = new Set(rows.map((r) => templateNameKey(r.name)));
   const cut = [...base].slice(0, templateLimit.name - 4).join("");
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${cut} ${n}`;
     const candidate = [...name].slice(0, templateLimit.name).join("");
-    if (!used.has(templateNameKey(candidate))) return candidate;
+    if (!used.has(templateNameKey(candidate))) return base === shown ? candidate : veilText(candidate);
   }
 }
 
@@ -211,7 +213,7 @@ function MihomoForm({ settings, start, done: carried, onKeep, onShown }: FormPro
     if (!file.value) {
       const assignedIds = rows.find((r) => r.k === k)?.groupIds ?? [];
       const assigned = local.filter((g) => assignedIds.includes(g.id));
-      const mapping = new Map(assigned.filter((g) => !assigned.some((other) => other !== g && other.name === g.name)).map((g) => [g.name, g.id]));
+      const mapping = new Map(assigned.filter((g) => !assigned.some((other) => other !== g && reveal(other.name) === reveal(g.name))).map((g) => [reveal(g.name), g.id]));
       const mapped = mapTransfer(yaml, mapping);
       if (mapped.issue) return rejected(sourceIssueText(mapped.issue, t), mapped.issue.line);
       replace(k, { yaml: mapped.value });
@@ -220,7 +222,7 @@ function MihomoForm({ settings, start, done: carried, onKeep, onShown }: FormPro
     const available = local.filter((g) => !rows.some((r) => r.k !== k && r.groupIds.includes(g.id)));
     const mapping = new Map<string, string>();
     for (const g of file.value.groups) {
-      const same = local.filter((group) => group.name === g);
+      const same = local.filter((group) => reveal(group.name) === g);
       if (same.length === 1 && available.includes(same[0]!)) mapping.set(g, same[0]!.id);
     }
     setFileErr(null);
@@ -392,7 +394,7 @@ function MihomoForm({ settings, start, done: carried, onKeep, onShown }: FormPro
         <Modal
           open
           onOpenChange={(o) => { if (!o) setTransfer(null); }}
-          title={t("sx.hx.m.importTitle", { name: transfer.file.name })}
+          title={t("sx.hx.m.importTitle", { name: veilText(transfer.file.name) })}
           description={t("sx.hx.m.importHint")}
           closeLabel={t("common.close")}
           footer={
@@ -408,7 +410,7 @@ function MihomoForm({ settings, start, done: carried, onKeep, onShown }: FormPro
         >
           {transfer.file.groups.map((name) => (
             <label className="flex flex-col gap-1" key={name}>
-              <span>{t("sx.hx.m.importGroup", { name })}</span>
+              <span>{t("sx.hx.m.importGroup", { name: veil(name) === name ? veilText(name) : veil(name) })}</span>
               <select className="an-i" value={transfer.mapping.get(name) ?? ""} onChange={(e) => {
                 setTransfer({ ...transfer, mapping: new Map(transfer.mapping).set(name, e.target.value) });
               }}>

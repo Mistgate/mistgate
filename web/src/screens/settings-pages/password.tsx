@@ -15,6 +15,7 @@ import { plain } from "@/lib/plain";
 import { ICONS, CmdRow, Mono, Pb, Sec, Spin } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
 import { cx } from "@/lib/cx";
+import { reveal } from "@/lib/private";
 
 /** GetPasswordLogin: whether the signed-in admin can sign in with a login, a password and an authenticator code. */
 export const passwordLoginQuery = queryOptions({
@@ -255,7 +256,7 @@ export function Enroll({ begun, onClose, onLocked, demo }: { begun?: TotpEnrolme
   const [code, setCode] = useState("");
   const [badCode, setBadCode] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
-  const loginError = login && !loginPattern.test(login.trim()) ? t("auth.err.login") : undefined;
+  const loginError = login && !loginPattern.test(reveal(login).trim()) ? t("auth.err.login") : undefined;
   const pwError = password ? passwordError(password, t) : undefined;
 
   const start = useMutation({

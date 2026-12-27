@@ -14,6 +14,7 @@ import { useAcceptDoctor } from "./doctor-parts";
 import { fixLine, useFixWave, type FixFlow } from "./fix";
 import { Dot, Gl, P } from "./page-parts";
 import "./alert-body.css";
+import { reveal } from "@/lib/private";
 
 // The body of an alert: what it says and what can be done about it (the board's .hl-alb). A node's Overview shows it too, so it stands apart from the rows of the
 // Health page (alerts.tsx), which carry the page's own stylesheet.
@@ -42,7 +43,7 @@ export function AlertBody({ a, now, flow, onNodePage, part, id, className }: { a
   const inbound = a.params.inbound_id ?? "";
   const shared = part !== "row";
   // the same key as the doctor row of this check, so a fix started from either shows its progress on both
-  const check = a.params.check ?? a.subject;
+  const check = a.params.check ?? reveal(a.subject);
   const target = fix && a.nodeId ? { ...fix, nodeId: a.nodeId, nodeName: a.nodeName, key: `${a.nodeId}/${check}/${inbound}`, profile: a.params.profile } : null;
   const phase = target ? flow.phase(target.key) : "idle";
   const failed = target && phase === "idle" ? flow.error(target.key) : "";
@@ -50,7 +51,7 @@ export function AlertBody({ a, now, flow, onNodePage, part, id, className }: { a
   const restart = a.nodeId && can.run ? (a.actions.includes("restart_inbound") && a.params.inbound ? "one" : a.actions.includes("restart_inbounds") ? "all" : null) : null;
   const go = a.nodeId && shared ? (a.actions.includes("open_profiles") ? "profiles" : a.actions.includes("open_warp") ? "warp" : null) : null;
   // outbound IPv6 is broken on the node: the remedy is the node's "IPv6 for clients" setting, which only the owner changes
-  const ipv6Off = Boolean(a.nodeId) && a.params.suggest === "client_ipv6_off" && can.fix;
+  const ipv6Off = Boolean(a.nodeId) && reveal(a.params.suggest ?? "") === "client_ipv6_off" && can.fix;
   const [turningOff, setTurningOff] = useState(false);
   // IPv4 is cut from the country while IPv6 gets through: the owner may add the node's IPv6 entry (ipv6 plan §3.8)
   const v6 = alertIpv6(a);
@@ -209,8 +210,8 @@ export function AlertBody({ a, now, flow, onNodePage, part, id, className }: { a
  */
 function RelayWayLink({ a }: { a: Alert }) {
   const t = useT();
-  const name = (a.params.exit ?? "").toLowerCase();
-  const exit = useQuery(nodesQuery).data?.nodes.find((n) => n.name.toLowerCase() === name);
+  const name = reveal(a.params.exit ?? "").toLowerCase();
+  const exit = useQuery(nodesQuery).data?.nodes.find((n) => reveal(n.name).toLowerCase() === name);
   return (
     <Link to="/nodes/$id" params={{ id: exit?.id ?? a.nodeId }} search={exit ? { tab: "ways", way: `via:${a.nodeId}` } : { tab: "ways" }} className={linkBtn()}>
       {t("hl.alerts.openWay")}

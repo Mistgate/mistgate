@@ -26,6 +26,7 @@ import { AppLink } from "./nav";
 import { groupsQuery, profileListQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { NewGroupModal, useWayOf } from "./users-group-new";
+import { reveal } from "@/lib/private";
 
 // The Groups tab as the redesign board draws it (us-gr): a card per group, what it gives (the subscription, the keys, the Telegram
 // proxy, TrustTunnel, each with its protocols), four facts, "Open" (to the group's page) and "Delete" that asks once, and a dashed
@@ -99,7 +100,7 @@ export function GroupsTab({
   if (list.isPending) return <Pending />;
   if (list.isError) return <QueryError error={list.error} onRetry={() => void list.refetch()} />;
   const q = query.trim().toLowerCase();
-  const shown = list.data.filter((g) => !q || g.name.toLowerCase().includes(q));
+  const shown = list.data.filter((g) => !q || reveal(g.name).toLowerCase().includes(q));
   const dnsName = (id: string) => {
     const p = presets.data?.presets.find((x) => x.id === id);
     return p ? presetName(p, t.lang) : "";

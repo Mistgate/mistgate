@@ -6,6 +6,7 @@
 
 import { key32Fields, randomKey32 } from "@/lib/awg";
 import { generateSecret } from "@/lib/secret";
+import { reveal } from "@/lib/private";
 
 export type Choice ={ value: string; label: string; raw: unknown };
 
@@ -203,9 +204,10 @@ export function listIssues(items: readonly string[], pattern: string): Array<"in
   const seen = new Set<string>();
   return items.map((v) => {
     if (v === "") return null;
-    if (re && !re.test(v)) return "invalid";
-    if (seen.has(v.toLowerCase())) return "duplicate";
-    seen.add(v.toLowerCase());
+    const real = reveal(v);
+    if (re && !re.test(real)) return "invalid";
+    if (seen.has(real.toLowerCase())) return "duplicate";
+    seen.add(real.toLowerCase());
     return null;
   });
 }

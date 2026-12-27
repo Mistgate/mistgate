@@ -46,6 +46,7 @@ import { AssignDialog, DeleteDialog, ReplaceDialog, RevertDialog, UnassignDialog
 import { ChecksCard, checkLines, FactsCard, PlacementCard, VersionsCard, type Place } from "./site-side";
 import { DzIcon, Field, liveNodes, Msg, onText, SourceTag, useAssistant } from "./parts";
 import "./decoys.css";
+import { reveal } from "@/lib/private";
 
 export type SiteDemo = {
   dialog?: "as" | "un" | "del" | "rep" | "ver" | "mcp";
@@ -219,8 +220,8 @@ function Loaded({ id, fixed, back, nodesAll, demo }: { id: string; fixed?: "buil
   // rename and the note
   const [name, setName] = useState(site?.name ?? "");
   const [note, setNote] = useState(site?.note ?? "");
-  const others = (library?.sites ?? []).filter((s) => s.id !== id).map((s) => s.name.toLowerCase());
-  const nameErr = !name.trim() ? t("dz.nameNeed") : others.includes(name.trim().toLowerCase()) ? t("dz.nameTaken") : "";
+  const others = (library?.sites ?? []).filter((s) => s.id !== id).map((s) => reveal(s.name).toLowerCase());
+  const nameErr = !name.trim() ? t("dz.nameNeed") : others.includes(reveal(name).trim().toLowerCase()) ? t("dz.nameTaken") : "";
   const [problem, setProblem] = useState("");
   const rename = useMutation({
     mutationFn: () => decoySites.updateDecoySite({ siteId: id, name: name.trim(), note: note.trim() }),

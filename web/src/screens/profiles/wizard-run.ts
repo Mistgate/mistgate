@@ -20,6 +20,7 @@ import { fieldErrors } from "@/screens/users/rpc";
 import { useTx } from "@/screens/users/t";
 import { refusalOf, type Refusal } from "./deploy";
 import type { Fix } from "./wizard-check";
+import { reveal } from "@/lib/private";
 
 export type Phase = "wait" | "put" | "apply" | "ok" | "bad" | "off";
 
@@ -238,7 +239,7 @@ export function useRun(onCreated: (profileId: string) => void) {
       row(n.id, restarted > 0 ? { phase: "ok", text: t("wiz.run.ok"), mend: "" } : { phase: "bad", text: n.text });
     } catch (e) {
       const ce = ConnectError.from(e);
-      const why = /^the agent could not restart: (?:inb_\S+: )?([^]*)$/.exec(ce.rawMessage)?.[1];
+      const why = /^the agent could not restart: (?:inb_\S+: )?([^]*)$/.exec(reveal(ce.rawMessage))?.[1];
       // a node that does not know the server was never given it: the row's reason (its agent is too old, say) stands
       if (why?.startsWith("unknown inbound")) row(n.id, { phase: "bad", text: n.text });
       else row(n.id, { phase: "bad", ...(why ? failure(why, i.port, protocol, i.awgVersion) : { text: errorText(e, t) }) });

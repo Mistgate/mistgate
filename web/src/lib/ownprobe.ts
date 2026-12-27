@@ -7,6 +7,7 @@ import type { MessageKey } from "@/i18n/en";
 import { ownProbe } from "./api";
 import { sourceErrorText } from "./globalping";
 import { plain, type Plain } from "./plain";
+import { reveal } from "./private";
 
 // The "Own probes" card of the Reachability sources (own_probe.proto): routers and servers the owner controls inside a country
 // check the nodes from their own networks. Every call is the owner's (API tokens and the MCP have none); creating, revoking,
@@ -122,7 +123,7 @@ export const ownProbeErrorText = (e: unknown, t: T) => sourceErrorText(e, t, err
 export function validFallback(v: string): boolean {
   if (v.trim() === "") return true;
   try {
-    const u = new URL(v.trim());
+    const u = new URL(reveal(v).trim());
     return u.protocol === "https:" && u.hostname !== "" && !u.username && !u.password && !u.hash;
   } catch {
     return false;

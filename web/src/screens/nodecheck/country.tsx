@@ -17,6 +17,7 @@ import { useClose } from "@/screens/health/alerts-parts";
 import { ipOf, sourceName, type Ctx } from "./model";
 import { CheckCard, Disc, Note, OffIn, paths, Reading, RunButton, type Read } from "./parts";
 import { Body, type Env } from "./sections";
+import { reveal } from "@/lib/private";
 
 // The country of the address and its reputation (the board's first card): the notes of a mismatch and of a split between the two families,
 // the two groups of sources (address databases, the services themselves) with a vote bar and a row for each, the marks of the address
@@ -112,7 +113,7 @@ function Mismatch({ env, geo, svc }: { env: Env; geo: Group | undefined; svc: Gr
   const mismatch = !!geo && geo.matchDeclared === "mismatch" && geo.consensus !== "" && c.declared !== "";
   const wantAlert = can.run && mismatch && !!geo?.alertOpen;
   const alerts = useQuery({ ...alertsQuery, enabled: wantAlert });
-  const alert = wantAlert ? alerts.data?.active.find((a) => a.kind === AlertKind.IP_COUNTRY_MISMATCH && a.nodeId === env.nodeId && a.subject === `v${c.family}`) : undefined;
+  const alert = wantAlert ? alerts.data?.active.find((a) => a.kind === AlertKind.IP_COUNTRY_MISMATCH && a.nodeId === env.nodeId && reveal(a.subject) === `v${c.family}`) : undefined;
   const refresh = () => {
     for (const key of [["node", env.nodeId], ["nodes"], ["overview"], ["nodecheck"], ["health"]]) void qc.invalidateQueries({ queryKey: key });
   };

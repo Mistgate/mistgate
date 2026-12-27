@@ -28,6 +28,7 @@ import { meQuery } from "./session";
 import { lossPct, regionWord, senderLabel } from "./port-check";
 import { torrentEvidenceText } from "./torrent";
 import { pauseReasonText } from "./updates";
+import { reveal } from "./private";
 
 // Everything the Health screens read and the small pure helpers they share (alert wording, matrix cells, bars,
 // doctor grouping). The server sends keys and params, never prose (health.proto); the wording is in i18n/health.ts.
@@ -104,17 +105,18 @@ export function checkTitle(t: T, id: string): string {
 export function alertTitle(t: T, a: Alert): string {
   const params: Record<string, string> = { ...a.params };
   let key = a.titleKey;
+  const subject = reveal(a.subject);
   // the blind-panel alerts are fleet-wide and have no profile to name
-  if (a.kind === AlertKind.CHECK_FAILED && (a.subject === "panel_egress" || a.subject === "probe_path")) key += "." + a.subject;
-  if (a.kind === AlertKind.NODE_DOWN && a.subject === "panel_link") key += ".panel_link"; // fleet-wide, no node to name
-  if (a.kind === AlertKind.HOST_BLIP && a.subject === "flapping") key += ".flapping"; // the quiet blip records keep "Host blip"
-  if (a.kind === AlertKind.SILENT_PORT && a.subject === "address") key += ".address"; // the node's whole address, not one port
+  if (a.kind === AlertKind.CHECK_FAILED && (subject === "panel_egress" || subject === "probe_path")) key += "." + subject;
+  if (a.kind === AlertKind.NODE_DOWN && subject === "panel_link") key += ".panel_link"; // fleet-wide, no node to name
+  if (a.kind === AlertKind.HOST_BLIP && subject === "flapping") key += ".flapping"; // the quiet blip records keep "Host blip"
+  if (a.kind === AlertKind.SILENT_PORT && subject === "address") key += ".address"; // the node's whole address, not one port
   if (a.kind === AlertKind.PATH_LOSSY && params.open) key += ".filtered"; // a filter on the way, not a lossy line (its why is .filtered too)
   if ((a.kind === AlertKind.DOCTOR_WARN || a.kind === AlertKind.DOCTOR_FAIL) && params.check) params.check_title = checkTitle(t, params.check);
   if (a.kind === AlertKind.COUNTRY_BLOCKED) {
     params.country = countryIn(t, params.country ?? "");
     // some networks only: its own key next to the full block's (subject ""). The IPv6 alert's subjects are "ipv6" and "ipv6/partial".
-    if (a.subject === "partial" || a.subject.endsWith("/partial")) key += ".partial";
+    if (subject === "partial" || subject.endsWith("/partial")) key += ".partial";
   }
   return lookup(t, key, params) ?? a.titleKey;
 }
@@ -136,7 +138,7 @@ export function alertWhy(t: T, fmt: Fmt, a: Alert): string {
   Object.assign(params, nodeCheckAlertParams(t, fmt.locale, a));
   if (a.kind === AlertKind.NODE_DOWN && a.params.minutes) params.duration = fmt.duration(Number(a.params.minutes) * 60);
   if (a.kind === AlertKind.ACCESS_ENDED && Number(a.params.since) > 0) params.date = fmt.stamp(Number(a.params.since));
-  if (a.kind === AlertKind.USERS_IMPACTED) params.protocol = protocolName(a.subject);
+  if (a.kind === AlertKind.USERS_IMPACTED) params.protocol = protocolName(reveal(a.subject));
   // a scheduled task that keeps failing names its last reason as a code (tasks.proto RUN REASONS)
   if (a.kind === AlertKind.SCHEDULED_TASK_FAILING && a.params.reason) params.reason = lookup(t, `task.reason.${a.params.reason}`) ?? a.params.reason;
   if (a.kind === AlertKind.TORRENT) return lookup(t, a.whyKey, torrentParams(t, params)) ?? "";
@@ -159,18 +161,19 @@ export function alertWhy(t: T, fmt: Fmt, a: Alert): string {
     const own =
       a.params.why === "reached_through_relays"
         ? ""
-        : probesAlone && (a.subject === "partial" || a.subject.endsWith("/partial"))
+        : probesAlone && /(^|\/)partial$/.test(reveal(a.subject))
           ? "health.alert.country_blocked.why.partial.probes"
           : sources.includes("tspu") && !sources.includes("globalping")
             ? "health.alert.country_blocked.why.tspu"
-            : a.params.confidence === "conflict"
+            : reveal(a.params.confidence ?? "") === "conflict"
               ? `health.alert.country_blocked.why.conflict.${a.params.verdict ?? ""}`
               : "";
     if (own && hasKey(own)) return t(own, params);
   }
   if (a.kind === AlertKind.SILENT_PORT) {
     // the hour it went quiet, and the sentences that apply: what the server saw, what a probe or check from the people's country says
-    if (Number(a.params.since_unix) > 0) params.since = fmt.stamp(Number(a.params.since_unix));
+    const since = Number(reveal(a.params.since_unix ?? ""));
+    if (since > 0) params.since = fmt.stamp(since);
     params.extra = silentPortExtra(t, a.params);
   }
   if (a.kind === AlertKind.PORT_LOSSY) {
@@ -212,7 +215,7 @@ function nodeCheckAlertParams(t: T, locale: string, a: Alert): Record<string, st
   const word = (key: string, code: string | undefined) => (code ? (lookup(t, key) ?? code) : "");
   switch (a.kind) {
     case AlertKind.IP_COUNTRY_MISMATCH:
-      return { family: `IPv${p.family === "6" ? 6 : 4}`, seen: regionName(locale, p.seen ?? ""), declared: regionName(locale, p.declared ?? "") };
+      return { family: `IPv${p.family === "6" ? 6 : 4}`, seen: regionName(locale, reveal(p.seen ?? "")), declared: regionName(locale, p.declared ?? "") };
     case AlertKind.IP_SERVICE_FLAG_LOST:
       return { family: `IPv${p.family === "6" ? 6 : 4}`, flag: flagBrands[p.flag ?? ""] ?? word(`health.alert.ip_service_flag_lost.flag.${p.flag}`, p.flag) };
     case AlertKind.ADMIN_BOT_DOWN:
@@ -230,10 +233,10 @@ function nodeCheckAlertParams(t: T, locale: string, a: Alert): Record<string, st
 /** The closing sentences of a SILENT_PORT alert, each with a space before it; "" when none applies. */
 function silentPortExtra(t: T, p: Record<string, string>): string {
   const parts = [
-    p.variant === "nothing_arrives" ? t("health.alert.silent_port.extra.nothing_arrives") : "",
-    p.variant === "handshakes_fail" ? t("health.alert.silent_port.extra.handshakes_fail") : "",
-    p.confirm === "confirmed" ? t("health.alert.silent_port.extra.confirmed") : "",
-    p.confirm === "refuted" ? t("health.alert.silent_port.extra.refuted") : "",
+    reveal(p.variant ?? "") === "nothing_arrives" ? t("health.alert.silent_port.extra.nothing_arrives") : "",
+    reveal(p.variant ?? "") === "handshakes_fail" ? t("health.alert.silent_port.extra.handshakes_fail") : "",
+    reveal(p.confirm ?? "") === "confirmed" ? t("health.alert.silent_port.extra.confirmed") : "",
+    reveal(p.confirm ?? "") === "refuted" ? t("health.alert.silent_port.extra.refuted") : "",
     p.ipv6_entry === "1" ? t("health.alert.silent_port.extra.ipv6") : "",
     Number(p.relays) > 0 ? t.n("health.alert.silent_port.extra.relays", Number(p.relays)) : "",
   ].filter(Boolean);
@@ -701,7 +704,8 @@ export const ipv6Why = (t: T, c: Pick<CountryCheck, "reason" | "country">) => ca
 export function alertIpv6(a: Pick<Alert, "kind" | "params">): "alert" | "open" | "entry" | null {
   if (a.kind !== AlertKind.COUNTRY_BLOCKED) return null;
   if (a.params.family === "6") return "alert";
-  return a.params.ipv6 === "open" || a.params.ipv6 === "entry" ? a.params.ipv6 : null;
+  const ipv6 = reveal(a.params.ipv6 ?? "");
+  return ipv6 === "open" || ipv6 === "entry" ? ipv6 : null;
 }
 
 export type CountryLook = {
