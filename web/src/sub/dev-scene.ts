@@ -10,7 +10,7 @@ import type { MgData } from "./types";
 // the parameters of the URL, drawn by the real parts. The case (`?case=`, dev-data.ts) is the data, these are the person's state.
 //
 //   lang=en|ru|zh|fa|tr    the language (before the one remembered on this device)      theme=light|dark, as=<platform>: main.ts
-//   tab=servers|telegram|devices      more=1 the long list of devices unfolded      kind=link|key|tt|tg one kind of device
+//   tab=servers|telegram|devices      more=1 the long list of devices unfolded      kind=link|key|wg|tt|tg one kind of device
 //       proxy=<n> the n-th proxy of the Telegram panel
 //   need=<need of the picker>  open=<server id> the row unfolded  faq=<question id> the open question  faqq=<words> the search of the questions (cases feed, checks)
 //   sheet=pick|link|conn|key|full     the window "New device" at that step (full: no place left)       sheet=made  a key made in the window ("ready")
@@ -22,7 +22,7 @@ import type { MgData } from "./types";
 //   (the password form: lockerr=wrong|short|latin|later|net, see devLockScene)
 
 const tabs: readonly string[] = ["servers", "telegram", "devices"];
-const kinds: readonly string[] = ["all", "link", "key", "tt", "tg"];
+const kinds: readonly string[] = ["all", "link", "key", "wg", "tt", "tg"];
 
 /** Puts the page in the state the parameters of the URL ask for. `a` is the page's own actions (the calls they make answer from dev-api.ts). */
 export function devScene(query: URLSearchParams, data: MgData, st: State, a: Actions): void {
@@ -69,7 +69,7 @@ export function devScene(query: URLSearchParams, data: MgData, st: State, a: Act
   const renew = q("renew");
   if (renew) a.amz.renew(renew);
   const rename = q("rename");
-  const label = data.amnezia?.devices.find((x) => x.id === rename)?.label ?? data.devices.find((x) => x.id === rename)?.model;
+  const label = data.amnezia?.devices.find((x) => x.id === rename)?.label ?? data.wireguard.find((x) => x.id === rename)?.label ?? data.devices.find((x) => x.id === rename)?.model;
   if (rename && label !== undefined) st.amz.rename = { id: rename, value: label };
   const [kind, id] = (q("ask") ?? "").split(":");
   if ((kind === "remove" || kind === "rotate") && id) st.amz.confirm = { id, kind };

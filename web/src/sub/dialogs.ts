@@ -4,20 +4,24 @@ import { dnsHas, dnsLabel, dnsStage, dnsWindow } from "./dlg-dns";
 import type { Kid } from "./dom";
 import type { Ctx } from "./state";
 import { ttHas, ttWindow } from "./trusttunnel";
+import { wgHas, wgKey, wgStaleHas, wgStaleWindow, wgWindow } from "./wireguard";
 // after the styles of the windows it builds on (add.ts brings sub-a.css): this one may override them
 import "./sub-dlg.css";
 
 // Which window is open over the page, what it holds and how it closes. One function each, so main.ts does not know the
 // windows: the page's state (the dns, amz parts) decides. The windows, over each other in this order: "New device" (the add form,
 // a key, the new key of a stale device), the question of a stale key, the question before removing a device or replacing its
-// key, the name of a device, the menu of a device, the DNS choice (and its result), the TrustTunnel key.
+// key, the name of a device, the menu of a device, the DNS choice (and its result), the TrustTunnel key. A WireGuard key has windows of its own (wireguard.ts):
+// the key, in the place of "New device", and the question of its old file.
 
-type Which = "add" | "stale" | "confirm" | "rename" | "menu" | "dns" | "tt";
+type Which = "add" | "wg" | "wg-stale" | "stale" | "confirm" | "rename" | "menu" | "dns" | "tt";
 
 function which(c: Ctx): Which | null {
   const { d, s } = c;
-  if (s.amz.adding || (d.amnezia !== null && (s.amz.renew !== null || s.amz.open !== null))) return "add";
+  if (!s.amz.adding && wgHas(c)) return "wg";
+  if (s.amz.adding || (d.amnezia !== null && (s.amz.renew !== null || (s.amz.open !== null && !wgKey(c, s.amz.open))))) return "add";
   if (staleHas(c)) return "stale";
+  if (wgStaleHas(c)) return "wg-stale";
   if (confirmHas(c)) return "confirm";
   if (renameHas(c)) return "rename";
   if (menuHas(c)) return "menu";
@@ -33,6 +37,10 @@ export const dialogOpen = (c: Ctx): boolean => which(c) !== null;
 export function dialogView(c: Ctx): { label: string; content: Kid[]; stage: string } {
   const { s, t } = c;
   switch (which(c)) {
+    case "wg":
+      return { label: t.wgKey, content: wgWindow(c), stage: `wg:${s.amz.open}` };
+    case "wg-stale":
+      return { label: t.wgStaleT(who(c, s.amz.stale)?.name ?? ""), content: wgStaleWindow(c), stage: `stale:${s.amz.stale}` };
     case "stale":
       return { label: t.dgStaleT(who(c, s.amz.stale)?.name ?? ""), content: staleWindow(c), stage: `stale:${s.amz.stale}` };
     case "confirm":
@@ -56,7 +64,10 @@ export function dialogClosed(c: Ctx): void {
   switch (which(c)) {
     case "add":
       return a.amz.add(false);
+    case "wg":
+      return a.amz.show(null);
     case "stale":
+    case "wg-stale":
       return a.amz.stale(null);
     case "confirm":
       return a.amz.ask(null);

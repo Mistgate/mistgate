@@ -113,20 +113,28 @@ func TestWireGuardKeysAreTheOwners(t *testing.T) {
 		t.Errorf("configs = %+v", configs)
 	}
 
-	// The key is not on the person's page and not theirs to fetch, change or remove; it counts in their limit.
+	// The key counts in the person's limit and is theirs to fetch and rename, not to replace. Another person does not find it.
 	held := creds()
 	fetchAll()
 	v := must(e.s.Subscription(e.ctx, token))
-	if len(v.Devices) != 0 || v.DevicesUsed != 1 {
-		t.Errorf("page: devices %+v, used %d", v.Devices, v.DevicesUsed)
+	if len(v.Devices) != 0 || v.DevicesUsed != 1 || len(v.WireGuard) != 1 || v.WireGuard[0] != (SubWireGuard{ID: dev.ID, Platform: "linux", Label: "router", Ready: true}) {
+		t.Errorf("page: devices %+v, WireGuard %+v, used %d", v.Devices, v.WireGuard, v.DevicesUsed)
 	}
-	_, _, err = e.s.DeviceConfigs(e.ctx, by, uid, dev.ID)
-	wantCode(t, err, connect.CodeNotFound)
 	_, _, err = e.s.RotateDevice(e.ctx, by, uid, dev.ID)
 	wantCode(t, err, connect.CodeNotFound)
-	_, err = e.s.RelabelDevice(e.ctx, uid, dev.ID, "x")
+	stranger := e.user("stranger", g, amnOnly()).User.Id
+	_, _, err = e.s.DeviceConfigs(e.ctx, "user:"+stranger, stranger, dev.ID)
 	wantCode(t, err, connect.CodeNotFound)
-	wantCode(t, e.s.RevokeOwnDevice(e.ctx, by, uid, dev.ID), connect.CodeNotFound)
+	_, err = e.s.RelabelDevice(e.ctx, stranger, dev.ID, "x")
+	wantCode(t, err, connect.CodeNotFound)
+	wantCode(t, e.s.RevokeOwnDevice(e.ctx, "user:"+stranger, stranger, dev.ID), connect.CodeNotFound)
+	_, own, err := e.s.DeviceConfigs(e.ctx, by, uid, dev.ID)
+	if err != nil || len(own) != 4 || own[0].Conf != configs[0].Conf || own[0].ConfFilename != configs[0].ConfFilename {
+		t.Errorf("the person's files: %d, %v", len(own), err)
+	}
+	if d, err := e.s.RelabelDevice(e.ctx, uid, dev.ID, "home"); err != nil || d.Model != "home" {
+		t.Errorf("rename: %+v %v", d, err)
+	}
 	if creds() != held {
 		t.Errorf("keys %d -> %d", held, creds())
 	}
@@ -216,8 +224,8 @@ func TestWireGuardIsNeverConverted(t *testing.T) {
 	change(wg.Id, `{"obfuscation":{"persistent_keepalive":"20"}}`)
 }
 
-// The device_limit message names the keys that fill the limit, but not to the person the WireGuard keys their page hides.
-func TestWireGuardDeviceLimitNamesNoKeyOfThePanel(t *testing.T) {
+// The device_limit message names the keys that fill the limit, the WireGuard ones too: the person sees them on their page.
+func TestWireGuardDeviceLimitNamesTheKeys(t *testing.T) {
 	f := newAWGFixture(t)
 	e := f.e
 	wg := e.awgProfile("router", `{"version":"wg"}`)
@@ -232,7 +240,7 @@ func TestWireGuardDeviceLimitNamesNoKeyOfThePanel(t *testing.T) {
 	}
 	_, _, err := e.s.AddAWGDevice(e.ctx, "user:"+uid, uid, f.profile, "ios", "third")
 	wantCode(t, err, connect.CodeFailedPrecondition)
-	if msg := err.Error(); !strings.Contains(msg, "device_limit: 2/2") || !strings.Contains(msg, "my-phone") || strings.Contains(msg, "owners-router") {
+	if msg := err.Error(); !strings.Contains(msg, "device_limit: 2/2") || !strings.Contains(msg, "my-phone") || !strings.Contains(msg, "owners-router") {
 		t.Errorf("to the person: %q", msg)
 	}
 	_, _, err = e.s.AddAWGDevice(e.ctx, "admin", uid, f.profile, "ios", "third")
@@ -418,8 +426,8 @@ func TestAWGProfileTellsItsVersionAndKeys(t *testing.T) {
 	}
 }
 
-// The person's page has no WireGuard keys, so the owner is told that the DNS in a file is old, and the owner's fetch is what
-// delivers the new one. An AmneziaWG key is the person's to refresh: nothing here says it is stale.
+// The owner often sets the router up themself, so they are told that the DNS in a file is old, and their fetch delivers the new
+// one like the person's own. An AmneziaWG key is the person's to refresh: nothing here says it is stale.
 func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 	f := newAWGFixture(t)
 	e := f.e
@@ -441,13 +449,32 @@ func TestWireGuardKeyTellsTheOwnerItsDNSIsOld(t *testing.T) {
 			t.Errorf("%s: dns_stale = %v, want %v", when, got, want)
 		}
 	}
+	page := func(when string, stale bool) {
+		t.Helper()
+		v := must(e.s.Subscription(e.ctx, e.tokenOf(uid)))
+		if len(v.WireGuard) != 1 || v.WireGuard[0].ID != plain || v.WireGuard[0].Stale != stale || !v.WireGuard[0].Ready {
+			t.Errorf("%s: the page has %+v, want stale %v", when, v.WireGuard, stale)
+		}
+	}
 	want("just given", false)
+	page("just given", false)
 	e.offer(f.nodeID, "dns_builtin_standard", "dns_builtin_adblock", "dns_builtin_standard")
 	want("the node's default changed", true)
+	page("the node's default changed", true)
 	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: amn})))
 	want("another key fetched", true)
 	must(e.s.GetDeviceConfigs(e.ctx, req(&adminv1.GetDeviceConfigsRequest{DeviceId: plain})))
 	want("the file fetched", false)
+	page("the file fetched", false)
+
+	// The person's own fetch counts the same.
+	e.offer(f.nodeID, "dns_builtin_adblock", "dns_builtin_adblock", "dns_builtin_standard")
+	page("changed again", true)
+	if _, _, err := e.s.DeviceConfigs(e.ctx, "user:"+uid, uid, plain); err != nil {
+		t.Fatal(err)
+	}
+	want("the person fetched the file", false)
+	page("the person fetched the file", false)
 
 	// Fetched while a server is off: the device keeps that server's older file, so it is still told of.
 	e.node("nod_nl1", "nl1", "nl1.example.com", "active")

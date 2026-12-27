@@ -120,6 +120,8 @@ type pageData struct {
 	// cannot write (see notify_tg.go).
 	TGNotify *pageTGNotify `json:"tg_notify"`
 	Amnezia  *pageAmnezia  `json:"amnezia"` // null unless the user has the Amnezia app and a usable AWG profile (or keys to remove)
+	// WireGuard are the plain WireGuard keys the owner gave the person, managed at DevicesEndpoint. Absent without them.
+	WireGuard []pageWireGuard `json:"wireguard,omitempty"`
 	// Servers are the person's servers, one per node; DNS and DNSPresets are the choice of DNS for each of them.
 	Servers    []pageNode      `json:"servers"`
 	DNS        pageDNS         `json:"dns"`
@@ -235,6 +237,17 @@ type pageAccess struct {
 	TrustTunnel bool `json:"trust_tunnel"`
 }
 
+// pageWireGuard is one plain WireGuard key. The page never makes or replaces one; its files (one per server) are the answer of
+// <DevicesEndpoint>/<id>/configs.
+type pageWireGuard struct {
+	ID                string `json:"id"`
+	Platform          string `json:"platform"`
+	Label             string `json:"label"`
+	LastHandshakeUnix int64  `json:"last_handshake_unix"`
+	Online            bool   `json:"online"`
+	Stale             bool   `json:"stale"` // the settings of a server changed: the device needs the file again
+}
+
 type pageDevice struct {
 	ID           string `json:"id"`
 	Platform     string `json:"platform"`
@@ -309,6 +322,10 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 	}
 	if v.NotifyBot != "" && subsettings.SelfService(set) && !preview && link != "" {
 		d.TGNotify = &pageTGNotify{Endpoint: link + "/telegram"}
+	}
+	for _, k := range v.WireGuard {
+		d.WireGuard = append(d.WireGuard, pageWireGuard{ID: k.ID, Platform: k.Platform, Label: k.Label, LastHandshakeUnix: unixOrZero(k.LastHandshake),
+			Online: online(k.LastHandshake, now), Stale: k.Stale && k.Ready})
 	}
 	d.Amnezia = amneziaData(v, link, subsettings.SelfService(set), subsettings.RUDirect(set), preview, now)
 	if v.AppTelegram {

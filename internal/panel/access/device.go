@@ -98,11 +98,12 @@ func (s *Service) awgPlugin() (protocols.Protocol, error) {
 // awgVersion reads the protocol version out of profile settings ("" when unreadable).
 func awgVersion(settings []byte) string { return protocols.AWGVersion(awg.ID, settings) }
 
-// wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). For now its keys are given by the owner or
-// a helper (the admin calls), never by the person: their own calls do not find such a profile or device.
+// wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). Its keys are made by the owner or
+// a helper (the admin calls), never by the person, who sees the ones they were given on their page: gets the file again, renames
+// and removes them.
 func wireGuard(settings string) bool { return awgVersion([]byte(settings)) == awg.VersionWG }
 
-// wireGuardProfile: the person's link, page and calls do not have this profile at all.
+// wireGuardProfile: no format of the person's link has this profile, and no key of it can be made or replaced on their page.
 func wireGuardProfile(p store.AccessProfile) bool {
 	return p.Protocol == awg.ID && wireGuard(p.SettingsJSON)
 }
@@ -178,7 +179,7 @@ type deviceScope struct {
 // other device is then "not found". Preconditions that make a config impossible are returned as FailedPrecondition.
 func (s *Service) loadDevice(ctx context.Context, owner, deviceID string) (*deviceScope, error) {
 	loaded, err := s.st.Access().AWGDeviceScope(ctx, deviceID, s.now())
-	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && (loaded.Device.UserID != owner || wireGuard(loaded.Profile.SettingsJSON))) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && loaded.Device.UserID != owner) {
 		return nil, notFound("device")
 	} else if err != nil {
 		return nil, s.internal("get device", err)
@@ -313,7 +314,7 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 		if eventErr := s.st.RecordDeviceLimitReached(ctx, u.ID, limit.Used, limit.Limit, limit.Mode, true, limit.WasIdle, now); eventErr != nil {
 			s.log.Warn("access: device limit event", "code", "device_limit_event_write_failed", "user", u.ID, "err", eventErr)
 		}
-		return store.AccessAWGDevice{}, nil, s.deviceLimit(ctx, u.ID, limit, by == "user:"+userID)
+		return store.AccessAWGDevice{}, nil, s.deviceLimit(ctx, u.ID, limit)
 	case errors.Is(err, store.ErrAccessSubnetFull):
 		return store.AccessAWGDevice{}, nil, failed("subnet_full")
 	case errors.Is(err, store.ErrNotFound):
@@ -336,14 +337,14 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 	return dev, cfgs, err
 }
 
-func (s *Service) deviceLimit(ctx context.Context, userID string, limit *store.AccessLimitError, own bool) error {
-	return failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, userID, own))
+func (s *Service) deviceLimit(ctx context.Context, userID string, limit *store.AccessLimitError) error {
+	return failed("device_limit: %d/%d%s", limit.Used, limit.Limit, s.limitDevices(ctx, userID))
 }
 
 // notParked refuses the keys of a device that is parked (store.ParkIdleDevices) as those of a new one: the nodes do not take
 // them, and the person would not know why. The last pass may be minutes old, so an idle device gets one here: it takes a place that
 // became free, or is parked before it gets a key that would stop at once.
-func (s *Service) notParked(ctx context.Context, sc *deviceScope, own bool) error {
+func (s *Service) notParked(ctx context.Context, sc *deviceScope) error {
 	if !sc.idle {
 		return nil
 	}
@@ -358,7 +359,7 @@ func (s *Service) notParked(ctx context.Context, sc *deviceScope, own bool) erro
 	var limit *store.AccessLimitError
 	switch {
 	case errors.As(err, &limit):
-		return s.deviceLimit(ctx, sc.user.ID, limit, own)
+		return s.deviceLimit(ctx, sc.user.ID, limit)
 	case errors.Is(err, store.ErrNotFound):
 		return notFound("device")
 	case err != nil:
@@ -370,26 +371,15 @@ func (s *Service) notParked(ctx context.Context, sc *deviceScope, own bool) erro
 // limitDevices says which devices fill a limit, for the message of the device_limit error: ": iPhone 15, Pixel 9, shared"
 // (the label of each device, the apps and the keys alike, "shared" for the common place; at most six, then "…"), or "" when
 // they cannot be read. It is the detail the admin's text puts in brackets, so it holds names and no words of a language.
-// own: the person asks, and the WireGuard keys their page does not list are not named to them.
-func (s *Service) limitDevices(ctx context.Context, userID string, own bool) string {
+func (s *Service) limitDevices(ctx context.Context, userID string) string {
 	devs, err := s.st.Access().Devices(ctx, userID, s.now())
 	if err != nil || len(devs) == 0 {
 		return ""
 	}
-	hidden := map[string]bool{}
-	if own {
-		keys, err := s.st.Access().AWGDevices(ctx, userID)
-		if err != nil {
-			return "" // no names rather than one the person must not see
-		}
-		for _, k := range keys {
-			hidden[k.ID] = wireGuard(k.ProfileSettingsJSON)
-		}
-	}
 	const shown = 6
 	names := make([]string, 0, shown+1)
 	for _, d := range devs {
-		if d.IsTelegramKey() || d.Idle || hidden[d.ID] {
+		if d.IsTelegramKey() || d.Idle {
 			continue // a Telegram key and an idle device fill no place
 		}
 		if len(names) == shown {
@@ -418,13 +408,13 @@ func (s *Service) limitDevices(ctx context.Context, userID string, own bool) str
 // profile's current epoch (its "needs a new key" badge goes away). owner "" = an admin, else the user the device
 // must belong to. The returned device already shows the new epoch. Only the person's own fetch (owner set) counts as
 // the device holding the DNS of every server now: an admin who looks at the keys has not delivered them. A plain WireGuard key is
-// the exception: the person's page does not have it, so the admin's fetch is the only way its file gets to the device.
+// the exception: the owner makes it and often sets the router up themself, so a file fetched in the panel counts as given too.
 func (s *Service) DeviceConfigs(ctx context.Context, by, owner, deviceID string) (store.AccessAWGDevice, []DeviceConfig, error) {
 	sc, err := s.loadDevice(ctx, owner, deviceID)
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
-	if err := s.notParked(ctx, sc, owner != ""); err != nil {
+	if err := s.notParked(ctx, sc); err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
 	cfgs, err := s.renderDeviceConfigs(ctx, sc, true, owner != "" || wireGuardProfile(sc.profile))
@@ -437,13 +427,16 @@ func (s *Service) DeviceConfigs(ctx context.Context, by, owner, deviceID string)
 }
 
 // RotateDevice gives the device a new key pair and PSK on the same tunnel address. The old key stops working with
-// the next desired state.
+// the next desired state. A person cannot replace a plain WireGuard key: "not found" for them.
 func (s *Service) RotateDevice(ctx context.Context, by, owner, deviceID string) (store.AccessAWGDevice, []DeviceConfig, error) {
 	sc, err := s.loadDevice(ctx, owner, deviceID)
 	if err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
-	if err := s.notParked(ctx, sc, owner != ""); err != nil {
+	if owner != "" && wireGuardProfile(sc.profile) {
+		return store.AccessAWGDevice{}, nil, notFound("device")
+	}
+	if err := s.notParked(ctx, sc); err != nil {
 		return store.AccessAWGDevice{}, nil, err
 	}
 	a := s.st.Access()
@@ -451,7 +444,7 @@ func (s *Service) RotateDevice(ctx context.Context, by, owner, deviceID string) 
 	var limit *store.AccessLimitError
 	switch {
 	case errors.As(err, &limit): // parked since the look above
-		return store.AccessAWGDevice{}, nil, s.deviceLimit(ctx, sc.user.ID, limit, owner != "")
+		return store.AccessAWGDevice{}, nil, s.deviceLimit(ctx, sc.user.ID, limit)
 	case errors.Is(err, store.ErrNotFound):
 		return store.AccessAWGDevice{}, nil, notFound("device")
 	case err != nil:
@@ -486,7 +479,7 @@ func (s *Service) ownDevice(ctx context.Context, owner, deviceID string) (store.
 		return dev, nil, nil
 	}
 	ad, err := a.AWGDevice(ctx, deviceID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && wireGuard(ad.ProfileSettingsJSON)) {
+	if errors.Is(err, store.ErrNotFound) {
 		return store.AccessDevice{}, nil, notFound("device")
 	} else if err != nil {
 		return store.AccessDevice{}, nil, s.internal("get device", err)

@@ -7,14 +7,15 @@ import { notifySection } from "./notify";
 import { connectNeeded } from "./status";
 import { ttNever, ttReady } from "./trusttunnel";
 import { copyButton, gap } from "./ui";
-import type { AwgDevice, Device } from "./types";
+import type { AwgDevice, Device, WgKey } from "./types";
+import { wgName } from "./wireguard";
 
 // The devices, as the board draws them: the card of the places (how many are taken, the bar, "Add a device" and the link), then
 // the list, grouped by the kind of key (devicesSection). A row: a tile with the kind of device, the name, one quiet line (what the
 // app said about itself, or what kind of key it is), when it last updated (a computer; a phone has it in the quiet line) and "more",
 // which opens the window of that device (the key, rename, replace, remove: the page's windows, not this list). The devices of the
 // link apps (each app that reports a device ID is a device of its own), the shared place of the apps that report none, the AmneziaVPN
-// keys, then the TrustTunnel and Telegram keys: the owner issues them, so there is nothing to rename or remove, and the button of the
+// keys, the WireGuard keys the owner gave (a button that shows the key, and "more"), then the TrustTunnel and Telegram keys: the owner issues them, so there is nothing to rename or remove, and the button of the
 // row says what it does: it opens the TrustTunnel key (trusttunnel.ts) or the tab of the proxies. A key that needs a new one says so on
 // its row and has its own button. A subscription that is not active still lists the devices: they can be renamed and removed, no key is
 // shown or issued. Blocked devices are not listed.
@@ -23,9 +24,10 @@ const whyOff = "why-off";
 
 /** The tile of a row: the board's phone, laptop and computer; a router for a key of a device that is none of them. */
 function devIcon(platform: string, key = false): IconName {
-  if (platform === "ios" || platform === "android") return "ph";
+  if (platform === "ios" || platform === "android" || platform === "phone") return "ph";
   if (platform === "macos") return "laptop";
-  if (platform === "windows" || platform === "linux") return "pc";
+  if (platform === "windows" || platform === "linux" || platform === "computer") return "pc";
+  if (platform === "router") return "router";
   return key ? "router" : "other";
 }
 
@@ -42,6 +44,8 @@ type RowSpec = {
   ico: IconName;
   name: string;
   meta: string;
+  /** What the device needs, in place of the quiet line. */
+  mark?: string;
   when?: ReturnType<typeof when>;
   /** The id the "more" window is opened for (none: nothing to press). */
   more?: boolean;
@@ -87,24 +91,25 @@ function row(c: Ctx, o: RowSpec): Kid[] {
       )
     : null;
   const x = o.act;
+  const two = !!x && o.more === true; // a button beside "more": the row is not that button
   const act = x
     ? h(
         "button",
-        { class: `u-btn u-dva${x.pri ? " pri" : ""}`, type: "button", "data-k": x.k, "aria-label": x.aria, "aria-haspopup": x.dialog ? "dialog" : false, on: { click: x.run } },
+        { class: `u-btn ${two ? "u-dvb" : "u-dva"}${x.pri ? " pri" : ""}`, type: "button", "data-k": x.k, disabled: two && o.busy, "aria-label": x.aria, "aria-haspopup": x.dialog ? "dialog" : false, on: { click: x.run } },
         ...(x.short ? [h("span", { class: "only-w" }, x.label), h("span", { class: "only-m" }, x.short)] : [x.label]),
       )
     : null;
   // a phone has the time in the quiet line; beside a button there is room for the time alone
-  const line = act && w ? [h("span", { class: "only-w" }, o.meta), h("span", { class: "only-m" }, w.text)] : [o.meta, w && h("span", { class: "only-m" }, `${o.meta ? " · " : ""}${w.text}`)];
+  const line = o.mark ? [h("span", { class: "mk" }, o.mark)] : act && w ? [h("span", { class: "only-w" }, o.meta), h("span", { class: "only-m" }, w.text)] : [o.meta, w && h("span", { class: "only-m" }, `${o.meta ? " · " : ""}${w.text}`)];
   return [
     h(
       "div",
-      { class: `u-dv${o.stale ? " stale" : ""}${o.quiet ? " quiet" : ""}${act ? " act" : ""}${o.gone ? " gone" : ""}`, id: `amz-row-${o.id}` },
+      { class: `u-dv${o.stale ? " stale" : ""}${o.quiet ? " quiet" : ""}${two ? " two" : act ? " act" : ""}${o.gone ? " gone" : ""}`, id: `amz-row-${o.id}` },
       tile,
       h("div", { class: "b2" }, h("span", { class: "nm" }, h("bdi", null, o.name)), h("span", { class: "mt" }, ...line)),
       w && h("span", { class: "when only-w" }, ...w.node),
       stale,
-      more ?? act ?? h("span", { class: "u-dvs", "aria-hidden": "true" }),
+      ...(two ? [act, more] : [more ?? act ?? h("span", { class: "u-dvs", "aria-hidden": "true" })]),
     ),
     o.error ?? null,
   ];
@@ -227,6 +232,29 @@ function keyRow(c: Ctx, x: AwgDevice, serve: boolean): Kid[] {
   });
 }
 
+/** A plain WireGuard key: the button that shows it, or the one that gives its new file; a subscription that is not active keeps the key and shows nothing of it. */
+function wgRow(c: Ctx, x: WgKey): Kid[] {
+  const { d, s, t, a } = c;
+  const am = s.amz;
+  const name = wgName(x, t);
+  const serve = d.devices_endpoint !== "";
+  const base = { id: x.id, ico: devIcon(x.platform), name, more: serve, busy: [x.id, `rename:${x.id}`, `renew:${x.id}`].includes(am.busy), error: rowError(c, x.id) };
+  const status = d.user.status;
+  // used-up traffic comes back by itself: nothing is said of a renewal there
+  if (status !== "active") return row(c, { ...base, meta: status === "expired" ? t.ttKept : status === "disabled" ? t.ttKeptOff : "WireGuard", gone: true });
+  return row(c, {
+    ...base,
+    meta: "WireGuard",
+    mark: x.stale ? t.wgStale : undefined,
+    when: when(c, x.last_handshake_unix, x.online, t.awgNever, t.awgHandshake),
+    act: !serve
+      ? undefined
+      : x.stale
+        ? { k: `wg-show-${x.id}`, label: t.wgGet, short: t.wgGetShort, aria: `${t.wgGet}: ${name}`, dialog: true, pri: true, run: () => a.amz.stale(x.id) }
+        : { k: `wg-show-${x.id}`, label: t.showKey, short: t.showShort, aria: `${t.showKey}: ${name}`, dialog: true, run: () => a.amz.show(x.id) },
+  });
+}
+
 /** The card of the places: how many are taken (the figure, the bar), then "Add a device" and the link to copy. */
 function places(c: Ctx): HTMLElement {
   const { d, a, t } = c;
@@ -268,7 +296,7 @@ type Group = { id: Exclude<DevFilter, "all">; title: string; chip: string; about
 
 /**
  * The devices: the card of the places and the list, grouped by the kind of key (the apps on the link, the AmneziaVPN keys, the
- * TrustTunnel key, the Telegram proxy, which takes no place). The chips over the list show one kind; they are there when the person
+ * WireGuard keys, the TrustTunnel key, the Telegram proxy, which takes no place). The chips over the list show one kind; they are there when the person
  * has more than one. A long group folds to three rows.
  */
 export function devicesSection(c: Ctx): Kid[] {
@@ -292,11 +320,13 @@ export function devicesSection(c: Ctx): Kid[] {
   // the TrustTunnel key that is on and not issued yet has its row too: there is no other place that says it is on its way
   const tt = of("trusttunnel");
   const ttRows = tt.length === 0 && d.trust_tunnel && !inactive ? [trustTunnelRow(c, null)] : tt.map((x) => trustTunnelRow(c, x));
+  const wg = [...d.wireguard].sort((x, y) => Number(y.stale) - Number(x.stale) || Number(y.online) - Number(x.online) || y.last_handshake_unix - x.last_handshake_unix);
   const app = keyAppName(d, null);
   const groups = (
     [
       { id: "link", title: t.linkApps, chip: t.dvLinkChip, about: t.dvLinkD, n: link.length + (shared ? 1 : 0), rows: linkRows },
       { id: "key", title: t.dvKeysT(app), chip: app, about: t.dvKeysD, n: keyRows.length, rows: keyRows },
+      { id: "wg", title: "WireGuard", chip: "WireGuard", about: t.dvKeysD, n: wg.length, rows: wg.map((x) => wgRow(c, x)) },
       { id: "tt", title: t.tabTrustTunnel, chip: t.tabTrustTunnel, about: t.dvTtD, n: tt.length, rows: ttRows },
       { id: "tg", title: t.telegramT, chip: t.tabTelegramShort, about: t.dvTgD, n: of("telegram").length, rows: of("telegram").map((x) => telegramRow(c, x)) },
     ] satisfies Group[]

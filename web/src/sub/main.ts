@@ -261,6 +261,7 @@ if (data.locked) {
         });
       },
       focus: focusKey,
+      press: (key) => modal.el.querySelector<HTMLElement>(`[data-k="${key}"]`)?.click(),
       locked: lockedPage,
       marked: () => actions.mark(),
     }),

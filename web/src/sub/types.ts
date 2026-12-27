@@ -170,6 +170,8 @@ export type AwgDevice = {
   route: "" | "ru-direct";
   min_clients: MinClient[];
 };
+/** A plain WireGuard key: `stale` = the settings of a server changed, the device needs its file again. */
+export type WgKey = { id: string; platform: string; label: string; last_handshake_unix: number; online: boolean; stale: boolean };
 /** The notifications block (subs/notify_tg.go): where it talks to. null when there is no bot to link to, self-service is off or the page cannot write. */
 export type TgNotifyData = { endpoint: string };
 /** One chat of the person, by its row id (never the Telegram chat id). */
@@ -270,6 +272,8 @@ export type MgData = {
   devices_endpoint: string;
   link_device_limit: LinkMode;
   amnezia: AmneziaData | null;
+  /** The plain WireGuard keys the owner gave (subs/page.go pageWireGuard); their calls go to `devices_endpoint`. Empty without them and on an older panel. */
+  wireguard: WgKey[];
   /** The page asks for its password: only `brand`, `title`, `lang` and `unlock_url` are real (subs/unlock.go). */
   locked: boolean;
   unlock_url: string;

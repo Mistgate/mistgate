@@ -148,6 +148,17 @@ export const scenes: Scene[] = [
   S("replace a key, a phone", "case=amnezia&ask=rotate:d3&tab=devices", 390, { stage: "confirm:rotate:d3", tab: "devices" }),
   S("a new key is needed", "case=stale&stale=d3&tab=devices", 1280, { stage: "stale:d3", tab: "devices" }),
   S("a new key is needed, a phone", "case=stale&stale=d3&tab=devices", 390, { stage: "stale:d3", tab: "devices" }),
+  // ---- the plain WireGuard keys ----
+  S("WireGuard keys in the list", "case=wireguard&tab=devices", 1280, { tab: "devices", has: ["#amz-row-w1.two .u-dvb", "#amz-row-w3 .mk"] }),
+  S("WireGuard keys in the list, a phone", "case=wireguard&tab=devices&kind=wg", 390, { tab: "devices", has: ["#amz-row-w4"] }),
+  S("WireGuard is all the person has", "case=wireguard-only&tab=devices", 1280, { tab: "devices", has: ["#amz-row-w1 .u-dvb"] }),
+  S("WireGuard keys, the subscription ended", "case=wireguard-off", 390, { has: ["#amz-row-w1.gone"], lacks: [".u-dvb"] }),
+  S("a WireGuard key with two servers", "case=wireguard&key=w1&tab=devices", 1280, { stage: "wg:w1", tab: "devices", in: [".wg-m"] }),
+  S("a WireGuard key with one server, a phone", "case=wireguard&key=w4&tab=devices", 390, { stage: "wg:w4", tab: "devices", in: [".wg-m"] }),
+  S("a WireGuard key too long for a code", "case=wireguard&key=w2&tab=devices", 1280, { stage: "wg:w2", tab: "devices" }),
+  S("the file of a WireGuard key is old", "case=wireguard&stale=w3&tab=devices", 1280, { stage: "stale:w3", tab: "devices" }),
+  S("the menu of a WireGuard key", "case=wireguard&menu=w1&tab=devices", 1280, { stage: "menu:w1", tab: "devices", notIn: ['[data-k="dlg-m-rot"]'] }),
+  S("remove a WireGuard key", "case=wireguard&ask=remove:w1&tab=devices", 390, { stage: "confirm:remove:w1", tab: "devices" }),
   // ---- DNS ----
   S("DNS of a server", "case=dns-both&dns=de1&dnsall=0", 1280, { stage: "dns:pick" }),
   S("DNS of all servers", "case=dns-both&dns=de1&dnsall=1", 1280, { stage: "dns:pick" }),
