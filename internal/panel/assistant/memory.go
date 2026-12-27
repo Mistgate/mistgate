@@ -50,8 +50,8 @@ func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool)
 	return s.withoutForgotten(ctx, adminID, out, carried)
 }
 
-// withoutForgotten leaves out the old notes whose copy in the new memory is gone or says something else. While the database does not
-// answer there is no telling, so nothing is given. A record that can never be read (damaged, of a newer core) hides nothing: the
+// withoutForgotten leaves out the old notes whose copy in the new memory is gone or says something else. While the database or
+// the core of the memory does not answer there is no telling, so nothing is given. A record that can never be read (damaged, of a newer core) hides nothing: the
 // old notes are all that is left then.
 func (s *Service) withoutForgotten(ctx context.Context, adminID string, old []*adminv1.MemoryNote, carried map[string]int64) ([]*adminv1.MemoryNote, error) {
 	user, err := s.memoryOf(adminID)
@@ -89,8 +89,15 @@ func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.Lis
 	resp := &adminv1.ListMemoryResponse{}
 	if user := s.newMemory(ctx, admin); user != nil {
 		resp.NewMemory = true
+		// both lists as of one moment: a note that comes over in between would be in neither or in both
+		ctx, cancel := context.WithTimeout(ctx, memoryOpenWait) // the lock is one for all admins
+		defer cancel()
+		if err = s.memory.lockMoving(ctx); err != nil {
+			return nil, err
+		}
+		defer s.memory.unlockMoving()
 		if resp.Notes, err = listNewMemory(ctx, user); err == nil {
-			resp.NotCarried, err = s.notCarried(ctx, admin.ID)
+			resp.NotCarried, resp.Waiting, err = s.notCarried(ctx, admin.ID)
 		}
 	} else {
 		resp.Notes, err = s.listMemory(ctx, admin.ID, false)
@@ -101,22 +108,29 @@ func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.Lis
 	return connect.NewResponse(resp), nil
 }
 
-// notCarried gives the old notes the new memory refused. One that does not open is left out: the list has to come.
-func (s *Service) notCarried(ctx context.Context, adminID string) ([]*adminv1.MemoryNote, error) {
+// notCarried gives the old notes the new memory refused and those that wait for a place in it. One that does not open is left out: the
+// list has to come.
+func (s *Service) notCarried(ctx context.Context, adminID string) (refused, waiting []*adminv1.MemoryNote, err error) {
 	old, err := s.st.AssistantOldNotes(ctx, adminID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []*adminv1.MemoryNote
 	for _, n := range old {
-		if n.Moved != store.AssistantNoteRefused {
+		if n.Moved > 0 || n.Moved == store.AssistantNoteForgotten {
 			continue
 		}
-		if text, err := openText(s.vault, n.Sealed, MemoryAAD(n.ID)); err == nil {
-			out = append(out, &adminv1.MemoryNote{Id: n.ID, Text: text, CreatedUnix: n.Created, UpdatedUnix: n.Created})
+		text, err := openText(s.vault, n.Sealed, MemoryAAD(n.ID))
+		if err != nil {
+			continue
+		}
+		note := &adminv1.MemoryNote{Id: n.ID, Text: text, CreatedUnix: n.Created, UpdatedUnix: n.Created}
+		if n.Moved == store.AssistantNoteRefused {
+			refused = append(refused, note)
+		} else {
+			waiting = append(waiting, note)
 		}
 	}
-	return out, nil
+	return refused, waiting, nil
 }
 
 // UndoMemory takes back one change of the new memory. The old notes behind it are gone for good: the note lives in the new memory only.
@@ -268,7 +282,7 @@ func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.Forg
 	// not stop it halfway.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
 	defer cancel()
-	refused, err := s.notCarried(ctx, admin.ID)
+	refused, waiting, err := s.notCarried(ctx, admin.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +295,7 @@ func (s *Service) ForgetAll(ctx context.Context, _ *connect.Request[adminv1.Forg
 		return nil, err
 	}
 	if user != nil {
-		deleted = cleared + int64(len(refused)) // the other old notes were carried over: they are the same ones
+		deleted = cleared + int64(len(refused)+len(waiting)) // the other old notes were carried over: they are the same ones
 	}
 	return connect.NewResponse(&adminv1.ForgetAllResponse{Deleted: uint32(max(deleted, 0))}), nil
 }

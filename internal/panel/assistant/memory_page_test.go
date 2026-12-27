@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -325,6 +326,188 @@ func TestForgottenNoteStaysForgottenAfterTheSwitch(t *testing.T) {
 	f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, []byte("not sealed"))
 	if got := f.listed(t); len(got) != 3 {
 		t.Errorf("with a damaged record = %q", got)
+	}
+}
+
+// A made-up database with as many old notes as the old memory held, of every kind, and little room in the new one. Every note is where
+// the person sees it, on the page or among those that were refused or wait, and a second run changes nothing.
+func TestAHundredOldNotes(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var there []quipuembed.ImportNote
+	for i := range 130 {
+		there = append(there, quipuembed.ImportNote{Text: fmt.Sprintf("an earlier note %d", i)})
+	}
+	if _, err := user.Notes.Import(t.Context(), there, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	kinds := []string{"нода nl%d для гостей", "节点 %d 用于测试", "یادداشت %d برای گره", "note %d 🙂 with a smile", "the password is hunter%d-Xy7!qP"}
+	texts, secrets := map[string]string{}, 0
+	for i := range 100 {
+		id, text := fmt.Sprintf("mem_%03d", i), fmt.Sprintf(kinds[i%len(kinds)], i)
+		if i == 0 {
+			text = strings.Repeat("я🙂", 200) // as long as a note may be
+		}
+		if strings.Contains(text, "password") {
+			secrets++
+		}
+		texts[text] = id
+		f.oldNote(t, id, text)
+		f.exec(t, `UPDATE assistant_memory SET created_at=? WHERE id=?`, 1_700_000_000+i, id)
+	}
+	f.exec(t, `UPDATE assistant_memory SET moved_id=-2 WHERE id='mem_098'`) // written again on the old memory
+	list := func() *adminv1.ListMemoryResponse {
+		t.Helper()
+		resp, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg
+	}
+	for run := range 2 {
+		got := list()
+		if len(got.Notes) != 200 || len(got.NotCarried) != secrets || len(got.Waiting) != 100-secrets-70 {
+			t.Fatalf("run %d: %d notes, %d refused, %d waiting", run, len(got.Notes), len(got.NotCarried), len(got.Waiting))
+		}
+		seen := map[string]int{}
+		for _, notes := range [][]*adminv1.MemoryNote{got.Notes, got.NotCarried, got.Waiting} {
+			for _, n := range notes {
+				seen[n.Text]++
+				if id := texts[n.Text]; id != "" && n.CreatedUnix != 1_700_000_000+int64(must(strconv.Atoi(id[4:]))) {
+					t.Errorf("%s has the date %d", id, n.CreatedUnix)
+				}
+			}
+		}
+		for text, id := range texts {
+			if seen[text] != 1 {
+				t.Errorf("run %d: %s is shown %d times", run, id, seen[text])
+			}
+		}
+	}
+
+	// a waiting note can be deleted; a place that comes free is taken by the next one
+	waiting := list().Waiting
+	f.delete(t, waiting[0].Id)
+	f.delete(t, "1")
+	got := list()
+	if !slices.EqualFunc(got.Waiting, waiting[2:], func(a, b *adminv1.MemoryNote) bool { return a.Id == b.Id }) {
+		t.Errorf("waiting now: %v, before: %v", got.Waiting, waiting)
+	}
+	if len(got.Notes) != 200 || len(got.Waiting) != len(waiting)-2 || slices.ContainsFunc(got.Notes, func(n *adminv1.MemoryNote) bool { return n.Text == waiting[0].Text }) ||
+		!slices.ContainsFunc(got.Notes, func(n *adminv1.MemoryNote) bool { return n.Text == waiting[1].Text }) {
+		t.Errorf("after two deletions: %d notes, %d waiting", len(got.Notes), len(got.Waiting))
+	}
+	resp, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
+	if want := uint32(200 + secrets + len(got.Waiting)); err != nil || resp.Msg.Deleted != want {
+		t.Errorf("forgot %v, %v, want %d", resp, err, want)
+	}
+	if got := list(); len(got.Notes)+len(got.NotCarried)+len(got.Waiting) != 0 || len(f.marks(t)) != 0 {
+		t.Errorf("after forgetting everything: %v", got)
+	}
+}
+
+func must(n int, err error) int {
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+// The old notes do not come over in the middle of "Forget everything": the copy waits for its end.
+func TestTheCopyWaitsForForgetAll(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.listed(t)
+	saving, goOn := make(chan struct{}), make(chan struct{})
+	slow, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: heldSave{memoryStore{st: f.st, vault: f.vault, now: time.Now}, saving, goOn}, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole := f.useMemory(slow)
+	defer func() { _ = whole.Close() }()
+	forgotten := make(chan error, 1)
+	go func() {
+		_, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
+		forgotten <- err
+	}()
+	<-saving // the old notes are gone, the new ones not yet
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := f.service.carryNotes(short, f.admin.ID, user); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the copy did not wait: %v", err)
+	}
+	close(goOn)
+	if err := <-forgotten; err != nil {
+		t.Fatal(err)
+	}
+	if got := f.listed(t); len(got) != 0 {
+		t.Errorf("notes = %q", got)
+	}
+}
+
+// heldSave says when the first save comes and holds every one until it may go on.
+type heldSave struct {
+	memoryStore
+	saving, goOn chan struct{}
+}
+
+func (h heldSave) Save(ctx context.Context, adminID, data string, rev int64, purgeAt time.Time) (bool, error) {
+	select {
+	case h.saving <- struct{}{}:
+	case <-h.goOn:
+	}
+	<-h.goOn
+	return h.memoryStore.Save(ctx, adminID, data, rev, purgeAt)
+}
+
+// The page reads the new notes and those that wait as of one moment: no note comes over in between.
+func TestThePageReadsBothListsAtOnce(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.save(t, "", "nl1 is the test node")
+	var held []bool // for each read of the new memory: was the lock of the move held
+	seen, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: seenLoad{memoryStore{st: f.st, vault: f.vault, now: time.Now}, func() {
+		held = append(held, len(f.service.memory.moving) > 0)
+	}}, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole := f.useMemory(seen)
+	defer func() { _ = whole.Close() }()
+	if got := f.listed(t); len(got) != 1 || len(held) == 0 || !held[len(held)-1] {
+		t.Errorf("notes %q, the lock at each read: %v; the last one is the list", got, held)
+	}
+}
+
+type seenLoad struct {
+	memoryStore
+	seen func()
+}
+
+func (s seenLoad) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
+	s.seen()
+	return s.memoryStore.Load(ctx, adminID)
+}
+
+// Notes without a letter are one note to the module. The copy keeps the old rows of all; deleting
+// or correcting that note takes them all.
+func TestNotesWithoutLetters(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "🙂")
+	f.oldNote(t, "mem_2", "!!!")
+	f.listed(t)
+	if got := f.marks(t); !maps.Equal(got, map[string]int64{"mem_1": 1, "mem_2": 1}) {
+		t.Errorf("marks = %v", got)
+	}
+	f.delete(t, "1")
+	if got := f.marks(t); len(got) != 0 {
+		t.Errorf("left after the deletion: %v", got)
 	}
 }
 

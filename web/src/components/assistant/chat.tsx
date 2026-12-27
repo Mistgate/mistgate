@@ -227,10 +227,15 @@ export function useChat() {
     if (forgetting.current.has(noteId)) return; // a second press: its "not found" would take the way back away
     forgetting.current.add(noteId);
     try {
-      const { undoId } = await assistant.deleteMemory({ id: noteId }).catch((e: unknown) => {
-        // forgotten already: by a second press, or on the page. An old "mem_…" may live on under a number, so there the error is said
-        if (ConnectError.from(e).code === Code.NotFound && /^\d+$/.test(noteId)) return { undoId: "" };
-        throw e;
+      const { undoId } = await assistant.deleteMemory({ id: noteId }).catch(async (e: unknown) => {
+        if (ConnectError.from(e).code !== Code.NotFound) throw e;
+        if (/^\d+$/.test(noteId)) return { undoId: "" }; // forgotten already: by a second press, or on the page
+        // an old "mem_…" leads nowhere once its note was forgotten; brought back, the note lives on under a number, with the same words
+        const words = (v?: string) => v?.replace(/\s+/g, " ").trim(); // the new memory keeps a note in one line
+        const text = words(s.messages.flatMap((m) => m.remembered).find((n) => n.id === noteId)?.text);
+        const same = (await assistant.listMemory({})).notes.find((n) => words(n.text) === text);
+        if (!same) throw e;
+        return assistant.deleteMemory({ id: same.id });
       });
       setS((cur) => ({
         ...cur,
@@ -242,7 +247,8 @@ export function useChat() {
         }),
       }));
     } catch (e) {
-      setS((cur) => ({ ...cur, error: assistantErrorKey(e) ?? errorText(e, t) }));
+      const gone = ConnectError.from(e).code === Code.NotFound;
+      setS((cur) => ({ ...cur, error: gone ? "ai.mem.gone" : (assistantErrorKey(e) ?? errorText(e, t)) }));
     }
     forgetting.current.delete(noteId);
     void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });

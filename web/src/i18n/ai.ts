@@ -117,6 +117,7 @@ export const en = {
   "ai.mem.corrected": "Corrected a note: {text}",
   "ai.mem.forgot": "Forgot: {text}",
   "ai.mem.back": "Bring back",
+  "ai.mem.gone": "This note is no longer in the memory",
   "ai.mem.waitRemember": "Remembering…",
   "ai.mem.waitForget": "Forgetting…",
 
@@ -321,6 +322,7 @@ export const ru: Record<keyof typeof en, string> = {
   "ai.mem.corrected": "Поправил заметку: {text}",
   "ai.mem.forgot": "Забыл: {text}",
   "ai.mem.back": "Вернуть",
+  "ai.mem.gone": "Такой заметки в памяти уже нет",
   "ai.mem.waitRemember": "Запоминаю…",
   "ai.mem.waitForget": "Забываю…",
 
@@ -525,6 +527,7 @@ export const zh: typeof en = {
   "ai.mem.corrected": "已修改备注：{text}",
   "ai.mem.forgot": "已忘记：{text}",
   "ai.mem.back": "恢复",
+  "ai.mem.gone": "记忆中已没有这条备注",
   "ai.mem.waitRemember": "正在记住…",
   "ai.mem.waitForget": "正在忘记…",
 
@@ -729,6 +732,7 @@ export const fa: Record<keyof typeof en, string> = {
   "ai.mem.corrected": "یادداشت را اصلاح کرد: {text}",
   "ai.mem.forgot": "فراموش کرد: {text}",
   "ai.mem.back": "بازگرداندن",
+  "ai.mem.gone": "این یادداشت دیگر در حافظه نیست",
   "ai.mem.waitRemember": "در حال به خاطر سپردن…",
   "ai.mem.waitForget": "در حال فراموش کردن…",
 
@@ -933,6 +937,7 @@ export const tr: Record<keyof typeof en, string> = {
   "ai.mem.corrected": "Notu düzeltti: {text}",
   "ai.mem.forgot": "Unuttu: {text}",
   "ai.mem.back": "Geri al",
+  "ai.mem.gone": "Bu not artık bellekte yok",
   "ai.mem.waitRemember": "Hatırlanıyor…",
   "ai.mem.waitForget": "Unutuluyor…",
 

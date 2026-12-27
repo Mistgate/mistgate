@@ -4164,7 +4164,9 @@ type ListMemoryResponse struct {
 	NewMemory bool `protobuf:"varint,2,opt,name=new_memory,json=newMemory,proto3" json:"new_memory,omitempty"`
 	// Notes of the old memory that the new one refused, a likely password or key; the assistant does not read them. Each stays until
 	// it is deleted.
-	NotCarried    []*MemoryNote `protobuf:"bytes,3,rep,name=not_carried,json=notCarried,proto3" json:"not_carried,omitempty"`
+	NotCarried []*MemoryNote `protobuf:"bytes,3,rep,name=not_carried,json=notCarried,proto3" json:"not_carried,omitempty"`
+	// Notes of the old memory that wait for a place: the new one is full. The assistant does not read them; they come over by themselves.
+	Waiting       []*MemoryNote `protobuf:"bytes,4,rep,name=waiting,proto3" json:"waiting,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4216,6 +4218,13 @@ func (x *ListMemoryResponse) GetNewMemory() bool {
 func (x *ListMemoryResponse) GetNotCarried() []*MemoryNote {
 	if x != nil {
 		return x.NotCarried
+	}
+	return nil
+}
+
+func (x *ListMemoryResponse) GetWaiting() []*MemoryNote {
+	if x != nil {
+		return x.Waiting
 	}
 	return nil
 }
@@ -4867,13 +4876,14 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"\x18\n" +
 	"\x16CancelFollowUpResponse\"\x13\n" +
-	"\x11ListMemoryRequest\"\xa8\x01\n" +
+	"\x11ListMemoryRequest\"\xe1\x01\n" +
 	"\x12ListMemoryResponse\x123\n" +
 	"\x05notes\x18\x01 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\x05notes\x12\x1d\n" +
 	"\n" +
 	"new_memory\x18\x02 \x01(\bR\tnewMemory\x12>\n" +
 	"\vnot_carried\x18\x03 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\n" +
-	"notCarried\"7\n" +
+	"notCarried\x127\n" +
+	"\awaiting\x18\x04 \x03(\v2\x1d.mistgate.admin.v1.MemoryNoteR\awaiting\"7\n" +
 	"\x11SaveMemoryRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"`\n" +
@@ -5114,57 +5124,58 @@ var file_mistgate_admin_v1_assistant_proto_depIdxs = []int32{
 	32, // 57: mistgate.admin.v1.DismissPlanResponse.plan:type_name -> mistgate.admin.v1.PlanCard
 	33, // 58: mistgate.admin.v1.ListMemoryResponse.notes:type_name -> mistgate.admin.v1.MemoryNote
 	33, // 59: mistgate.admin.v1.ListMemoryResponse.not_carried:type_name -> mistgate.admin.v1.MemoryNote
-	33, // 60: mistgate.admin.v1.SaveMemoryResponse.note:type_name -> mistgate.admin.v1.MemoryNote
-	33, // 61: mistgate.admin.v1.UndoMemoryResponse.note:type_name -> mistgate.admin.v1.MemoryNote
-	9,  // 62: mistgate.admin.v1.AssistantService.GetAssistantAccess:input_type -> mistgate.admin.v1.GetAssistantAccessRequest
-	17, // 63: mistgate.admin.v1.AssistantService.GetAssistantSettings:input_type -> mistgate.admin.v1.GetAssistantSettingsRequest
-	19, // 64: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:input_type -> mistgate.admin.v1.UpdateAssistantSettingsRequest
-	21, // 65: mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses:input_type -> mistgate.admin.v1.SetAssistantNodeAddressesRequest
-	23, // 66: mistgate.admin.v1.AssistantService.SetProviderKey:input_type -> mistgate.admin.v1.SetProviderKeyRequest
-	25, // 67: mistgate.admin.v1.AssistantService.RemoveProviderKey:input_type -> mistgate.admin.v1.RemoveProviderKeyRequest
-	27, // 68: mistgate.admin.v1.AssistantService.ListProviderModels:input_type -> mistgate.admin.v1.ListProviderModelsRequest
-	38, // 69: mistgate.admin.v1.AssistantService.ListConversations:input_type -> mistgate.admin.v1.ListConversationsRequest
-	40, // 70: mistgate.admin.v1.AssistantService.RecentQuestions:input_type -> mistgate.admin.v1.RecentQuestionsRequest
-	42, // 71: mistgate.admin.v1.AssistantService.GetConversation:input_type -> mistgate.admin.v1.GetConversationRequest
-	44, // 72: mistgate.admin.v1.AssistantService.DeleteConversation:input_type -> mistgate.admin.v1.DeleteConversationRequest
-	46, // 73: mistgate.admin.v1.AssistantService.DeleteAllConversations:input_type -> mistgate.admin.v1.DeleteAllConversationsRequest
-	48, // 74: mistgate.admin.v1.AssistantService.Chat:input_type -> mistgate.admin.v1.ChatRequest
-	53, // 75: mistgate.admin.v1.AssistantService.StopTurn:input_type -> mistgate.admin.v1.StopTurnRequest
-	55, // 76: mistgate.admin.v1.AssistantService.ApplyPlan:input_type -> mistgate.admin.v1.ApplyPlanRequest
-	57, // 77: mistgate.admin.v1.AssistantService.DismissPlan:input_type -> mistgate.admin.v1.DismissPlanRequest
-	59, // 78: mistgate.admin.v1.AssistantService.CancelFollowUp:input_type -> mistgate.admin.v1.CancelFollowUpRequest
-	61, // 79: mistgate.admin.v1.AssistantService.ListMemory:input_type -> mistgate.admin.v1.ListMemoryRequest
-	63, // 80: mistgate.admin.v1.AssistantService.SaveMemory:input_type -> mistgate.admin.v1.SaveMemoryRequest
-	65, // 81: mistgate.admin.v1.AssistantService.DeleteMemory:input_type -> mistgate.admin.v1.DeleteMemoryRequest
-	67, // 82: mistgate.admin.v1.AssistantService.UndoMemory:input_type -> mistgate.admin.v1.UndoMemoryRequest
-	69, // 83: mistgate.admin.v1.AssistantService.ForgetAll:input_type -> mistgate.admin.v1.ForgetAllRequest
-	10, // 84: mistgate.admin.v1.AssistantService.GetAssistantAccess:output_type -> mistgate.admin.v1.GetAssistantAccessResponse
-	18, // 85: mistgate.admin.v1.AssistantService.GetAssistantSettings:output_type -> mistgate.admin.v1.GetAssistantSettingsResponse
-	20, // 86: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:output_type -> mistgate.admin.v1.UpdateAssistantSettingsResponse
-	22, // 87: mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses:output_type -> mistgate.admin.v1.SetAssistantNodeAddressesResponse
-	24, // 88: mistgate.admin.v1.AssistantService.SetProviderKey:output_type -> mistgate.admin.v1.SetProviderKeyResponse
-	26, // 89: mistgate.admin.v1.AssistantService.RemoveProviderKey:output_type -> mistgate.admin.v1.RemoveProviderKeyResponse
-	28, // 90: mistgate.admin.v1.AssistantService.ListProviderModels:output_type -> mistgate.admin.v1.ListProviderModelsResponse
-	39, // 91: mistgate.admin.v1.AssistantService.ListConversations:output_type -> mistgate.admin.v1.ListConversationsResponse
-	41, // 92: mistgate.admin.v1.AssistantService.RecentQuestions:output_type -> mistgate.admin.v1.RecentQuestionsResponse
-	43, // 93: mistgate.admin.v1.AssistantService.GetConversation:output_type -> mistgate.admin.v1.GetConversationResponse
-	45, // 94: mistgate.admin.v1.AssistantService.DeleteConversation:output_type -> mistgate.admin.v1.DeleteConversationResponse
-	47, // 95: mistgate.admin.v1.AssistantService.DeleteAllConversations:output_type -> mistgate.admin.v1.DeleteAllConversationsResponse
-	52, // 96: mistgate.admin.v1.AssistantService.Chat:output_type -> mistgate.admin.v1.ChatResponse
-	54, // 97: mistgate.admin.v1.AssistantService.StopTurn:output_type -> mistgate.admin.v1.StopTurnResponse
-	56, // 98: mistgate.admin.v1.AssistantService.ApplyPlan:output_type -> mistgate.admin.v1.ApplyPlanResponse
-	58, // 99: mistgate.admin.v1.AssistantService.DismissPlan:output_type -> mistgate.admin.v1.DismissPlanResponse
-	60, // 100: mistgate.admin.v1.AssistantService.CancelFollowUp:output_type -> mistgate.admin.v1.CancelFollowUpResponse
-	62, // 101: mistgate.admin.v1.AssistantService.ListMemory:output_type -> mistgate.admin.v1.ListMemoryResponse
-	64, // 102: mistgate.admin.v1.AssistantService.SaveMemory:output_type -> mistgate.admin.v1.SaveMemoryResponse
-	66, // 103: mistgate.admin.v1.AssistantService.DeleteMemory:output_type -> mistgate.admin.v1.DeleteMemoryResponse
-	68, // 104: mistgate.admin.v1.AssistantService.UndoMemory:output_type -> mistgate.admin.v1.UndoMemoryResponse
-	70, // 105: mistgate.admin.v1.AssistantService.ForgetAll:output_type -> mistgate.admin.v1.ForgetAllResponse
-	84, // [84:106] is the sub-list for method output_type
-	62, // [62:84] is the sub-list for method input_type
-	62, // [62:62] is the sub-list for extension type_name
-	62, // [62:62] is the sub-list for extension extendee
-	0,  // [0:62] is the sub-list for field type_name
+	33, // 60: mistgate.admin.v1.ListMemoryResponse.waiting:type_name -> mistgate.admin.v1.MemoryNote
+	33, // 61: mistgate.admin.v1.SaveMemoryResponse.note:type_name -> mistgate.admin.v1.MemoryNote
+	33, // 62: mistgate.admin.v1.UndoMemoryResponse.note:type_name -> mistgate.admin.v1.MemoryNote
+	9,  // 63: mistgate.admin.v1.AssistantService.GetAssistantAccess:input_type -> mistgate.admin.v1.GetAssistantAccessRequest
+	17, // 64: mistgate.admin.v1.AssistantService.GetAssistantSettings:input_type -> mistgate.admin.v1.GetAssistantSettingsRequest
+	19, // 65: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:input_type -> mistgate.admin.v1.UpdateAssistantSettingsRequest
+	21, // 66: mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses:input_type -> mistgate.admin.v1.SetAssistantNodeAddressesRequest
+	23, // 67: mistgate.admin.v1.AssistantService.SetProviderKey:input_type -> mistgate.admin.v1.SetProviderKeyRequest
+	25, // 68: mistgate.admin.v1.AssistantService.RemoveProviderKey:input_type -> mistgate.admin.v1.RemoveProviderKeyRequest
+	27, // 69: mistgate.admin.v1.AssistantService.ListProviderModels:input_type -> mistgate.admin.v1.ListProviderModelsRequest
+	38, // 70: mistgate.admin.v1.AssistantService.ListConversations:input_type -> mistgate.admin.v1.ListConversationsRequest
+	40, // 71: mistgate.admin.v1.AssistantService.RecentQuestions:input_type -> mistgate.admin.v1.RecentQuestionsRequest
+	42, // 72: mistgate.admin.v1.AssistantService.GetConversation:input_type -> mistgate.admin.v1.GetConversationRequest
+	44, // 73: mistgate.admin.v1.AssistantService.DeleteConversation:input_type -> mistgate.admin.v1.DeleteConversationRequest
+	46, // 74: mistgate.admin.v1.AssistantService.DeleteAllConversations:input_type -> mistgate.admin.v1.DeleteAllConversationsRequest
+	48, // 75: mistgate.admin.v1.AssistantService.Chat:input_type -> mistgate.admin.v1.ChatRequest
+	53, // 76: mistgate.admin.v1.AssistantService.StopTurn:input_type -> mistgate.admin.v1.StopTurnRequest
+	55, // 77: mistgate.admin.v1.AssistantService.ApplyPlan:input_type -> mistgate.admin.v1.ApplyPlanRequest
+	57, // 78: mistgate.admin.v1.AssistantService.DismissPlan:input_type -> mistgate.admin.v1.DismissPlanRequest
+	59, // 79: mistgate.admin.v1.AssistantService.CancelFollowUp:input_type -> mistgate.admin.v1.CancelFollowUpRequest
+	61, // 80: mistgate.admin.v1.AssistantService.ListMemory:input_type -> mistgate.admin.v1.ListMemoryRequest
+	63, // 81: mistgate.admin.v1.AssistantService.SaveMemory:input_type -> mistgate.admin.v1.SaveMemoryRequest
+	65, // 82: mistgate.admin.v1.AssistantService.DeleteMemory:input_type -> mistgate.admin.v1.DeleteMemoryRequest
+	67, // 83: mistgate.admin.v1.AssistantService.UndoMemory:input_type -> mistgate.admin.v1.UndoMemoryRequest
+	69, // 84: mistgate.admin.v1.AssistantService.ForgetAll:input_type -> mistgate.admin.v1.ForgetAllRequest
+	10, // 85: mistgate.admin.v1.AssistantService.GetAssistantAccess:output_type -> mistgate.admin.v1.GetAssistantAccessResponse
+	18, // 86: mistgate.admin.v1.AssistantService.GetAssistantSettings:output_type -> mistgate.admin.v1.GetAssistantSettingsResponse
+	20, // 87: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:output_type -> mistgate.admin.v1.UpdateAssistantSettingsResponse
+	22, // 88: mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses:output_type -> mistgate.admin.v1.SetAssistantNodeAddressesResponse
+	24, // 89: mistgate.admin.v1.AssistantService.SetProviderKey:output_type -> mistgate.admin.v1.SetProviderKeyResponse
+	26, // 90: mistgate.admin.v1.AssistantService.RemoveProviderKey:output_type -> mistgate.admin.v1.RemoveProviderKeyResponse
+	28, // 91: mistgate.admin.v1.AssistantService.ListProviderModels:output_type -> mistgate.admin.v1.ListProviderModelsResponse
+	39, // 92: mistgate.admin.v1.AssistantService.ListConversations:output_type -> mistgate.admin.v1.ListConversationsResponse
+	41, // 93: mistgate.admin.v1.AssistantService.RecentQuestions:output_type -> mistgate.admin.v1.RecentQuestionsResponse
+	43, // 94: mistgate.admin.v1.AssistantService.GetConversation:output_type -> mistgate.admin.v1.GetConversationResponse
+	45, // 95: mistgate.admin.v1.AssistantService.DeleteConversation:output_type -> mistgate.admin.v1.DeleteConversationResponse
+	47, // 96: mistgate.admin.v1.AssistantService.DeleteAllConversations:output_type -> mistgate.admin.v1.DeleteAllConversationsResponse
+	52, // 97: mistgate.admin.v1.AssistantService.Chat:output_type -> mistgate.admin.v1.ChatResponse
+	54, // 98: mistgate.admin.v1.AssistantService.StopTurn:output_type -> mistgate.admin.v1.StopTurnResponse
+	56, // 99: mistgate.admin.v1.AssistantService.ApplyPlan:output_type -> mistgate.admin.v1.ApplyPlanResponse
+	58, // 100: mistgate.admin.v1.AssistantService.DismissPlan:output_type -> mistgate.admin.v1.DismissPlanResponse
+	60, // 101: mistgate.admin.v1.AssistantService.CancelFollowUp:output_type -> mistgate.admin.v1.CancelFollowUpResponse
+	62, // 102: mistgate.admin.v1.AssistantService.ListMemory:output_type -> mistgate.admin.v1.ListMemoryResponse
+	64, // 103: mistgate.admin.v1.AssistantService.SaveMemory:output_type -> mistgate.admin.v1.SaveMemoryResponse
+	66, // 104: mistgate.admin.v1.AssistantService.DeleteMemory:output_type -> mistgate.admin.v1.DeleteMemoryResponse
+	68, // 105: mistgate.admin.v1.AssistantService.UndoMemory:output_type -> mistgate.admin.v1.UndoMemoryResponse
+	70, // 106: mistgate.admin.v1.AssistantService.ForgetAll:output_type -> mistgate.admin.v1.ForgetAllResponse
+	85, // [85:107] is the sub-list for method output_type
+	63, // [63:85] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_assistant_proto_init() }
