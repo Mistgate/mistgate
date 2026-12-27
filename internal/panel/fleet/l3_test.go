@@ -691,14 +691,26 @@ func TestWarpEventsReachTheModuleWithoutBlockingTheStream(t *testing.T) {
 		return rr == 1 && len(attn) == 2 && attn[1] == "down_after_ladder"
 	})
 
-	// Other events do not reach the module.
-	c.send(6, &agentv1.ConnectRequest{Seq: 6, Message: &agentv1.ConnectRequest_Event{Event: &agentv1.Event{Code: "warp_state", TimeUnix: time.Now().Unix()}}})
+	// A node that says so again and again does not make the panel ask Cloudflare each time; the next round of the ladder does.
+	c.send(6, warpEvent(6, "down_after_ladder"))
+	within(t, "attention for the repeat", func() bool { _, _, _, attn := x.wm.counts(); return len(attn) == 3 })
 	c.ack()
-	if _, _, _, attn := x.wm.counts(); len(attn) != 2 {
+	time.Sleep(100 * time.Millisecond)
+	if _, _, rr, _ := x.wm.counts(); rr != 1 {
+		t.Errorf("the account was checked %d times within the gap", rr)
+	}
+	x.clock.add(warpCheckGap)
+	c.send(7, warpEvent(7, "down_after_ladder"))
+	within(t, "the check of the next round", func() bool { _, _, rr, _ := x.wm.counts(); return rr == 2 })
+
+	// Other events do not reach the module.
+	c.send(8, &agentv1.ConnectRequest{Seq: 8, Message: &agentv1.ConnectRequest_Event{Event: &agentv1.Event{Code: "warp_state", TimeUnix: time.Now().Unix()}}})
+	c.ack()
+	if _, _, _, attn := x.wm.counts(); len(attn) != 4 {
 		t.Errorf("a warp_state event became attention: %v", attn)
 	}
 	// And the events themselves are stored like any event.
-	if n := x.count(`SELECT count(*) FROM event WHERE code = 'warp_needs_attention'`); n != 5 {
+	if n := x.count(`SELECT count(*) FROM event WHERE code = 'warp_needs_attention'`); n != 7 {
 		t.Errorf("stored warp_needs_attention events: %d", n)
 	}
 }

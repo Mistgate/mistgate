@@ -75,6 +75,9 @@ const (
 	healthRefreshGap = 2 * time.Minute
 	// warpRefreshGap bounds how often a node can make the panel call Cloudflare (a ladder asks once per 10 minutes at most).
 	warpRefreshGap = 10 * time.Minute
+	// warpCheckGap is the same for the end of a ladder, where the panel may ask about the account before it replaces it. Shorter
+	// than a round of the ladder, so that no honest round is left out.
+	warpCheckGap = 5 * time.Minute
 )
 
 // l3MemoState keeps only hashes and timestamps, so serialized session size grows with the number of AWG inbounds.
@@ -84,6 +87,7 @@ type l3MemoState struct {
 	WarpChangeKey string                  `json:"wk,omitempty"`
 	WarpUp        bool                    `json:"u,omitempty"`
 	WarpAsk       time.Time               `json:"q,omitzero"`
+	WarpCheck     time.Time               `json:"qc,omitzero"`
 	Resolver      l3HealthMemo            `json:"r,omitzero"` // see resolverStats
 	ResolverMode  agentv1.ResolverMode    `json:"rm,omitempty"`
 	ResolverGiven bool                    `json:"rg,omitempty"` // ResolverHealth.address_given of the stored report

@@ -542,7 +542,8 @@ function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: 
           {downLine && words?.head && <span className="block">{words.head}</span>}
           {words?.more}
           {downLine && isDownReason(d.attentionReason) && <span className="mt-1 block">{attention ?? t("warp.attentionBody")}</span>}
-          {words?.ladder && <span className="mt-1 block text-muted">{words.ladder}</span>}
+          {/* what the check of the account found has the last word: the ladder's would ask for a decision nobody has to make */}
+          {words?.ladder && !(attention && isDownReason(d.attentionReason)) && <span className="mt-1 block text-muted">{words.ladder}</span>}
           {words?.raw && <span className="mt-1 block font-mono text-[11px] break-words text-muted">{words.raw}</span>}
         </Wa>
       )}

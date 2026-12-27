@@ -170,7 +170,8 @@ describe("every code of the agent", () => {
   it.each([["account_checking", "Checking the account with Cloudflare…"], ["account_alive", "The account is fine, the link to Cloudflare is down. It won’t be replaced."], ["account_unanswered", "Cloudflare didn’t answer, so the account stays for now."]])(
     "the check of the account (%s) is a line of the tunnel's own trouble, and the lead stays Restart WARP",
     async (code, words) => {
-      await mount(data({ state: WarpState.DOWN, lastError: "handshake_stale" }, { needsAttention: true, attentionReason: code }));
+      await mount(data({ state: WarpState.DOWN, lastError: "handshake_stale; ladder: owner action needed" }, { needsAttention: true, attentionReason: code }));
+      expect(text()).not.toContain("it needs your decision");
       expect(text()).toContain(words);
       expect(text()).not.toContain("Needs your attention");
       expect(text()).not.toContain("cannot recover by itself");

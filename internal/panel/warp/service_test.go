@@ -529,7 +529,8 @@ func TestAutoReregister(t *testing.T) {
 	if err := e.s.NeedsAttention(e.ctx, node, "table_in_use"); err != nil {
 		t.Fatal(err)
 	}
-	if row, _ := e.st.WarpAccount(e.ctx, node); try() || row.Attention != "table_in_use" || e.cf.count("GET") != 0 {
+	ok := try()
+	if row, _ := e.st.WarpAccount(e.ctx, node); ok || row.Attention != "table_in_use" || e.cf.count("GET") != 0 {
 		t.Fatal("another trouble of the node was taken for the account's")
 	}
 	if err := e.s.NeedsAttention(e.ctx, node, "revoked"); err != nil {
@@ -885,5 +886,70 @@ func TestAccountCheckNeverHangs(t *testing.T) {
 	e.now = e.now.Add(3 * time.Minute)
 	if got := reason(); got != "down_after_ladder" {
 		t.Errorf("a check nobody finished: %q", got)
+	}
+}
+
+// The node's ladder ends while its earlier wish, to have the account read again, is still being answered: the answer must not wipe
+// out the newer word, or the check of that round would not happen.
+func TestRefreshKeepsWhatCameDuringIt(t *testing.T) {
+	e := newEnv(t)
+	node := e.addNode("de1")
+	if _, err := e.register(node); err != nil {
+		t.Fatal(err)
+	}
+	e.autoReregister()
+	if err := e.s.NeedsAttention(e.ctx, node, "revoked"); err != nil {
+		t.Fatal(err)
+	}
+	e.cf.onGet = func() {
+		if err := e.s.NeedsAttention(e.ctx, node, "down_after_ladder"); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := e.s.RefreshByNode(e.ctx, node); err != nil {
+		t.Fatal(err)
+	}
+	e.cf.onGet = nil
+	if ok, err := e.s.AutoReregister(e.ctx, node); ok || err != nil {
+		t.Fatalf("replaced a live account: %v %v", ok, err)
+	}
+	if row, _ := e.st.WarpAccount(e.ctx, node); row.Attention != "account_alive" {
+		t.Errorf("attention = %q, want account_alive", row.Attention)
+	}
+	// nothing came during this one: it clears the attention as before
+	if err := e.s.RefreshByNode(e.ctx, node); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := e.st.WarpAccount(e.ctx, node); row.Attention != "" {
+		t.Errorf("attention after a plain refresh = %q", row.Attention)
+	}
+}
+
+// Without a token nothing can confirm that the account is gone, so it stays, and Cloudflare is not asked.
+func TestAutoReregisterNeedsAToken(t *testing.T) {
+	e := newEnv(t)
+	node := e.addNode("de1")
+	if _, err := e.register(node); err != nil {
+		t.Fatal(err)
+	}
+	e.autoReregister()
+	row, err := e.st.WarpAccount(e.ctx, node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := e.s.open(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.Token = ""
+	if err := e.st.SetWarpSecret(e.ctx, node, e.s.seal(node, x), row.AccountType, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.NeedsAttention(e.ctx, node, "down_after_ladder"); err != nil {
+		t.Fatal(err)
+	}
+	e.cf.revoke(1)
+	if ok, err := e.s.AutoReregister(e.ctx, node); ok || err != nil || e.cf.count("GET") != 0 || e.cf.count("POST") != 1 {
+		t.Errorf("without a token: %v %v, calls %v", ok, err, e.cf.callLog())
 	}
 }

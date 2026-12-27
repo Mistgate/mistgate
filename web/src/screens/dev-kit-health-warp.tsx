@@ -120,7 +120,7 @@ const warpCards = [
     name,
     title,
     data: warp({
-      health: health({ state: WarpState.DOWN, lastHandshakeUnix: NOW - 3 * h - 300, consecutiveFailures: 37, lastError: "handshake_stale; ladder: every endpoint tried", probeCloudflareOk: false, probeOtherOk: false, probeCloudflare: dead, probeOther: dead }),
+      health: health({ state: WarpState.DOWN, lastHandshakeUnix: NOW - 3 * h - 300, consecutiveFailures: 37, lastError: "handshake_stale; ladder: owner action needed", probeCloudflareOk: false, probeOtherOk: false, probeCloudflare: dead, probeOther: dead }),
       needsAttention: true,
       attentionReason: `account_${found}`,
     }),

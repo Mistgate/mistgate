@@ -1193,7 +1193,8 @@ func (c *SessionCore) warpAttention(ctx context.Context, tr *coreTransition, rea
 		c.f.log.Warn("record warp attention", "code", "warp_attention_failed", "node", tr.state.NodeID, "err", err)
 		return
 	}
-	if reason == warpReasonLadder {
+	if reason == warpReasonLadder && (tr.state.L3.WarpCheck.IsZero() || now.Sub(tr.state.L3.WarpCheck) >= warpCheckGap) {
+		tr.state.L3.WarpCheck = now
 		tr.Effects = append(tr.Effects, SessionEffect{Kind: EffectWarpAttention, WarpReason: reason})
 	}
 }

@@ -819,7 +819,7 @@ func (s *Service) refreshLocked(ctx context.Context, nodeID, actor string) (stor
 		}
 		return store.WarpAccountRow{}, s.cloudflareErr(nodeID, "refresh", err)
 	}
-	err = s.st.UpdateWarpRefresh(ctx, nodeID, store.WarpRefresh{PeerPublicKey: reg.PeerPublicKey, EndpointV4: reg.EndpointV4,
+	err = s.st.UpdateWarpRefresh(ctx, nodeID, store.WarpRefresh{Attention: a.Attention, PeerPublicKey: reg.PeerPublicKey, EndpointV4: reg.EndpointV4,
 		EndpointV6: reg.EndpointV6, Ports: reg.Ports, AddressV4: reg.AddressV4, AddressV6: reg.AddressV6, ClientID: reg.ClientID,
 		UseReserved: a.UseReserved && reg.ClientID != "", AccountType: reg.AccountType}, s.now())
 	if err != nil {
