@@ -234,10 +234,12 @@
 .nx-li > .wo-v {
   align-items: center;
 }
-.wo-v b {
+.nx-li > .wo-v b {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+  min-width: 0;
+  white-space: normal; /* "Amerika Birleşik Devletleri" on a phone */
 }
 .wo-v b .font-mono {
   font-size: 13px;
@@ -344,12 +346,18 @@
     background-clip: content-box;
     outline-offset: -10px;
   }
-  .wo-tp > span {
-    inset-inline: auto -56px;
-    width: 264px;
+  /* the hint hangs on the row, not on the button: the button moves with the length of the name, and the card cuts what leaves it */
+  .wo-r {
+    position: relative;
   }
-  [dir="rtl"] .wo-tp > span {
-    inset-inline-end: -112px;
+  .wo-tp {
+    position: static;
+  }
+  .wo-tp > span {
+    inset-inline: 10px;
+    bottom: calc(100% - 16px);
+    width: auto;
+    max-width: 280px;
   }
 }
 @container nxw (max-width: 460px) {
@@ -783,6 +791,9 @@
 }
 .nx-warp.just .nx-li:nth-child(3) {
   animation-delay: 0.16s;
+}
+.nx-warp.just .nx-li:nth-child(4) {
+  animation-delay: 0.24s;
 }
 
 /* the people's traffic: a switch on every line */

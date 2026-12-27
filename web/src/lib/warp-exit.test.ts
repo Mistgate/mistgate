@@ -20,6 +20,7 @@ describe("where WARP comes out", () => {
   it("bends the names as the sentence of each language needs them", () => {
     expect(elsewhere("ru", "FI", "DE")).toBe("Нода в Финляндии, сайты видят Германию");
     expect(elsewhere("en", "DE", "NL")).toBe("The node is in Germany, sites see the Netherlands");
+    expect(elsewhere("en", "DE", "PH")).toBe("The node is in Germany, sites see the Philippines");
     expect(elsewhere("tr", "DE", "NL")).toBe("Düğüm Almanya'da, siteler Hollanda'yı görüyor");
     expect(elsewhere("zh", "DE", "NL")).toBe("节点在德国，网站看到的是荷兰");
     expect(elsewhere("fa", "DE", "NL")).toBe("نود در آلمان است، سایت‌ها هلند را می‌بینند");

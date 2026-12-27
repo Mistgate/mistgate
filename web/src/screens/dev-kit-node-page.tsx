@@ -276,8 +276,8 @@ function warpOf(kind: WarpKind, rc: ReachKind = "ok") {
   };
 }
 
-/** Where WARP comes out (wo=yes|no|diff): in the node's own country, in a country nobody named (an old node), in another one. */
-const exits = { yes: { colo: "FRA", country: "DE" }, no: { colo: "FRA", country: "" }, diff: { colo: "AMS", country: "NL" } };
+/** Where WARP comes out (wo=yes|no|diff|long): in the node's own country, in a country nobody named (an old node), in another one, in one with a long name. */
+const exits = { yes: { colo: "FRA", country: "DE" }, no: { colo: "FRA", country: "" }, diff: { colo: "AMS", country: "NL" }, long: { colo: "LAX", country: "US" } };
 function withExit(qc: QueryClient, wo: keyof typeof exits) {
   const { colo, country } = exits[wo];
   qc.setQueryData(warpQuery("nod_de1").queryKey, (d) => d && { ...d, health: d.health && { ...d.health, colo, exitCountry: country } });
@@ -523,7 +523,7 @@ export function NodePageFrame() {
     // "Check now": the round is scheduled, and the cells do not change (the card keeps looking until the panel gives up waiting)
     (health as unknown as Record<string, unknown>).runChecksNow = async () => ({ scheduled: 3, skipped: 0, countryNow: params.get("cn") === "early" ? nowRoundOf("early", Math.floor(Date.now() / 1000))[0] : nowRoundOf("running", Math.floor(Date.now() / 1000))[0] });
     const wo = params.get("wo");
-    if (wo === "yes" || wo === "no" || wo === "diff") withExit(made.qc, wo);
+    if (wo === "yes" || wo === "no" || wo === "diff" || wo === "long") withExit(made.qc, wo);
     // mr=1: the node is a subscription mirror
     made.qc.setQueryData(mirrorsQuery.queryKey, runningMirrors(params.get("mr") === "1" ? 1 : 0));
     // the Ways in tab: the scene's relays, checks and ports (w=1 and the switches of dev-kit-node-ways.tsx)
@@ -758,8 +758,8 @@ const resolverTitles: Record<CardKind, string> = {
   none: "on, a panel that does not send the state",
   "none-off": "off, a panel that does not send the state",
 };
-for (const wo of ["yes", "no", "diff"]) {
-  const title = `WARP comes out in ${wo === "yes" ? "the node's country" : wo === "no" ? "a country nobody named" : "another country"}`;
+for (const wo of ["yes", "no", "diff", "long"]) {
+  const title = `WARP comes out in ${wo === "yes" ? "the node's country" : wo === "no" ? "a country nobody named" : wo === "long" ? "a country with a long name" : "another country"}`;
   for (const tab of ["exit", "doctor"]) for (const w of [1440, 400]) frames.push({ id: `node-${tab}-wo-${wo}${w === 400 ? "-phone" : ""}`, state: "calm", tab, title: `${title}, ${tab}`, w, h: 1700, q: `wp=ok&wo=${wo}` });
 }
 frames.push(...cardKinds.map((k) => ({ id: `node-exit-rsv-${k}`, state: "calm" as NState, tab: "exit", title: `Exit, the resolver: ${resolverTitles[k]}`, w: 1440, h: 1300, q: `wp=none&rsv=${k}` })));

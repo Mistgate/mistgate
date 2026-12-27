@@ -44,7 +44,7 @@ const tr: Record<string, string> = {
 }; // prettier-ignore
 
 /** English names that take "the" in a sentence. */
-const the = new Set(["AE", "GB", "NL", "US"]);
+const the = new Set(["AE", "BS", "CD", "CF", "DO", "GB", "GM", "KM", "KY", "MH", "MV", "NL", "PH", "SB", "SC", "TC", "US"]);
 
 function forms(fmt: Fmt, code: string): [string, string] | null {
   const bent = fmt.lang === "ru" ? ru : fmt.lang === "tr" ? tr : null;
