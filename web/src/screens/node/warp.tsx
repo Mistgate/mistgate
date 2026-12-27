@@ -16,7 +16,7 @@ import { cx } from "@/lib/cx";
 import { effectsEnabled, prefersReducedMotion } from "@/lib/effects";
 import { useFmt } from "@/lib/format";
 import { useNow } from "@/lib/time";
-import { ageParts, probeLook, safeHttpUrl, sourceWord, warpPill, warpTrouble, type ProbeLook } from "@/lib/warp";
+import { ageParts, probeLook, isDownReason, safeHttpUrl, sourceWord, warpPill, warpTrouble, type ProbeLook } from "@/lib/warp";
 import { attentionWords, describeWarpError, warpCheckFailed } from "@/lib/warp-error";
 import { Glyph, glyphs } from "@/screens/overview-parts";
 import { useTx } from "@/screens/users/t";
@@ -520,7 +520,7 @@ function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: 
   return (
     <>
       {down && <Wa tone="crit" title={np("np.wp.dead")}>{reported ? np("np.wp.deadBody", { ago: age(h.reportedUnix) }) : undefined}</Wa>}
-      {d.needsAttention && !(d.attentionReason === "down_after_ladder" && downLine) && (
+      {d.needsAttention && !(isDownReason(d.attentionReason) && downLine) && (
         <Wa tone="crit" title={t("warp.attention")}>
           {attention ?? t("warp.attentionBody")}
           {!attention && d.attentionReason && <span className="mt-1 block font-mono text-[11px] break-words text-muted">{d.attentionReason}</span>}
@@ -541,7 +541,7 @@ function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: 
         <Wa tone={state === WarpState.DOWN || state === WarpState.UNAVAILABLE ? "crit" : "warn"} title={downLine || words?.head || ""}>
           {downLine && words?.head && <span className="block">{words.head}</span>}
           {words?.more}
-          {downLine && d.attentionReason === "down_after_ladder" && <span className="mt-1 block">{t("warp.attentionBody")}</span>}
+          {downLine && isDownReason(d.attentionReason) && <span className="mt-1 block">{attention ?? t("warp.attentionBody")}</span>}
           {words?.ladder && <span className="mt-1 block text-muted">{words.ladder}</span>}
           {words?.raw && <span className="mt-1 block font-mono text-[11px] break-words text-muted">{words.raw}</span>}
         </Wa>

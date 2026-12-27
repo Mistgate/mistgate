@@ -167,6 +167,18 @@ describe("every code of the agent", () => {
     },
   );
 
+  it.each([["account_checking", "Checking the account with Cloudflare…"], ["account_alive", "The account is fine, the link to Cloudflare is down. It won’t be replaced."], ["account_unanswered", "Cloudflare didn’t answer, so the account stays for now."]])(
+    "the check of the account (%s) is a line of the tunnel's own trouble, and the lead stays Restart WARP",
+    async (code, words) => {
+      await mount(data({ state: WarpState.DOWN, lastError: "handshake_stale" }, { needsAttention: true, attentionReason: code }));
+      expect(text()).toContain(words);
+      expect(text()).not.toContain("Needs your attention");
+      expect(text()).not.toContain("cannot recover by itself");
+      expect(text()).not.toContain(code);
+      expect(button("Restart WARP")!.className).toContain("bg-accent");
+    },
+  );
+
   it("shows an unknown code as it is, small and in mono", async () => {
     await mount(data({ state: WarpState.DOWN, lastError: "brand_new_failure; ladder: dance", checkedUnix: nowS() }, { needsAttention: true, attentionReason: "brand_new_attention" }));
     const mono = [...document.querySelectorAll(".font-mono")].map((e) => e.textContent);

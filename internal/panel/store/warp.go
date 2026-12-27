@@ -175,6 +175,16 @@ func (s *Store) SetWarpAttention(ctx context.Context, nodeID, reason string, now
 	return s.warpExec(ctx, `UPDATE warp_account SET attention = ?, updated_at = ? WHERE node_id = ?`, reason, unix(now), nodeID)
 }
 
+// MoveWarpAttention changes the attention from one reason to another and reports whether it did: false when something else was
+// recorded meanwhile (the tunnel came up, another reason) or the node has no account.
+func (s *Store) MoveWarpAttention(ctx context.Context, nodeID, from, to string, now time.Time) (bool, error) {
+	err := s.warpExec(ctx, `UPDATE warp_account SET attention = ?, updated_at = ? WHERE node_id = ? AND attention = ?`, to, unix(now), nodeID, from)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // SetWarpHealth stores the last WarpHealth the node reported (protojson, "" is not allowed). The account's
 // updated_at is not touched: health arrives every stats batch and is not a change of the account.
 func (s *Store) SetWarpHealth(ctx context.Context, nodeID, healthJSON string, at time.Time) error {

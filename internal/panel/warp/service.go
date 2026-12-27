@@ -248,10 +248,10 @@ func (s *Service) cloudflareErr(nodeID, what string, err error) error {
 	return fail(connect.CodeUnavailable, "cloudflare_unreachable")
 }
 
-// revoked: Cloudflare no longer knows the device (404) or its token (401). A 403 can be a block of the panel's
+// revoked: Cloudflare no longer knows the device (404, 410) or its token (401). A 403 can be a block of the panel's
 // address, not of the account, so it does not count.
 func revoked(status int) bool {
-	return status == http.StatusUnauthorized || status == http.StatusNotFound
+	return status == http.StatusUnauthorized || status == http.StatusNotFound || status == http.StatusGone
 }
 
 // licenseFailure names why Cloudflare did not take a WARP+ key, as a code the card words. Cloudflare's text for a
@@ -813,7 +813,7 @@ func (s *Service) refreshLocked(ctx context.Context, nodeID, actor string) (stor
 	reg, err := c.Get(ctx, p, x.RegID, x.Token)
 	if err != nil {
 		if revoked(apiStatus(err)) {
-			if aerr := s.st.SetWarpAttention(ctx, nodeID, "revoked", s.now()); aerr != nil {
+			if aerr := s.st.SetWarpAttention(ctx, nodeID, attentionRevoked, s.now()); aerr != nil {
 				s.log.Warn("warp: record attention", "code", "warp_attention_record_failed", "node", nodeID, "err", aerr)
 			}
 		}
@@ -868,10 +868,61 @@ func (s *Service) delete(ctx context.Context, nodeID, confirmName string) (remot
 	return remote, nil
 }
 
+// What the check before an automatic replacement found (warp_account.attention, GetWarpResponse.attention_reason).
+const (
+	attentionRevoked    = "revoked"
+	attentionLadder     = "down_after_ladder"  // the node's own words: it ran out of ways to recover
+	attentionChecking   = "account_checking"   // the panel is asking Cloudflare now
+	attentionAlive      = "account_alive"      // Cloudflare knows the account: the link is what is down
+	attentionUnanswered = "account_unanswered" // no answer, a rate limit, a refusal that says nothing about the account
+)
+
+// accountCheckTimeout bounds that question, below the 25 s the Cloudflare edition has for the whole job.
+const accountCheckTimeout = 15 * time.Second
+
+// attentionShown is the attention the card gets. A check cut off by a restart of the panel must not read "checking" for good.
+func attentionShown(a store.WarpAccountRow, now time.Time) string {
+	if a.Attention == attentionChecking && now.Sub(a.UpdatedAt) > 2*time.Minute {
+		return attentionLadder
+	}
+	return a.Attention
+}
+
+// confirmRevoked asks Cloudflare whether the account is really gone and records the answer for the card. Only a plain
+// "revoked" is a yes. The records step from one state to the next, so a tunnel that came up meanwhile (it clears the
+// attention), or another trouble of the node, wins and nothing is replaced. The caller holds s.mu.
+func (s *Service) confirmRevoked(ctx context.Context, a store.WarpAccountRow, x secrets, p Params) (bool, error) {
+	c, err := s.cfg.NewClient(p)
+	if err != nil {
+		return false, s.internal("cloudflare client", err)
+	}
+	if ok, err := s.st.MoveWarpAttention(ctx, a.NodeID, a.Attention, attentionChecking, s.now()); err != nil || !ok {
+		return false, err
+	}
+	getCtx, cancel := context.WithTimeout(ctx, accountCheckTimeout)
+	_, err = c.Get(getCtx, p, x.RegID, x.Token)
+	cancel()
+	found := attentionUnanswered
+	switch {
+	case err == nil:
+		found = attentionAlive
+	case revoked(apiStatus(err)):
+		found = attentionRevoked
+	}
+	s.log.Info("warp: account checked before a replacement", "node", a.NodeID, "found", found, "status", apiStatus(err), "err", err)
+	// the answer is recorded also when the caller's time ran out on the question
+	setCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	ok, err := s.st.MoveWarpAttention(setCtx, a.NodeID, attentionChecking, found, s.now())
+	return ok && found == attentionRevoked, err
+}
+
 // AutoReregister is for the fleet module, when a node reports that its WARP needs attention: with the owner's
 // auto_reregister switch on (off by default; turning it on accepts the terms for future accounts too), an account
-// that came from a registration and is marked revoked is replaced by a new registration, at most once an hour per
-// node. The old account stays until the new one is stored. It reports whether a new account was made.
+// that came from a registration is replaced by a new registration once Cloudflare confirms that it is revoked
+// (confirmRevoked), at most once an hour per node. Without that answer the account stays, and the node's next round of
+// its ladder, about 10 minutes later, asks again. The old account stays until the new one is stored. It reports whether
+// a new account was made.
 func (s *Service) AutoReregister(ctx context.Context, nodeID string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -880,6 +931,20 @@ func (s *Service) AutoReregister(ctx context.Context, nodeID string) (bool, erro
 	p := s.params(ctx)
 	if !p.AutoReregister {
 		return false, nil
+	}
+	a, err := s.st.WarpAccount(ctx, nodeID)
+	if err != nil || a.Source != store.WarpRegistered || a.Attention != attentionLadder && a.Attention != attentionRevoked {
+		return false, nil // another trouble of the node (a table in use) is not the account's, and its words stay on the card
+	}
+	old, err := s.open(a)
+	if err != nil {
+		return false, s.internal("open secrets (wrong master key?)", err)
+	}
+	if !old.hasToken() {
+		return false, nil // nothing to ask Cloudflare with, so nothing can confirm that the account is gone
+	}
+	if gone, err := s.confirmRevoked(ctx, a, old, p); err != nil || !gone {
+		return false, err
 	}
 	key := "warp.auto_reregister." + nodeID
 	var last time.Time
@@ -897,15 +962,10 @@ func (s *Service) AutoReregister(ctx context.Context, nodeID string) (bool, erro
 	if !last.IsZero() && now.Sub(last) < time.Hour {
 		return false, nil
 	}
-	a, err := s.st.WarpAccount(ctx, nodeID)
-	if err != nil || a.Source != store.WarpRegistered || a.Attention == "" {
-		return false, nil
-	}
 	n, err := s.node(ctx, nodeID, true)
 	if err != nil {
 		return false, err
 	}
-	old, _ := s.open(a)
 	attemptAt := s.now()
 	if err := s.st.SetSettings(ctx, map[string]string{key: strconv.FormatInt(attemptAt.UnixNano(), 10)}); err != nil {
 		return false, s.internal("save auto-registration limit", err)

@@ -27,7 +27,7 @@ const notes = [
   "owner action needed",
   "every endpoint tried",
 ];
-const attention = ["revoked", "down_after_ladder", "table_in_use", "rule_pref_in_use", "apply_failed"];
+const attention = ["revoked", "down_after_ladder", "table_in_use", "rule_pref_in_use", "apply_failed", "account_checking", "account_alive", "account_unanswered"];
 
 describe("WARP's last_error in words", () => {
   it("splits the reason from the ladder note, and a bare note has no reason", () => {
