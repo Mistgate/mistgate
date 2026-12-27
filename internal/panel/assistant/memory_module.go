@@ -29,6 +29,7 @@ const (
 	memoryBefore    = 2000             // characters of the previous answer the model reads
 	memoryOutput    = 4096             // tokens; a thinking model spends the same limit on its thoughts
 	memoryPurge     = time.Hour
+	memoryOpenWait  = 5 * time.Second // for the copy of the old notes; what is not copied by then waits for the next turn
 	memoryCloseWait = 5 * time.Second // for a provider's call that does not heed its end: the panel stops all the same
 	// memorySpent counts what the memory's calls cost, in millionths of a dollar.
 	memorySpent = "usdMicros"
@@ -227,6 +228,9 @@ func (s *Service) newMemory(ctx context.Context, admin store.Admin) *quipuembed.
 		return nil
 	}
 	user, err := s.memoryOf(admin.ID)
+	turn := ctx
+	ctx, cancel := context.WithTimeout(ctx, memoryOpenWait)
+	defer cancel()
 	if err == nil {
 		err = s.carryNotes(ctx, admin.ID, user)
 	}
@@ -234,7 +238,7 @@ func (s *Service) newMemory(ctx context.Context, admin store.Admin) *quipuembed.
 		_, err = user.Enabled(ctx) // reads the record: with one that does not open, the old notes serve
 	}
 	if err != nil {
-		if ctx.Err() == nil {
+		if turn.Err() == nil {
 			s.log.Warn("assistant memory: the old notes are used", "code", string(quipuembed.CodeOf(err)))
 		}
 		return nil

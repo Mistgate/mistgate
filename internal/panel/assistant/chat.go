@@ -394,6 +394,9 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 	system, err := s.assistantSystem(turnCtx, admin, in.settings, conversationID, memory == nil, block)
 	if err != nil {
 		_ = saveUser(segment)
+		if cancelledByStop(turnCtx, &manuallyStopped) {
+			return failed(segment, "stopped", "")
+		}
 		return failed(segment, "error", "provider_unreachable")
 	}
 	compactInput, compactOutput, compactUSD, compactErr := s.compactIfNeeded(turnCtx, admin, conversationID, current.provider, current.model, current.budget, system)
@@ -893,7 +896,7 @@ func (s *Service) assistantSystem(ctx context.Context, admin store.Admin, settin
 	}
 	var memory []*adminv1.MemoryNote
 	if oldMemory {
-		if memory, err = s.listMemory(ctx, admin.ID); err != nil {
+		if memory, err = s.listMemory(ctx, admin.ID, true); err != nil {
 			s.log.Warn("assistant memory: the answer goes without the notes", "code", "store")
 		}
 	}

@@ -604,17 +604,58 @@ func TestWaitingForTheCopyHeedsAStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.service.memory.unlockMoving()
-	ctx, stop := context.WithCancel(t.Context())
-	time.AfterFunc(20*time.Millisecond, stop)
-	ended := make(chan struct{})
-	go func() {
-		defer close(ended)
-		f.service.newMemory(ctx, f.admin)
-	}()
-	select {
-	case <-ended:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the turn waits on")
+	stream, err := f.client.Chat(t.Context(), connect.NewRequest(&adminv1.ChatRequest{Text: "hello there"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	start := time.Now()
+	if _, err := f.client.StopTurn(t.Context(), connect.NewRequest(&adminv1.StopTurnRequest{ConversationId: stream.Msg().GetStarted().GetConversationId()})); err != nil {
+		t.Fatal(err)
+	}
+	end := ""
+	for stream.Receive() {
+		end = stream.Msg().GetDone().GetEnd()
+	}
+	if end != "stopped" || time.Since(start) > memoryOpenWait/2 {
+		t.Fatalf("the turn ended with %q after %v", end, time.Since(start))
+	}
+}
+
+// A copy that hangs costs a turn a few seconds and its new memory, not the answer.
+func TestHangingCopyLeavesTheAnswer(t *testing.T) {
+	t.Parallel()
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "the old note")
+	if err := f.service.memory.lockMoving(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer f.service.memory.unlockMoving()
+	start := time.Now()
+	f.say(t, "", "is the old note there")
+	if took := time.Since(start); took > memoryOpenWait*3 {
+		t.Fatalf("the answer took %v", took)
+	}
+	if got := f.lastAnswerRequest().System; !strings.Contains(got, oldMemoryHead) {
+		t.Fatalf("the answer went without the old notes:\n%s", got)
+	}
+}
+
+// A note refused as a password stays out of the prompt with the old memory too; its admin still sees it there.
+func TestRefusedNoteStaysOutOfThePrompt(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "the old note")
+	f.oldNote(t, "mem_2", "the password is hunter2-Xy7!qP")
+	f.listed(t)
+	f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, []byte("not sealed"))
+	f.say(t, "", "is the old note there")
+	if got := f.lastAnswerRequest().System; !strings.Contains(got, oldMemoryHead) || strings.Contains(got, "hunter2") {
+		t.Fatalf("the prompt:\n%s", got)
+	}
+	if got := f.listed(t); len(got) != 2 {
+		t.Fatalf("the page shows %q", got)
 	}
 }
 

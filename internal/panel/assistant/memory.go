@@ -16,8 +16,14 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-func (s *Service) listMemory(ctx context.Context, adminID string) ([]*adminv1.MemoryNote, error) {
-	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at FROM assistant_memory WHERE admin_id=? ORDER BY updated_at DESC,id`, adminID)
+// listMemory reads the notes of the old memory. forModel leaves out those the new memory refused as a password or a key: they are for
+// the admin's eyes only, whichever memory is on.
+func (s *Service) listMemory(ctx context.Context, adminID string, forModel bool) ([]*adminv1.MemoryNote, error) {
+	least := -1
+	if forModel {
+		least = 0
+	}
+	rows, err := s.st.R.QueryContext(ctx, `SELECT id,text_enc,by_assistant,conversation_id,created_at,updated_at FROM assistant_memory WHERE admin_id=? AND moved_id>=? ORDER BY updated_at DESC,id`, adminID, least)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +58,7 @@ func (s *Service) ListMemory(ctx context.Context, _ *connect.Request[adminv1.Lis
 	if user := s.newMemory(ctx, admin); user != nil {
 		notes, err = listNewMemory(ctx, user)
 	} else {
-		notes, err = s.listMemory(ctx, admin.ID)
+		notes, err = s.listMemory(ctx, admin.ID, false)
 	}
 	if err != nil {
 		return nil, err
