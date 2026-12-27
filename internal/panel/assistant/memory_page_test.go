@@ -43,14 +43,15 @@ func (f *memoryFixture) undo(t *testing.T, id string) string {
 	t.Helper()
 	resp, err := f.service.UndoMemory(f.ctx(t), connect.NewRequest(&adminv1.UndoMemoryRequest{UndoId: id}))
 	if err != nil {
-		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
-			t.Errorf("the refusal is %v", err)
-		}
 		var ce *connect.Error
 		errors.As(err, &ce)
 		for _, d := range ce.Details() {
 			if v, err := d.Value(); err == nil {
-				return v.(*adminv1.AssistantError).Code
+				code := v.(*adminv1.AssistantError).Code
+				if ce.Code() != connect.CodeFailedPrecondition && code != "too_many_notes" {
+					t.Errorf("the refusal is %v", ce)
+				}
+				return code
 			}
 		}
 		return ""
@@ -409,11 +410,140 @@ func TestAHundredOldNotes(t *testing.T) {
 	}
 }
 
-func must(n int, err error) int {
+func must[T any](n T, err error) T {
 	if err != nil {
 		panic(err)
 	}
 	return n
+}
+
+// A deletion can be taken back though an old note that waited has the place by then: that one waits again, and nothing is lost. A place
+// that went to a new note is not taken from anybody.
+func TestUndoTakesThePlaceBackFromANoteThatWaited(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_first", "nl1 is the test node")
+	f.listed(t)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var there []quipuembed.ImportNote
+	for i := range 199 {
+		there = append(there, quipuembed.ImportNote{Text: fmt.Sprintf("an earlier note %d", i)})
+	}
+	if _, err := user.Notes.Import(t.Context(), there, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.oldNote(t, "mem_a", "de1 is for guests")
+	f.oldNote(t, "mem_b", "fi1 is for friends")
+	id := func(text string) string {
+		t.Helper()
+		return strconv.FormatInt(must(noteWithText(t.Context(), user, text)), 10)
+	}
+	before := f.listed(t)
+	first := f.delete(t, id("an earlier note 0"))
+	f.listed(t)
+	second := f.delete(t, id("an earlier note 1"))
+	f.listed(t)
+	if got := f.marks(t); got["mem_a"] <= 0 || got["mem_b"] <= 0 {
+		t.Fatalf("the places were not taken: %v", got)
+	}
+	for _, undo := range []string{second, first} {
+		if got := f.undo(t, undo); !strings.HasPrefix(got, "an earlier note") {
+			t.Errorf("undo gave %q", got)
+		}
+		if undo == first {
+			break
+		}
+		// a second press that found no place a moment ago: the note is back by now, and no other one makes way
+		if _, err := f.service.undoInPlace(t.Context(), f.admin.ID, user, must(strconv.ParseInt(undo, 10, 64))); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.marks(t); got["mem_a"] <= 0 || got["mem_b"] != -2 {
+			t.Errorf("after a second press: %v", got)
+		}
+	}
+	got := f.listed(t)
+	slices.Sort(before)
+	slices.Sort(got)
+	if marks := f.marks(t); !slices.Equal(got, before) || marks["mem_a"] != -2 || marks["mem_b"] != -2 || marks["mem_first"] <= 0 {
+		t.Errorf("%d notes, %d before, marks %v", len(got), len(before), marks)
+	}
+
+	// no one waits, and the place goes to a new note: neither it nor the note carried over long ago makes way
+	f.delete(t, "mem_a")
+	f.delete(t, "mem_b")
+	third := f.delete(t, id("an earlier note 2"))
+	f.save(t, "", "sg1 is new")
+	if got := f.undo(t, third); got != "too_many_notes" {
+		t.Errorf("undo with no place: %q", got)
+	}
+	if got := f.listed(t); len(got) != 200 || !slices.Contains(got, "sg1 is new") || !slices.Contains(got, "nl1 is the test node") {
+		t.Errorf("%d notes after the refusal", len(got))
+	}
+
+	// the note that has the place is being corrected, its old row is still there: the corrected words stay
+	f.oldNote(t, "mem_c", "est1 is slow")
+	fourth := f.delete(t, id("an earlier note 3"))
+	f.listed(t)
+	if _, err := user.Notes.Edit(t.Context(), f.marks(t)["mem_c"], "est1 is fast now", ""); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.service.undoInPlace(t.Context(), f.admin.ID, user, must(strconv.ParseInt(fourth, 10, 64)))
+	if err != nil || !noPlace(result) || must(noteWithText(t.Context(), user, "est1 is fast now")) == 0 {
+		t.Errorf("undo beside a correction: %+v, %v", result, err)
+	}
+	if got := f.marks(t); got["mem_c"] <= 0 {
+		t.Errorf("the old row of the corrected note is to be copied again: %v", got)
+	}
+}
+
+// A correction that comes between the look at the note that has the place and its removal is not lost.
+func TestUndoSparesANoteCorrectedThisMoment(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var there []quipuembed.ImportNote
+	for i := range 200 {
+		there = append(there, quipuembed.ImportNote{Text: fmt.Sprintf("an earlier note %d", i)})
+	}
+	if _, err := user.Notes.Import(t.Context(), there, quipuembed.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.oldNote(t, "mem_a", "est1 is slow")
+	undo := f.delete(t, f.firstNote(t))
+	f.listed(t)
+	copied, corrected := f.marks(t)["mem_a"], false
+	store := firstSave{memoryStore{st: f.st, vault: f.vault, now: time.Now}, func() {
+		if !corrected {
+			corrected = true
+			if _, err := user.Notes.Edit(t.Context(), copied, "est1 is fast now", ""); err != nil {
+				t.Error(err)
+			}
+		}
+	}}
+	other, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: store, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	result, err := f.service.undoInPlace(t.Context(), f.admin.ID, must(other.ForUser(f.admin.ID)), must(strconv.ParseInt(undo, 10, 64)))
+	if err != nil || !noPlace(result) || !corrected || must(noteWithText(t.Context(), user, "est1 is fast now")) == 0 {
+		t.Errorf("undo beside a correction: %+v, %v, corrected %v", result, err, corrected)
+	}
+}
+
+// firstSave does something before a save, as another request would.
+type firstSave struct {
+	memoryStore
+	before func()
+}
+
+func (s firstSave) Save(ctx context.Context, adminID, data string, rev int64, purgeAt time.Time) (bool, error) {
+	s.before()
+	return s.memoryStore.Save(ctx, adminID, data, rev, purgeAt)
 }
 
 // The old notes do not come over in the middle of "Forget everything": the copy waits for its end.
