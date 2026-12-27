@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -118,18 +119,18 @@ func TestExpiredVLESSCredentialCannotSendPayload(t *testing.T) {
 			clock := &manualClock{now: time.Now().Truncate(time.Second)}
 			f.engine.now = func() time.Time { clock.mu.Lock(); defer clock.mu.Unlock(); return clock.now }
 			f.engine.after = clock.After
+			node := &countingEgress{}
+			f.engine.out = func(string) (engine.Egress, error) { return node, nil }
 			spec := f.spec("node-a", transport)
 			cred := testCredential("alice", "66ad4540-b58c-4ad2-9926-ea63445a9b57")
 			cred.ValidUntil = clock.now.Add(time.Hour)
 			if _, err := f.engine.Apply(context.Background(), spec, []plugin.UserCred{cred}); err != nil {
 				t.Fatal(err)
 			}
-			var received atomic.Uint64
-			serverClosed := make(chan struct{}, 1)
-			destination := startCountingEchoServer(t, &received, serverClosed)
+			destination := startRecordingEchoServer(t)
 			client := newXrayClient(t, spec.Listen.Port, transport, cred.CredID, stringID(cred))
 			conn := client.dial(t, destination.Addr().String())
-			beforeExpiry := []byte("payload before expiry")
+			beforeExpiry, afterExpiry := []byte("payload before expiry"), []byte("payload after expiry")
 			if _, err := exchange(conn, beforeExpiry); err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +140,7 @@ func TestExpiredVLESSCredentialCannotSendPayload(t *testing.T) {
 			clock.mu.Unlock()
 			clock.FireAll()
 			_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-			if _, err := conn.Write([]byte("payload after expiry")); err != nil {
+			if _, err := conn.Write(afterExpiry); err != nil {
 				t.Logf("post-expiry write was refused: %v", err)
 			}
 			response, err := io.ReadAll(conn)
@@ -152,13 +153,30 @@ func TestExpiredVLESSCredentialCannotSendPayload(t *testing.T) {
 			if len(response) != 0 {
 				t.Fatalf("expired credential received %d response bytes", len(response))
 			}
-			select {
-			case <-serverClosed:
-			case <-time.After(3 * time.Second):
-				t.Fatal("destination connection did not close after expiry")
+			// The port may be one that another test let go of, so a stranger can connect here too: only what the node dialled counts.
+			var sent []byte
+			open := 0
+			for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				sent, open = nil, 0
+				for _, c := range destination.seen() {
+					if node.dialled(c.from) {
+						sent = append(sent, c.got...)
+						if !c.closed {
+							open++
+						}
+					} else if bytes.Contains(c.got, afterExpiry) {
+						t.Fatalf("the payload sent after expiry came by another way:\n%s", destination.report(node))
+					}
+				}
+				if open == 0 || time.Now().After(deadline) {
+					break
+				}
 			}
-			if got := received.Load(); got != uint64(len(beforeExpiry)) {
-				t.Fatalf("destination received %d bytes, want only the %d bytes sent before expiry", got, len(beforeExpiry))
+			if open != 0 {
+				t.Fatalf("destination connection did not close after expiry:\n%s", destination.report(node))
+			}
+			if !bytes.Equal(sent, beforeExpiry) {
+				t.Fatalf("destination received %d bytes from the node, want only the %d bytes sent before expiry:\n%s", len(sent), len(beforeExpiry), destination.report(node))
 			}
 		})
 	}
@@ -546,51 +564,94 @@ func TestRetiredVLESSCredentialTrafficIsCollectedOnlyOnce(t *testing.T) {
 	}
 }
 
-func startCountingEchoServer(t *testing.T, received *atomic.Uint64, closed chan<- struct{}) net.Listener {
+// recordingEchoServer keeps what each connection sent it.
+type recordingEchoServer struct {
+	net.Listener
+	mu    sync.Mutex
+	conns []*echoConn
+}
+
+type echoConn struct {
+	from   string
+	got    []byte
+	closed bool
+}
+
+func (s *recordingEchoServer) seen() []echoConn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]echoConn, len(s.conns))
+	for i, c := range s.conns {
+		out[i] = echoConn{c.from, bytes.Clone(c.got), c.closed}
+	}
+	return out
+}
+
+func (s *recordingEchoServer) report(node *countingEgress) string {
+	var b strings.Builder
+	for _, c := range s.seen() {
+		fmt.Fprintf(&b, "from %s, dialled by the node: %t, closed: %t, %d bytes: %.400q\n", c.from, node.dialled(c.from), c.closed, len(c.got), c.got)
+	}
+	return b.String()
+}
+
+func startRecordingEchoServer(t *testing.T) *recordingEchoServer {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
+	s := &recordingEchoServer{Listener: listener}
 	go func() {
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
 				return
 			}
+			c := &echoConn{from: conn.RemoteAddr().String()}
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
 			go func() {
 				defer conn.Close()
 				var buf [4096]byte
 				for {
 					n, err := conn.Read(buf[:])
-					received.Add(uint64(n))
-					for written := 0; written < n; {
-						count, writeErr := conn.Write(buf[written:n])
-						written += count
-						if writeErr != nil {
-							return
-						}
-					}
+					s.mu.Lock()
+					c.got = append(c.got, buf[:n]...)
+					c.closed = err != nil
+					s.mu.Unlock()
 					if err != nil {
-						closed <- struct{}{}
 						return
 					}
+					_, _ = conn.Write(buf[:n]) // one that does not read any more still has its bytes counted
 				}
 			}()
 		}
 	}()
-	return listener
+	return s
 }
 
+// countingEgress counts what the node dials and remembers its side of every TCP connection.
 type countingEgress struct {
 	tcpDials atomic.Uint64
 	udpDials atomic.Uint64
+	tcpFrom  sync.Map
 }
 
 func (e *countingEgress) TCP(addr string) (net.Conn, error) {
 	e.tcpDials.Add(1)
-	return net.Dial("tcp", addr)
+	conn, err := net.Dial("tcp", addr)
+	if err == nil {
+		e.tcpFrom.Store(conn.LocalAddr().String(), true)
+	}
+	return conn, err
+}
+
+func (e *countingEgress) dialled(from string) bool {
+	_, ok := e.tcpFrom.Load(from)
+	return ok
 }
 
 func (e *countingEgress) UDP(addr string) (engine.EgressUDP, error) {
