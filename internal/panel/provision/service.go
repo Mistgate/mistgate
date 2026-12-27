@@ -420,6 +420,14 @@ func (s *Service) StartNodeProvision(ctx context.Context, req *connect.Request[a
 	} else if found {
 		return nil, serverHasNodeError(known.NodeName)
 	}
+	switch gate, err := s.st.RouterGate(ctx); {
+	case errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		s.cfg.Log.Error("read the router gate", "code", "store_failed", "err", err)
+		return nil, internalConnectError()
+	case plugin.NameUnder(req.Msg.Address, gate.Domain): // as fleet.gateDomainRefusal
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("router_gate_address_taken"))
+	}
 	sharing, err := nodeshare.Choice(req.Msg.Sharing)
 	if err != nil {
 		return nil, err
@@ -450,14 +458,6 @@ func (s *Service) StartNodeProvision(ctx context.Context, req *connect.Request[a
 	}
 	if method == "password" && !validPassword(password) {
 		return nil, invalidArgument("invalid SSH credentials or target")
-	}
-	switch gate, err := s.st.RouterGate(ctx); {
-	case errors.Is(err, store.ErrNotFound):
-	case err != nil:
-		s.cfg.Log.Error("read the router gate", "code", "store_failed", "err", err)
-		return nil, internalConnectError()
-	case plugin.NameUnder(req.Msg.Address, gate.Domain): // as fleet.gateDomainRefusal
-		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("router_gate_address_taken"))
 	}
 	var hostPath, siteName string
 	if domain != "" {

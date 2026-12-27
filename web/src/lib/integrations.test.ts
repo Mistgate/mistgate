@@ -281,6 +281,7 @@ describe("coded facts and outcomes, in Russian", () => {
     expect(out(ApprovalState.FAILED, "sub_mirror_inbound_unfit", { node: "de1", reason: "reality_foreign_target", detail: "x" })).toBe(
       "Ошибка: На de1 работает зеркало подписок, и это изменение его остановит: профиль REALITY на её порту 443 заимствует чужой сайт. Выбери другой порт или сначала выключи зеркало.",
     );
+    expect(out(ApprovalState.FAILED, "router_gate_inbound_unfit", { node: "de1", reason: "name_taken" })).toContain("Через de1 идёт удалённый вход");
     expect(out(ApprovalState.FAILED, "something_else")).toBeNull();
     expect(out(ApprovalState.APPLIED, "")).toBeNull();
     expect(ru["approval.fact.duration"]).toBe("На сколько");

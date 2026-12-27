@@ -1448,11 +1448,11 @@ func profileDeployFailure(step string, err error, completed profileDeployProgres
 		out.Code = "profile_deploy_failed"
 	}
 	code := out.Code
-	if (code == "port_lossy" || code == "port_taken" || code == "sub_mirror_inbound_unfit") && completed.completed() > 0 {
+	if (code == "port_lossy" || code == "port_taken" || code == "sub_mirror_inbound_unfit" || code == "router_gate_inbound_unfit") && completed.completed() > 0 {
 		out.Code = "profile_deploy_failed" // the words of the port alone would hide from the owner that a part is applied
 	}
 	params := map[string]string{"step": step, "completed_steps": strconv.Itoa(completed.completed())}
-	if out.Code == "sub_mirror_inbound_unfit" { // the owner's words name the node and why its mirror would stop
+	if out.Code == "sub_mirror_inbound_unfit" || out.Code == "router_gate_inbound_unfit" { // the owner's words name the node and why its role would stop
 		params["node"], params["reason"] = out.Params["node"], out.Params["reason"]
 	}
 	out.Params = params
