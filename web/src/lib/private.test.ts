@@ -10,6 +10,7 @@ import { GetNodeResponseSchema, NodeService } from "@/gen/mistgate/admin/v1/node
 import { GetProfileResponseSchema, ProfileSummarySchema } from "@/gen/mistgate/admin/v1/profile_pb";
 import { UserService } from "@/gen/mistgate/admin/v1/user_pb";
 import { LatencyPointSchema } from "@/gen/mistgate/nodecheck/v1/nodecheck_pb";
+import { TaskRunSchema } from "@/gen/mistgate/tasks/v1/tasks_pb";
 import { dictionaries, fill, setLang, setVeil, type T } from "@/i18n";
 import { errorText } from "./errors";
 import { DOTS, hideForTest, hideMessage, installPrivate, privateInterceptor, reveal, revealDeep, veil, veilText, warmWith } from "./private";
@@ -70,10 +71,14 @@ describe("what a screen gets", () => {
     expect(hide(ListOutdatedDevicesResponseSchema, { helloKexNodesWithout: ["de1"], fingerprints: ["chrome"] })).toMatchObject({ helloKexNodesWithout: [expect.stringMatching(/^Нода/)], fingerprints: ["chrome"] });
     const point = (kind: string, name: string) => seen(hide(LatencyPointSchema, { kind, name }).name);
     expect([point("fleet-node", "de1"), point("ownprobe-home", "home of alice"), point("eyeball", "Rostelecom")]).toEqual(["Нода 1", DOTS, "Rostelecom"]);
-    const alert = hide(AlertSchema, { params: { networks: "MTS · “home of alice” (AS8359, Moscow), Tele2", via: "de1" } });
+    const alert = hide(AlertSchema, { params: { networks: "MTS · “home of alice” (AS8359, Moscow), Tele2", via: "msk1" } });
     expect(seen(alert.params.networks!)).toBe(`MTS · “${DOTS}” (AS8359, Moscow), Tele2`);
-    expect(seen(alert.params.via!)).toBe("Нода 1");
+    expect(seen(alert.params.via!)).toBe("Нода 2"); // a name met here first
     expect(seen(hide(ProfileSummarySchema, { summary: "TCP 8443 · Fake TLS · example.com" }).summary)).toBe(`TCP 8443 · Fake TLS · ${DOTS}`);
+  });
+
+  test("what a task of the assistant says is hidden whole", () => {
+    expect(seen(hide(TaskRunSchema, { summary: "nl1 is down · alice has no access" }).summary)).toBe(DOTS);
   });
 
   test("a message inside a message, one or many", () => {

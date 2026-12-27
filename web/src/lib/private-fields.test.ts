@@ -43,10 +43,10 @@ describe("the table of private fields", () => {
     expect([...fieldKinds.keys()].filter((k) => !names.has(k))).toEqual([]);
   });
 
-  // A name can mean something else in another message ("rule" of a list, "nodes" as ids and as names). Every openly shown text is
-  // listed in the snapshot: a new one in its diff has to be read in the contract before `vitest -u`.
-  test("every text that is shown was looked at", () => {
-    expect(texts.filter((f) => kindOf(f.typeName, f.field) === "shown").map((f) => `${f.type}.${f.field}`).sort()).toMatchSnapshot();
+  // A name can mean something else in another message ("rule" of a list, "nodes" as ids and as names). Every text that is not
+  // hidden whole is in the snapshot with its kind: a new line in its diff has to be read in the contract before `vitest -u`.
+  test("every text that is not hidden whole was looked at", () => {
+    expect(texts.filter((f) => kindOf(f.typeName, f.field) !== "text").map((f) => `${f.type}.${f.field} ${kindOf(f.typeName, f.field)}`).sort()).toMatchSnapshot();
   });
 
   test("a field nobody listed is hidden", () => {

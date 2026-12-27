@@ -106,7 +106,7 @@ function WatcherCard({ watcher }: { watcher?: IgRow }) {
   const chat = useQuery(telegramQuery).data?.mine?.chatId;
   const heard = watcher?.state === "ok" && watcher.lastOkUnix > 0;
   const vars = `[vars]\nHEALTH_URL = "${url}"`;
-  const sec = [`echo ${chat ?? "<chat id>"} | wrangler secret put TELEGRAM_CHAT_ID`, "wrangler secret put TELEGRAM_BOT_TOKEN"].join("\n");
+  const sec = [`echo ${chat ? veilText(String(chat)) : "<chat id>"} | wrangler secret put TELEGRAM_CHAT_ID`, "wrangler secret put TELEGRAM_BOT_TOKEN"].join("\n");
   const blind = (
     <span className="ck-v mu">
       <i className="ck-d0 off" aria-hidden="true" />

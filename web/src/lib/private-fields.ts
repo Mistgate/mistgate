@@ -61,7 +61,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
   ...by("any", "sender confirmSender senderName by partner takenBy label relayEntries subject realityTarget realityTargetOverride"),
   ...by("params", "params outcomeParams resultParams pauseParams paramsJson argsJson attrs dissent"),
   ...by("config", "settingsJson obfuscationJson"),
-  ...by("summary", "summary"),
+  ...by("summary", "ProfileSummary.summary PreviewProfileResponse.summary"),
   ...by("brand", "brandHead brandTail"),
   ...by("delta", "textDelta"),
   ...by(
@@ -76,7 +76,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
     problemSummary prompt publicKey publicLabel publicUrl cdnProvider cdnRegion questions range referenceBlocked referenceOpen remoteDns secret
     seen server serverCommand serverDetail serverNameTemplate siteName nextSiteName sourceLabel src sshHost sshProbe storedJson subscriptionBase subscriptionName
     subscriptionUrl suffixes supportUrl tag tcp text texts title titles tlsServerName tlsServerNameOverride to toIp token tokenName tosAcceptedBy
-    totpSecret totpUri tspuVantageName uaContains udp unicodeNames updatedBy url userAgent username value vpnKey yaml zone rule devicePlatform`,
+    totpSecret totpUri tspuVantageName uaContains udp unicodeNames updatedBy url userAgent username value vpnKey yaml zone rule devicePlatform summary`,
   ),
   // one name, another meaning
   ...by("person", "User.name"),
@@ -100,7 +100,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
   ),
   ...by(
     "shown",
-    "TaskRun.provider TrustTunnelLink.via TelegramProxyLink.via RouterState.via Approval.danger PlanCard.danger ProfileFormat.note LeftOutServer.note TrustTunnelLink.note PortSummary.note DpiTarget.note ListOutdatedDevicesResponse.fingerprints OutdatedDevice.fingerprint",
+    "TaskRun.provider TrustTunnelLink.via TelegramProxyLink.via RouterState.via Approval.danger PlanCard.danger PlanCard.summary ProfileFormat.note LeftOutServer.note TrustTunnelLink.note PortSummary.note DpiTarget.note ListOutdatedDevicesResponse.fingerprints OutdatedDevice.fingerprint",
   ),
   ...by("point", "LatencyPoint.name"),
   ...by("config", "RoutingProfile.profile"),
