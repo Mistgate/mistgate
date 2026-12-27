@@ -146,7 +146,9 @@ type WarpRefresh struct {
 	ClientID               string
 	UseReserved            bool
 	AccountType            string
-	Attention              string // what "needs attention" said before the read
+	// What "needs attention" said before the read, and the row's UpdatedAt then: the same reason recorded again is a newer one.
+	Attention   string
+	AttentionAt time.Time
 }
 
 // UpdateWarpRefresh replaces the connection facts of the account and clears "needs attention", unless another reason was
@@ -155,9 +157,9 @@ func (s *Store) UpdateWarpRefresh(ctx context.Context, nodeID string, r WarpRefr
 	ports, _ := json.Marshal(r.Ports)
 	return s.warpExec(ctx, `UPDATE warp_account SET peer_public_key = ?, endpoint_v4 = ?, endpoint_v6 = ?, ports_json = ?,
 		address_v4 = ?, address_v6 = ?, client_id = ?, use_reserved = ?, account_type = ?,
-		attention = CASE WHEN attention = ? THEN '' ELSE attention END, updated_at = ?
+		attention = CASE WHEN attention = ? AND updated_at = ? THEN '' ELSE attention END, updated_at = ?
 		WHERE node_id = ?`, r.PeerPublicKey, r.EndpointV4, r.EndpointV6, string(ports), r.AddressV4, r.AddressV6, r.ClientID,
-		b2i(r.UseReserved), r.AccountType, r.Attention, unix(now), nodeID)
+		b2i(r.UseReserved), r.AccountType, r.Attention, unix(r.AttentionAt), unix(now), nodeID)
 }
 
 // SetWarpSecret replaces the sealed secrets of the account and its type (a WARP+ key was bound). ErrNotFound when the

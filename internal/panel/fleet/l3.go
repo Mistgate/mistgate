@@ -76,7 +76,7 @@ const (
 	// warpRefreshGap bounds how often a node can make the panel call Cloudflare (a ladder asks once per 10 minutes at most).
 	warpRefreshGap = 10 * time.Minute
 	// warpCheckGap is the same for the end of a ladder, where the panel may ask about the account before it replaces it. Shorter
-	// than a round of the ladder, so that no honest round is left out.
+	// than a round of the ladder (10 minutes); a ladder that starts over early may wait for its next round.
 	warpCheckGap = 5 * time.Minute
 )
 

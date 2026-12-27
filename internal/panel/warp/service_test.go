@@ -892,16 +892,23 @@ func TestAccountCheckNeverHangs(t *testing.T) {
 // The node's ladder ends while its earlier wish, to have the account read again, is still being answered: the answer must not wipe
 // out the newer word, or the check of that round would not happen.
 func TestRefreshKeepsWhatCameDuringIt(t *testing.T) {
+	for _, before := range []string{"revoked", "down_after_ladder"} {
+		t.Run(before, func(t *testing.T) { refreshKeepsWhatCameDuringIt(t, before) })
+	}
+}
+
+func refreshKeepsWhatCameDuringIt(t *testing.T, before string) {
 	e := newEnv(t)
 	node := e.addNode("de1")
 	if _, err := e.register(node); err != nil {
 		t.Fatal(err)
 	}
 	e.autoReregister()
-	if err := e.s.NeedsAttention(e.ctx, node, "revoked"); err != nil {
+	if err := e.s.NeedsAttention(e.ctx, node, before); err != nil {
 		t.Fatal(err)
 	}
 	e.cf.onGet = func() {
+		e.now = e.now.Add(time.Second)
 		if err := e.s.NeedsAttention(e.ctx, node, "down_after_ladder"); err != nil {
 			t.Error(err)
 		}
