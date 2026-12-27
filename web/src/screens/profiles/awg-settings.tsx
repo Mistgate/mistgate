@@ -6,6 +6,7 @@ import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { useAwgBlock, warnText } from "./awg-panel";
 import { ConfSwap } from "./conf-import";
+import { noEffect, noEffectText } from "./no-effect";
 import { FieldRow } from "./page-fields";
 import { problemText } from "./problem-text";
 import { D, Gl } from "./pf-bits";
@@ -466,8 +467,10 @@ export function AwgSettings({ fields, settings, base, problems, onChange, onRow,
   );
 }
 
-/** A group of the block as the board draws it: a small title over cards of three in a row, each a label over its value (here a box the value is typed in). */
+/** A group of the block as the board draws it: a small title over cards of three in a row, each a label over its value (here a box the value is typed in). The values that have no effect now are named under the cards, a line per reason. */
 function BlockGroup({ title, fields, settings, masked, t, dirty, errs, onRow }: { title: string; fields: Field[]; settings: Settings; masked: boolean; t: Tx; dirty: (f?: Field) => boolean; errs: (f?: Field) => Problem[]; onRow: (next: Settings) => void }) {
+  const idle = noEffect("awg", settings);
+  const reasons = [...new Set(fields.map((f) => idle.get(f.id)))].filter((r) => r !== undefined);
   const bad = fields.flatMap((f) => errs(f).map((p) => ({ f, p })));
   return (
     <div className="pp-hgr">
@@ -477,6 +480,11 @@ function BlockGroup({ title, fields, settings, masked, t, dirty, errs, onRow }: 
           <BlockCard key={f.key} f={f} settings={settings} masked={masked} t={t} dirty={dirty(f)} invalid={errs(f).length > 0} onRow={onRow} />
         ))}
       </div>
+      {reasons.map((r) => (
+        <p key={r} className="pp-q1">
+          {`${fields.filter((f) => idle.get(f.id) === r).map((f) => t.opt(`profiles.f.awg.${f.id}.title`) ?? f.title).join(", ")} · ${noEffectText(t, r)}`}
+        </p>
+      ))}
       {bad.map(({ f, p }, i) => (
         <p key={i} className="pp-ferr" role="alert">
           <Gl k="bad" />

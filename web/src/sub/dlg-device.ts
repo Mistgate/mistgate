@@ -4,21 +4,24 @@ import { h, type Kid } from "./dom";
 import { icon, type IconName } from "./icons";
 import { deviceAbout, keyAppName, platformWord, selfServe } from "./logic";
 import type { Ctx } from "./state";
-import type { AwgDevice, Device, Platform } from "./types";
+import type { AwgDevice, Device, Platform, WgKey } from "./types";
+import { wgKey, wgName } from "./wireguard";
 
 // The windows of one device, after the boards V2DlgMenu / V2DlgRename / V2DlgDelete / V2DlgStale (and, for "replace the key",
 // the delete window's twin): the menu of what can be done with it, its name, the question before removing it or replacing its
 // key, and the question of a key that is no longer valid. The state is the page's (s.amz.menu, rename, confirm, stale); a call in
 // flight and its failure are read from s.amz.busy / error / errorAt, which name the device (or "rename:<id>", "renew:<id>").
 
-export type Who = { id: string; name: string; key: AwgDevice | null; link: Device | null };
+export type Who = { id: string; name: string; key: AwgDevice | null; link: Device | null; wg?: WgKey };
 
-/** The device an id names: a key (AmneziaVPN) or a device of an app on the link; none for a shared place or an id the page does not have. */
+/** The device an id names: a key (AmneziaVPN, WireGuard) or a device of an app on the link; none for a shared place or an id the page does not have. */
 export function who(c: Ctx, id: string | null): Who | null {
   if (!id) return null;
   const { d, t } = c;
   const key = d.amnezia?.devices.find((x) => x.id === id) ?? null;
   if (key) return { id, name: label(key, t), key, link: null };
+  const wg = wgKey(c, id);
+  if (wg) return { id, name: wgName(wg, t), key: null, link: null, wg };
   const link = d.devices.find((x) => x.id === id && x.kind !== "shared") ?? null;
   return link ? { id, name: link.model || platformWord(link.platform, t) || t.devGeneric, key: null, link } : null;
 }
@@ -30,7 +33,7 @@ const errorAt = (c: Ctx, key: string) => (c.s.amz.error && c.s.amz.errorAt === k
 
 type Act = { k: string; ico: IconName; text: string; bad?: boolean; run: () => void };
 
-/** What the menu offers: a key shows its key and can have it replaced while the subscription is active; any device is renamed and removed as far as the page allows. */
+/** What the menu offers: a key shows its key and can have it replaced while the subscription is active; a WireGuard key is only shown (the owner replaces it); any device is renamed and removed as far as the page allows. */
 function acts(c: Ctx, w: Who): Act[] {
   const { d, a, t } = c;
   const id = w.id;
@@ -43,6 +46,11 @@ function acts(c: Ctx, w: Who): Act[] {
     if (live) out.push({ k: "show", ico: "eye", text: t.showKey, run: () => a.amz.show(id) });
     ren();
     if (live) out.push({ k: "rot", ico: "refresh", text: t.rotateKey, run: () => a.amz.ask({ id, kind: "rotate" }) });
+    del();
+  } else if (w.wg) {
+    if (!d.devices_endpoint) return out;
+    if (d.user.status === "active") out.push({ k: "show", ico: "eye", text: t.showKey, run: () => a.amz.show(id) });
+    ren();
     del();
   } else {
     if (w.link!.can_rename) ren();
@@ -134,7 +142,7 @@ export function confirmWindow(c: Ctx): Kid[] {
   const err = errorAt(c, q.id);
   const about = w.link ? deviceAbout(w.link) : "";
   // a key: the board's words; a device of an app on the link: the same sentence by meaning (the key is the app's connection)
-  const lead = rotate ? t.dgRotD(keyAppName(d, ((w.key?.platform || null) as Platform | null))) : w.key ? t.dgDelD : t.dgDelLinkD;
+  const lead = rotate ? t.dgRotD(keyAppName(d, ((w.key?.platform || null) as Platform | null))) : w.key ? t.dgDelD : w.wg ? t.wgDelD : t.dgDelLinkD;
   const go = rotate
     ? h("button", { class: "u-btn pri", type: "button", "data-k": "dlg-yes", disabled: busy, "aria-busy": busy ? "true" : false, on: { click: () => !busy && a.amz.rotate(q.id) } }, busy ? spin() : icon("refresh"), busy ? t.awgBusy : t.dgRotBtn)
     : h("button", { class: "u-btn bad", type: "button", "data-k": "dlg-yes", disabled: busy, "aria-busy": busy ? "true" : false, on: { click: () => !busy && a.amz.remove(q.id) } }, busy ? spin() : icon("bin"), busy ? t.awgBusy : t.removeKey);

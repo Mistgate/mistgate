@@ -42,7 +42,9 @@ export const hy2 = JSON.stringify({
       "x-order": 60,
       properties: { type: { type: "string", enum: ["decoy", "none"], "x-enum-labels": { decoy: "Built-in site", none: "Nothing (404)" } } },
     },
+    ignore_client_bandwidth: { type: "boolean", title: "Ignore the client-declared speed (always BBR)", "x-group": "advanced", "x-order": 70 },
     up_mbps: { type: "integer", title: "Upload ceiling", "x-unit": "Mbit/s", "x-group": "advanced", "x-order": 90 },
+    down_mbps: { type: "integer", title: "Download ceiling", "x-unit": "Mbit/s", "x-group": "advanced", "x-order": 100 },
     udp: { type: "boolean", title: "Relay UDP", "x-group": "advanced", "x-order": 110 },
   },
 });

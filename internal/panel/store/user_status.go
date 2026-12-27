@@ -65,8 +65,8 @@ const userStatusTail = `) t WHERE 1 ON CONFLICT (dedupe) DO NOTHING`
 const userStatusRecent = `COALESCE((SELECT sum(b.bytes_up + b.bytes_down) FROM traffic_bucket b
 	WHERE b.user_id = u.id AND b.hour_start >= max(c.first, ?1 - 86400) / 3600 * 3600), 0)`
 
-// userStatusNotWireGuard keeps out the keys of a plain WireGuard profile (p): the person's page does not have them, so no
-// notice sends them there for one.
+// userStatusNotWireGuard keeps out the keys of a plain WireGuard profile (p): the words of the notice are
+// AmneziaWG's, so it does not speak of these keys.
 const userStatusNotWireGuard = `json_extract(p.settings_json, '$.version') IS NOT 'wg'`
 
 // intArgs makes the numeric parameters of a statement integers where they are used: D1 may hand a number over as a real, and a

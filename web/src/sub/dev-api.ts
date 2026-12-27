@@ -1,7 +1,7 @@
 import type { Api } from "./amz-actions";
 import { ApiError, type Answer, type DnsAnswer } from "./api";
 import type { DnsApi } from "./dns-actions";
-import { sampleQr } from "./dev-data";
+import { sampleQr, sampleWgQr } from "./dev-data";
 import { awgConfig, awgDevice, linkDns, serverEntry } from "./logic";
 import type { AwgConfig, ServerEntry } from "./types";
 
@@ -16,6 +16,7 @@ const fail = () => new URLSearchParams(location.search).get("fail");
 async function pause() {
   await wait(350);
   const f = fail();
+  if (f === "wait") await new Promise(() => {});
   if (f) throw new ApiError(f === "network" ? 0 : 409, f, f === "too_many_requests" ? 1800 : 0);
 }
 
@@ -67,6 +68,9 @@ const cfg = (node: string, cc: string, stale = false, via = "") =>
 
 // the "awg-relay" case: the path through the entry in Russia comes right after the direct config of its server
 const viaRu = () => new URLSearchParams(location.search).get("case") === "awg-relay";
+// the files of a plain WireGuard key: the router's is for two servers, w2 is too long for a code
+const wgFiles = (id: string): AwgConfig[] =>
+  (id === "w1" ? [cfg("fra", "DE"), cfg("ams", "NL")] : [cfg("fra", "DE")]).map((c) => ({ ...c, version: "wg", vpn_key: "", min_clients: [], warnings: [], qr: id === "w2" ? null : sampleWgQr }));
 const fixed = () => (viaRu() ? [cfg("de1", "DE"), cfg("de1", "DE", false, "RU"), cfg("fi1", "FI")] : [cfg("de1", "DE"), cfg("fi1", "FI")]);
 const perPlatform = new Map<string, number>();
 // the profile of the devices made in this session: they are not in the page's data
@@ -147,6 +151,7 @@ export const devApi: Api & DnsApi = {
   },
   async getConfigs(_e, id): Promise<Answer> {
     await pause();
+    if (/^w\d$/.test(id)) return { configs: wgFiles(id) };
     return { configs: noQr(nodes(profileOf(id)), routeOf(id)) };
   },
   async rotateKey(_e, id): Promise<Answer> {

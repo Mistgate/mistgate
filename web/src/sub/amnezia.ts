@@ -212,14 +212,14 @@ export function serverView(c: Pick<AmzCtx, "d" | "s" | "t">, srv: ServerEntry | 
 }
 
 /** The server a code or a link is for, beside it (the board's .a-kq .tx): what it is, the server, and what to do with it. `bare`: the address is said above already. */
-export const keyHead = (o: { cap: string; cur: ServerView; hint?: string; qr?: HTMLElement | null; cls?: string; bare?: boolean }): HTMLElement =>
-  h("div", { class: `a-kq${o.cls ? ` ${o.cls}` : ""}` }, o.qr, h("div", { class: "tx" }, h("p", { class: "k" }, o.cap), h("p", { class: "l1" }, o.cur.flag(), ...o.cur.line()), !o.bare && o.cur.under("p"), o.hint && h("p", { class: "u-hint" }, o.hint)));
+export const keyHead = (o: { cap?: string; cur: ServerView; hint?: string; qr?: HTMLElement | null; cls?: string; bare?: boolean }): HTMLElement =>
+  h("div", { class: `a-kq${o.cls ? ` ${o.cls}` : ""}` }, o.qr, h("div", { class: "tx" }, o.cap && h("p", { class: "k" }, o.cap), h("p", { class: "l1" }, o.cur.flag(), ...o.cur.line()), !o.bare && o.cur.under("p"), o.hint && h("p", { class: "u-hint" }, o.hint)));
 
 /**
  * The list of the servers (the board's .a-rl), a radio group: one stop of the Tab key, the arrows choose. A computer has it beside the
  * key; a phone shows the chosen one, "Change" unfolds the list in its place. `k` starts every data-k. A pick draws the window again.
  */
-export function serverPicker(t: Dict, o: { k: string; count: string; rows: ServerView[]; at: number; pick: (i: number) => void }): HTMLElement {
+export function serverPicker(t: Dict, o: { k: string; count?: string; rows: ServerView[]; at: number; pick: (i: number) => void }): HTMLElement {
   const { k, rows, at } = o;
   const find = (key: string) => document.querySelector<HTMLElement>(`[data-k="${key}"]`);
   const cur = rows[at]!;
@@ -242,7 +242,7 @@ export function serverPicker(t: Dict, o: { k: string; count: string; rows: Serve
   const col = h(
     "div",
     { class: "a-fld a-rcol" },
-    h("p", { class: "a-lbl", id: `${k}-l` }, t.adSrvL, h("span", null, o.count)),
+    h("p", { class: "a-lbl", id: `${k}-l` }, t.adSrvL, o.count && h("span", null, o.count)),
     h(
       "button",
       {

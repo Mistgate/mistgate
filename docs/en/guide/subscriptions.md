@@ -89,7 +89,7 @@ A fresh panel recommends kl!ck on Windows and macOS (Happ second) and Happ on iO
 | **Support button** | on | Opens the support link. |
 | **QR for a second device** | on | Handy when the link is on a phone. |
 | **Password on the page** | on | Every person's page asks for a password, once per device. Apps fetch the subscription without one. |
-| **Devices on the page** | on | People add, re-key and remove their own AmneziaWG devices on their page, within their device limit. |
+| **Devices on the page** | on | People add, re-key and remove their own AmneziaWG devices on their page, within their device limit. The switch also lets them take the file of a WireGuard key you issued, rename the key and delete it. |
 | **DNS choice on the page** | off | People pick on their page one DNS for the apps on the link, from the presets listed under the switch (**DNS for the apps on the link**), and the DNS of the AmneziaWG keys of each server, from the presets the owner offers on each node. See [DNS](dns.md) and [User page](user-page.md). |
 | **Show node name and address** | off | Each server on the person's page shows the node's short name and the address the keys and links connect to. See [User page](user-page.md). |
 

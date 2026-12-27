@@ -75,11 +75,11 @@ const settingsSchema = `{
     },
     "up_mbps": {
       "type": "integer", "minimum": 0, "maximum": 100000, "default": 0, "x-unit": "Mbit/s",
-      "title": "Upload ceiling", "description": "0 = unlimited.", "x-group": "advanced", "x-order": 90
+      "title": "Upload ceiling", "description": "0 = unlimited. Works only for apps that declare their own speed.", "x-group": "advanced", "x-order": 90
     },
     "down_mbps": {
       "type": "integer", "minimum": 0, "maximum": 100000, "default": 0, "x-unit": "Mbit/s",
-      "title": "Download ceiling", "description": "0 = unlimited.", "x-group": "advanced", "x-order": 100
+      "title": "Download ceiling", "description": "0 = unlimited. Works only for apps that declare their own speed.", "x-group": "advanced", "x-order": 100
     },
     "udp": {
       "type": "boolean", "default": true, "title": "Relay UDP",

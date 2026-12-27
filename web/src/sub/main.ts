@@ -9,7 +9,7 @@ import { scramble } from "./fx";
 import { dict, dirOf, htmlLang, isLang } from "./i18n";
 import { icon } from "./icons";
 import { lockActions, lockView, type LockState } from "./lock";
-import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl, ttOnly } from "./logic";
+import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl, ttOnly, wgOnly } from "./logic";
 import { createModal } from "./modal";
 import { tgActions } from "./notify-actions";
 import { newAmzState, newDnsState, newTgState, newTtState, type Actions, type Ctx, type State } from "./state";
@@ -158,7 +158,7 @@ if (data.locked) {
   const here = want && (addPlatforms as readonly string[]).includes(want) ? want : "";
   const st: State = {
     lang: savedLang() ?? data.lang,
-    tab: ttOnly(data) ? "devices" : "servers",
+    tab: ttOnly(data) || wgOnly(data) ? "devices" : "servers",
     platform: pickPlatform(data, asPlatform(stored("platform")), want),
     detected: want,
     app: "",
@@ -261,6 +261,7 @@ if (data.locked) {
         });
       },
       focus: focusKey,
+      press: (key) => modal.el.querySelector<HTMLElement>(`[data-k="${key}"]`)?.click(),
       locked: lockedPage,
       marked: () => actions.mark(),
     }),

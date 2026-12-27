@@ -25,19 +25,23 @@ type Deps = {
   reveal: (id: string) => void;
   /** Puts the keyboard on the control with this data-k (after a draw); "a|b" tries each, the first one that is on screen wins. */
   focus?: (key: string) => void;
+  /** Presses the control with this data-k (after a draw). */
+  press?: (key: string) => void;
   /** The server wants the page password (the cookie is gone or the link was renewed): the page reloads into the lock. */
   locked?: () => void;
   /** A key was fetched or a device added: this device has set something up (the "returning visitor" mark). */
   marked?: () => void;
 };
 
-export function amzActions({ data, st, render, api, reveal, focus, locked, marked }: Deps): AmzActions {
+export function amzActions({ data, st, render, api, reveal, focus, press, locked, marked }: Deps): AmzActions {
   const am = () => st.amz;
   const endpoints = () => data.amnezia?.endpoints ?? "";
   const find = (id: string) => data.amnezia?.devices.find((x) => x.id === id);
+  /** A plain WireGuard key: shown, renamed and removed at the page's devices address; never made or replaced here. */
+  const wg = (id: string) => data.wireguard.find((x) => x.id === id);
   /** A device of a link app (not a key): removed and renamed at the page's devices address. */
   const linkDevice = (id: string) => (find(id) ? undefined : data.devices.find((x) => x.id === id && x.kind !== "shared"));
-  /** Where the calls for a device go: a key's at the Amnezia address, a link app's device at the page's own. */
+  /** Where the calls for a device go: an AmneziaVPN key's at the Amnezia address, any other device's at the page's own. */
   const urlFor = (id: string) => (find(id) ? endpoints() : data.devices_endpoint);
   /** The control that opened a row's window (its menu, question or editor): its "more" button. */
   const back = (id: string) => `amz-more-${id}`;
@@ -79,7 +83,7 @@ export function amzActions({ data, st, render, api, reveal, focus, locked, marke
   /** Configs of a device came: the panel counts them as delivered, so the device is no longer stale. */
   const received = (id: string, r: Answer) => {
     am().configs[id] = r.configs;
-    const x = find(id);
+    const x = find(id) ?? wg(id);
     if (x) x.stale = false;
     merge(id, r.device && { ...r.device, stale: false });
     marked?.();
@@ -149,9 +153,16 @@ export function amzActions({ data, st, render, api, reveal, focus, locked, marke
       am().errorAt = "";
       am().confirm = null;
       am().menu = null;
-      if (id === null || am().configs[id]) {
+      if (id === null || (am().configs[id] && !(wg(id) && am().configs[id]!.length === 0))) { // no server gave a file: "Retry" asks again
         am().open = id;
         return render();
+      }
+      if (wg(id)) {
+        // its window opens at once, with the place of the code kept, and says itself that the file did not come
+        if (am().busy || !urlFor(id)) return render(); // the menu it came from closes all the same
+        am().open = id;
+        void run(id, urlFor(id), (url) => api.getConfigs(url, id), (r) => received(id, r));
+        return;
       }
       void run(id, endpoints(), (url) => api.getConfigs(url, id), (r) => received(id, r)).then((ok) => {
         if (ok) am().open = id; // the call failed: nothing to show
@@ -168,6 +179,25 @@ export function amzActions({ data, st, render, api, reveal, focus, locked, marke
       if (!id && was) focus?.(back(was));
     },
     renew(id) {
+      const w = wg(id);
+      if (w) {
+        let opened = false;
+        void run(
+          `renew:${id}`,
+          urlFor(id),
+          (url) => api.getConfigs(url, id),
+          (r) => {
+            received(id, r);
+            opened = am().stale === id;
+            if (!opened || r.configs.length === 0) w.stale = true; // the person has no new file yet: the row goes on asking
+            if (!opened) return; // the window was closed meanwhile: it does not come back and nothing is downloaded
+            am().stale = null;
+            am().open = id;
+          },
+          // the file comes at once; with several servers the panel cannot say whose file the device holds, so the person picks it in the window
+        ).then((ok) => ok && opened && am().configs[id]?.length === 1 && press?.("wg-dl"));
+        return;
+      }
       const open = () => {
         am().stale = null;
         am().renew = id;
@@ -211,6 +241,7 @@ export function amzActions({ data, st, render, api, reveal, focus, locked, marke
         (url) => api.revokeDevice(url, id),
         () => {
           if (data.amnezia) data.amnezia.devices = data.amnezia.devices.filter((x) => x.id !== id);
+          data.wireguard = data.wireguard.filter((x) => x.id !== id);
           data.devices = data.devices.filter((x) => x.id !== id);
           data.user.devices_used = Math.max(0, data.user.devices_used - 1);
           delete am().configs[id];
@@ -226,7 +257,7 @@ export function amzActions({ data, st, render, api, reveal, focus, locked, marke
       if (!id && was) focus?.(back(was));
     },
     renameStart(id) {
-      const value = find(id)?.label ?? linkDevice(id)?.model;
+      const value = (find(id) ?? wg(id))?.label ?? linkDevice(id)?.model;
       if (value === undefined) return;
       am().menu = null;
       am().confirm = null;
@@ -245,14 +276,16 @@ export function amzActions({ data, st, render, api, reveal, focus, locked, marke
       if (!r) return;
       const value = r.value.trim();
       const x = find(r.id);
+      const w = wg(r.id);
       const ld = linkDevice(r.id);
-      if (!value || (!x && !ld) || value === (x ? x.label : ld!.model)) return cancelRename();
+      if (!value || (!x && !w && !ld) || value === (x ?? w ? (x ?? w)!.label : ld!.model)) return cancelRename();
       void run(
         `rename:${r.id}`,
         urlFor(r.id),
         (url) => api.renameDevice(url, r.id, value),
         (ans) => {
-          if (ld) ld.model = ans.device?.label || value; // the name as the server cleaned it
+          if (w) w.label = ans.device?.label || value;
+          else if (ld) ld.model = ans.device?.label || value; // the name as the server cleaned it
           else if (ans.device) merge(r.id, { ...ans.device, stale: x!.stale, stale_reason: x!.stale_reason, min_clients: x!.min_clients.length ? x!.min_clients : ans.device.min_clients });
           else x!.label = value;
           am().rename = null;

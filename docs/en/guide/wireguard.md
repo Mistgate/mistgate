@@ -10,7 +10,7 @@ meta:
 
 - **For devices that take nothing else.** A router, a NAS or a TV box that has only WireGuard gets a `.conf` file; a phone scans a QR code.
 - **Not hidden.** Anyone who watches the network sees that it is a VPN. Where VPNs are filtered, use [AmneziaWG](amneziawg.md).
-- **Keys only from you.** The owner or a helper issues a key on the person's card. People do not see WireGuard on their page.
+- **Keys only from you.** The owner or a helper issues a key on the person's card. The person sees their keys on [their page](#what-the-person-sees), but cannot make or replace one there.
 
 This is WireGuard as it is, with no obfuscation. It is not an [AmneziaWG](amneziawg.md) profile with a switch: the two are different profiles and cannot be turned into each other.
 
@@ -65,6 +65,19 @@ One key is for one device. On two at once they disconnect each other. A key take
 
 > **Warning:** the file holds the device's private key. Send it only to its owner.
 
+*The person's page*
+
+## What the person sees
+
+A person who has WireGuard keys sees them on their page, under **Devices** → **WireGuard**. Without keys the page has nothing about WireGuard.
+
+- **Show key** opens the QR code, the file and three steps for the device. With several servers the person picks one: each has its own file.
+- **Needs a new file** stands at a key with the same mark as on the card. **Download the new file** gives the file and removes the mark.
+- In the menu the person can rename a key and delete it. A deleted key frees its place, and only you can give a new one.
+- While the subscription is not active the key stays in the list, but its file is not given.
+
+The keys are not in the subscription link: apps do not receive them. With **Devices on the page** off ([Subscriptions](subscriptions.md)), the person sees the list without the buttons.
+
 *Router, computer, phone*
 
 ## Put it on the device
@@ -108,7 +121,7 @@ A `.conf` does not update itself. What changed decides whether the device still 
 | The list of Russian services | Yes, with the old list | Yes |
 | The MTU or the keepalive | Yes, with the old values | No |
 
-Open the key, download the file and put it on the device. The key inside is the same, so you do not need **Replace key**. The mark goes away as soon as you open the key: the panel does not know whether the file reached the device. Before you save a profile whose change breaks issued keys, the panel says how many stop working and whose they are.
+Open the key, download the file and put it on the device. The key inside is the same, so you do not need **Replace key**. The person can do the same [on their page](#what-the-person-sees). The mark goes away as soon as you or the person opens the key: the panel does not know whether the file reached the device. Before you save a profile whose change breaks issued keys, the panel says how many stop working and whose they are.
 
 **Replace key** makes a new key pair. The old key stops working at once. Use it when the file got into the wrong hands.
 

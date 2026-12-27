@@ -54,10 +54,11 @@ type SubView struct {
 	NextReset   time.Time
 	DeviceLimit int
 	// DevicesUsed counts live devices against DeviceLimit (including AmneziaVPN and TrustTunnel keys, excluding the Telegram key);
-	// Devices lists all of them.
+	// Devices lists all of them but the plain WireGuard keys, which are in WireGuard: only the person's page shows those.
 	DevicesUsed int
 	DevicesIdle int
 	Devices     []SubDevice
+	WireGuard   []SubWireGuard
 	// AWGProfiles are the AmneziaWG profiles the user could add a device on right now (in the group, with a usable
 	// inbound; empty unless the Amnezia toggle is on).
 	AWGProfiles []SubAWGProfile
@@ -216,6 +217,14 @@ type SubDevice struct {
 	LastSeen          time.Time
 	Online            bool
 	AWG               *SubAWG // set for an AmneziaWG device
+}
+
+// SubWireGuard is what the person's page shows of a plain WireGuard key the owner gave. Stale: the device needs its file again;
+// Ready: there is a file to give (an active subscription and a usable server of the key).
+type SubWireGuard struct {
+	ID, Platform, Label string
+	LastHandshake       time.Time
+	Stale, Ready        bool
 }
 
 // SubAWG is what the public page shows about an AmneziaWG device. The keys are not part of it: the page fetches
@@ -510,8 +519,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 		}
 		if ad, ok := awgByID[d.ID]; ok {
-			if wireGuard(ad.ProfileSettingsJSON) {
-				continue // a key from the panel: it counts in the limit and is not on the person's page
+			if wireGuard(ad.ProfileSettingsJSON) { // on the page alone, in a list of its own
+				v.WireGuard = append(v.WireGuard, SubWireGuard{ID: d.ID, Platform: d.Platform, Label: d.Model, LastHandshake: ad.LastSeenAt, Stale: ad.Stale()})
+				continue
 			}
 			sd.LastSeen = ad.LastSeenAt
 			sd.AWG = &SubAWG{
@@ -555,7 +565,10 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	}
 
 	rd := requestDevice{dev: data.Device, creds: data.DeviceCreds, hash: hash}
-	// WireGuard keys are given in the panel only: no format of the link, the page or the client API lists or issues them.
+	if len(v.WireGuard) > 0 && !opt.NoPageData {
+		s.wireGuardKeys(ctx, &v, u, data)
+	}
+	// WireGuard keys are given in the panel only: no format of the link or the client API lists them, and nothing here issues them.
 	gs, full := data.Groups, slices.DeleteFunc(data.Inbounds, func(f store.AccessInboundFull) bool { return wireGuardProfile(f.Profile) })
 	format := opt.Format
 	if format == "" {
@@ -907,6 +920,26 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	}
 	s.nodeDNSData(ctx, &v, n, awgDevs)
 	return v, nil
+}
+
+// wireGuardKeys says of the person's plain WireGuard keys what only an active subscription has: whether a server of the key is there for
+// them now (else there is no file to show), and whether the DNS or the routes in the file the device holds are old.
+func (s *Service) wireGuardKeys(ctx context.Context, v *SubView, u store.AccessUser, data store.SubscriptionData) {
+	var full []store.AccessInboundFull // a copy: the caller drops these from data.Inbounds
+	for _, f := range data.Inbounds {
+		if wireGuardProfile(f.Profile) && s.usable(f, data.Groups, u) {
+			full = append(full, f)
+		}
+	}
+	devs := slices.DeleteFunc(slices.Clone(data.AWG), func(d store.AccessAWGDevice) bool { return !wireGuard(d.ProfileSettingsJSON) })
+	s.markDNSStale(u, data.Groups, full, s.newNodeDNS(ctx, u.ID), devs)
+	for _, d := range devs {
+		if i := slices.IndexFunc(v.WireGuard, func(k SubWireGuard) bool { return k.ID == d.ID }); i >= 0 {
+			k := &v.WireGuard[i]
+			k.Ready = slices.ContainsFunc(full, func(f store.AccessInboundFull) bool { return f.Profile.ID == d.ProfileID })
+			k.Stale = k.Stale || len(d.DNSStale) > 0 || d.RouteStale
+		}
+	}
 }
 
 // SubscriptionStatus is the status a subscription fetch would derive for the person now (a due quota reset applied first).
@@ -1445,8 +1478,8 @@ func liveInbound(f store.AccessInboundFull) bool {
 }
 
 // accessOf is what the user's page offers by app (User.access_happ / access_amnezia): SubView's AccessHapp and
-// AccessAmnezia, without the status. A plain WireGuard profile is not on the page, so it gives no access here, whatever
-// keys the panel has given out for it.
+// AccessAmnezia, without the status. A plain WireGuard profile offers nothing (no key of it is made on the page), so it gives no
+// access here, whatever keys the panel has given out for it.
 func (s *Service) accessOf(u store.AccessUser, gs store.AccessGroups, full []store.AccessInboundFull) (happ, amnezia, telegram, trustTunnel bool) {
 	for _, f := range full {
 		linkUsable := s.usable(f, gs, u)

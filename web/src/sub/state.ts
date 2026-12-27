@@ -163,8 +163,8 @@ export type Tools = { copy(text: string, done?: () => void, message?: string, fr
 
 /** The tabs under the status: the servers, the Telegram proxies, the devices (the TrustTunnel key is among the devices). */
 export type Tab = "servers" | "telegram" | "devices";
-/** What the list of the devices shows: every kind, or one (the apps on the link, the AmneziaVPN keys, TrustTunnel, the Telegram proxy). */
-export type DevFilter = "all" | "link" | "key" | "tt" | "tg";
+/** What the list of the devices shows: every kind, or one (the apps on the link, the AmneziaVPN keys, WireGuard, TrustTunnel, the Telegram proxy). */
+export type DevFilter = "all" | "link" | "key" | "wg" | "tt" | "tg";
 
 export type State = {
   lang: Lang;
