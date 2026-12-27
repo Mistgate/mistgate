@@ -47,8 +47,8 @@ Obfuscation
 | **Masquerade** | Built-in site | no | What the node answers to anything that is not a Hysteria2 client: **Built-in site** or **Nothing (404)**. |
 | **Ignore the client-declared speed (always BBR)** | on | no | See "Speed and fairness". |
 | **BBR profile** | Standard | no | **Standard**, **Conservative** or **Aggressive**. |
-| **Upload ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast one client may send to the node. |
-| **Download ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast the node may send to one client. |
+| **Upload ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast one client may send to the node. Only for apps that declare their own speed. |
+| **Download ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast the node may send to one client. Only for apps that declare their own speed. |
 | **Relay UDP** | on | no | Off: clients can tunnel TCP only. |
 | **Exit** | Direct | no | **Direct** or **WARP**. See [WARP](warp.md). |
 
@@ -83,7 +83,7 @@ TCP 443 is also where the node answers Let's Encrypt, so keep it free on nodes w
 
 A Hysteria2 client can declare its own speed and ask the server to send at that rate (Brutal). One client that declares a huge speed can then take the whole link of the node. With **Ignore the client-declared speed (always BBR)** on, the node ignores the declared speed and uses BBR congestion control, which shares the link fairly. **BBR profile** tunes how fast BBR ramps up.
 
-**Upload ceiling** and **Download ceiling** cap each client of the profile. Speed can also be limited per person and per device, on the user: **Speed per person** (all their devices together, on one node) and **Speed per device** on the user card (experimental; they apply to Hysteria2 and VLESS). A byte passes both. See [Users and groups](users-and-groups.md#limits).
+**Upload ceiling** and **Download ceiling** work only when the switch above is off and the app has declared its own speed. While the switch is on, a ceiling with a value says "Has no effect now: BBR sets the speed". A limit that always holds is set on the user: **Speed per person** (all their devices together, on one node) and **Speed per device** on the user card (experimental; they apply to Hysteria2 and VLESS). A byte passes both. See [Users and groups](users-and-groups.md#limits).
 
 *Setting*
 

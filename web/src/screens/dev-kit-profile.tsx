@@ -38,7 +38,7 @@ import { ShellLayout } from "./shell";
 //   /dev-kit?only=profile-page&state=<profile>.<tab>[.<variant>][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1]
 // <profile>: hy1 (Hysteria2, one server did not start) | hy2 (through WARP) | hy3 (on no node) | vl1 (VLESS XHTTP) | vl2 (VLESS TCP, a check fails,
 // one server starts) | vl3 (behind a CDN, in no group) | aw1 (AmneziaWG 3.1) | aw2 (2.0, one node off) | tt1 (TrustTunnel) | wg1 (plain WireGuard) | mi1 (Mist) | tg1 (MTProto, on no node).
-// <tab>: settings | servers | people. <variant> is what a scene adds: dirty (changes typed) | sent (saved: whom to give new WireGuard files) | net, conf (AmneziaWG and WireGuard: the network fold, its .conf box) | panelold (the panel was updated, the page is old) | stale (saved elsewhere) | gone (deleted) |
+// <tab>: settings | servers | people. <variant> is what a scene adds: dirty (changes typed) | idle (values that have no effect now) | sent (saved: whom to give new WireGuard files) | net, conf (AmneziaWG and WireGuard: the network fold, its .conf box) | panelold (the panel was updated, the page is old) | stale (saved elsewhere) | gone (deleted) |
 // load | err | nf (the page's own load states) | the windows put, take, twin, del and what the tabs name (dev-kit-profile-tabs.tsx).
 // Made-up data of the board: de1 … spb1, the groups family and friends, documentation addresses.
 
@@ -160,6 +160,13 @@ export const partsOf = (state: string): Parts => {
   return { profile, tab: tab === "servers" || tab === "people" ? tab : "settings", variant: rest.join(".") };
 };
 
+/** Values that another setting makes useless: "Has no effect now" stands under them. */
+const idleValues = (b: Settings): Settings => {
+  if (!b.obfuscation) return { ...b, ignore_client_bandwidth: true, up_mbps: 100, down_mbps: 300, obfs: { type: "none", password: "••••" } };
+  const old = b.version === "2.0" && { per_device_signature: false, random_trailers: true, header_protection_key: "••••", rekey_after_time: "100-140" };
+  return { ...b, obfuscation: { ...(b.obfuscation as object), jc: 0, ...old } };
+};
+
 /** The scene's own part of the page: the tab, the window and the page's states. */
 export function sceneOf(state: string): PageScene {
   const { tab, variant, profile } = partsOf(state);
@@ -175,6 +182,7 @@ export function sceneOf(state: string): PageScene {
     ...(v.includes("saved") && { saved: true }),
     ...(v.includes("sent") && { saved: true, sent: ["alice", "bob"] }),
     ...((v.includes("dirty") || v.includes("impact")) && { seed: { settings: bumped, ...(v.includes("impact") && { impact: { criticalFields: ["/port"], inboundsRestarted: 2, usersOnline: 3, devicesNeedReissue: wg ? 3 : 0, affectedUserNames: ["alice", "bob", "carol"], keyOwnerNames: wg ? ["alice", "bob"] : [] } as never }) } }),
+    ...(v.includes("idle") && { seed: { settings: idleValues } }),
     ...(v.includes("errors") && { seed: { settings: (b: Settings) => setAt(b, ["port"], 0), name: "" } }),
     variant,
   };
@@ -321,6 +329,9 @@ export const frames: Frame[] = [
   { id: "profile-hy1-phone", state: "hy1.settings", title: "A phone, 400 wide", w: 400, h: 1800 },
   { id: "profile-hy1-fa", state: "hy1.settings", title: "Right to left (fa)", w: 1440, h: 1100, params: "&lang=fa" },
   { id: "profile-hy1-dirty", state: "hy1.settings.dirty", title: "Changes typed: the bar, the dot on the tab", w: 1440, h: 1100 },
+  { id: "profile-hy1-idle", state: "hy1.settings.idle", title: "Values that have no effect now", w: 1440, h: 1100 },
+  { id: "profile-aw1-idle", state: "aw1.settings.idle.adv", title: "The same in the AmneziaWG block", w: 1440, h: 1700 },
+  { id: "profile-aw2-idle-phone", state: "aw2.settings.idle.adv", title: "The same on 2.0, a phone", w: 400, h: 2600 },
   { id: "profile-hy1-impact", state: "hy1.settings.impact", title: "\"Save changes?\": what the critical change does to people", w: 1440, h: 1100 },
   { id: "profile-hy1-impact-phone", state: "hy1.settings.impact", title: "The same window on a phone (a sheet)", w: 400, h: 900 },
   { id: "profile-hy1-errors", state: "hy1.settings.errors", title: "A field the server refuses: the remark, the red row, Save cannot be pressed", w: 1440, h: 1100 },

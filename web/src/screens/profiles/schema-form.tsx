@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { cx } from "@/lib/cx";
 import { useTx, type Tx } from "@/screens/users/t";
 import { Card, SectionLabel } from "@/components/ui/bits";
+import { noEffect, noEffectText } from "./no-effect";
 import { errorsOf, getAt, isChanged, listIssues, makeSecret, MASK, setAt, type Field, type Group, type Settings } from "./schema";
 import { problemText } from "./problem-text";
 
@@ -53,6 +54,7 @@ export function SchemaForm({ protocol, groups, settings, base, problems, onChang
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (groups.length === 0) return <Card lg className="p-4 text-[13px] text-muted">{t("profiles.noSchema")}</Card>;
 
+  const idle = noEffect(protocol, settings);
   return (
     <>
       {groups.map((group) => {
@@ -89,6 +91,7 @@ export function SchemaForm({ protocol, groups, settings, base, problems, onChang
                     offers={offers}
                     extra={extra?.(f)}
                     dirty={isChanged(f, settings, base)}
+                    idle={noEffectText(t, idle.get(f.id))}
                     problems={errorsOf(f, problems)}
                     onChange={(path, value) => onChange(setAt(settings, path, value))}
                   />
@@ -105,7 +108,7 @@ export function SchemaForm({ protocol, groups, settings, base, problems, onChang
 const inputCls =
   "h-[38px] rounded-xl border border-line bg-canvas font-mono text-[13px] text-fg outline-none transition-colors duration-200 focus:border-accent aria-invalid:border-danger";
 
-function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, problems, onChange }: { protocol: string; f: Field; t: Tx; settings: Settings; locked: boolean; offers?: Props["offers"]; extra?: ReactNode; dirty: boolean; problems: Problem[]; onChange: (path: string[], value: unknown) => void }) {
+function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, problems, onChange, idle }: { /** Why the value has no effect now (no-effect.ts). */ idle: string; protocol: string; f: Field; t: Tx; settings: Settings; locked: boolean; offers?: Props["offers"]; extra?: ReactNode; dirty: boolean; problems: Problem[]; onChange: (path: string[], value: unknown) => void }) {
   const copy = (part: string) => t.opt(`profiles.f.${protocol}.${f.id}.${part}`);
   const label = copy("title") ?? f.title;
   const hint = copy("hint") ?? f.hint;
@@ -113,7 +116,8 @@ function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, prob
   const invalid = problems.length > 0;
   const choices = f.choices.filter((c) => offers?.(f, c.value, settings) ?? true).map((c) => ({ ...c, label: copy(`enum.${c.value}`) ?? c.label }));
   const errId = useId();
-  const describedBy = invalid ? errId : undefined;
+  const idleId = useId();
+  const describedBy = cx(invalid && errId, idle && idleId) || undefined;
   // a list shows a bad item's problem under that item; the server's sentence about the whole list would repeat it
   const onItem = f.kind === "list" ? new Set<string>(listIssues(asList(getAt(settings, f.path)), f.pattern).filter((x) => x !== null)) : null;
   const shown = onItem ? problems.filter((p) => !(p.pointer === f.key && p.code && onItem.has(p.code))) : problems;
@@ -188,6 +192,11 @@ function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, prob
           {dirty && <span aria-hidden className="size-1.5 rounded-full bg-accent" />}
         </span>
         {hint && <span className="text-[11px] leading-snug text-muted">{hint}</span>}
+        {idle && (
+          <span id={idleId} className="text-[11px] leading-snug text-muted">
+            {idle}
+          </span>
+        )}
         {extra}
         {shown.length > 0 && (
           <span id={errId} className="flex flex-col">
