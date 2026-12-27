@@ -394,6 +394,15 @@ func TestNodeFitness(t *testing.T) {
 		_, err := e.rpc.SetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.SetSubscriptionHostRequest{NodeId: bare, Domain: names[0], SiteName: names[1], SkipDnsCheck: true}))
 		wantCode(t, err, "sub_host_node_unfit: reason=name_taken")
 	}
+	// The routers' gate has its domain to itself: the subdomain is not it, under it or over it, and the site is not under it.
+	if err := e.st.SetRouterGate(e.ctx, offline, "r.example.net", true, e.now); err != nil {
+		t.Fatal(err)
+	}
+	for _, names := range [][2]string{{"r.example.net", "bare.example.com"}, {"a.r.example.net", "bare.example.com"}, {"example.net", "bare.example.com"},
+		{"sub.example.com", "a.r.example.net"}} {
+		_, err := e.rpc.SetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.SetSubscriptionHostRequest{NodeId: bare, Domain: names[0], SiteName: names[1], SkipDnsCheck: true}))
+		wantCode(t, err, "sub_host_node_unfit: reason=name_taken")
+	}
 	if _, err := e.rpc.SetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.SetSubscriptionHostRequest{NodeId: bare, Domain: "sub.example.com",
 		SiteName: "bare.example.com", SkipDnsCheck: true})); err != nil {
 		t.Fatalf("a bare node with a site name: %v", err)

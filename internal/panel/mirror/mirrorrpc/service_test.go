@@ -265,6 +265,21 @@ func TestSetRefusals(t *testing.T) {
 	refused(t, err, "sub_mirror_node_unfit: reason="+plugin.SubHostRelayConflict)
 }
 
+// The routers' gate has its domain to itself: a mirror's name is not it, under it or over it.
+func TestSetRefusesTheGateDomain(t *testing.T) {
+	r := newRig(t)
+	if err := r.st.SetRouterGate(r.ctx, "nod_b", "r.example.net", true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"r.example.net", "m.r.example.net", "example.net"} {
+		_, err := r.set("nod_a", name, true)
+		refused(t, err, "sub_mirror_name_taken")
+	}
+	if _, err := r.set("nod_a", "xr.example.net", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // What the wizard warns of: one service that had TCP 443 alone, and strangers who would see the mirror's site.
 func TestCheck(t *testing.T) {
 	tcp := plugin.Listen{Network: "tcp", Port: 443}

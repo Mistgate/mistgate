@@ -105,7 +105,7 @@ func (s *Service) sweep(ctx context.Context) {
 	} else if n > 0 {
 		s.log.Info("health: pruned revoked devices", "count", n)
 	}
-	if n, err := s.st.PruneRouters(ctx, now.Add(-routerKeep)); err != nil && ctx.Err() == nil {
+	if n, err := s.st.PruneRouters(ctx, now.Add(-routerKeep), now); err != nil && ctx.Err() == nil {
 		s.log.Warn("health: prune routers", "code", "prune_routers_failed", "err", err)
 	} else if n > 0 {
 		s.log.Info("health: pruned routers", "count", n)

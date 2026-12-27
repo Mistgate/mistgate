@@ -97,7 +97,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	}
 
 	// A command is given with the next number, again and again until the router has it; the one behind it waits.
-	first, second := add("subs.refresh"), add("login.open")
+	first, second := add("subs.refresh"), add("connect")
 	is("the same command twice", st.AddRouterCommand(ctx, RouterCommand{ID: "x", DeviceID: "dev_r", Act: "subs.refresh", Args: "{}"}, now), ErrRouterCommandOpen)
 	untrusted := report(r1, 7)
 	untrusted.Trusted = false
@@ -139,7 +139,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	// The router has the number and says nothing of it; what it says later still counts.
 	poll(report(r1, 9))
 	state(second, "unknown/")
-	poll(report(r1, 9, routerlink.Result{Seq: 9, Act: "login.open", State: "failed", Code: "busy"}))
+	poll(report(r1, 9, routerlink.Result{Seq: 9, Act: "connect", State: "failed", Code: "busy"}))
 	state(second, "failed/busy")
 	if turn := poll(report(r1, 9)); turn.Command != nil || !turn.Moving {
 		t.Fatalf("nothing waits, a command ended just now: %+v", turn)
@@ -150,7 +150,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	if turn := poll(report(r1, 9)); turn.Moving {
 		t.Fatal("still moving an hour after")
 	}
-	third, fourth := add("subs.refresh"), add("login.open")
+	third, fourth := add("subs.refresh"), add("connect")
 	poll(report(r1, 9))
 	now = now.Add(RouterCommandTTL)
 	state(third, "unknown/") // before any poll says so
@@ -171,7 +171,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	state(fourth, "expired/")
 
 	// Cancelling, and a panel that was restored and is behind its router.
-	sixth := add("login.open")
+	sixth := add("connect")
 	if ok, err := st.CancelRouterCommand(ctx, "dev_r", sixth, now); !ok || err != nil {
 		t.Fatalf("cancel: %v, %v", ok, err)
 	}
@@ -181,7 +181,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	if turn := poll(report(r1, 40)); seq(turn) != 41 {
 		t.Fatalf("the router has seen 40: %+v", turn.Command)
 	}
-	eighth := add("login.open")
+	eighth := add("connect")
 
 	// State: kept while it is not sent.
 	withState := report(r1, 40)
@@ -225,7 +225,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	}
 	exec(`INSERT INTO router_command (id, device_id, act, state, created_at, closed_at) VALUES ('ancient', 'dev_two', 'x', 'done', 5, 5), ('fresh', 'dev_two', 'x', 'done', ?, 5), ('orphan', 'dev_gone', 'x', 'done', ?, 5)`, now.Unix(), now.Unix())
 	device("dev_two", bytes.Repeat([]byte{9}, 32))
-	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour)); err != nil {
+	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := st.RouterCommands(ctx, "dev_r", 300, now); err != nil || len(list) != 200 || list[0].State != RouterGiven {
@@ -238,7 +238,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	}
 	exec(`UPDATE device SET revoked_at = 5 WHERE id = 'dev_r'`)
 	is("bind to a removed device", st.BindRouter(ctx, "dev_r", k2, r2, now), ErrNotFound)
-	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour)); err != nil {
+	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
 	_, err = st.Router(ctx, "dev_r")

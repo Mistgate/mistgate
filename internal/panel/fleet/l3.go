@@ -88,6 +88,7 @@ type l3MemoState struct {
 	ResolverMode  agentv1.ResolverMode    `json:"rm,omitempty"`
 	ResolverGiven bool                    `json:"rg,omitempty"` // ResolverHealth.address_given of the stored report
 	SubMirror     l3HealthMemo            `json:"sm,omitzero"`  // see subMirrorStats
+	RouterGate    l3HealthMemo            `json:"rgt,omitzero"` // see routerGateStats
 }
 
 type l3HealthMemo struct {

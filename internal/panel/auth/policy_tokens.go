@@ -238,6 +238,9 @@ var stepUpProcedures = map[string]bool{
 	FirewallDisableProcedure:                                            true,
 	FirewallSetExceptionsProcedure:                                      true, // removing one closes a port at once
 	SubMirrorSetProcedure:                                               true, // the node reads the subscriptions that pass it
+	RouterGateSetProcedure:                                              true, // the node that carries the sign-ins to people's routers
+	RouterGateRemoveProcedure:                                           true,
+	RouterLoginOpenProcedure:                                            true, // a way into a router at somebody's home
 	SubMirrorRemoveProcedure:                                            true,
 	adminv1connect.ProvisioningServiceRevealNodeServerPasswordProcedure: true,
 	adminv1connect.ProvisioningServiceForgetNodeServerAccessProcedure:   true,

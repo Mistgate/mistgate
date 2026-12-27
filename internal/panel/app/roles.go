@@ -56,6 +56,9 @@ func checkAPIs(c Config) error {
 	if c.SubMirrorAPI == nil {
 		return errNoSubMirrorAPI
 	}
+	if c.RouterGateAPI == nil {
+		return errNoRouterGateAPI
+	}
 	return nil
 }
 
@@ -113,7 +116,7 @@ func Build(c Config) (*Panel, error) {
 	k.proposals = k.newProposalWork() // and carries out the panel's proposals
 	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
 	c = k.c
-	parts := k.base.newSubParts(true)
+	parts := k.base.newSubParts(true, k.fl.StateChanged)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
 	k.pageFeeds(&parts.cfg)
 	if !k.base.edge && k.upd != nil {
@@ -155,7 +158,7 @@ func BuildAdmin(c Config) (*Panel, error) {
 	}
 	k.newAssistantService()
 	k.newTasksService()
-	parts := k.base.newSubParts(true)
+	parts := k.base.newSubParts(true, k.fl.StateChanged)
 	k.pageFeeds(&parts.cfg)
 	prov, bkp, err := k.provisionAndBackup()
 	if err != nil {
@@ -247,7 +250,7 @@ func BuildPublic(c Config) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	parts := b.newSubParts(false)
+	parts := b.newSubParts(false, fl.StateChanged)
 	cfg := httpserver.Config{
 		DecoyDir: b.c.DecoyDir, Log: b.log,
 		PublicMounts:     map[string]http.Handler{b.in.SubPrefix: parts.mux(b, acc)},
@@ -334,6 +337,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	path, handler := k.c.UserNotifyAPI(k.tg)
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	k.addSubMirror(&cfg)
+	k.addRouterGate(&cfg)
 	path, handler = k.c.FirewallAPI(k.fl) // the owner's firewall of a node: the admin role alone, StepUp is the fleet's (Config.StepUp)
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	return cfg

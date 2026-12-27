@@ -27,6 +27,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
+	"github.com/mistgate/mistgate/internal/panel/routergate/routergaterpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -72,6 +73,7 @@ func roleConfig(t *testing.T, remote *edgeTickRemote) Config {
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
 		SubMirrorAPI:  mirrorrpc.Handler,
+		RouterGateAPI: routergaterpc.Handler,
 	}
 }
 
@@ -196,6 +198,15 @@ func TestEdgeRolesCoverBuild(t *testing.T) {
 		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.submirror.v1.SubscriptionMirrorService/") {
 			t.Errorf("role %s serves the SubscriptionMirrorService", name)
 		}
+	}
+	// And the RouterGateService (Config.RouterGateAPI).
+	for name, p := range roles {
+		if got := slices.Contains(p.Surface.AdminAPI, "/mistgate.routergate.v1.RouterGateService/"); got != (name == "admin") {
+			t.Errorf("role %s serves the RouterGateService: %v", name, got)
+		}
+	}
+	if !slices.Contains(r.whole.Surface.AdminAPI, "/mistgate.routergate.v1.RouterGateService/") {
+		t.Errorf("Build does not serve the RouterGateService: %v", r.whole.Surface.AdminAPI)
 	}
 	if got := union(api, r.provision); len(got) != 1 || got[0] != "/mistgate.admin.v1.ProvisioningService/" {
 		t.Errorf("the Provisioner serves %v, want the ProvisioningService alone", got)
@@ -339,6 +350,13 @@ func TestAdminAPIsAreRequired(t *testing.T) {
 	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
 		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "SubMirrorAPI") {
 			t.Errorf("%s without SubMirrorAPI: %v", name, err)
+		}
+	}
+	c = roleConfig(t, &edgeTickRemote{})
+	c.RouterGateAPI = nil
+	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
+		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "RouterGateAPI") {
+			t.Errorf("%s without RouterGateAPI: %v", name, err)
 		}
 	}
 	c = roleConfig(t, &edgeTickRemote{})

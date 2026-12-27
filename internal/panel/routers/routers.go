@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/panel/routergate"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/routerlink"
 )
@@ -32,6 +33,12 @@ var (
 )
 
 const distrusted = 600 // seconds between two polls of a router that does not trust the panel's key and gets no commands
+
+// The pace of a sign-in that does not move: a person is asked at home, or it is in use.
+const (
+	consentPace = 15
+	activePace  = 30
+)
 
 // Refusal is an answer without a signature: the HTTP status and the code of the contract.
 type Refusal struct {
@@ -55,6 +62,10 @@ type Service struct {
 	pub  string
 	pace Pace
 	now  func() time.Time
+	// Gate makes what login.open carries; nil = no sign-in is handed out.
+	Gate *routergate.Keys
+	// Changed tells the nodes that their settings changed: the gate's role follows the routers and their sign-ins.
+	Changed func()
 }
 
 // New makes the service from the 32-byte seed that vault.Derive gives for KeyLabel.
@@ -87,6 +98,7 @@ func (s *Service) Hello(ctx context.Context, dev store.AccessDevice, body []byte
 	case err != nil:
 		return nil, err
 	}
+	s.changed() // a new key is a new name of the router, and ends its sign-in
 	return routerlink.Seal(s.key, routerlink.LabelHelloAnswer,
 		routerlink.HelloAnswer{V: routerlink.Version, To: h.KeyText, N: h.N, PanelKey: s.pub, EveryS: s.pace.Moving})
 }
@@ -108,7 +120,7 @@ func (s *Service) Poll(ctx context.Context, dev store.AccessDevice, body []byte)
 		return nil, errForm
 	}
 	in := store.RouterReport{DeviceID: dev.ID, PublicKey: r.PublicKey, Last: p.Last, Trusted: p.PanelKey == s.pub, Level: p.Level,
-		RemoteLogin: p.RemoteLogin, ACMEAccount: p.ACMEAccount, Results: p.Results}
+		RemoteLogin: p.RemoteLogin, ACMEAccount: p.ACMEAccount, Results: p.Results, Login: p.Login}
 	if p.State != nil {
 		state, err := json.Marshal(p.State)
 		if err != nil {
@@ -126,6 +138,9 @@ func (s *Service) Poll(ctx context.Context, dev store.AccessDevice, body []byte)
 	}
 	if err != nil {
 		return nil, err
+	}
+	if turn.GateMoved {
+		s.changed()
 	}
 	a := routerlink.Answer{V: routerlink.Version, To: routerlink.Text(r.PublicKey), N: p.N, EveryS: s.pace.Idle, Watch: turn.NoState}
 	if now.Before(turn.WatchUntil) {
@@ -146,11 +161,62 @@ func (s *Service) Poll(ctx context.Context, dev store.AccessDevice, body []byte)
 	if turn.Moving {
 		a.EveryS = s.pace.Moving
 	}
+	switch turn.Login {
+	case "":
+	case "waiting_consent":
+		a.EveryS = min(a.EveryS, consentPace)
+	case "active":
+		a.EveryS = min(a.EveryS, activePace)
+	default:
+		a.EveryS = s.pace.Moving
+	}
 	if !in.Trusted {
 		a.EveryS = distrusted
 	}
 	if c := turn.Command; c != nil {
-		a.Cmd = &routerlink.Command{Seq: c.Seq, Act: c.Act, Args: json.RawMessage(c.Args)}
+		args := json.RawMessage(c.Args)
+		if c.Act == routerlink.ActLoginOpen {
+			if args, err = s.openArgs(ctx, args, now); err != nil {
+				return nil, err
+			}
+		}
+		if args != nil {
+			a.Cmd = &routerlink.Command{Seq: c.Seq, Act: c.Act, Args: args}
+		}
 	}
 	return routerlink.Seal(s.key, routerlink.LabelAnswer, a)
+}
+
+func (s *Service) changed() {
+	if s.Changed != nil {
+		s.Changed()
+	}
+}
+
+// openArgs makes the args of a login.open from the sign-in its stored args name; nil when there is nothing to hand out any more.
+func (s *Service) openArgs(ctx context.Context, stored json.RawMessage, now time.Time) (json.RawMessage, error) {
+	var ref struct {
+		ID string `json:"id"`
+	}
+	if s.Gate == nil {
+		return nil, nil
+	}
+	if err := json.Unmarshal(stored, &ref); err != nil {
+		return nil, err
+	}
+	g, err := s.st.RouterGate(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	l, err := s.st.RouterLoginByID(ctx, ref.ID, now)
+	if errors.Is(err, store.ErrNotFound) || err == nil && g.Pin == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.Gate.OpenArgs(g, l)
 }

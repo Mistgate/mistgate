@@ -24,6 +24,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
+	"github.com/mistgate/mistgate/internal/panel/routergate/routergaterpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
@@ -131,6 +132,7 @@ func buildPanelOnWithVault(t *testing.T, st *store.Store, remote fleet.Remote, t
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
 		SubMirrorAPI:  mirrorrpc.Handler,
+		RouterGateAPI: routergaterpc.Handler,
 	}
 	if tweak != nil {
 		tweak(&cfg)

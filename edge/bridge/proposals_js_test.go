@@ -15,6 +15,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
+	"github.com/mistgate/mistgate/internal/panel/routergate/routergaterpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -57,6 +58,7 @@ func TestCronProposalsWorkCost(t *testing.T) {
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
 		SubMirrorAPI:  mirrorrpc.Handler,
+		RouterGateAPI: routergaterpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

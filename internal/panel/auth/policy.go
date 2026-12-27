@@ -122,11 +122,19 @@ var procedureLevels = map[string]level{
 	SubMirrorCheckProcedure:                                levelOwner,
 	SubMirrorSetProcedure:                                  levelOwner, // step-up
 	SubMirrorRemoveProcedure:                               levelOwner, // step-up
-	adminv1connect.NodeServicePrepareAwgKernelProcedure:    levelOwner, // installs packages on the node as root, like ApplyFix; closed to tokens (policy_tokens.go)
-	adminv1connect.NodeServiceMeasureBandwidthProcedure:    levelOwner, // makes the node push up to 1 GB through a public server; closed to tokens (policy_tokens.go)
-	adminv1connect.NodeServiceCreateEnrollmentProcedure:    levelOwner, // hands out the means to run an agent as a node
-	adminv1connect.NodeServiceRetireNodeProcedure:          levelOwner,
-	adminv1connect.NodeServiceStreamLogsProcedure:          levelOwner, // node logs carry client addresses
+	// The routers' gate and the remote sign-ins (policy_routergate.go): all the owner's, all closed to tokens.
+	RouterGateGetProcedure:                              levelOwner,
+	RouterGateCheckProcedure:                            levelOwner,
+	RouterGateSetProcedure:                              levelOwner, // step-up
+	RouterGateRemoveProcedure:                           levelOwner, // step-up
+	RouterLoginGetProcedure:                             levelOwner, // may answer with the link that signs in
+	RouterLoginOpenProcedure:                            levelOwner, // step-up
+	RouterLoginCloseProcedure:                           levelOwner,
+	adminv1connect.NodeServicePrepareAwgKernelProcedure: levelOwner, // installs packages on the node as root, like ApplyFix; closed to tokens (policy_tokens.go)
+	adminv1connect.NodeServiceMeasureBandwidthProcedure: levelOwner, // makes the node push up to 1 GB through a public server; closed to tokens (policy_tokens.go)
+	adminv1connect.NodeServiceCreateEnrollmentProcedure: levelOwner, // hands out the means to run an agent as a node
+	adminv1connect.NodeServiceRetireNodeProcedure:       levelOwner,
+	adminv1connect.NodeServiceStreamLogsProcedure:       levelOwner, // node logs carry client addresses
 
 	// ProvisioningService can install a root agent over SSH or change server SSH keys; every operation is owner-only.
 	adminv1connect.ProvisioningServiceGetSSHFingerprintProcedure:        levelOwner,
