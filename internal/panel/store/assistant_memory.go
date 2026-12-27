@@ -122,3 +122,58 @@ func (s *Store) ForgetAssistantMemory(ctx context.Context, adminID string) error
 		Stmt{Query: `DELETE FROM assistant_memory_count WHERE admin_id=?`, Args: []any{adminID}})
 	return err
 }
+
+// AssistantMemoryAudience says who uses the new memory: 1 the owner only, 2 everybody the assistant is open to.
+func (s *Store) AssistantMemoryAudience(ctx context.Context) (int, error) {
+	var audience int
+	err := s.R.QueryRowContext(ctx, `SELECT memory_audience FROM assistant_settings WHERE id=1`).Scan(&audience)
+	return audience, err
+}
+
+// AssistantOldNote is a note of the old memory that was not carried over yet.
+type AssistantOldNote struct {
+	ID     string
+	Sealed []byte
+}
+
+// AssistantNotesToMove gives the admin's old notes that were not carried over to the new memory, the oldest first.
+func (s *Store) AssistantNotesToMove(ctx context.Context, adminID string) ([]AssistantOldNote, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT id,text_enc FROM assistant_memory WHERE admin_id=? AND moved_id=0 ORDER BY created_at,id`, adminID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AssistantOldNote
+	for rows.Next() {
+		var n AssistantOldNote
+		if err := rows.Scan(&n.ID, &n.Sealed); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// MarkAssistantNoteMoved writes the id a note got in the new memory, -1 when it was refused. The text must still be the one that was
+// carried over: a note edited meanwhile stays to be moved.
+func (s *Store) MarkAssistantNoteMoved(ctx context.Context, n AssistantOldNote, adminID string, movedID int64) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET moved_id=? WHERE id=? AND admin_id=? AND text_enc=?`, movedID, n.ID, adminID, n.Sealed)
+	return err
+}
+
+// AssistantNoteMoved gives the id an old note has in the new memory (0 none, -1 refused); ErrNotFound when there is no such note.
+func (s *Store) AssistantNoteMoved(ctx context.Context, id, adminID string) (int64, error) {
+	var moved int64
+	err := s.R.QueryRowContext(ctx, `SELECT moved_id FROM assistant_memory WHERE id=? AND admin_id=?`, id, adminID).Scan(&moved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return moved, err
+}
+
+// DeleteMovedAssistantNote removes the old note behind a note of the new memory, so that what was forgotten or corrected there does
+// not come back with the old memory.
+func (s *Store) DeleteMovedAssistantNote(ctx context.Context, adminID string, movedID int64) error {
+	_, err := s.W.ExecContext(ctx, `DELETE FROM assistant_memory WHERE admin_id=? AND moved_id=? AND moved_id>0`, adminID, movedID)
+	return err
+}

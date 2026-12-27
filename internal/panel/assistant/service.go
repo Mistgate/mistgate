@@ -52,6 +52,7 @@ type Service struct {
 	retryWaits []time.Duration
 	// notify sends a follow-up's problem to Telegram (SetFollowUpNotifier); nil: nothing is sent
 	notify FollowUpNotifier
+	memory memoryModule
 }
 
 type activeAssistantTurn struct {
@@ -99,6 +100,7 @@ func New(c Config) *Service {
 		}
 	}
 	if s.st != nil && s.vault != nil {
+		s.openMemory()
 		if err := s.ensureRows(context.Background()); err != nil {
 			s.log.Warn("assistant storage initialization failed", "err", err)
 		} else {

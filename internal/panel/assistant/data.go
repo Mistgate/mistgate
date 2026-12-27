@@ -91,7 +91,17 @@ func estimateRequestInputTokens(req modelRequest) int64 {
 	return max(1, int64(size))
 }
 
+// reserveProviderCall reserves a call; the memory's calls give way to every other one: a call holds more money than it spends in the
+// end, so when the budget seems taken, those that run now are waited for.
 func (s *Service) reserveProviderCall(ctx context.Context, adminID string, p adminv1.AssistantProvider, model string, budget float64, req modelRequest) (callReservation, error) {
+	reservation, err := s.reserveCall(ctx, adminID, p, model, budget, req)
+	if assistantErrorCode(err) == "budget_reached" && s.memoryCallsDone(ctx, p) {
+		return s.reserveCall(ctx, adminID, p, model, budget, req)
+	}
+	return reservation, err
+}
+
+func (s *Service) reserveCall(ctx context.Context, adminID string, p adminv1.AssistantProvider, model string, budget float64, req modelRequest) (callReservation, error) {
 	maxOutput := maxOutputTokens(req.MaxOutputTokens, defaultMaxOutputTokens)
 	inTokens := estimateRequestInputTokens(req)
 	price, err := s.providerPrice(ctx, p, model)

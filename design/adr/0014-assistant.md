@@ -107,6 +107,19 @@ assistant act, a chat that reaches anything its human cannot.
   at once the later one reads again; revisions are random, never counted up, so a writer from before "Forget everything" cannot
   bring notes back. A record that does not open is an error, never an empty memory. `assistant_memory_count` holds numbers only.
   It is the VPS edition's; the Cloudflare edition has the tables and leaves them empty.
+  - **Who has it:** `assistant_settings.memory_audience`, 1 the owner (the default), 2 everybody the assistant is open to. A turn asks
+    once, and gets the notes, the tools and the learning of one memory, never of both. `memory_save` is not offered with the new one.
+  - **The old notes** are copied at the first use and marked with the number they got (`moved_id`, -1 for one that looks like a
+    password, which the assistant no longer reads). What is forgotten or corrected in the new memory is deleted in the old one too, and
+    the other way round, so a switch brings nothing back. If the copy fails, the turn uses the old notes and the next one tries again.
+  - **Beside the answer:** the call uses the turn's provider and model at the lightest effort, for at most 20 seconds. A ready answer
+    waits 3 seconds for it; a later note appears on the page. A direct "remember" or "forget" goes first, and the answer is told what
+    came of it. A stop, a closed tab, a revoked access and the turn's time limit end it. Before the record is written, the access and the
+    switch are read again. Follow-ups, scheduled tasks and read-only admins teach it nothing.
+  - **Budget:** it counts like any call, and it is skipped when it would leave less than the running answers need. An answer that finds
+    the budget held by it waits for its end and asks again.
+  - **Failures** cost the note, never the answer. The log has the module's codes, not the text.
+  - **Cleaning** runs once an hour: a forgotten note stays about a day for an undo.
 
 ### Limits
 

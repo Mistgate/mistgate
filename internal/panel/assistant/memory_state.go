@@ -39,6 +39,11 @@ func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Reco
 }
 
 func (m memoryStore) Save(ctx context.Context, adminID, data string, rev int64, purgeAt time.Time) (bool, error) {
+	if check, ok := ctx.Value(memorySaveCheck{}).(func(context.Context) error); ok {
+		if err := check(ctx); err != nil {
+			return false, err
+		}
+	}
 	return m.st.SaveAssistantMemoryState(ctx, adminID, m.vault.Seal([]byte(data), MemoryStateAAD(adminID)), rev, purgeAt, m.now())
 }
 
