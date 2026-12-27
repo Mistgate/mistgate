@@ -139,3 +139,6 @@ func TestD1LimitsDeleteCounts(t *testing.T) {
 		t.Errorf("DeleteUsers(one person with 24 hours of traffic) = %d, %v", n, err)
 	}
 }
+
+// The queue of a router's commands lives on what one batch sees of the statements before it.
+func TestD1LimitsRouter(t *testing.T) { routerStoreProof(t, openD1Store(t)) }

@@ -94,3 +94,23 @@ func TestSweepPrunesClientLogsAfterAWeek(t *testing.T) {
 		t.Errorf("lines left = %d, %v; want the two bundles' and the node capture's", lines, err)
 	}
 }
+
+// The sweep drops what the panel keeps of the routers of removed devices, and commands older than 30 days.
+func TestSweepPrunesRouters(t *testing.T) {
+	e := newEnv(t)
+	now := e.clock.Now()
+	e.exec(`INSERT INTO router (device_id, device_key_hash, public_key, bound_at) VALUES ('dev_gone', zeroblob(32), zeroblob(32), 1)`)
+	e.exec(`INSERT INTO user_group (id, name, created_at) VALUES ('grp_c', 'g', 1)`)
+	e.exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_c', 'alice', 'grp_c', 1, x'01', x'02', 1)`)
+	e.exec(`INSERT INTO device (id, user_id, first_seen_at, last_seen_at, created_at) VALUES ('dev_c', 'usr_c', 1, 1, 1)`)
+	for id, days := range map[string]time.Duration{"rcm_29": 29, "rcm_31": 31} {
+		e.exec(`INSERT INTO router_command (id, device_id, act, state, created_at, closed_at) VALUES (?, 'dev_c', 'subs.refresh', 'done', ?, 1)`, id, now.Add(-days*24*time.Hour).Unix())
+	}
+	e.s.sweep(e.ctx)
+	if _, err := e.st.Router(e.ctx, "dev_gone"); err == nil {
+		t.Error("the router of a removed device stays")
+	}
+	if list, err := e.st.RouterCommands(e.ctx, "dev_c", 9, now); err != nil || len(list) != 1 || list[0].ID != "rcm_29" {
+		t.Errorf("commands left = %+v, %v", list, err)
+	}
+}

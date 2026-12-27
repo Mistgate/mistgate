@@ -156,6 +156,8 @@ type Config struct {
 	Mirror Mirror
 	// ClientMirrors lets the Mistgate client reach the panel through the mirror nodes; nil = sync names none.
 	ClientMirrors *ClientMirrors
+	// Router takes the talk of the routers with Mistgate (internal/panel/routers); nil = sync does not offer it.
+	Router Router
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.

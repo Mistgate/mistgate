@@ -1,0 +1,175 @@
+{
+ "about": "Router and panel contract v1. body = base64url(signature || json); signed = label || 0x0A || json. Seeds are test values: never use them.",
+ "gate": {
+  "token": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+  "token_sha256": "4a872257959354dd4a92153e63a96c473254e71e9363f791b5097ff5ccab0f1f"
+ },
+ "seeds": {
+  "panel": "0303030303030303030303030303030303030303030303030303030303030303",
+  "router": "0101010101010101010101010101010101010101010101010101010101010101"
+ },
+ "ticket": {
+  "key": "0505050505050505050505050505050505050505050505050505050505050505",
+  "login_id": "lgn_example0000000000000001",
+  "ticket": "1F_uP90WEZheNXBZTYR705SCiWauTaIFT0MkflELtNU",
+  "ticket_sha256": "86e21b8095ed71448c30ff260174d5fe1f9e281ee56f82f7584725d0857be320"
+ },
+ "vectors": [
+  {
+   "name": "hello",
+   "label": "mistgate-router-hello/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"key\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\"}",
+   "body": "u8HcBd1td_ZFUNr4uCBoeqpGlOcvX6Go4pqGcl_Kf5FSOT6bCTJ3IXcAWgMs9Yf2tvQoC4BUZE_09RfKI1xaBHsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJrZXkiOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEifQ",
+   "valid": true
+  },
+  {
+   "name": "hello answer",
+   "label": "mistgate-router-hello-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"every_s\":180}",
+   "body": "CgOPXHONVeRJ-qccnFHXB3oufG5mM2BRnvEiLMWJhIlNg9WrxVyCYdKeOXtqvL2FoF5oqdRfw58CoMEs1cmfAXsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwiZXZlcnlfcyI6MTgwfQ",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
+   "name": "poll, nothing new",
+   "label": "mistgate-router-poll/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"n\":\"EREREREREREREREREREREQ\",\"last\":0,\"level\":\"unset\",\"remote_login\":false}",
+   "body": "HZZIiAl44BHRgJ3baqxeTkftOLgiUPdq2w00MyjOv4oXxps1jX0WW0oTbWV2G1_BZv8jdXf3zgGz6XD5peR_DnsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJsYXN0IjowLCJsZXZlbCI6InVuc2V0IiwicmVtb3RlX2xvZ2luIjpmYWxzZX0",
+   "valid": true
+  },
+  {
+   "name": "poll with a state and a result",
+   "label": "mistgate-router-poll/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"n\":\"EREREREREREREREREREREQ\",\"last\":41,\"level\":\"consent\",\"remote_login\":true,\"acme_account\":\"https://acme-v02.api.letsencrypt.org/acme/acct/123\",\"results\":[{\"seq\":41,\"act\":\"subs.refresh\",\"state\":\"done\"}],\"state\":{\"model\":\"Example\",\"os\":\"KeeneticOS 5.1.8\",\"app\":\"0.2.0\",\"acts\":[\"subs.refresh\",\"login.open\",\"login.close\"],\"boot_id\":\"b1\",\"up_s\":3600,\"cpu\":7,\"mem_mb\":256,\"mem_free_mb\":90,\"vpn\":\"connected\",\"server_id\":\"srv_example\",\"protocol\":\"hysteria2\",\"kill_switch\":false,\"via\":\"vpn\",\"refreshed_s\":120,\"check\":{\"ok\":true,\"code\":\"\",\"ago_s\":60}}}",
+   "body": "XBEubqaWWst-RcBlmOk3B7F5PPAaYuLhruKWPFtqOuqzY4miGgo5BCBE0mT9Zk5jZi4R-nAL8__98N2UxAGkDnsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJsYXN0Ijo0MSwibGV2ZWwiOiJjb25zZW50IiwicmVtb3RlX2xvZ2luIjp0cnVlLCJhY21lX2FjY291bnQiOiJodHRwczovL2FjbWUtdjAyLmFwaS5sZXRzZW5jcnlwdC5vcmcvYWNtZS9hY2N0LzEyMyIsInJlc3VsdHMiOlt7InNlcSI6NDEsImFjdCI6InN1YnMucmVmcmVzaCIsInN0YXRlIjoiZG9uZSJ9XSwic3RhdGUiOnsibW9kZWwiOiJFeGFtcGxlIiwib3MiOiJLZWVuZXRpY09TIDUuMS44IiwiYXBwIjoiMC4yLjAiLCJhY3RzIjpbInN1YnMucmVmcmVzaCIsImxvZ2luLm9wZW4iLCJsb2dpbi5jbG9zZSJdLCJib290X2lkIjoiYjEiLCJ1cF9zIjozNjAwLCJjcHUiOjcsIm1lbV9tYiI6MjU2LCJtZW1fZnJlZV9tYiI6OTAsInZwbiI6ImNvbm5lY3RlZCIsInNlcnZlcl9pZCI6InNydl9leGFtcGxlIiwicHJvdG9jb2wiOiJoeXN0ZXJpYTIiLCJraWxsX3N3aXRjaCI6ZmFsc2UsInZpYSI6InZwbiIsInJlZnJlc2hlZF9zIjoxMjAsImNoZWNrIjp7Im9rIjp0cnVlLCJjb2RlIjoiIiwiYWdvX3MiOjYwfX19",
+   "valid": true
+  },
+  {
+   "name": "poll, a command failed",
+   "label": "mistgate-router-poll/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"n\":\"EREREREREREREREREREREQ\",\"last\":42,\"level\":\"subscription\",\"remote_login\":false,\"results\":[{\"seq\":42,\"act\":\"subs.refresh\",\"state\":\"failed\",\"code\":\"not_allowed\"}]}",
+   "body": "BsVFQEwvJpPFX7tdKkOBwo0mjegSLpklMf2j6F8ti6t8FrDWoPjTMj_Nslgv5-PFh51udPWi_mU1Zw7DtkdTBnsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJsYXN0Ijo0MiwibGV2ZWwiOiJzdWJzY3JpcHRpb24iLCJyZW1vdGVfbG9naW4iOmZhbHNlLCJyZXN1bHRzIjpbeyJzZXEiOjQyLCJhY3QiOiJzdWJzLnJlZnJlc2giLCJzdGF0ZSI6ImZhaWxlZCIsImNvZGUiOiJub3RfYWxsb3dlZCJ9XX0",
+   "valid": true
+  },
+  {
+   "name": "poll, the login is ready",
+   "label": "mistgate-router-poll/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"n\":\"EREREREREREREREREREREQ\",\"last\":43,\"level\":\"full\",\"remote_login\":true,\"login\":{\"id\":\"lgn_example0000000000000001\",\"state\":\"ready\"}}",
+   "body": "p23c48paytGnDgEFo5qWN1nR0IRmwa5H-I-yzAK1AmOTXHnJ5dYOKUZD1vJFRWoSZglOEX1O3OW7W-EhrQuSBHsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJsYXN0Ijo0MywibGV2ZWwiOiJmdWxsIiwicmVtb3RlX2xvZ2luIjp0cnVlLCJsb2dpbiI6eyJpZCI6Imxnbl9leGFtcGxlMDAwMDAwMDAwMDAwMDAwMSIsInN0YXRlIjoicmVhZHkifX0",
+   "valid": true
+  },
+  {
+   "name": "answer without a command",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":180,\"ack\":0,\"watch\":false}",
+   "body": "D_i-gatvoNj_wQsv49bbVLEdvuodOF8BpNvDWTb4GifV2kkE00V6NKsJ26zST0XPyTOvGxM2EIBc62sZBfFIDXsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjoxODAsImFjayI6MCwid2F0Y2giOmZhbHNlfQ",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
+   "name": "answer: subs.refresh",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":41,\"watch\":true,\"cmd\":{\"seq\":42,\"act\":\"subs.refresh\",\"args\":{}}}",
+   "body": "2behCvg5JU6aFemM6P2N-MVRx8DkzRBqPIq8kZr3RfbylXt0jCyCJg3hDyQHFYzjHLm2qEWvV54tULm1FuZ1DnsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQxLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDIsImFjdCI6InN1YnMucmVmcmVzaCIsImFyZ3MiOnt9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
+   "name": "answer: login.open",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":42,\"watch\":true,\"cmd\":{\"seq\":43,\"act\":\"login.open\",\"args\":{\"id\":\"lgn_example0000000000000001\",\"name\":\"k3x9abcdefgh2345.r.example.com\",\"gate\":{\"addrs\":[\"192.0.2.10\",\"2001:db8::10\"],\"port\":443,\"sni\":\"gate.r.example.com\",\"path\":\"/example-path\",\"pin\":\"03d66dd08835c1ca3f128cceacd1f31ac94163096b20f445ae84285bc0832d72\",\"token\":\"BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY\"},\"ticket_sha256\":\"86e21b8095ed71448c30ff260174d5fe1f9e281ee56f82f7584725d0857be320\",\"ticket_s\":300,\"idle_s\":900,\"max_s\":14400}}}",
+   "body": "wyYvNu-oPPPXqZgNrbu8gyn4oFT2Nxsb0X9_cfaZM1cY_jXiSBrMY3HNHK5vW6IE3K9B_639yZzaD-AW_VaeAHsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQyLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDMsImFjdCI6ImxvZ2luLm9wZW4iLCJhcmdzIjp7ImlkIjoibGduX2V4YW1wbGUwMDAwMDAwMDAwMDAwMDAxIiwibmFtZSI6ImszeDlhYmNkZWZnaDIzNDUuci5leGFtcGxlLmNvbSIsImdhdGUiOnsiYWRkcnMiOlsiMTkyLjAuMi4xMCIsIjIwMDE6ZGI4OjoxMCJdLCJwb3J0Ijo0NDMsInNuaSI6ImdhdGUuci5leGFtcGxlLmNvbSIsInBhdGgiOiIvZXhhbXBsZS1wYXRoIiwicGluIjoiMDNkNjZkZDA4ODM1YzFjYTNmMTI4Y2NlYWNkMWYzMWFjOTQxNjMwOTZiMjBmNDQ1YWU4NDI4NWJjMDgzMmQ3MiIsInRva2VuIjoiQmdZR0JnWUdCZ1lHQmdZR0JnWUdCZ1lHQmdZR0JnWUdCZ1lHQmdZR0JnWSJ9LCJ0aWNrZXRfc2hhMjU2IjoiODZlMjFiODA5NWVkNzE0NDhjMzBmZjI2MDE3NGQ1ZmUxZjllMjgxZWU1NmY4MmY3NTg0NzI1ZDA4NTdiZTMyMCIsInRpY2tldF9zIjozMDAsImlkbGVfcyI6OTAwLCJtYXhfcyI6MTQ0MDB9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
+   "name": "answer: login.close",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":43,\"watch\":true,\"cmd\":{\"seq\":44,\"act\":\"login.close\",\"args\":{\"id\":\"lgn_example0000000000000001\"}}}",
+   "body": "7mlHlrdoE_vtHfwgiu9KxefcP7lqka4uhbChSvStr0bYZq1g4ZOeqWyRzbUfvhEN6gfx85S9WBeMKW1A5719A3sidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQzLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDQsImFjdCI6ImxvZ2luLmNsb3NlIiwiYXJncyI6eyJpZCI6Imxnbl9leGFtcGxlMDAwMDAwMDAwMDAwMDAwMSJ9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
+   "name": "answer signed as a hello answer",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":41,\"watch\":true,\"cmd\":{\"seq\":42,\"act\":\"subs.refresh\",\"args\":{}}}",
+   "body": "FPff5R-4mJLdQ-Y0v6HjnBPF3BD57R0jxgz9QXOwzeB0duyAVFLLCRHrXWrbM4dyVv0MYfbrzWAZ8JAq_OstBHsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQxLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDIsImFjdCI6InN1YnMucmVmcmVzaCIsImFyZ3MiOnt9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": false,
+   "reason": "signature"
+  },
+  {
+   "name": "answer of a stranger",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":41,\"watch\":true,\"cmd\":{\"seq\":42,\"act\":\"subs.refresh\",\"args\":{}}}",
+   "body": "dIT2TkXrTWtpr5Mv23evabq-HdvcdhEtvXLaRp5Tsd_npJAnQTKHkV_d_PeRdZJbdPPRCy7_X9bn28wllm_xB3sidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQxLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDIsImFjdCI6InN1YnMucmVmcmVzaCIsImFyZ3MiOnt9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": false,
+   "reason": "signature"
+  },
+  {
+   "name": "answer with a changed byte",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":41,\"watch\":true,\"cmd\":{\"seq\":49,\"act\":\"subs.refresh\",\"args\":{}}}",
+   "body": "2behCvg5JU6aFemM6P2N-MVRx8DkzRBqPIq8kZr3RfbylXt0jCyCJg3hDyQHFYzjHLm2qEWvV54tULm1FuZ1DnsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQxLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDksImFjdCI6InN1YnMucmVmcmVzaCIsImFyZ3MiOnt9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": false,
+   "reason": "signature"
+  },
+  {
+   "name": "answer for another router",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":41,\"watch\":true,\"cmd\":{\"seq\":42,\"act\":\"subs.refresh\",\"args\":{}}}",
+   "body": "CKKPAEM4cUmt9EZU4GiN2muMGnB97lG0VH3pMXLYzbl2sfoo6S9HD0DSAsOOFS3a4qRktQIAySOk0E84GdyKC3sidiI6MSwidG8iOiJnVGwzRHFoOUYxOVdvMVJtdzB4LXpNdU5pcEcwN2plaVhmWVBXNF9KczVRIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjQxLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDIsImFjdCI6InN1YnMucmVmcmVzaCIsImFyZ3MiOnt9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": false,
+   "reason": "to"
+  },
+  {
+   "name": "answer to an earlier poll",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"IiIiIiIiIiIiIiIiIiIiIg\",\"every_s\":5,\"ack\":41,\"watch\":true,\"cmd\":{\"seq\":42,\"act\":\"subs.refresh\",\"args\":{}}}",
+   "body": "IYcSZeg-DMkg_3_LPKTDwu21I7WavAeDkNwRyWI2d0yuS1iDDfj8DqjMJha9wflQN6gE8PGupeiycibTLsb8D3sidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IklpSWlJaUlpSWlJaUlpSWlJaUlpSWciLCJldmVyeV9zIjo1LCJhY2siOjQxLCJ3YXRjaCI6dHJ1ZSwiY21kIjp7InNlcSI6NDIsImFjdCI6InN1YnMucmVmcmVzaCIsImFyZ3MiOnt9fX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": false,
+   "reason": "n"
+  },
+  {
+   "name": "shorter than a signature",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "",
+   "body": "2behCvg5JU6aFemM6P2N-MVRx8DkzRBqPIq8kZr3RfbylXt0jCyCJg3hDyQHFYzjHLm2qEWvV54tULm1FuZ1",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": false,
+   "reason": "size"
+  }
+ ]
+}
