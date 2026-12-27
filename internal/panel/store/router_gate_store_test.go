@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -66,7 +67,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	open := func() RouterLogin {
 		t.Helper()
 		n++
-		id := "lgn_" + string(rune('a'+n))
+		id := "lgn_" + strconv.Itoa(n)
 		l := RouterLogin{ID: id, DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_" + id, Addrs: []string{"192.0.2.10"}, Actor: "adm_1"}
 		must(st.OpenRouterLogin(ctx, l, here, now))
 		return l
@@ -385,6 +386,63 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	for _, was := range []RouterGate{{NodeID: "nod_h", Domain: here.Domain}, {NodeID: here.NodeID, Domain: "old.example.com"}} {
 		if err := st.OpenRouterLogin(ctx, RouterLogin{ID: "lgn_y", DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_y"}, was, now); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("a sign-in for the gate as it was, %s %s: %v", was.NodeID, was.Domain, err)
+		}
+	}
+
+	// Switched off at home, or a level without remote sign-in, and allowed again: the sign-in from before must not open the router.
+	for _, off := range []struct {
+		remote      bool
+		level, code string
+	}{{false, "full", LoginSwitchOff}, {false, "subscription", LoginSwitchOff}, {true, "subscription", LoginLevelChanged}, {true, "unset", LoginLevelChanged}} {
+		for _, step := range []string{"preparing", "queued", "given", "restarted", "ready", "closed at home"} {
+			name := off.code + " " + off.level + ", " + step
+			now = now.Add(time.Second)
+			gate()
+			poll(nil)
+			l = open()
+			if step != "preparing" {
+				confirm(l)
+			}
+			var says *routerlink.PollLogin
+			code := off.code
+			switch step {
+			case "given": // the answer that carried it was lost
+				if turn := poll(nil); turn.Command == nil || turn.Command.ID != l.CommandID {
+					t.Fatalf("%s: login.open was not given: %+v", name, turn.Command)
+				}
+			case "restarted", "ready", "closed at home":
+				take(nil, "login.open")
+				if step == "ready" {
+					says = live(l, "ready")
+				} else if step == "closed at home" {
+					says, code = &routerlink.PollLogin{ID: l.ID, State: "closed", Code: "ended_home"}, "ended_home"
+				}
+			}
+			r := report(last, says)
+			r.RemoteLogin, r.Level = off.remote, off.level
+			turn, err := st.TakeRouterPoll(ctx, r, now)
+			must(err)
+			is("closed", code)
+			if !turn.GateMoved || turn.Login != "" {
+				t.Fatalf("%s: the node is not told: %+v", name, turn)
+			}
+			// The router hears of the end in the same answer when it may have the command and did not end the sign-in itself.
+			if told := step == "given" || step == "restarted" || step == "ready"; told != (turn.Command != nil) || told && (turn.Command.Act != "login.close" ||
+				turn.Command.Args != `{"id":"`+l.ID+`"}`) {
+				t.Fatalf("%s: answered with %+v", name, turn.Command)
+			} else if told {
+				last = turn.Command.Seq
+			}
+			confirm(l) // the node's late word
+			if turn := poll(nil); turn.Command != nil {
+				t.Fatalf("%s: allowed again, given %+v", name, turn.Command)
+			}
+			is("closed", code)
+			var left int
+			must(st.R.QueryRowContext(ctx, `SELECT count(*) FROM router_command WHERE id = ? AND closed_at = 0`, l.CommandID).Scan(&left))
+			if left != 0 {
+				t.Fatalf("%s: login.open is still open", name)
+			}
 		}
 	}
 

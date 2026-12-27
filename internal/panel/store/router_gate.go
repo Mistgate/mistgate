@@ -43,6 +43,8 @@ const (
 	LoginInterrupted     = "interrupted"
 	LoginEndedPanel      = "ended_panel"
 	LoginDeviceRemoved   = "device_removed"
+	LoginSwitchOff       = "switch_off"
+	LoginLevelChanged    = "level_changed"
 )
 
 // ErrRouterLoginOpen: the router has a sign-in that is not over.
@@ -330,21 +332,32 @@ func routerLoginReport(p RouterReport, now time.Time) []Stmt {
 	}
 	// A sign-in in preparing was never told to the router: nothing it says can be about that one.
 	const mine = ` WHERE id = ? AND device_id = ? AND closed_at = 0 AND state <> 'preparing'`
-	if l := p.Login; l == nil {
+	off := ""
+	if !p.RemoteLogin {
+		off = LoginSwitchOff
+	} else if p.Level != "full" && p.Level != "consent" {
+		off = LoginLevelChanged
+	}
+	if l := p.Login; l == nil && off == "" {
 		// The router has the command and says nothing of a sign-in: it started again. With a full list of results the command's own
 		// may not have fit, and it says why: wait for it.
 		stmts = append(stmts, Stmt{Query: `UPDATE router_login SET state = 'closed', code = ?, closed_at = ? WHERE device_id = ? AND closed_at = 0
 			AND state <> 'preparing' AND EXISTS (SELECT 1 FROM router_command c WHERE c.id = router_login.command_id AND c.seq BETWEEN 1 AND ?
 			AND (? = 0 OR c.state <> 'given'))`, Args: []any{LoginInterrupted, at, p.DeviceID, p.Last, boolInt(len(p.Results) >= routerlink.MaxResults)}})
-	} else if l.State == routerlink.LoginClosed {
+	} else if l != nil && l.State == routerlink.LoginClosed {
 		code := l.Code
 		if code == "" {
 			code = routerlink.ResultFailed
 		}
 		stmts = append(stmts, Stmt{Query: `UPDATE router_login SET state = 'closed', code = ?, closed_at = ?` + mine, Args: []any{code, at, l.ID, p.DeviceID}})
-	} else if routerlink.LiveLoginState(l.State) {
+	} else if l != nil && routerlink.LiveLoginState(l.State) {
 		stmts = append(stmts, Stmt{Query: `UPDATE router_login SET state = ?1, ready_at = CASE WHEN ?1 = 'ready' AND ready_at = 0 THEN ?2 ELSE ready_at END
 			WHERE id = ?3 AND device_id = ?4 AND closed_at = 0 AND state <> 'preparing'`, Args: []any{l.State, at, l.ID, p.DeviceID}})
+	}
+	// Remote sign-in is not allowed at home now. A sign-in left open, or its command still waiting, would open the router when it is
+	// allowed again. A reason the router gave above stays.
+	if off != "" {
+		stmts = append(stmts, endRouterLogins(`l.device_id = ?`, []any{p.DeviceID}, `'`+off+`'`, now)...)
 	}
 	return stmts
 }
