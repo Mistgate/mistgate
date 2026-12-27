@@ -242,7 +242,8 @@ export function useChat() {
         }),
       }));
     } catch (e) {
-      setS((cur) => ({ ...cur, error: assistantErrorKey(e) ?? errorText(e, t) }));
+      const gone = ConnectError.from(e).code === Code.NotFound;
+      setS((cur) => ({ ...cur, error: gone ? "ai.mem.gone" : (assistantErrorKey(e) ?? errorText(e, t)) }));
     }
     forgetting.current.delete(noteId);
     void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });

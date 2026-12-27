@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -173,6 +174,20 @@ describe("what a scene shows", () => {
     await press("Bring back");
     await wait(400);
     expect(all(".ai-note")[0]?.className).toContain("fresh"); // the note that came back is shown
+    expect(body()).not.toContain("wait for a place");
+    await clear();
+    await draw("mem.new.left.wait");
+    expect(all(".ai-nc h4").map((h) => h.textContent)).toEqual(["They wait for a place: delete notes you do not need", "Not carried over"]);
+    const waiting = all(".ai-notes")[1]!;
+    expect(waiting.textContent).toContain("sg1 is for guests");
+    expect([...waiting.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Delete", "Delete"]);
+    // deleted meanwhile in another tab: said in words, and the list is read again
+    const { assistant } = await import("@/lib/api");
+    assistant.deleteMemory = () => Promise.reject(new ConnectError("none", Code.NotFound));
+    await press("Delete");
+    await press("Delete");
+    await wait(100);
+    expect(document.body.textContent).toContain("This note is no longer in the memory");
   });
 
   it("tasks: each task says what it is, when it runs, how its last run ended", async () => {

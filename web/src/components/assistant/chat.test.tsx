@@ -343,7 +343,7 @@ describe("the assistant's chat", () => {
     await click(button("Forget"));
     await settle();
     expect(text()).toContain("Remembered:");
-    expect(document.querySelector("[data-slot=error]")).not.toBeNull();
+    expect(document.querySelector("[data-slot=error]")?.textContent).toContain("This note is no longer in the memory");
   });
 
   it("says that the memory writes until the answer begins", async () => {
