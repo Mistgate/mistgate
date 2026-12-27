@@ -105,11 +105,16 @@ table inet mistgate_warp {
 }
 
 func TestParseTrace(t *testing.T) {
-	w, c := parseTrace("fl=1\nip=198.51.100.9\ncolo=FRA\nwarp=plus\nloc=DE\n")
-	if w != "plus" || c != "FRA" {
-		t.Fatalf("%q %q", w, c)
+	if tr := parseTrace("fl=1\nip=198.51.100.9\ncolo=FRA\nwarp=plus\nloc=DE\n"); tr != (trace{"plus", "FRA", "DE"}) {
+		t.Fatalf("%+v", tr)
 	}
-	if w, _ := parseTrace("garbage"); w != "" {
-		t.Fatal(w)
+	if tr := parseTrace("garbage"); tr != (trace{}) {
+		t.Fatalf("%+v", tr)
+	}
+	// two letters only, in capitals; XX is Cloudflare's "unknown", T1 its word for Tor
+	for in, want := range map[string]string{"nl": "NL", "XX": "", "xx": "", "T1": "", "": "", "DEU": "", "D": "", "ДЕ": "", "é": ""} {
+		if got := parseTrace("warp=on\ncolo=AMS\nloc=" + in + "\n"); got != (trace{"on", "AMS", want}) {
+			t.Errorf("loc=%q: %+v, want the country %q", in, got, want)
+		}
 	}
 }

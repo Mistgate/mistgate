@@ -553,3 +553,24 @@ func (e *env) mustSnapshot() *snapshot {
 	}
 	return sn
 }
+
+// The panel keeps a doctor param it has no words for as it came: "country" reached panels older than itself this way, and an older
+// node's row simply has none.
+func TestDoctorKeepsParamsItDoesNotKnow(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	params := func(extra ...string) map[string]string {
+		e.report("de1", false, res("warp_path", dOK, "", append([]string{"state", "up", "colo", "FRA"}, extra...)...))
+		resp, err := rpc{e.s}.GetDoctor(e.ctx, req(&adminv1.GetDoctorRequest{NodeId: "de1"}))
+		if err != nil || len(resp.Msg.Nodes) != 1 || len(resp.Msg.Nodes[0].Items) != 1 {
+			t.Fatalf("GetDoctor = %+v %v", resp, err)
+		}
+		return resp.Msg.Nodes[0].Items[0].Params
+	}
+	if p := params("country", "DE", "someday", "x"); p["colo"] != "FRA" || p["country"] != "DE" || p["someday"] != "x" {
+		t.Errorf("params of a newer node = %v", p)
+	}
+	if p := params(); p["colo"] != "FRA" || p["country"] != "" {
+		t.Errorf("params of an older node = %v", p)
+	}
+}

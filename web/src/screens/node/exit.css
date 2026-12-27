@@ -225,6 +225,81 @@
 .nx-cks .crit {
   color: var(--danger);
 }
+
+/* where WARP comes out: a flag, the country and the data centre, how the country is known, and a quiet line when the node is elsewhere */
+.nx-li.wo-r {
+  grid-template-rows: minmax(48px, auto);
+  row-gap: 0;
+}
+.nx-li > .wo-v {
+  align-items: center;
+}
+.wo-v b {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.wo-v b .font-mono {
+  font-size: 13px;
+}
+.wo-tp {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.wo-tp > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px;
+  border-radius: 8px;
+  outline-offset: -2px; /* the data centre is right beside it */
+  color: var(--muted);
+  transition:
+    color 0.15s var(--e),
+    background-color 0.15s var(--e);
+}
+.wo-tp > button:hover,
+.wo-tp > button:focus-visible {
+  color: var(--text);
+  background-color: var(--step);
+}
+.wo-tp > span {
+  position: absolute;
+  z-index: 7;
+  bottom: calc(100% + 8px);
+  inset-inline-start: -120px;
+  width: 280px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.15s var(--e),
+    transform 0.2s var(--e),
+    visibility 0s 0.15s;
+}
+.wo-tp:hover > span,
+.wo-tp:focus-within > span {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+.nx-li > .wo-n {
+  grid-column: 3 / -1;
+  margin: -8px 0 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sec);
+}
 @container nxw (max-width: 640px) {
   .nx-li {
     grid-template-columns: 28px minmax(0, 1fr) auto;
@@ -247,6 +322,34 @@
   }
   .nx-li > .m {
     grid-area: m;
+  }
+  .nx-li.wo-r {
+    grid-template-areas: "g l" "g v" "g n";
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .nx-li > .wo-n {
+    grid-area: n;
+    margin: 4px 0 0;
+  }
+}
+@media (max-width: 720px) {
+  .wo-tp > button {
+    /* 44 px to touch, 28 px to see */
+    width: 44px;
+    height: 44px;
+    margin: -12px;
+    padding: 8px;
+    border-radius: 16px;
+    background-clip: content-box;
+    outline-offset: -10px;
+  }
+  .wo-tp > span {
+    inset-inline: auto -56px;
+    width: 264px;
+  }
+  [dir="rtl"] .wo-tp > span {
+    inset-inline-end: -112px;
   }
 }
 @container nxw (max-width: 460px) {

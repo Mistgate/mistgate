@@ -641,6 +641,32 @@ func TestAutoReregisterHonorsCallerDeadline(t *testing.T) {
 	}
 }
 
+// The country is taken only as two letters; what an old node leaves out, or nobody knows, is "". A stored field this panel does not
+// know (a newer panel wrote it, then the owner went back) does not lose the rest.
+func TestExitCountryOfANode(t *testing.T) {
+	for in, want := range map[string]string{"DE": "DE", "nl": "NL", "": "", "XX": "", "xx": "", "D1": "", "DEU": "", "Д": ""} {
+		e := newEnv(t)
+		node := e.addNode("de1")
+		if _, err := e.register(node); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.s.StoreHealth(e.ctx, node, &agentv1.WarpHealth{State: agentv1.WarpState_WARP_STATE_UP, Colo: "FRA", ExitCountry: in}); err != nil {
+			t.Fatal(err)
+		}
+		g, err := e.rpc().GetWarp(e.ctx, connect.NewRequest(&adminv1.GetWarpRequest{NodeId: node}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h := g.Msg.Health; h.GetColo() != "FRA" || h.GetExitCountry() != want {
+			t.Errorf("country %q: %+v, want %q", in, h, want)
+		}
+	}
+	h := healthMsg(store.WarpAccountRow{HealthJSON: `{"state":"WARP_STATE_UP","colo":"FRA","exitCountry":"DE","someday":"x"}`})
+	if h == nil || h.Colo != "FRA" || h.ExitCountry != "DE" {
+		t.Errorf("a stored field from a newer panel lost the rest: %+v", h)
+	}
+}
+
 func TestStateAndSummary(t *testing.T) {
 	now := time.Unix(1_791_100_000, 0)
 	row := func(enabled bool, st agentv1.WarpState, age time.Duration) *store.WarpAccountRow {
@@ -689,7 +715,7 @@ func TestStoreHealthAndPending(t *testing.T) {
 	if _, err := e.register(node); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.s.StoreHealth(e.ctx, node, &agentv1.WarpHealth{State: agentv1.WarpState_WARP_STATE_UP, Colo: "FRA", WarpFlag: "on",
+	if err := e.s.StoreHealth(e.ctx, node, &agentv1.WarpHealth{State: agentv1.WarpState_WARP_STATE_UP, Colo: "FRA", ExitCountry: "de", WarpFlag: "on",
 		ProbeCloudflareOk: true, ProbeOtherOk: true, LastHandshakeUnix: 42, RxBytes: 7, CheckedUnix: 99,
 		ProbeCloudflare: &agentv1.WarpProbeResult{Ok: false, LatencyMs: 6000, AtUnix: 99}}); err != nil {
 		t.Fatal(err)
@@ -700,7 +726,7 @@ func TestStoreHealthAndPending(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := g.Msg.Health
-	if h == nil || h.State != adminv1.WarpState_WARP_STATE_UP || h.Colo != "FRA" || h.WarpFlag != "on" || !h.ProbeOtherOk || h.RxBytes != 7 ||
+	if h == nil || h.State != adminv1.WarpState_WARP_STATE_UP || h.Colo != "FRA" || h.ExitCountry != "DE" || h.WarpFlag != "on" || !h.ProbeOtherOk || h.RxBytes != 7 ||
 		h.ReportedUnix != e.now.Unix() || !g.Msg.AgentSupports || g.Msg.TosUrl != TOSURL || g.Msg.PendingApply {
 		t.Errorf("GetWarp = %+v", g.Msg)
 	}

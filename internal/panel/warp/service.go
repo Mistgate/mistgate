@@ -1027,6 +1027,15 @@ func specOf(a store.WarpAccountRow, privateKey string) *plugin.WarpSpec {
 	return sp
 }
 
+// exitCountry takes a node's word for the country of its exit only as two letters, never "XX" (Cloudflare: unknown).
+func exitCountry(v string) string {
+	v = strings.ToUpper(v)
+	if len(v) != 2 || v[0] < 'A' || v[0] > 'Z' || v[1] < 'A' || v[1] > 'Z' || v == "XX" {
+		return ""
+	}
+	return v
+}
+
 // StoreHealth keeps the last WarpHealth a node reported (StatsBatch.warp), for GetWarp and the node badge. A node
 // without an account is ignored.
 func (s *Service) StoreHealth(ctx context.Context, nodeID string, h *agentv1.WarpHealth) error {
@@ -1038,6 +1047,7 @@ func (s *Service) StoreHealth(ctx context.Context, nodeID string, h *agentv1.War
 	health.Endpoint = store.CleanClip(health.Endpoint, 64)
 	health.WarpFlag = store.CleanClip(health.WarpFlag, 16)
 	health.Colo = store.CleanClip(health.Colo, 16)
+	health.ExitCountry = exitCountry(health.ExitCountry)
 	health.LastError = store.CleanClip(health.LastError, 128)
 	if health.ProbeCloudflare != nil {
 		health.ProbeCloudflare.FailureCode = store.CleanClip(health.ProbeCloudflare.FailureCode, 64)

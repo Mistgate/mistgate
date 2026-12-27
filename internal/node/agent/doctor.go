@@ -113,7 +113,7 @@ func (a *Agent) doctorEnv() doctor.Env {
 			h, ok := w.Health()
 			info := doctor.WarpInfo{Configured: w.Configured()}
 			if ok {
-				info.State, info.Backend, info.Endpoint, info.Colo = h.State.String(), h.Backend, h.Endpoint, h.Colo
+				info.State, info.Backend, info.Endpoint, info.Colo, info.Country = h.State.String(), h.Backend, h.Endpoint, h.Colo, h.ExitCountry
 				info.LastError, info.LastHandshake = h.LastError, h.LastHandshake
 			}
 			return info

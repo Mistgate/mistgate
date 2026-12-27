@@ -1,10 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Flourish } from "@/components/fx/flourish";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/bits";
+import { Flag } from "@/components/ui/flag";
 import { QueryError } from "@/components/ui/query-error";
 import { StatusPill } from "@/components/ui/status";
 import { useToast } from "@/components/ui/toast";
@@ -18,6 +19,7 @@ import { useFmt } from "@/lib/format";
 import { useNow } from "@/lib/time";
 import { ageParts, probeLook, isDownReason, safeHttpUrl, sourceWord, warpPill, warpTrouble, type ProbeLook } from "@/lib/warp";
 import { attentionWords, describeWarpError, warpCheckFailed } from "@/lib/warp-error";
+import { exitElsewhere } from "@/lib/warp-exit";
 import { Glyph, glyphs } from "@/screens/overview-parts";
 import { useTx } from "@/screens/users/t";
 import { Facts } from "./server-parts";
@@ -33,6 +35,7 @@ import "./exit.css";
 
 const cloud = "M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 9.5a4.25 4.25 0 0 1 .5 8.5H7z";
 const iconTunnel = "M4 12h5l2-6 3 12 2-6h4";
+const iconExit = "M14 4h5v16h-5M4 12h10M10.5 8.5L14 12l-3.5 3.5";
 const iconTraffic = "M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4";
 const iconCheck = "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4";
 const iconRestart = "M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4";
@@ -68,9 +71,9 @@ const glowMs = 2000;
 
 /**
  * WARP of a node: the account (registered here or imported), its state and probes, and what the owner can do with
- * it. `down`: the node does not answer, what the card shows is the last it heard. `profiles`: how many profiles the node has.
+ * it. `country`: the node's own, to say when the exit is in another. `down`: the node does not answer, what the card shows is the last it heard. `profiles`: how many profiles the node has.
  */
-export function WarpCard(props: { nodeId: string; nodeName: string; retired: boolean; down?: boolean; profiles?: number }) {
+export function WarpCard(props: { nodeId: string; nodeName: string; country?: string; retired: boolean; down?: boolean; profiles?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   // every "Open WARP" links here (?tab=exit#warp): bring the card into view and light it up for a moment
   const [glow, setGlow] = useState(() => window.location.hash === "#warp");
@@ -97,7 +100,7 @@ type WarpDialog = "register" | "again" | "import" | "license" | "delete" | "paus
 const stepMs = 1350;
 const steps = ["account", "keys", "tunnel", "check"] as const;
 
-function WarpCardBody({ nodeId, nodeName, retired, down, profiles }: { nodeId: string; nodeName: string; retired: boolean; down?: boolean; profiles?: number }) {
+function WarpCardBody({ nodeId, nodeName, country = "", retired, down, profiles }: { nodeId: string; nodeName: string; country?: string; retired: boolean; down?: boolean; profiles?: number }) {
   const t = useTx();
   const toast = useToast();
   const guard = useStepUp();
@@ -213,7 +216,7 @@ function WarpCardBody({ nodeId, nodeName, retired, down, profiles }: { nodeId: s
       {reg !== null ? (
         <RegProgress step={reg} />
       ) : account ? (
-        <Account d={d} nodeId={nodeId} retired={retired} down={!!down} onDialog={setDialog} />
+        <Account d={d} nodeId={nodeId} country={country} retired={retired} down={!!down} onDialog={setDialog} />
       ) : (
         <Empty d={d} retired={retired} onRegister={() => setDialog("register")} onImport={() => setDialog("import")} />
       )}
@@ -433,7 +436,7 @@ function WaveCanvas({ done }: { done: boolean }) {
   return <canvas ref={ref} className="nx-cv" aria-hidden />;
 }
 
-function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: string; retired: boolean; down: boolean; onDialog: (dialog: WarpDialog) => void }) {
+function Account({ d, nodeId, country, retired, down, onDialog }: { d: WarpData; nodeId: string; country: string; retired: boolean; down: boolean; onDialog: (dialog: WarpDialog) => void }) {
   const t = useTx();
   const np = useT();
   const fmt = useFmt();
@@ -465,6 +468,7 @@ function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: 
     }
   }
 
+  const hintId = useId();
   const reported = h && h.reportedUnix > 0;
   // What the LATEST check found (the agent clears last_error when a check passes): never the last success, never a stale failure.
   // A paused account has no checks; an agent that predates the per-probe results gives only last_error and the two flags.
@@ -505,6 +509,9 @@ function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: 
   const checkTone = down || (live3 && (bad || failing)) ? "crit" : !a.enabled ? "idle" : live3 && allOk ? "ok" : "idle";
   const checkWord = down || (live3 && (bad || failing)) ? np("np.wp.chk.fail") : !a.enabled ? np("np.wp.chk.idle") : live3 && allOk ? np("np.wp.chk.ok") : t("warp.state.unknown");
   const checkNote = down ? np("np.wp.chk.noData") : !a.enabled ? np("np.wp.chk.paused") : checkedUnix > 0 ? t("warp.checked", { ago: checkedAgo(checkedUnix) }) : "";
+  // where it comes out: only while WARP works and the check went through it, else the data centre stays by the tunnel's address
+  const exit = !down && state === WarpState.UP && h?.probeCloudflareOk && h.colo ? { colo: h.colo, country: h.exitCountry } : null;
+  const elsewhere = exit ? exitElsewhere(t, fmt, country, exit.country) : "";
   const traffic = reported ? h.rxBytes + h.txBytes : 0;
 
   const details: { l: ReactNode; v: ReactNode; mono?: boolean }[] = [
@@ -558,8 +565,42 @@ function Account({ d, nodeId, retired, down, onDialog }: { d: WarpData; nodeId: 
             <b className={tunnelTone}>{tunnelWord}</b>
             <em>{tunnelNote}</em>
           </div>
-          <span className="m font-mono">{[h?.colo, h?.endpoint || a.endpointV4].filter(Boolean).join(" · ") || "—"}</span>
+          <span className="m font-mono">{[exit ? "" : h?.colo, h?.endpoint || a.endpointV4].filter(Boolean).join(" · ") || "—"}</span>
         </div>
+        {exit && (
+          <div className="nx-li wo-r">
+            <span className="g" aria-hidden>
+              <Glyph d={iconExit} size={16} stroke={1.5} />
+            </span>
+            <span className="l">{t("warp.exit.row")}</span>
+            <div className="v wo-v">
+              {exit.country ? (
+                <>
+                  <Flag code={exit.country} size={14} />
+                  <b>
+                    <span>{fmt.country(exit.country)}</span>
+                    <span aria-hidden>·</span>
+                    <span className="font-mono">{exit.colo}</span>
+                  </b>
+                  <span className="wo-tp">
+                    <button type="button" aria-label={t("warp.exit.how")} aria-describedby={hintId}>
+                      <Glyph d={iconInfo} size={16} stroke={1.5} />
+                    </button>
+                    <span role="tooltip" id={hintId}>
+                      {t("warp.exit.hint")}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <b className="font-mono">{exit.colo}</b>
+                  <em>{t("warp.exit.unknown")}</em>
+                </>
+              )}
+            </div>
+            {elsewhere && <p className="wo-n">{elsewhere}</p>}
+          </div>
+        )}
         <div className="nx-li">
           <span className="g" aria-hidden>
             <Glyph d={iconTraffic} size={16} stroke={1.5} />

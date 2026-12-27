@@ -1805,6 +1805,9 @@ message WarpHealth {
   WarpProbeResult probe_other = 14;
   // When the latest health check finished (0 = unknown), whatever it found.
   int64 checked_unix = 15;
+  // The country Cloudflare reports for the exit address in the same trace as colo (loc=): two capital letters, "" = unknown
+  // (the trace failed, Cloudflare does not know it, or an agent that predates this field).
+  string exit_country = 16;
 }
 
 // One probe of the latest health check.

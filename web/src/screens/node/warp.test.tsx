@@ -54,7 +54,7 @@ function data(health: Health, over: Record<string, unknown> = {}) {
   return {
     account: { enabled: true, source: WarpSource.REGISTERED, accountType: "free", hasToken: true, useReserved: false, endpointV4: "162.159.192.1" },
     health: {
-      state: WarpState.UP, backend: "kernel", endpoint: "162.159.192.1:2408", lastHandshakeUnix: nowS() - 20, warpFlag: "on", colo: "ARN",
+      state: WarpState.UP, backend: "kernel", endpoint: "162.159.192.1:2408", lastHandshakeUnix: nowS() - 20, warpFlag: "on", colo: "ARN", exitCountry: "",
       probeCloudflareOk: true, probeOtherOk: true, consecutiveFailures: 0, rxBytes: 1000, txBytes: 500, lastError: "", reportedUnix: nowS() - 3,
       checkedUnix: 0, ...health,
     },
@@ -62,7 +62,7 @@ function data(health: Health, over: Record<string, unknown> = {}) {
   };
 }
 
-async function mount(d: unknown, Mode: typeof StrictMode = Fragment) {
+async function mount(d: unknown, Mode: typeof StrictMode = Fragment, country?: string) {
   getWarp.mockResolvedValue(d);
   host = document.createElement("div");
   document.body.append(host);
@@ -73,7 +73,7 @@ async function mount(d: unknown, Mode: typeof StrictMode = Fragment) {
       <Mode>
         <QueryClientProvider client={qc}>
           <ToastProvider>
-            <WarpCard nodeId="nod_1" nodeName="de1" retired={false} />
+            <WarpCard nodeId="nod_1" nodeName="de1" country={country} retired={false} />
           </ToastProvider>
         </QueryClientProvider>
       </Mode>,
@@ -500,5 +500,41 @@ describe("the WARP+ key", () => {
     await mount(withAccount({ hasToken: false }));
     await click(button("Details"));
     expect(button("Set WARP+ key")!.hasAttribute("disabled") || button("Set WARP+ key")!.getAttribute("data-disabled") !== null).toBe(true);
+  });
+});
+
+describe("the row of the exit", () => {
+  const row = () => document.querySelector(".wo-r");
+  const tunnel = () => document.querySelector(".nx-li")!.textContent!;
+
+  it("names the country beside the data centre, and says how it is known", async () => {
+    await mount(data({ exitCountry: "SE" }), Fragment, "SE");
+    expect(row()!.querySelector("b")!.textContent).toBe("Sweden·ARN");
+    const tip = row()!.querySelector("button")!;
+    expect(document.getElementById(tip.getAttribute("aria-describedby")!)!.textContent).toBe("The country Cloudflare reports for this address. Sites may detect it differently");
+    expect(row()!.querySelector(".wo-n")).toBeNull();
+    expect(tunnel()).not.toContain("ARN"); // said once
+  });
+
+  it("says quietly that the node is in another country", async () => {
+    await mount(data({ exitCountry: "NL", colo: "AMS" }), Fragment, "DE");
+    expect(row()!.querySelector(".wo-n")!.textContent).toBe("The node is in Germany, sites see the Netherlands");
+  });
+
+  it("keeps the data centre when the country is unknown, as an old node leaves it", async () => {
+    await mount(data({}), Fragment, "DE");
+    expect(row()!.textContent).toContain("ARN");
+    expect(row()!.textContent).toContain("country unknown");
+    expect(row()!.querySelector("button")).toBeNull();
+  });
+
+  it("is not there when the check did not go through WARP or WARP is not up", async () => {
+    await mount(data({ exitCountry: "SE", probeCloudflareOk: false }), Fragment, "DE");
+    expect(row()).toBeNull();
+    expect(tunnel()).toContain("ARN");
+    act(() => root!.unmount());
+    host!.remove();
+    await mount(data({ exitCountry: "SE", state: WarpState.DOWN }), Fragment, "DE");
+    expect(row()).toBeNull();
   });
 });

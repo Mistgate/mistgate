@@ -596,7 +596,7 @@ func (m *Manager) healthTick(ctx context.Context) {
 	m.mu.Unlock()
 
 	var (
-		flag, colo   string
+		tr           trace
 		aErr, bErr   error
 		aTook, bTook time.Duration
 		statFailed   = err != nil
@@ -606,7 +606,7 @@ func (m *Manager) healthTick(ctx context.Context) {
 		var wg sync.WaitGroup
 		wg.Add(2)
 		// real clock on purpose: m.now may be a test's fake one, and a latency is a duration, not a date
-		go func() { defer wg.Done(); t0 := time.Now(); flag, colo, aErr = m.probe.A(ctx); aTook = time.Since(t0) }()
+		go func() { defer wg.Done(); t0 := time.Now(); tr, aErr = m.probe.A(ctx); aTook = time.Since(t0) }()
 		go func() { defer wg.Done(); t0 := time.Now(); bErr = m.probe.B(ctx); bTook = time.Since(t0) }()
 		wg.Wait()
 	}
@@ -639,8 +639,8 @@ func (m *Manager) healthTick(ctx context.Context) {
 		reason = "handshake_stale"
 	case aErr != nil:
 		reason = "probe_cloudflare_failed"
-	case flag != "on" && flag != "plus":
-		reason = "warp_flag_" + orStr(flag, "missing")
+	case tr.flag != "on" && tr.flag != "plus":
+		reason = "warp_flag_" + orStr(tr.flag, "missing")
 	case bErr != nil:
 		reason = "probe_other_failed"
 	}
@@ -648,13 +648,16 @@ func (m *Manager) healthTick(ctx context.Context) {
 	m.h.RxBytes, m.h.TxBytes = st.Rx, st.Tx
 	m.h.CheckedAt = now
 	if linkUsable {
-		m.h.WarpFlag, m.h.Colo = flag, colo
-		m.h.ProbeCloudflareOK = aErr == nil && (flag == "on" || flag == "plus")
+		m.h.ProbeCloudflareOK = aErr == nil && (tr.flag == "on" || tr.flag == "plus")
+		m.h.WarpFlag, m.h.Colo, m.h.ExitCountry = tr.flag, tr.colo, ""
+		if m.h.ProbeCloudflareOK { // past WARP the trace names the country of the server itself, not of the exit
+			m.h.ExitCountry = tr.country
+		}
 		m.h.ProbeOtherOK = bErr == nil
-		m.h.ProbeCloudflare = &ProbeResult{OK: m.h.ProbeCloudflareOK, Latency: aTook, At: now, FailureCode: probeFailureCode(aErr, flag)}
+		m.h.ProbeCloudflare = &ProbeResult{OK: m.h.ProbeCloudflareOK, Latency: aTook, At: now, FailureCode: probeFailureCode(aErr, tr.flag)}
 		m.h.ProbeOther = &ProbeResult{OK: m.h.ProbeOtherOK, Latency: bTook, At: now, FailureCode: probeFailureCode(bErr, "")}
 	} else {
-		m.h.WarpFlag, m.h.Colo, m.h.ProbeCloudflareOK, m.h.ProbeOtherOK = "", "", false, false
+		m.h.WarpFlag, m.h.Colo, m.h.ExitCountry, m.h.ProbeCloudflareOK, m.h.ProbeOtherOK = "", "", "", false, false
 		m.h.ProbeCloudflare, m.h.ProbeOther = nil, nil
 	}
 	interval := m.o.Interval

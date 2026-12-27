@@ -89,6 +89,7 @@ Next to the title the card shows where the account came from (**Registered here*
 
 - **Handshake**: when the tunnel last completed a handshake with Cloudflare.
 - **Endpoint**: the Cloudflare address and port in use.
+- **Exit**: the country Cloudflare reports for the exit address, and the Cloudflare data centre: "Germany · FRA". Sites may detect the country differently. When it is not the node's own country the card says so quietly: "The node is in Finland, sites see Germany"; that is not a fault. "Country unknown" means Cloudflare did not name it, or the node's agent is too old to send it. The **Exit through WARP** check in the Doctor says the same.
 - **Traffic**: bytes in and out through the tunnel.
 - **Cloudflare** and **Other site**: two probes through the tunnel, one to Cloudflare and one to a site outside it. Each reads **ok** with its time, **slow** (over 2 seconds), or **failed**. A probe times out after 20 seconds; HTTP failures show their status.
 - "Checked N s ago". The node checks every 30 seconds, every 5 while the tunnel is starting. A run of failures shows as "3 failed checks in a row".
