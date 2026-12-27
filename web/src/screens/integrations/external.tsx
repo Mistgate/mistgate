@@ -13,6 +13,7 @@ import { telegramQuery } from "@/lib/telegram";
 import type { IgRow } from "@/lib/igstatus";
 import { OwnerOnly, ICONS } from "../ai/bits";
 import { CodeBlock } from "./parts";
+import { reveal, veilText } from "@/lib/private";
 
 // "What to create outside" (PnIgExt): everything the owner has to make in a place the panel cannot reach: the DNS records of the subscription host at the
 // registrar, and the values of the panel watcher (a Worker in the owner's Cloudflare). Nothing here is a secret: the bot's token is not shown by the panel, only the
@@ -25,9 +26,9 @@ export type DnsRow = { type: string; name: string; value: string; why: MessageKe
 export function dnsRows(host: Pick<SubscriptionHost, "state" | "domain" | "caaRecord" | "caaStatus" | "caaWaived"> | null | undefined): DnsRow[] {
   if (!host || host.state === SubscriptionHostState.OFF || host.state === SubscriptionHostState.UNSPECIFIED || !host.caaRecord) return [];
   // "sub.example.org. CAA 0 issue "letsencrypt.org"": the name, the type, the value
-  const m = /^(\S+?)\.?\s+CAA\s+(.+)$/.exec(host.caaRecord);
+  const m = /^(\S+?)\.?\s+CAA\s+(.+)$/.exec(reveal(host.caaRecord));
   const kind: DnsKind = host.caaWaived || host.caaStatus === "account_pending" ? "later" : host.caaStatus === "present" ? "found" : host.caaStatus === "absent" ? "missing" : "blind";
-  return [{ type: "CAA", name: m?.[1] ?? host.domain, value: m?.[2] ?? host.caaRecord, why: "igr.ext.dns.caa", kind }];
+  return [{ type: "CAA", name: m ? veilText(m[1]!) : host.domain, value: m ? veilText(m[2]!) : host.caaRecord, why: "igr.ext.dns.caa", kind }];
 }
 
 /** How many records the owner still has to create: the number on the tab. */
@@ -105,7 +106,7 @@ function WatcherCard({ watcher }: { watcher?: IgRow }) {
   const chat = useQuery(telegramQuery).data?.mine?.chatId;
   const heard = watcher?.state === "ok" && watcher.lastOkUnix > 0;
   const vars = `[vars]\nHEALTH_URL = "${url}"`;
-  const sec = [`echo ${chat ?? "<chat id>"} | wrangler secret put TELEGRAM_CHAT_ID`, "wrangler secret put TELEGRAM_BOT_TOKEN"].join("\n");
+  const sec = [`echo ${chat ? veilText(String(chat)) : "<chat id>"} | wrangler secret put TELEGRAM_CHAT_ID`, "wrangler secret put TELEGRAM_BOT_TOKEN"].join("\n");
   const blind = (
     <span className="ck-v mu">
       <i className="ck-d0 off" aria-hidden="true" />
@@ -138,7 +139,7 @@ function WatcherCard({ watcher }: { watcher?: IgRow }) {
           <span className="mono">TELEGRAM_CHAT_ID</span>
           <span className="mono se">
             {chat ? (
-              String(chat)
+              veilText(String(chat))
             ) : (
               <Link to={"/integrations" as never} search={{ tab: "telegram" } as never} className="ir-lk">
                 {t("igr.ext.w.noChat")}
@@ -147,7 +148,7 @@ function WatcherCard({ watcher }: { watcher?: IgRow }) {
           </span>
           <span className="se">{t("igr.ext.w.chat")}</span>
           {blind}
-          {chat ? <CopyButton value={String(chat)} iconOnly label={t("igr.ext.w.copy")} /> : <span />}
+          {chat ? <CopyButton value={veilText(String(chat))} iconOnly label={t("igr.ext.w.copy")} /> : <span />}
         </div>
         <div className="ck-tr" data-name="TELEGRAM_BOT_TOKEN">
           <span className="mono">TELEGRAM_BOT_TOKEN</span>

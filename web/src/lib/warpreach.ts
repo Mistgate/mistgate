@@ -5,6 +5,7 @@ import { useT } from "@/i18n";
 import type { GetWarpReachSettingsResponse, UpdateWarpReachSettingsResponse } from "@/gen/mistgate/warpreach/v1/warpreach_pb";
 import { warpReach } from "./api";
 import { errorCode, errorText } from "./errors";
+import { reveal } from "./private";
 
 // The sites every node's WARP is checked against (proto/mistgate/warpreach/v1), owner only. The panel asks each node every 15 minutes
 // to fetch them through its tunnel and say which show a block page. An empty list switches the check off. The Cloudflare edition has
@@ -26,7 +27,7 @@ const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const host = new RegExp(`^${label}(?:\\.${label})+$`);
 
 /** What the panel accepts as a name: a lower-case host with at least two parts, no address, port or path. The panel decides; this is the hint. */
-export const isReachDomain = (s: string) => s.length <= 253 && host.test(s);
+export const isReachDomain = (s: string) => reveal(s).length <= 253 && host.test(reveal(s));
 
 /** What a typed name is cleaned to before it is judged: the spaces off and the case down (the panel takes only lower case). */
 export const cleanReachDomain = (s: string) => s.trim().toLowerCase();
@@ -45,7 +46,7 @@ export function reachProblemOf(e: unknown): ReachProblem | undefined {
 export function listProblem(list: readonly string[]): ReachProblem | undefined {
   if (list.length > reachMax) return "reach_domains_too_many";
   if (list.some((d) => !isReachDomain(d))) return "reach_domain_invalid";
-  if (new Set(list).size !== list.length) return "reach_domain_duplicate";
+  if (new Set(list.map(reveal)).size !== list.length) return "reach_domain_duplicate";
   return undefined;
 }
 

@@ -6,6 +6,7 @@ import { toolTitle, type Approval } from "@/lib/integrations";
 import { isProblem, nodeKind, reasonText, statusWord } from "@/lib/node-status";
 import type { FixTarget } from "./health/fix";
 import type { NodeCard } from "./overview-types";
+import { reveal } from "@/lib/private";
 
 // "Needs you" on the Overview: what asks for the owner's hand, as one list. A warning of the alerts, a node that is a problem
 // without an alert yet (broken, or with no profile), and what an agent waits to have approved.
@@ -34,7 +35,7 @@ function alertItem(t: T, fmt: Fmt, g: readonly Alert[], canFix: boolean): TodoIt
   const fix = single ? alertFix(a) : null;
   // the same key as the Health screen's row of this check, so a fix started from either shows its progress on both
   const inbound = a.params.inbound_id ?? "";
-  const check = a.params.check ?? a.subject;
+  const check = a.params.check ?? reveal(a.subject);
   let action: TodoAction;
   if (fix && canFix && a.nodeId) {
     action = { kind: "fix", target: { ...fix, nodeId: a.nodeId, nodeName: a.nodeName, key: `${a.nodeId}/${check}/${inbound}`, profile: a.params.profile } };

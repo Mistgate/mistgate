@@ -21,6 +21,7 @@ import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { rememberShare } from "@/lib/node-share";
 import { useNodeStatus } from "@/lib/node-status";
+import { reveal } from "@/lib/private";
 
 // New nodes can be installed automatically over SSH or enrolled with the manual one-time command. The window is the board's
 // PnAddNode: one window with the two ways in its rail (ssh-node-install.tsx, and the by-command flow below).
@@ -56,7 +57,7 @@ const namePattern = /^[a-z0-9-]{2,24}$/;
 const addressPattern = /^[A-Za-z0-9.:-]{1,253}$/;
 
 /** An IPv4 or IPv6 address rather than a domain: Let's Encrypt does not issue for it. */
-export const isIPAddress = (address: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(address) || address.includes(":");
+export const isIPAddress = (address: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(reveal(address)) || reveal(address).includes(":");
 
 /** A place to start from for the dev kit: the ways of the window and what they hold. */
 export type AddNodeSeed = { draft?: Partial<NodeDraft>; ssh?: InstallSeed; issued?: Plain<CreateEnrollmentResponse> };
@@ -178,9 +179,9 @@ function CommandInstall({
   const { name, address, country } = draft;
   const share = useNodeShare(draft.share);
 
-  const nameBad = !!name && !namePattern.test(name);
-  const nameError = !reenroll && !namePattern.test(name) ? t("node.add.nameError") : undefined;
-  const addressError = !reenroll && !addressPattern.test(address.trim()) ? t("node.add.addressError") : undefined;
+  const nameBad = !!name && !namePattern.test(reveal(name));
+  const nameError = !reenroll && !namePattern.test(reveal(name)) ? t("node.add.nameError") : undefined;
+  const addressError = !reenroll && !addressPattern.test(reveal(address).trim()) ? t("node.add.addressError") : undefined;
   // said before the click: a node on an IP gets no Let's Encrypt certificate
   const ip = !reenroll && !addressError && isIPAddress(address.trim());
 

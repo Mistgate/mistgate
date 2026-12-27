@@ -13,6 +13,7 @@ import { useTx } from "@/screens/users/t";
 import { rulesDemo } from "./demo";
 import { bkPath } from "./parts";
 import { fieldChanged, isStaleRules, linesOf, namesOf, rangeOf, rebase, refusedField, resolverRulesQuery, rulesFrom, sides, textOf, type Rules, type Side } from "./rules-model";
+import { reveal } from "@/lib/private";
 
 type Edit = Record<Side, string> & { from: Rules };
 
@@ -97,7 +98,7 @@ export function RulesCard({ rules, owner, ref }: { rules: Rules; owner: boolean;
   const send = () => {
     if (!edit) return;
     // a whole hosts file: the panel would refuse the request for its size, in words about something else
-    const huge = sides.find((s) => edit[s].length > maxText);
+    const huge = sides.find((s) => reveal(edit[s]).length > maxText);
     if (huge) setBad({ side: huge, text: t("err.resolver_rules_too_many") });
     else save.mutate(edit);
   };
@@ -106,7 +107,8 @@ export function RulesCard({ rules, owner, ref }: { rules: Rules; owner: boolean;
   const locked = busy || reload.isPending;
   const stale = dirty && !busy && (refused || edit.from.version !== rules.version);
   useImperativeHandle(ref, () => ({
-    put: (side, name) => {
+    put: (side, shown) => {
+      const name = reveal(shown);
       const box = boxes[side].current;
       if (!owner || !box) return;
       const lines = linesOf(text(side));

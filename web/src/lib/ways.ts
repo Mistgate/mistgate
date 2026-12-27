@@ -6,6 +6,7 @@ import type { CountryCheck } from "./health";
 import type { Plain } from "./plain";
 import { testBlocked } from "./port-check";
 import { isCut, relayState, type CountryHint, type RelayMsg } from "./relay";
+import { reveal } from "./private";
 
 // The ways people reach a node (the node page's "Ways in" tab): straight to its address, through a CDN (the VLESS profiles
 // behind one), through another node (a relay), over IPv6 (the IPv6 entry), and, on an entry node, the nodes people reach
@@ -199,8 +200,10 @@ export function lanesOf(w: WaysInput): Ways {
 /** The doctor's ipv6 check (internal/node/doctor checkIPv6) in a word: ipv6=no|yes, connect=ok|failed. */
 export function ipv6FactOf(items: readonly { id: string; params: Record<string, string> }[] | undefined): Ipv6Fact {
   const p = items?.find((i) => i.id === "ipv6")?.params;
-  if (p?.ipv6 === "no") return "none";
-  if (p?.ipv6 === "yes") return p.connect === "ok" ? "ok" : p.connect === "failed" ? "broken" : "unknown";
+  const has = reveal(p?.ipv6 ?? "");
+  const connect = reveal(p?.connect ?? "");
+  if (has === "no") return "none";
+  if (has === "yes") return connect === "ok" ? "ok" : connect === "failed" ? "broken" : "unknown";
   return "unknown";
 }
 

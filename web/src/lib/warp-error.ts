@@ -1,5 +1,6 @@
 import type { T } from "@/i18n";
 import { hasKey } from "./health";
+import { reveal, veilText } from "./private";
 
 // WARP's last_error in words. The agent (internal/node/warp/manager.go) sends the reason of the LATEST failed check as a
 // short English code, then "; ladder: <note>" with the last recovery step it took:
@@ -15,7 +16,7 @@ const LADDER = "; ladder: ";
 
 /** "probe_cloudflare_failed; ladder: reassert" -> reason "probe_cloudflare_failed", note "reassert"; a bare "ladder: x" has no reason. */
 export function splitWarpError(raw: string): { reason: string; note: string } {
-  const s = raw.trim();
+  const s = reveal(raw).trim();
   const i = s.indexOf(LADDER);
   if (i >= 0) return { reason: s.slice(0, i).trim(), note: s.slice(i + LADDER.length).trim() };
   if (s.startsWith("ladder: ")) return { reason: "", note: s.slice("ladder: ".length).trim() };
@@ -42,7 +43,7 @@ function reasonWords(t: T, reason: string): { head: string; more: string } | nul
     key = "warp.e.warp_flag";
     params.flag = code.slice("warp_flag_".length);
   } else if (code === "up_failed") {
-    params.detail = reason.slice(reason.indexOf(":") + 1).trim();
+    params.detail = veilText(reason.slice(reason.indexOf(":") + 1).trim());
   }
   if (!hasKey(key)) return null;
   const more = `${key}.more`;
@@ -52,7 +53,7 @@ function reasonWords(t: T, reason: string): { head: string; more: string } | nul
 function ladderWords(t: T, note: string): string | null {
   if (!note) return null;
   const rotated = /^rotated to (\S+)$/.exec(note);
-  if (rotated) return t("warp.ladder.rotated", { ep: rotated[1]! });
+  if (rotated) return t("warp.ladder.rotated", { ep: veilText(rotated[1]!) });
   const key =
     note === "reassert" ? "warp.ladder.reassert"
     : note === "reassert failed" ? "warp.ladder.reassert_failed"
@@ -71,7 +72,7 @@ export function describeWarpError(t: T, lastError: string): WarpErrorWords | nul
   const r = reasonWords(t, reason);
   const ladder = ladderWords(t, note);
   const raw = [r ? "" : reason, ladder === null ? note : ""].filter(Boolean).join("; ");
-  return { head: r?.head ?? "", more: r?.more ?? "", ladder: ladder ?? "", raw };
+  return { head: r?.head ?? "", more: r?.more ?? "", ladder: ladder ?? "", raw: veilText(raw) };
 }
 
 /** One line for the doctor: the head (or the raw code) and the recovery step. */

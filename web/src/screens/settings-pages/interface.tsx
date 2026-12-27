@@ -25,6 +25,7 @@ import { setNewYear, useNewYear } from "@/lib/seasonal";
 import { setTheme, themeNow, useTheme } from "@/lib/theme";
 import { ICONS, Mono, Pb, Row, Rows, Sec, slots, Spin, SxGate } from "./sx-bits";
 import "./settings-if.css";
+import { reveal } from "@/lib/private";
 
 const maxLogoBytes = 64 * 1024;
 const namePattern = /^[\p{L}\p{N} ._-]{1,24}$/u;
@@ -71,8 +72,8 @@ function InterfaceBody({ stored, demo }: { stored: Plain<Instance>; demo?: Inter
   const [logoError, setLogoError] = useState<"big" | "bad" | null>(demo?.logo === "big" || demo?.logo === "bad" ? demo.logo : null);
   const [saved, setSaved] = useState(!!demo?.saved);
 
-  const headBad = !namePattern.test(head);
-  const nameError = head.trim() === "" ? t("sx.if.name.empty") : headBad || !tailPattern.test(tail) ? t("brand.nameError") : "";
+  const headBad = !namePattern.test(reveal(head));
+  const nameError = head.trim() === "" ? t("sx.if.name.empty") : headBad || !tailPattern.test(reveal(tail)) ? t("brand.nameError") : "";
   const dirty =
     head !== stored.brandHead ||
     tail !== stored.brandTail ||

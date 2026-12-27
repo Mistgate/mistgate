@@ -14,6 +14,7 @@ import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
 import { isDate, useFmt } from "@/lib/format";
 import { agentLinked } from "@/lib/node-status";
+import { reveal } from "@/lib/private";
 import "./history.css";
 
 const maxLines = 1000;
@@ -91,7 +92,7 @@ export function LogsTab({ data, onJournal, lead }: { data: Plain<GetNodeResponse
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (frozen ?? lines).filter((l) => levelMatches(level, l.level) && (!source || l.source === source) && (!q || l.message.toLowerCase().includes(q) || l.source.toLowerCase().includes(q)));
+    return (frozen ?? lines).filter((l) => levelMatches(level, l.level) && (!source || l.source === source) && (!q || reveal(l.message).toLowerCase().includes(q) || l.source.toLowerCase().includes(q)));
   }, [frozen, lines, level, query, source]);
   const sources = useMemo(() => [...new Set(lines.map((l) => l.source))].sort(), [lines]);
 
@@ -120,10 +121,10 @@ export function LogsTab({ data, onJournal, lead }: { data: Plain<GetNodeResponse
     const text = lines
       .map((l) => `${isoOf(l.timeUnixMs)} ${levelWord(l.level).padEnd(5)} ${l.source} ${l.message}`)
       .join("\n");
-    const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([reveal(text) + "\n"], { type: "text/plain" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${node.name}-agent.log`;
+    a.download = `${reveal(node.name)}-agent.log`;
     a.click();
     URL.revokeObjectURL(url);
     toast(t("node.logs.downloaded", { name: `${node.name}-agent.log` }));

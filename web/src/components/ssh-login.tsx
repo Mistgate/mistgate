@@ -7,6 +7,7 @@ import { StatusPill } from "@/components/ui/status";
 import { TextField } from "@/components/ui/text-field";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
+import { veilText } from "@/lib/private";
 
 /** How the panel logs in to a server: its own key, the server password, or the owner's own private key (one install only). */
 export type LoginMethod = "key" | "password" | "own";
@@ -181,7 +182,7 @@ export function OwnKeyField({ login, warn = true, note, plain }: { login: SSHLog
             <StatusPill sm kind="ok" label={t("node.ssh.ownKeyLoaded")} />
             {login.ownKey.name && (
               <span dir="ltr" className="min-w-0 truncate font-mono text-xs text-muted">
-                {login.ownKey.name}
+                {veilText(login.ownKey.name)}
               </span>
             )}
             <Button variant="ghost" size="sm" className="ms-auto" onClick={() => login.setOwnKey(null)}>

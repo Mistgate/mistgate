@@ -20,6 +20,7 @@ import type { UpdateActions, Updates } from "@/lib/updates";
 import { G } from "@/screens/users/user-bits";
 import { D } from "./bits";
 import { channelName } from "./channel";
+import { veilText } from "@/lib/private";
 
 // The window before the panel updates itself (ADR 0012): what happens, then a backup — to Cloudflare R2 when the owner set
 // it up, and a file on this computer in any case — and Update. Nothing blocks the update but a backup to R2 that is still
@@ -275,7 +276,7 @@ export function PanelUpdateWindow({ open, onOpenChange, data, actions, onStarted
         running: !!settings?.running,
         downloadedUnix: downloaded,
       }}
-      fileName={backupFileName(location.hostname, version, new Date(data.nowUnix * 1000))}
+      fileName={veilText(backupFileName(location.hostname, version, new Date(data.nowUnix * 1000)))}
       now={data.nowUnix}
       onBackupR2={() =>
         backupR2.mutateAsync().then(

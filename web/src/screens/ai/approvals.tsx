@@ -31,6 +31,7 @@ import {
 } from "@/lib/integrations";
 import { ApprovalCard as InstallCard } from "@/screens/integrations/approvals";
 import { Empty, Gl, ICONS, Pill, Sec, useFresh, useScene, type Kind } from "./bits";
+import { reveal } from "@/lib/private";
 
 // What an agent asked for and waits on the owner for, and what was decided lately, as the board draws them (PnAI "Ждут тебя"): one card per
 // change with the time left, the facts in the panel's words, the agent's reason apart, and Reject / Approve (Approve asks for a passkey or
@@ -87,7 +88,7 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
   }, [focused]);
   const [done, setDone] = useState(false);
   // a node of the panel is drawn with its flag, as the board does; a name the panel does not know stays on its plate of "data"
-  const flags = new Map((useNodes().data?.nodes ?? []).map((n) => [n.name, n.countryCode]));
+  const flags = new Map((useNodes().data?.nodes ?? []).map((n) => [reveal(n.name), n.countryCode]));
   return (
     <section
       id={`approval-${a.id}`}
@@ -147,9 +148,9 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
                     <a href={termsUrl} target="_blank" rel="noopener noreferrer">
                       {t("warp.tosLink")}
                     </a>
-                  ) : f.key === "node" && flags.has(f.value) ? (
+                  ) : f.key === "node" && flags.has(reveal(f.value)) ? (
                     <span className="hl-cnode">
-                      <Flag code={flags.get(f.value) ?? ""} size={12} />
+                      <Flag code={flags.get(reveal(f.value)) ?? ""} size={12} />
                       <b className="mono">{f.value}</b>
                     </span>
                   ) : (

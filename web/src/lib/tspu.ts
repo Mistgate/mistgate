@@ -12,6 +12,7 @@ import type { Fmt } from "./format";
 import { sourceErrorText } from "./globalping";
 import { hasKey } from "./health";
 import { plain, type Plain } from "./plain";
+import { reveal } from "./private";
 
 // The TSPU probe card of the "Reachability from a country" group (tspu_probe.proto): one of the owner's own nodes inside Russia,
 // the probe node, finds the TSPU box on its path and tests whether the SYNs to the other nodes die there. Owner only; switching,
@@ -47,7 +48,7 @@ const errorKeys: Record<string, MessageKey> = {
 /** A failed call of the card in words; a second Test within the minute says how long to wait ("try again in 42 s" from the server). */
 export function tspuErrorText(e: unknown, t: T): string {
   const c = ConnectError.from(e);
-  if (c.code === Code.ResourceExhausted) return t("tp.tooSoon", { s: Number(/in (\d+) s/.exec(c.rawMessage)?.[1] ?? 60) });
+  if (c.code === Code.ResourceExhausted) return t("tp.tooSoon", { s: Number(/in (\d+) s/.exec(reveal(c.rawMessage))?.[1] ?? 60) });
   return sourceErrorText(e, t, errorKeys);
 }
 

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type Ref } from "react";
 import { LangToggle, NewYearToggle, ThemeToggle } from "@/components/prefs";
+import { HideBar } from "@/components/hide";
 import { Kbd } from "@/components/ui/bits";
 import { Flag } from "@/components/ui/flag";
 import { Icon } from "@/components/ui/icons";
@@ -103,7 +104,7 @@ export function TopBar({
   const t = useT();
   return (
     <header className="shell-in sticky top-0 z-20 border-b border-line bg-canvas px-4 md:px-5 rail:px-8">
-      <div className="mx-auto flex h-(--shell-bar-height) max-w-[1240px] items-center gap-2">
+      <div className="mx-auto flex h-14 md:h-16 max-w-[1240px] items-center gap-2">
         <button
           type="button"
           data-menu-toggle
@@ -136,6 +137,7 @@ export function TopBar({
         <ThemeToggle className="max-md:hidden" />
         <NewYearToggle className="max-md:hidden" />
       </div>
+      <HideBar className="-mx-4 border-t border-b-0 md:-mx-5 rail:-mx-8" />
       <MobileMenu open={menuOpen} onNavigate={onCloseMenu} menuRef={menuRef} />
     </header>
   );

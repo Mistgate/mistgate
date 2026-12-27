@@ -2,6 +2,7 @@
 @import "./fonts/fonts.css";
 @import "./assets/mark-motion.css";
 @import "./screens/shell.css";
+@import "./components/hide.css";
 
 /*
  * Design tokens. This is the ONE place colours, radii, type and motion live. Dark is the default theme, light is

@@ -20,6 +20,7 @@ import { G } from "../users/user-bits";
 import { DnsRecords, Failure, Ltr } from "./mirror-dialogs";
 import { BusyButton, ICONS, Pb, slots, Spin, Swr } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
+import { reveal } from "@/lib/private";
 import "./mirrors.css";
 
 /** What a dev-kit scene opens the window with. */
@@ -126,7 +127,7 @@ export function GateDialog({ gate, demo, onClose }: { gate: Gate; demo?: GateFor
         await guard(() => routerGate.setRouterGate({ nodeId, domain, caaRequired: caa, skipDns }), t("set.domains.gate.ask.on", { domain }));
       } catch (e) {
         if (isStepUpCancelled(e) || !isTransient(e)) throw e;
-        const end = await lostGateSave(qc, (g) => g?.nodeId === nodeId && g.domain === domain && g.caaRequired === caa);
+        const end = await lostGateSave(qc, (g) => g?.nodeId === nodeId && reveal(g.domain) === reveal(domain) && g.caaRequired === caa);
         if (end !== "saved") return setFailure(t(end === "failed" ? "set.domains.mirror.saveFailed" : "set.domains.mirror.saveUnknown"));
       }
       await qc.invalidateQueries({ queryKey: routerGateQuery.queryKey });

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AuthFrame, CodeField, GoButton, GoNote, Heading, LockedCard, OtherWay, PasskeyBlock, PasswordField } from "@/components/auth-parts";
-import { useCaptcha } from "@/components/captcha";
+import { revealed, useCaptcha } from "@/components/captcha";
 import { TurnstileRow } from "@/components/turnstile";
 import { Notice } from "@/components/ui/notice";
 import { TextField } from "@/components/ui/text-field";
@@ -15,6 +15,7 @@ import { devCase } from "@/lib/dev-case";
 import { loginInfoQuery } from "@/lib/instance";
 import { getPasskey } from "@/lib/passkey";
 import { forgetSession } from "@/lib/session";
+import { veilText } from "@/lib/private";
 
 export function LoginScreen() {
   const t = useT();
@@ -53,7 +54,7 @@ export function LoginScreen() {
       setDone(true);
       await router.navigate({ to: "/" });
     } catch (e) {
-      if (!captcha.stale(e)) setError(errorKey(e, "login"));
+      if (!captcha.stale(e)) setError(errorKey(revealed(e), "login"));
       setBusy(false);
     }
   }
@@ -79,7 +80,7 @@ export function LoginScreen() {
         setLockedUntil(r.until);
       }
     } catch (err) {
-      if (!captcha.stale(err)) setError(errorKey(err, "login"));
+      if (!captcha.stale(err)) setError(errorKey(revealed(err), "login"));
     }
     setBusy(false);
   }
@@ -95,7 +96,7 @@ export function LoginScreen() {
   return (
     <LoginPage
       view={done ? "done" : alt ? "password" : "key"}
-      host={location.host}
+      host={veilText(location.host)}
       supported={supported}
       passwordLogin={passwordLogin}
       onRetryInfo={infoQuery.isError && !infoQuery.isFetching ? () => void infoQuery.refetch() : undefined}

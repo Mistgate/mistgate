@@ -1,3 +1,5 @@
+import { reveal } from "@/lib/private";
+
 const prefix = "# @mistgate-";
 export const groupLimit = 100; // subsettings.maxHeaderGroups
 const nonIDChar = /[^a-zA-Z0-9_-]/;
@@ -128,8 +130,8 @@ export function editSource(draft: SourceDraft, text: string, groups: readonly Gr
   for (const line of sourceLines(text)) {
     for (const ref of openingMarker(line.body)?.refs ?? []) {
       if (names.has(ref)) continue;
-      const group = groups.find((g) => g.name === ref);
-      if (group && !groups.some((g) => g !== group && g.name === ref)) names.set(ref, group.id);
+      const same = groups.filter((g) => reveal(g.name) === reveal(ref));
+      if (same.length === 1) names.set(ref, same[0]!.id);
     }
   }
   return { text, names };
@@ -271,7 +273,7 @@ export function writeTransfer(name: string, text: string, assigned: readonly str
   if (source.issue) return { issue: source.issue };
   const inactive = inactiveRefs(source.value, groups, assigned)[0];
   if (inactive) return { issue: inactive };
-  const listed = namesOf(assigned.map((id) => groups.find((g) => g.id === id)?.name), true);
+  const listed = namesOf(assigned.map((id) => groups.find((g) => g.id === id)?.name).map((n) => n && reveal(n)), true);
   if (!listed) return { issue: { kind: "header", line: 2 } };
   const mapping = new Map(assigned.map((id, i) => [id, listed[i]!]));
   const body = draft ? mapTransfer(draft.text, new Map([...draft.names].flatMap(([alias, id]) => {
@@ -280,5 +282,5 @@ export function writeTransfer(name: string, text: string, assigned: readonly str
   }))) : rewrite(text, source.value, (id) => mapping.get(id)!);
   if (body.issue) return { issue: body.issue };
   const eol = body.value.match(/\r?\n/)?.[0] ?? "\n";
-  return { value: `${prefix}template ${markerJSON(name)}${eol}${prefix}groups ${markerJSON(listed)}${eol}${body.value}` };
+  return { value: `${prefix}template ${markerJSON(reveal(name))}${eol}${prefix}groups ${markerJSON(listed)}${eol}${body.value}` };
 }

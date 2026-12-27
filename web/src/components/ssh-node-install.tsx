@@ -29,6 +29,7 @@ import { subHostQuery } from "@/lib/queries";
 import { siteNameOf } from "@/lib/site-name";
 import { rememberShare } from "@/lib/node-share";
 import { plain } from "@/lib/plain";
+import { reveal } from "@/lib/private";
 
 // The SSH install of a node, the board's PnAddNode (.an): four steps (the server, the way in, the check, the install) in the
 // window's rail, then the page that says the node is ready. The calls and their order are the panel's own: the pinned host key
@@ -101,7 +102,7 @@ export function sshError(error: unknown, t: T, edge = false): string {
   const message = ConnectError.from(error).rawMessage;
   // "server_has_node: name=ro": the server already runs a node of this panel (StartNodeProvision, node_install_plan)
   if (errorCode(message) === "server_has_node") return t("node.ssh.error.knownServer", { name: errorVars(message).name ?? "" });
-  const raw = message.toLowerCase();
+  const raw = reveal(message).toLowerCase();
   const key = Object.hasOwn(codeText, raw) ? codeText[raw] : raw.includes("sudo") ? "node.ssh.error.sudo" : undefined;
   return key ? codeMessage(key, t, edge) : errorText(error, t);
 }
@@ -126,7 +127,7 @@ export function loginError(error: unknown, method: LoginMethod, user: string, t:
 
 
 function suggestNodeName(host: string) {
-  const first = host.trim().toLowerCase().split(".")[0] ?? "";
+  const first = reveal(host).trim().toLowerCase().split(".")[0] ?? "";
   const label = first.replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24);
   return label.length >= 2 ? label : "node-1";
 }
@@ -739,7 +740,7 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
                 <div className="an-kh">
                   <b>{t("win.node.serverKey")}</b>
                   {algorithm && <Chip mono className="font-medium">{algorithm}</Chip>}
-                  <Chip mono className="font-medium">{fingerprint.startsWith("SHA256:") ? "SHA-256" : (fingerprint.split(":")[0] ?? "")}</Chip>
+                  <Chip mono className="font-medium">{reveal(fingerprint).startsWith("SHA256:") ? "SHA-256" : (reveal(fingerprint).split(":")[0] ?? "")}</Chip>
                   <CopyChip value={fingerprint} />
                 </div>
                 <div className="an-fp" dir="ltr" data-testid="fingerprint">

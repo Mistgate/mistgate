@@ -10,9 +10,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
+	quipuembed "github.com/limeflash/quipu-embed/go"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/assistant/memorycore"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -362,4 +365,52 @@ func TestUndoWhileTheMemoryDoesNotAnswer(t *testing.T) {
 	if got := f.undo(t, undo); got != "nl1 is the test node" {
 		t.Errorf("later it says %q", got)
 	}
+}
+
+// The button under an answer from when the new memory was on: the note must not come back with the switch.
+func TestForgetByNumberWithTheNewMemoryOff(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.as(t, store.RoleHelper)
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=2`)
+	f.save(t, "", "nl1 is the test node")
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=1`)
+	if undo := f.delete(t, "1"); undo != "" {
+		t.Errorf("it offers an undo (%s) that would be refused", undo)
+	}
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=2`)
+	if got := f.listed(t); len(got) != 0 {
+		t.Errorf("the note is back: %q", got)
+	}
+}
+
+// "Forget everything" while the database does not answer throws no record away.
+func TestForgetEverythingWhileTheMemoryDoesNotAnswer(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.save(t, "", "nl1 is the test node")
+	f.service.memory.mu.Lock()
+	whole := f.service.memory.current
+	failing, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: failingLoad{memoryStore{st: f.st, vault: f.vault, now: time.Now}}, Model: f.service.memoryModel})
+	if err == nil {
+		f.service.memory.current = failing
+	}
+	f.service.memory.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err == nil {
+		t.Error("it says that everything is forgotten")
+	}
+	f.service.memory.mu.Lock()
+	f.service.memory.current = whole
+	f.service.memory.mu.Unlock()
+	_ = failing.Close()
+	if got := f.listed(t); !slices.Equal(got, []string{"nl1 is the test node"}) {
+		t.Errorf("the record was thrown away: %q", got)
+	}
+}
+
+type failingLoad struct{ memoryStore }
+
+func (failingLoad) Load(context.Context, string) (*quipuembed.Record, error) {
+	return nil, errors.New("database is locked")
 }

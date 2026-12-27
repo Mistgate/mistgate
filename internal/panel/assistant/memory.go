@@ -61,12 +61,11 @@ func (s *Service) withoutForgotten(ctx context.Context, adminID string, old []*a
 	ctx, cancel := context.WithTimeout(ctx, memoryOpenWait)
 	defer cancel()
 	notes, err := user.Notes.List(ctx)
-	switch code := quipuembed.CodeOf(err); {
-	case err == nil:
-	case !errors.Is(err, errMemoryDamaged) && slices.Contains([]quipuembed.Code{quipuembed.CodeStore, quipuembed.CodeTimeout, quipuembed.CodeAborted}, code):
+	if memoryBusy(err) {
 		return nil, err
-	default:
-		s.log.Warn("assistant memory: the old notes are not checked", "code", string(code))
+	}
+	if err != nil {
+		s.log.Warn("assistant memory: the old notes are not checked", "code", string(quipuembed.CodeOf(err)))
 		return old, nil
 	}
 	texts := map[int64]string{}
@@ -135,7 +134,7 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 	}
 	user := s.newMemory(ctx, admin)
 	if user == nil {
-		if on, err := s.memoryOn(ctx, admin.Role); err != nil || on {
+		if on, err := s.memoryOn(ctx, admin.Role); err != nil || on || s.memory.module() == nil {
 			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the memory does not answer now")) // it may be undone later
 		}
 		return nil, codeConnect("undo_gone")
@@ -310,7 +309,20 @@ func (s *Service) saveAssistantMemory(ctx context.Context, adminID, conversation
 // It gives the change of the new memory, a zero one when the note was only in the old.
 func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, id string) (quipuembed.Change, error) {
 	none := quipuembed.Change{}
-	if user := s.newMemory(ctx, admin); user != nil {
+	user := s.newMemory(ctx, admin)
+	if number, err := strconv.ParseInt(id, 10, 64); err == nil && user == nil {
+		// A button under an answer from when the new memory was on. The note is there still and would be back with the switch.
+		if user, err = s.memoryOf(admin.ID); err != nil {
+			return none, connect.NewError(connect.CodeUnavailable, err)
+		}
+		changes, err := user.Notes.Remove(ctx, number)
+		if err != nil {
+			return none, memoryNotFound(err)
+		}
+		s.dropOldNotes(ctx, admin.ID, changes)
+		return none, nil // no way back while it is off
+	}
+	if user != nil {
 		number, err := strconv.ParseInt(id, 10, 64)
 		old := err != nil
 		if old {
@@ -484,6 +496,9 @@ func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, er
 		return 0, err
 	}
 	notes, err := user.Notes.List(ctx)
+	if memoryBusy(err) {
+		return 0, err // the record may be whole: thrown away, its numbers would begin anew under the buttons of old answers
+	}
 	if err != nil {
 		return 0, user.Forget(ctx)
 	}

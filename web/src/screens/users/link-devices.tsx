@@ -18,6 +18,7 @@ import type { BlockedN, DeviceN as Device } from "./model";
 import { useTx, type Tx } from "./t";
 import { ConfirmModal } from "./ui";
 import { CardHead, G, P } from "./user-bits";
+import { reveal } from "@/lib/private";
 
 /** The person's TrustTunnel key among their devices: a KEY device that holds this protocol (an AmneziaVPN key has an AWG profile instead). */
 export const isTrustTunnelKey = (d: Pick<Device, "kind" | "protocols" | "awgProfileId">) => d.kind === DeviceKind.KEY && (d.protocols ?? []).includes("trusttunnel") && !d.awgProfileId;
@@ -56,7 +57,7 @@ export function splitDevices(devices: Device[]) {
 /** The glyph of a device on the board's tile: a router, a phone (iOS, Android), a tablet (an iPad), a screen for the rest. */
 export function platformGlyph(d: { platform: string; model: string; osVersion?: string; enrolled?: boolean }): string {
   if (isRouter(d)) return P.router;
-  if (d.platform === "ios") return /ipad/i.test(`${d.model} ${d.osVersion ?? ""}`) ? P.tablet : P.phone;
+  if (d.platform === "ios") return /ipad/i.test(reveal(`${d.model} ${d.osVersion ?? ""}`)) ? P.tablet : P.phone;
   return d.platform === "android" ? P.phone : P.pc;
 }
 

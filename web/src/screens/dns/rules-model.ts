@@ -4,6 +4,7 @@ import type { ResolverRules } from "@/gen/mistgate/admin/v1/dns_pb";
 import { dns } from "@/lib/api";
 import { errorCode, errorVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
+import { reveal } from "@/lib/private";
 
 /** The two fields of the owner's rules, named as the panel names them in a refusal ("list="). */
 export const sides = ["block", "allow"] as const;
@@ -34,11 +35,11 @@ export const resolverRulesQuery = queryOptions({
 export const textOf = (r: Rules, side: Side): string => r[side].map((name) => r.unicodeNames[name] ?? name).join("\n");
 
 /** What is typed in a field: its lines without the empty ones. */
-export const linesOf = (text: string): string[] => text.split("\n").map((l) => l.trim()).filter(Boolean);
+export const linesOf = (text: string): string[] => reveal(text).split("\n").map((l) => l.trim()).filter(Boolean);
 
 /** What a field sends: its lines, a name the panel gave in a readable form as the panel stores it. */
 export function namesOf(text: string, from: Rules): string[] {
-  const stored = new Map(Object.entries(from.unicodeNames).map(([name, read]) => [read, name]));
+  const stored = new Map(Object.entries(from.unicodeNames).map(([name, read]) => [reveal(read), name]));
   return linesOf(text).map((l) => stored.get(l) ?? l);
 }
 
@@ -63,8 +64,8 @@ export function refusedField(e: unknown): { side: Side; line: string } | null {
   const code = errorCode(c.rawMessage);
   if (c.code !== Code.InvalidArgument || (code !== "resolver_rule_invalid" && code !== "resolver_rules_too_many")) return null;
   const { list, domain = "" } = errorVars(c.rawMessage);
-  const side = sides.find((s) => s === list);
-  return side ? { side, line: domain } : null;
+  const side = sides.find((s) => s === reveal(list ?? ""));
+  return side ? { side, line: reveal(domain) } : null;
 }
 
 /** The rules moved on since they were read: nothing was saved. */
@@ -75,7 +76,7 @@ export function rangeOf(text: string, line: string): [number, number] | null {
   if (!line) return null;
   const head = line.endsWith("…") ? line.slice(0, -1) : line;
   let at = 0;
-  for (const l of text.split("\n")) {
+  for (const l of reveal(text).split("\n")) {
     const trimmed = l.trim();
     if (trimmed === line || (head !== line && trimmed.startsWith(head))) return [at, at + l.length];
     at += l.length + 1;

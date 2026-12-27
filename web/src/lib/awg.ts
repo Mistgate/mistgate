@@ -1,3 +1,5 @@
+import { reveal } from "./private";
+
 // Small pure helpers of the AmneziaWG screens (profile editor, devices): what the server does not hand out as data.
 // The tables mirror Go (internal/panel/protocols/awg): keep them in step when those change. (Warnings and the score are not
 // mirrored: the server hands them out with every preview.)
@@ -250,10 +252,10 @@ export const key32Fields = new Set(["obfuscation.header_protection_key"]);
 
 /** Saves text as a file in the browser (no server round trip: the config is already here). Not text/plain: Firefox on Android adds ".txt" to a text download. */
 export function downloadText(filename: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+  const url = URL.createObjectURL(new Blob([reveal(text)], { type: "application/octet-stream" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = reveal(filename);
   document.body.append(a);
   a.click();
   a.remove();

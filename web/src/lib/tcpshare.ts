@@ -2,6 +2,8 @@
 // change its port or name, ask of the admin when the panel says the port is held (internal/panel/access/share.go), and the words of
 // the DNS record the new name needs. Pure: the screens only draw it.
 
+import { reveal, veilText } from "./private";
+
 /** The panel's refusals about a shared TCP port (plugin.TCPShareProblems), which the dialogs word before the click. */
 export const shareCodes = ["sni_taken", "share_needs_site", "share_unsupported", "share_agent_old"] as const;
 export type ShareCode = (typeof shareCodes)[number];
@@ -31,25 +33,34 @@ const label = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
 const hostRe = new RegExp(`^(${label}\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`);
 
 /** An IPv4 or IPv6 address (a name a client sends in SNI is never one). */
-export const isIpAddress = (s: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s) || (s.includes(":") && /^[0-9a-f:.]+$/i.test(s.replace(/^\[|\]$/g, "")));
+export const isIpAddress = (raw: string) => {
+  const s = reveal(raw);
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(s) || (s.includes(":") && /^[0-9a-f:.]+$/i.test(s.replace(/^\[|\]$/g, "")));
+};
 
 /** A name the node can answer to: a host name with a dot, in ASCII, no wildcard, not an IP address (what the panel accepts, protocols.IsHostname). */
 export function validShareName(raw: string): boolean {
-  const n = raw.trim().toLowerCase().replace(/\.$/, "");
+  const n = reveal(raw).trim().toLowerCase().replace(/\.$/, "");
   return n.length <= 253 && hostRe.test(n) && !isIpAddress(n);
 }
 
 /** The name as the node reads it: lower case, no trailing dot. */
-export const shareName = (raw: string) => raw.trim().toLowerCase().replace(/\.$/, "");
+export const shareName = (raw: string) => {
+  const real = reveal(raw);
+  const out = real.trim().toLowerCase().replace(/\.$/, "");
+  return real === raw ? out : veilText(out);
+};
 
 /** The record that makes `name` lead to the node: A for an IPv4 address, AAAA for IPv6, CNAME to the node's host name otherwise. */
 export type DnsRecord = { type: "A" | "AAAA" | "CNAME"; name: string; value: string };
 
 export function dnsRecord(name: string, nodeAddress: string): DnsRecord | null {
-  const value = nodeAddress.trim().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (!name || !value) return null;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return { type: "A", name, value };
-  if (value.includes(":")) return { type: "AAAA", name, value };
+  const real = reveal(nodeAddress);
+  const bare = real.trim().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!name || !bare) return null;
+  const value = real === nodeAddress ? bare : veilText(bare);
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) return { type: "A", name, value };
+  if (bare.includes(":")) return { type: "AAAA", name, value };
   return { type: "CNAME", name, value };
 }
 
@@ -96,7 +107,7 @@ export type SharedPortView = {
 };
 
 /** The panel held this inbound back because the node's agent cannot share a TCP port (fleet withheldShareReason). */
-export const heldBack = (lastError: string) => /^share_agent_old\b/i.test(lastError);
+export const heldBack = (lastError: string) => /^share_agent_old\b/i.test(reveal(lastError));
 
 /**
  * The TCP ports that two services or more stand on (switched-on inbounds), with what the node reported of each: who gets what, who

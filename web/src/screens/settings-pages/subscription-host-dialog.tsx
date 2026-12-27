@@ -20,6 +20,7 @@ import { siteNameOf } from "@/lib/site-name";
 import { dnsLine, type DnsRecord } from "@/lib/tcpshare";
 import { subHostBridgeDown, subHostBridgeReason } from "@/lib/subhost-bridge";
 import { CmdRow, Spin } from "./sx-bits";
+import { reveal } from "@/lib/private";
 
 type Mode = "enable" | "move" | "disable";
 type Step = "enable" | "target" | "preparation" | "dns" | "receipts" | "disable" | "changed";
@@ -247,7 +248,7 @@ export function SubscriptionHostDialog({ mode, host, onClose }: { mode: Mode; ho
           const refreshedScope = hostScope(fresh);
           const changed = code === "sub_host_changed_since_plan" || code === "sub_host_wrong_state";
           const partialSSH = !changed && action === "prepare" && target && fresh.state === State.MOVING && fresh.recovery
-            && fresh.nextNodeId === target.nodeId && fresh.nextSiteName === target.siteName.toLowerCase().replace(/\.$/, "");
+            && fresh.nextNodeId === target.nodeId && reveal(fresh.nextSiteName) === reveal(target.siteName).toLowerCase().replace(/\.$/, "");
           if (partialSSH) failed.scope = refreshedScope;
           if (refreshedScope === failed.scope) {
             if (action === "start" && code === "sub_host_node_unfit" && errorVars(raw).reason === "offline"

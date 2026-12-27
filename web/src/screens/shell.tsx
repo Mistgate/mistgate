@@ -1,4 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
+import { cx } from "@/lib/cx";
+import { hidden } from "@/lib/private";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AddNodeProvider } from "@/components/add-node";
 import { StepUpProvider } from "@/components/step-up";
@@ -125,7 +127,7 @@ export function ShellLayout({
   }, [mode, demo?.mobile]);
 
   return (
-    <div className="min-h-dvh ps-(--menu-w) [--shell-bar-height:3.5rem] md:[--shell-bar-height:4rem]">
+    <div className={cx("min-h-dvh ps-(--menu-w)", hidden ? "[--shell-bar-height:6.25rem] md:[--shell-bar-height:6.75rem]" : "[--shell-bar-height:3.5rem] md:[--shell-bar-height:4rem]")}>
       <a
         href="#main"
         className="sr-only z-50 rounded-ctl bg-accent px-3 py-2 font-medium text-on-accent focus:not-sr-only focus:fixed focus:top-2 focus:inset-s-2"

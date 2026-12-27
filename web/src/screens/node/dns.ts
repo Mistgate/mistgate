@@ -1,3 +1,5 @@
+import { reveal } from "@/lib/private";
+
 export const nodeDnsPresets = {
   yandex: ["77.88.8.8", "77.88.8.1"],
   cloudflareGoogle: ["1.1.1.1", "8.8.8.8"],
@@ -7,7 +9,7 @@ export const nodeDnsPresets = {
 export type NodeDnsMode = "system" | "yandex" | "cloudflareGoogle" | "custom";
 
 export function nodeDnsMode(resolvers: readonly string[]): NodeDnsMode {
-  const normalized = resolvers.map((resolver) => resolver.trim()).filter(Boolean);
+  const normalized = resolvers.map((resolver) => reveal(resolver).trim()).filter(Boolean);
   if (normalized.length === 0) return "system";
   if (normalized.join(",") === nodeDnsPresets.yandex.join(",")) return "yandex";
   if (normalized.join(",") === nodeDnsPresets.cloudflareGoogle.join(",")) return "cloudflareGoogle";

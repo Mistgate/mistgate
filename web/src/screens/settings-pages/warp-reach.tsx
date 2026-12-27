@@ -11,6 +11,7 @@ import { cleanReachDomain, isReachDomain, isReachUnavailable, listProblem, reach
 import { G } from "@/screens/users/user-bits";
 import { BusyButton, Foot, ICONS, Otg, Sec } from "./sx-bits";
 import "./settings-sys.css";
+import { reveal } from "@/lib/private";
 
 // Settings -> System: the sites every node's WARP is checked against (WarpReachService, owner only). The names are chips in a list with
 // a field to add more; what the browser checks is a hint (the panel judges), and a refusal of the panel shows by its code. An empty list
@@ -93,7 +94,8 @@ function ReachEditor({ state, demo }: { state: ReachState; demo?: ReachDemo }) {
     e.preventDefault();
     const names = typed.split(/[\s,;]+/).map(cleanReachDomain).filter(Boolean);
     if (!names.length) return;
-    const fresh = names.filter((n, i) => !draft.includes(n) && names.indexOf(n) === i);
+    const have = draft.map(reveal);
+    const fresh = names.filter((n, i) => !have.includes(reveal(n)) && names.indexOf(n) === i);
     edit([...draft, ...fresh]);
     setAgain(fresh.length < names.length);
     setTyped("");
@@ -123,7 +125,7 @@ function ReachEditor({ state, demo }: { state: ReachState; demo?: ReachDemo }) {
         {draft.length ? (
           <ul className="sx-wl" aria-label={t("sx.warp.label")}>
             {draft.map((d, i) => (
-              <li key={`${d}:${i}`} className={cx(!isReachDomain(d) && "bad", draft.indexOf(d) !== i && "bad")}>
+              <li key={`${d}:${i}`} className={cx(!isReachDomain(d) && "bad", draft.findIndex((x) => reveal(x) === reveal(d)) !== i && "bad")}>
                 <b className="mono">{d}</b>
                 <button type="button" className="sx-wx" disabled={busy} aria-label={t("sx.warp.remove", { name: d })} onClick={() => edit(draft.filter((_, j) => j !== i))}>
                   <G d="M6 6l12 12M18 6L6 18" size={14} stroke={1.6} />

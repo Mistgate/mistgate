@@ -309,6 +309,21 @@ describe("the assistant's chat", () => {
     expect(document.querySelector("[data-slot=error]")).toBeNull();
   });
 
+  it("a note of the old memory that is not found keeps its line: it may live on in the new one", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", { ...remembered, id: "mem_1" });
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    await click(button("Forget"));
+    await settle();
+    expect(text()).toContain("Remembered:");
+    expect(document.querySelector("[data-slot=error]")).not.toBeNull();
+  });
+
   it("says that the memory writes until the answer begins", async () => {
     let release: () => void = () => {};
     const hold = () => new Promise<void>((r) => (release = r));

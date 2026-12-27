@@ -10,6 +10,7 @@ import { useEdition } from "@/lib/edition";
 import { errorCode, errorVars } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
 import { isRoleCode, useSettled, withRoleReason, type InboundCheck } from "./inbound-check";
+import { reveal } from "@/lib/private";
 
 /**
  * The site a node shows strangers at a REALITY server instead of its profile's target (Inbound.reality_target_override): the check before
@@ -37,7 +38,7 @@ export function tlsHint(t: T, protocol: string | undefined): string {
  * dot, the port as a number. The same site written another way is no change.
  */
 export function normalizeTarget(text: string): string {
-  const s = text.trim();
+  const s = reveal(text).trim();
   const m = /^(\[[^\]]*\]|[^:]*):(\d+)$/.exec(s);
   if (!m) return s;
   const port = Number(m[2]);
@@ -98,7 +99,7 @@ export function useRealityTargetEdit(inbound: Plain<Inbound>, leave: () => void)
   // a server that shows nothing now (its profile went to TLS) still has the target of the node to reset
   const active = inbound.protocol === "vless" && (own !== "" || (shown !== "" && shown !== "self"));
   const [value, setValue] = useState(own);
-  const touched = active && normalizeTarget(value) !== own;
+  const touched = active && normalizeTarget(value) !== reveal(own);
   const alone = useTargetCheck(touched ? { inboundId: inbound.id, target: value.trim() } : null);
   // whether the node's role on 443 stands is up to the port and the switch beside this field too: the window's own check asks with all of them
   const check: TargetCheck = alone.state === "refused" && isRoleCode(alone.code) ? { state: "idle" } : alone;

@@ -8,6 +8,7 @@ import { useFmt } from "@/lib/format";
 import { bundleErrorText, type Bundle, type Updates } from "@/lib/updates";
 import { Command } from "./nodes";
 import { asChannel, panelChannelCommand } from "@/lib/channels";
+import { veilText } from "@/lib/private";
 
 export const bundleStates: Record<BundleStatus, { kind: StatusKind; key: MessageKey }> = {
   [BundleStatus.UNSPECIFIED]: { kind: "off", key: "up.bundle.status.missing" },
@@ -183,7 +184,7 @@ export function EdgeDeploy({ version }: { version?: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-xs leading-normal text-pretty text-muted">{t("up.panel.edgeHint")}</p>
-      <Command value={`mistgate edge deploy --host ${location.hostname} --version ${version || "<version>"}`} />
+      <Command value={`mistgate edge deploy --host ${veilText(location.hostname)} --version ${version || "<version>"}`} />
     </div>
   );
 }

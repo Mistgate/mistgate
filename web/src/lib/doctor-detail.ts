@@ -2,6 +2,7 @@ import type { T } from "@/i18n";
 import type { Fmt } from "./format";
 import { hasKey, type DoctorItem } from "./health";
 import { warpErrorLine } from "./warp-error";
+import { reveal, veilText } from "./private";
 
 // The node's fact line in the viewer's language. The agent sends a code ("disk_space.usage") and plain-decimal
 // params; the sentence is "doctor.detail.<code>" in i18n/health.ts. Numbers and sizes are formatted here (format.ts),
@@ -26,6 +27,12 @@ function word(t: T, v: string): string {
   return hasKey(k) ? t(k) : v;
 }
 
+/** The same for a token that was hidden: a word the panel knows reads, anything else stays hidden. */
+function hiddenWord(t: T, real: string, shown = veilText(real)): string {
+  const w = word(t, real);
+  return w === real ? shown : w;
+}
+
 /**
  * The params of an item ready for a sentence: sizes and numbers formatted, tokens and lists worded. The original
  * names stay (the "why" texts use them), derived ones are added ("free" next to "free_mb").
@@ -39,8 +46,8 @@ export function itemParams(t: T, fmt: Fmt, item: Pick<DoctorItem, "params">): Pa
     else if (k === "median_ms" && v !== "" && Number.isFinite(n)) p[k] = fmt.num(n, 0);
     else if (counts.has(k) && v !== "" && Number.isFinite(n)) p[k] = fmt.num(n, 0);
     else if (k === "error") p[k] = warpErrorLine(t, v) || v; // WARP's last_error: the same words as the WARP card
-    else if (lists.has(k)) p[k] = v.split(",").map((x) => (tokens.has(k) ? word(t, x) : x)).join(", ");
-    else if (tokens.has(k)) p[k] = word(t, v);
+    else if (lists.has(k)) p[k] = (tokens.has(k) ? reveal(v).split(",").map((x) => hiddenWord(t, x)) : v.split(",")).join(", ");
+    else if (tokens.has(k)) p[k] = hiddenWord(t, reveal(v), v);
   }
   // pieces of a sentence that exist only when their value does
   if (!p.error) p.error = word(t, "no_handshake");

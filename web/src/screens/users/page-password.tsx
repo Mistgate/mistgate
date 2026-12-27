@@ -10,6 +10,7 @@ import { PagePasswordAction } from "@/gen/mistgate/admin/v1/user_pb";
 import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
+import { hidden } from "@/lib/private";
 import { useTx } from "./t";
 import { hadPassword, linkChange, linkOf, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
@@ -117,7 +118,9 @@ export function PagePasswordBlock({
   className?: string;
 }) {
   const t = useTx();
-  const { block, menu, shown, ask, fresh } = pw;
+  const { block, menu, ask, fresh } = pw;
+  const shown = pw.shown && !hidden;
+  const hint = useId();
   const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
 
   return (
@@ -183,12 +186,23 @@ export function PagePasswordBlock({
                         {t("ppw.menuRemove")}
                       </MenuItem>
                     </Menu>
-                    <IconButton variant="field" aria-label={t(shown ? "up.pwHide" : "up.pwShow")} title={t(shown ? "up.pwHide" : "up.pwShow")} data-act="show" disabled={!!ask} onClick={() => pw.setShown(!shown)}>
-                      <G d={shown ? D.hide : D.show} size={16} stroke={1.5} />
-                    </IconButton>
+                    {hidden ? (
+                      <span className="hid-tp">
+                        <IconButton variant="field" aria-label={t("up.pwShow")} aria-describedby={hint} aria-disabled="true" data-act="show">
+                          <G d={D.show} size={16} stroke={1.5} />
+                        </IconButton>
+                        <span role="tooltip" id={hint}>
+                          {t("hide.first")}
+                        </span>
+                      </span>
+                    ) : (
+                      <IconButton variant="field" aria-label={t(shown ? "up.pwHide" : "up.pwShow")} title={t(shown ? "up.pwHide" : "up.pwShow")} data-act="show" disabled={!!ask} onClick={() => pw.setShown(!shown)}>
+                        <G d={shown ? D.hide : D.show} size={16} stroke={1.5} />
+                      </IconButton>
+                    )}
                   </>
                 )}
-                {(shown || lite) && <CopyButton iconOnly size="md" label={t("users.copyPassword")} value={password} disabled={!!ask} />}
+                {(shown || lite || hidden) && <CopyButton iconOnly size="md" label={t("users.copyPassword")} value={password} disabled={!!ask} />}
               </>
             )}
           </div>

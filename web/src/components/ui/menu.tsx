@@ -62,6 +62,9 @@ export function MenuItem({ danger, className, ...rest }: Omit<ComponentPropsWith
   return <BaseMenu.Item className={cx(row, danger && "mt-1.5 text-danger-text [&>svg]:text-danger-text", className)} {...rest} />;
 }
 
+/** A row that is on or off; its own look comes with `className`. */
+export const MenuCheckItem = BaseMenu.CheckboxItem;
+
 /** A row that goes somewhere: give it the router's Link in `render` (<MenuLink render={<Link to="/settings" />}>). */
 export function MenuLink({ className, ...rest }: Omit<ComponentPropsWithoutRef<typeof BaseMenu.LinkItem>, "className"> & { className?: string }) {
   return <BaseMenu.LinkItem closeOnClick className={cx(row, className)} {...rest} />;

@@ -44,6 +44,7 @@ import {
 } from "@/lib/tasks";
 import { Dlg, Empty, ErrCard, Gl, ICONS, OwnerOnly, Pill, Skeleton, SwRow, useFresh, useScene, type Kind } from "./bits";
 import { openInChat } from "./memory";
+import { reveal } from "@/lib/private";
 
 // The owner's scheduled tasks (mistgate.tasks.v1, ADR 0017 section 5), as the board draws them (PnAI "Задачи по расписанию"): the list
 // with each task's schedule, last and next run, its run history, and the editor of both kinds. The owner and the helpers read and run
@@ -556,7 +557,7 @@ function StepEditor({ n, step, tools, schema, onChange, onRemove }: { n: number;
         ) : f.type === "enum" ? (
           <label key={f.name} className="an-f" title={f.description}>
             <span className="mono">{f.name}</span>
-            <select className="an-i" aria-label={f.name} value={String(step.args[f.name] ?? "")} onChange={(e) => onChange({ ...step, args: { ...step.args, [f.name]: e.target.value } })}>
+            <select className="an-i" aria-label={f.name} value={reveal(String(step.args[f.name] ?? ""))} onChange={(e) => onChange({ ...step, args: { ...step.args, [f.name]: e.target.value } })}>
               <option value="">—</option>
               {f.options.map((o) => (
                 <option key={o} value={o}>
@@ -596,7 +597,7 @@ function StepEditor({ n, step, tools, schema, onChange, onRemove }: { n: number;
             ))}
           </select>
           {c.op === "severity_at_least" ? (
-            <select className="an-i" aria-label={t("task.f.value")} value={c.value || "warning"} onChange={(e) => setCond(i, { ...c, value: e.target.value })}>
+            <select className="an-i" aria-label={t("task.f.value")} value={reveal(c.value) || "warning"} onChange={(e) => setCond(i, { ...c, value: e.target.value })}>
               {severities.map((s) => (
                 <option key={s} value={s}>
                   {s}

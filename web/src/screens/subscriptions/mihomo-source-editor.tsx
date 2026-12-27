@@ -4,6 +4,7 @@ import "ace-builds/src-noconflict/mode-yaml";
 import "ace-builds/src-noconflict/theme-github_dark";
 import "ace-builds/src-noconflict/theme-github_light_default";
 import "ace-builds/src-noconflict/ext-searchbox";
+import { reveal } from "@/lib/private";
 import { useTheme } from "@/lib/theme";
 import { activeBlocks, type Source } from "./mihomo-source";
 
@@ -56,7 +57,8 @@ type Props = {
   onChange?: (text: string) => void;
 };
 
-export function MihomoSourceEditor({ editorRef, text, label, description, readOnly, blocks, variant = "all", onChange }: Props) {
+export function MihomoSourceEditor({ editorRef, text: given, label, description, readOnly, blocks, variant = "all", onChange }: Props) {
+  const text = reveal(given); // as in every field: out of the focus components/hide.css covers it
   const host = useRef<HTMLDivElement>(null);
   const latestChange = useRef(onChange);
   const applying = useRef(false);

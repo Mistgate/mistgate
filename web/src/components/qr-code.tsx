@@ -1,10 +1,12 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useEffect, useMemo, useState, type HTMLAttributes, type ReactNode } from "react";
 import { Logo } from "@/components/brand";
+import { HiddenNote } from "@/components/hide";
 import type { QrCode as QrMessage } from "@/gen/mistgate/admin/v1/common_pb";
 import { instance } from "@/lib/api";
 import { useBrand } from "@/lib/brand";
 import { useT } from "@/i18n";
+import { hidden } from "@/lib/private";
 import { monoBadgeSrc } from "@/lib/qr-mark";
 import { qrDrawing, type QrBits } from "@/lib/qr-path";
 import { cx } from "@/lib/cx";
@@ -32,6 +34,7 @@ export function QrCard({ code, label, size = 136 }: { code: QrBits | undefined |
   const t = useT();
   const { logo } = useBrand();
   const drawing = useMemo(() => (code ? qrDrawing(code) : null), [code]);
+  if (hidden) return <QrHidden size={size} />;
   if (!drawing) {
     return (
       <Box size={size} className="bg-surface-2 text-center text-xs leading-snug text-muted">
@@ -55,6 +58,13 @@ export function QrCard({ code, label, size = 136 }: { code: QrBits | undefined |
   );
 }
 
+/** In the place of any code while personal data is hidden: a camera reads a code off a screenshot. */
+const QrHidden = ({ size }: { size: number }) => (
+  <Box size={size} className="bg-step">
+    <HiddenNote />
+  </Box>
+);
+
 /** The card's place while the code is on its way: a skeleton of the card's size, so the layout does not jump. */
 export function QrPending({ size = 136 }: { size?: number }) {
   const t = useT();
@@ -76,6 +86,7 @@ export function QrCode({ value, label, size = 136, onFail }: { value: string; la
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (hidden) return;
     const ctl = new AbortController();
     const setRes = (r: Encoded) => setGot({ of: value, res: r });
     setRes({ state: "loading" });
@@ -98,6 +109,7 @@ export function QrCode({ value, label, size = 136, onFail }: { value: string; la
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [value, attempt]);
 
+  if (hidden) return <QrHidden size={size} />;
   if (res.state === "ready") return <QrCard code={res.code} label={label} size={size} />;
   if (res.state === "loading") return <QrPending size={size} />;
   return (

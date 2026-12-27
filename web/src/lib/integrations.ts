@@ -12,6 +12,7 @@ import { errorText, subHostVars } from "./errors";
 import type { Fmt } from "./format";
 import { plain, type Plain } from "./plain";
 import { useIsOwner } from "./updates";
+import { reveal, veilText } from "./private";
 
 // Everything the Integrations screen and the sidebar badge read, plus the small pure helpers they share (token state,
 // profile wording, the countdown of an approval, the words of a fact). The server sends keys and the panel's own short
@@ -208,7 +209,7 @@ export const planTitleVariants: Record<string, { names: string[]; pick: (get: (k
 export function planTitleWords(t: T, fmt: Fmt, tool: string, facts: readonly Pick<Fact, "key" | "value" | "untrusted" | "code" | "params" | "untrustedParams">[]): Piece[] | null {
   if (planTitleWithoutNames.includes(tool)) return null;
   const find = (key: string) => facts.find((f) => f.key === key && f.value.trim() !== "");
-  const variant = planTitleVariants[tool]?.pick((key) => find(key)?.value ?? "");
+  const variant = planTitleVariants[tool]?.pick((key) => reveal(find(key)?.value ?? ""));
   const named = `approval.title.${tool}.${variant}`;
   const general = `approval.title.${tool}`;
   const key = variant && hasKey(named) ? named : hasKey(general) ? general : null;
@@ -225,7 +226,7 @@ export function planTitleWords(t: T, fmt: Fmt, tool: string, facts: readonly Pic
   }
   // the names go in after the message is made (their braces stay till then); a plural message is picked by {count}
   const holders = Object.fromEntries(used.map((n) => [n, `{${n}}`]));
-  const text = en[key].includes("|") ? t.n(key, Number(vars.count ?? 1), holders) : t(key, holders);
+  const text = en[key].includes("|") ? t.n(key, Number(reveal(vars.count ?? "1")), holders) : t(key, holders);
   return withPlates(text, vars, data);
 }
 /** The label of a fact ("approval.fact.<key>"); a profile settings field comes as "setting:<JSON pointer>". */
@@ -323,6 +324,13 @@ function formatText(t: T, value: string): string {
 /** What a fact says, in the UI language where the panel's own wording is known. */
 export function factText(t: T, f: Pick<Fact, "key" | "value" | "untrusted">, fmt?: Fmt): string {
   if (f.untrusted) return f.value;
+  // a hidden value is matched by its real text; only the panel's own words come of it, anything else stays hidden
+  const real = reveal(f.value);
+  const out = panelText(t, { ...f, value: real }, fmt);
+  return out === real ? f.value : out;
+}
+
+function panelText(t: T, f: Pick<Fact, "key" | "value">, fmt?: Fmt): string {
   if (f.value === "true" || f.value === "false") return yesNo(t, f.value);
   if (f.key === "progress") {
     const m = /^(\d+) of (\d+) nodes finished$/.exec(f.value);
@@ -447,7 +455,7 @@ function relayStage(t: T, text: string): string {
 
 /** The facts of relay_plan in the UI language; null for any other fact, or a value the panel did not word this way. */
 function relayWords(t: T, fmt: Fmt, f: Pick<Fact, "key" | "value" | "untrusted">): Piece[] | null {
-  const v = f.value;
+  const v = reveal(f.value);
   switch (f.key) {
     case "exit_seen_from_inside":
     case "entry_seen_from_inside": {
@@ -455,7 +463,7 @@ function relayWords(t: T, fmt: Fmt, f: Pick<Fact, "key" | "value" | "untrusted">
       const m = /^(ok|partial|blocked|listed|no_data)(?:, dark for (.+))?$/.exec(v);
       if (!m) return null;
       const verdict = t(`approval.value.relay.country.${m[1] as "ok"}`);
-      return m[2] ? withPlates(t("approval.value.relay.dark", { verdict, networks: "{networks}" }), { networks: m[2] }, ["networks"]) : [verdict];
+      return m[2] ? withPlates(t("approval.value.relay.dark", { verdict, networks: "{networks}" }), { networks: veilText(m[2]) }, ["networks"]) : [verdict];
     }
   }
   if (f.untrusted) return null;
@@ -507,24 +515,31 @@ export function factWords(t: T, fmt: Fmt, f: Pick<Fact, "key" | "value" | "untru
   const relay = relayWords(t, fmt, f);
   if (relay) return relay;
   if (f.untrusted) return [{ data: f.value }];
-  const num = (k: string) => Number(p[k] ?? 0);
+  const num = (k: string) => Number(reveal(p[k] ?? "0"));
+  // the panel's words for a hidden value; a value it has no word for stays hidden
+  const worded = (v: string, words: (real: string) => string) => {
+    const real = reveal(v);
+    const out = words(real);
+    return out === real ? v : out;
+  };
+  const side = (key: string, v: string) => worded(v, (real) => changeSide(t, fmt, key, real));
   switch (f.code ?? "") {
     case "":
       // a size in bytes is written as the screens write it
-      return [f.key === "bytes" && /^\d+$/.test(f.value) ? fmt.bytes(Number(f.value)) : factText(t, f, fmt)];
+      return [f.key === "bytes" && /^\d+$/.test(reveal(f.value)) ? fmt.bytes(Number(reveal(f.value))) : factText(t, f, fmt)];
     case "boolean":
-      return [yesNo(t, p.value ?? f.value)];
+      return [worded(p.value ?? f.value, (v) => yesNo(t, v))];
     case "utc_offset": {
       // the offset of an update schedule's time zone, in minutes: "UTC+03:00"
       const m = num("minutes");
       return [`UTC${m < 0 ? "-" : "+"}${String(Math.trunc(Math.abs(m) / 60)).padStart(2, "0")}:${String(Math.abs(m) % 60).padStart(2, "0")}`];
     }
     case "transport":
-      return [lookup(t, `approval.value.transport.${p.value ?? ""}`) ?? p.value ?? f.value];
+      return [lookup(t, `approval.value.transport.${reveal(p.value ?? "")}`) ?? p.value ?? f.value];
     case "change":
-      return [t("common.fromTo", { from: changeSide(t, fmt, f.key, p.from ?? ""), to: changeSide(t, fmt, f.key, p.to ?? "") })];
+      return [t("common.fromTo", { from: side(f.key, p.from ?? ""), to: side(f.key, p.to ?? "") })];
     case "quota":
-      return [num("bytes") === 0 ? t("approval.value.unlimited") : `${fmt.bytes(num("bytes"))}, ${changeSide(t, fmt, "quota_reset", p.reset ?? "")}`];
+      return [num("bytes") === 0 ? t("approval.value.unlimited") : `${fmt.bytes(num("bytes"))}, ${side("quota_reset", p.reset ?? "")}`];
     case "never":
       return [t("approval.value.noTerm")];
     case "days":
@@ -546,7 +561,7 @@ export function factWords(t: T, fmt: Fmt, f: Pick<Fact, "key" | "value" | "untru
     case "user_change_limit":
       return [t("approval.value.user_change_limit", { used: p.used ?? "", limit: p.limit ?? "" })];
   }
-  const apps = f.key === "apps" ? appsKey[f.code] : undefined;
+  const apps = f.key === "apps" ? appsKey[reveal(f.code)] : undefined;
   if (apps) return [t(apps)];
   if (f.key === "kind") return [changeSide(t, fmt, "kind", f.code)];
   if (f.key === "fix") {
@@ -582,7 +597,7 @@ function plateSentence(t: T, f: Pick<Fact, "key" | "value" | "code" | "params" |
   if (f.code === "replaces") {
     // what the target shows now, which the site replaces: "the panel: its directory", "de1: the site Bakery"
     const target = p.target ?? t("approval.value.thePanel");
-    const key = replacedWords[p.previous ?? ""];
+    const key = replacedWords[reveal(p.previous ?? "")];
     if (!key) return null;
     return withPlates(t(key), { target, site: p.site ?? "" }, [...(p.target ? ["target"] : []), "site"]);
   }
@@ -739,7 +754,7 @@ export function broadcastPlan(t: T, facts: readonly Pick<Fact, "key" | "value" |
       : aud?.code === "broadcast_users"
         ? [t.n("bc.who.users", Number(p.n ?? 0))]
         : [t("bc.who.all")];
-  const ch = facts.find((f) => f.key === "broadcast_channels")?.value ?? "";
+  const ch = reveal(facts.find((f) => f.key === "broadcast_channels")?.value ?? "");
   const loud = facts.find((f) => f.key === "broadcast_loud");
   const next = facts.find((f) => f.key === "broadcast_not_before");
   // the title with who in it ("Broadcast to people: group Family"), the group's name on its plate
@@ -748,9 +763,9 @@ export function broadcastPlan(t: T, facts: readonly Pick<Fact, "key" | "value" |
     title: [before, ...who, after].filter((x) => x !== ""),
     who,
     text,
-    loud: (loud?.params?.value ?? loud?.value) === "true",
+    loud: reveal(loud?.params?.value ?? loud?.value ?? "") === "true",
     where: ch === "Telegram" ? "tg" : ch === "Mistgate app" ? "app" : "both",
     reach: facts.find((f) => f.key === "broadcast_reach") as Fact | undefined,
-    notBefore: Number(next?.params?.unix ?? 0),
+    notBefore: Number(reveal(next?.params?.unix ?? "0")),
   };
 }
