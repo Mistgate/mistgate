@@ -657,7 +657,7 @@ func (s *Service) RunFollowUp(ctx context.Context, f store.AssistantFollowUp) Fo
 	switch {
 	case !settings.enabled:
 		return s.followUpNoteOutcome(ctx, admin, f, note, "failed", "assistant_off")
-	case !auth.AssistantAudienceAllows(settings.audience, admin.Role):
+	case !auth.AssistantAudienceAllows(int64(settings.audience), admin.Role):
 		return s.followUpNoteOutcome(ctx, admin, f, note, "failed", "not_allowed")
 	case len(providers) == 0:
 		return s.followUpNoteOutcome(ctx, admin, f, note, "failed", "no_provider")

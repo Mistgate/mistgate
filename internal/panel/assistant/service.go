@@ -182,7 +182,7 @@ func (s *Service) access(ctx context.Context, admin store.Admin) (*adminv1.GetAs
 		resp.Reason = "assistant_off"
 		return resp, nil
 	}
-	if !auth.AssistantAudienceAllows(settings.audience, admin.Role) {
+	if !auth.AssistantAudienceAllows(int64(settings.audience), admin.Role) {
 		resp.Reason = "not_allowed"
 		return resp, nil
 	}

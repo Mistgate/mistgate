@@ -166,5 +166,11 @@ for entry in "${entries[@]}"; do
     echo "::error::cmd/$name links the assistant's memory; see the comment above this check"
     status=1
   fi
+  # So are the assistant's messages: about 365 KiB in every Worker, whether it uses them or not. They stay out by the build line at
+  # the top of assistant.proto; a message is looked for by its full name, which the wasm holds when the message is linked.
+  if grep -qaF 'mistgate/admin/v1/assistant.proto' "$wasm"; then
+    echo "::error::$name.wasm carries the messages of assistant.proto; see the comment above this check"
+    status=1
+  fi
 done
 exit $status

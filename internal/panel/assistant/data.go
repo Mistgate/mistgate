@@ -198,7 +198,7 @@ func (s *Service) assistantTurnAllowed(ctx context.Context, adminID, role string
 	if err != nil {
 		return false, err
 	}
-	return enabled && auth.AssistantAudienceAllows(adminv1.AssistantAudience(audience), current.Role), nil
+	return enabled && auth.AssistantAudienceAllows(audience, current.Role), nil
 }
 
 func estimatePrice(p adminv1.AssistantProvider, model string, input, output int64) float64 {

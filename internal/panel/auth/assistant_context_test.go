@@ -178,7 +178,7 @@ func TestAssistantProfileAndAudienceByRole(t *testing.T) {
 		adminv1.AssistantAudience(99):                            nil,
 	} {
 		for role := range profiles {
-			if got, want := AssistantAudienceAllows(audience, role), slices.Contains(allowed, role); got != want {
+			if got, want := AssistantAudienceAllows(int64(audience), role), slices.Contains(allowed, role); got != want {
 				t.Errorf("AssistantAudienceAllows(%v, %q) = %v, want %v", audience, role, got, want)
 			}
 		}
