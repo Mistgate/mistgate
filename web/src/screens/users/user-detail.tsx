@@ -16,9 +16,9 @@ import { settingsQuery } from "@/screens/subscriptions/queries";
 import { GB, agoText, avatarIndex, daysLeft, nowSec, reachOf, shownStatus } from "./format";
 import { GroupEditModal } from "./groups";
 import { LinkModal, linkTargetOf } from "./link-modal";
-import { detailN, type DetailN } from "./model";
+import type { DetailN } from "./model";
 import { AppLink, useGo } from "./nav";
-import { groupsQuery, isCode } from "./rpc";
+import { groupsQuery, isCode, userDetailQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { useReadonly, useUserActions, type Actions } from "./user-actions";
 import { AccessTab } from "./user-access";
@@ -28,7 +28,6 @@ import { LogsTab } from "./user-logs";
 import { UserNotifyTab, type UserNotifyDemo } from "./user-notify";
 import { OverviewTab } from "./user-overview";
 import { DeleteModal, ResetTrafficModal, SettingsTab } from "./user-settings";
-import { users } from "@/lib/api";
 import "./user.css";
 
 export const userTabs = ["overview", "devices", "access", "logs", "notify", "settings"] as const;
@@ -41,39 +40,37 @@ export type UserTab = (typeof userTabs)[number];
  */
 export function UserScreen() {
   const { id = "" } = useParams({ strict: false }) as { id?: string };
-  const t = useTx();
-  const go = useGo();
   // the person just deleted: their page says so and stops asking for them. By id: the palette goes to another one without remounting this
   const [deleted, setDeleted] = useState<{ id: string; name: string } | null>(null);
   const gone = deleted?.id === id ? deleted.name : null;
-  const q = useQuery({
-    queryKey: ["users", "detail", id],
-    queryFn: ({ signal }) => users.getUser({ userId: id }, { signal }).then(detailN),
-    refetchInterval: 10_000,
-    enabled: id !== "" && gone === null,
-  });
+  const q = useQuery({ ...userDetailQuery(id), enabled: id !== "" && gone === null });
 
   if (gone !== null) return <GoneCard name={gone} />;
   if (q.isPending) return <Pending />;
   if (q.isError) {
-    if (isCode(q.error, Code.NotFound)) {
-      return (
-        <EmptyState
-          title={t("users.notFound")}
-          action={
-            <Button variant="secondary" size="lg" onClick={() => go("/users")}>
-              {t("users.back")}
-            </Button>
-          }
-        >
-          {t("users.notFoundBody")}
-        </EmptyState>
-      );
-    }
+    if (isCode(q.error, Code.NotFound)) return <NoUser />;
     return <QueryError error={q.error} onRetry={() => void q.refetch()} />;
   }
   // keyed by user: going from one user to another (the palette does) must not carry unsaved drafts over
   return <UserDetail key={q.data.user.id} data={q.data} onDeleted={() => setDeleted({ id, name: q.data.user.name })} />;
+}
+
+/** The address names nobody. */
+export function NoUser() {
+  const t = useTx();
+  const go = useGo();
+  return (
+    <EmptyState
+      title={t("users.notFound")}
+      action={
+        <Button variant="secondary" size="lg" onClick={() => go("/users")}>
+          {t("users.back")}
+        </Button>
+      }
+    >
+      {t("users.notFoundBody")}
+    </EmptyState>
+  );
 }
 
 /** What the page says once the person is deleted (the board's .up-gone): the link and the keys no longer work, and the way back. */

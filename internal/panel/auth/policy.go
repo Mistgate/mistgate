@@ -313,6 +313,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.DeviceServiceGetDeviceConfigsProcedure: levelWrite,
 	adminv1connect.DeviceServiceRotateDeviceKeysProcedure: levelWrite,
 	adminv1connect.DeviceServiceRenameDeviceProcedure:     levelWrite,
+	adminv1connect.RouterServiceGetRouterProcedure:        levelRead,
 
 	// AwgService: stateless editor helpers, nothing is stored.
 	adminv1connect.AwgServiceListMimicryPresetsProcedure:  levelRead,

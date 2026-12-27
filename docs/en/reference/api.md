@@ -44,6 +44,7 @@ The API is defined in `proto/mistgate/admin/v1/`. Generated code is in the repos
 | `GroupService` | `group.proto` | Groups |
 | `UserService` | `user.proto` | Users, their traffic, devices and subscription link |
 | `DeviceService` | `device.proto` | AmneziaWG devices and their keys |
+| `RouterService` | `router.proto` | Routers with Mistgate: what they last said of themselves |
 | `SubscriptionService` | `subscription.proto` | Subscription settings and app rules |
 | `DnsService` | `dns.proto` | DNS presets, the presets each node offers on the user page, and what people picked |
 | `HealthService` | `health.proto` | Alerts, client-eye checks, the doctor and its fixes |

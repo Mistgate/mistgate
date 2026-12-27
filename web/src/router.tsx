@@ -186,6 +186,12 @@ const user = createRoute({
   }),
   component: lazyRouteComponent(() => import("@/screens/users"), "UserScreen"),
 });
+// One router of a person: what it said of itself.
+const userRouter = createRoute({
+  getParentRoute: () => app,
+  path: "/users/$id/routers/$device",
+  component: lazyRouteComponent(() => import("@/screens/users"), "RouterScreen"),
+});
 
 // The Telegram proxy had a tab of its own; its profiles are the MTProto ones of Profiles, its people on their own pages.
 const telegramProxy = createRoute({
@@ -325,6 +331,7 @@ const routeTree = root.addChildren([
     group,
     broadcast,
     user,
+    userRouter,
     telegramProxy,
     profiles,
     profileNew,

@@ -4,11 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -653,7 +651,7 @@ func clientTelegramOf(v access.SubView) []clientSyncTelegram {
 			continue
 		}
 		via, viaCountry := viaOf(server)
-		out = append(out, clientSyncTelegram{ServerID: clientOpaqueID("srv", server.NodeID), Country: strings.ToUpper(server.CountryCode),
+		out = append(out, clientSyncTelegram{ServerID: access.ClientServerID(server.NodeID), Country: strings.ToUpper(server.CountryCode),
 			City: server.Location, Via: via, ViaCountry: viaCountry, IPv6: server.PathKey == store.PathIPv6, Link: server.URI})
 	}
 	return out
@@ -675,7 +673,7 @@ func clientServersOf(servers []access.SubServer) []clientSyncServer {
 		if !ok {
 			idx = len(out)
 			byNode[server.NodeID] = idx
-			out = append(out, clientSyncServer{ID: clientOpaqueID("srv", server.NodeID), Country: strings.ToUpper(server.CountryCode),
+			out = append(out, clientSyncServer{ID: access.ClientServerID(server.NodeID), Country: strings.ToUpper(server.CountryCode),
 				City: server.Location, Label: strings.TrimSpace(server.PublicLabel), Paths: []clientSyncPath{}})
 			loads = append(loads, -1)
 		}
@@ -687,7 +685,7 @@ func clientServersOf(servers []access.SubServer) []clientSyncServer {
 		if via == "direct" && server.Exit == "warp" {
 			via = "warp"
 		}
-		out[idx].Paths = append(out[idx].Paths, clientSyncPath{ID: clientOpaqueID("pth", server.NodeID, server.InboundID, server.ProfileID, server.PathKey),
+		out[idx].Paths = append(out[idx].Paths, clientSyncPath{ID: access.ClientOpaqueID("pth", server.NodeID, server.InboundID, server.ProfileID, server.PathKey),
 			Protocol: server.Protocol, Label: clean(server.Profile), Purpose: pathPurpose(server.Protocol), Via: via, ViaCountry: viaCountry, IPv6: server.PathKey == store.PathIPv6, IPv6Egress: server.IPv6Egress, Settings: settings})
 	}
 	for i, load := range loads {
@@ -696,16 +694,6 @@ func clientServersOf(servers []access.SubServer) []clientSyncServer {
 		}
 	}
 	return out
-}
-
-// clientOpaqueID is prefix_ and the first 12 bytes of a SHA-256 over the length-prefixed parts, in base64url.
-func clientOpaqueID(prefix string, parts ...string) string {
-	h := sha256.New()
-	for _, part := range parts {
-		_, _ = fmt.Fprintf(h, "%d:", len(part))
-		_, _ = h.Write([]byte(part))
-	}
-	return prefix + "_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil)[:12])
 }
 
 // ifNoneMatch reports whether an If-None-Match header lists etag (or *). The comparison is weak (W/ is ignored), as RFC 9110
