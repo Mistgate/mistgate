@@ -96,7 +96,7 @@ func (a Admin) TakenBy(ctx context.Context, domain string) (string, error) {
 		return "", err
 	}
 	for _, name := range own {
-		if plugin.NameUnder(name, domain) && (g.Domain != domain || name != GateName(domain)) { // the gate's own name is no obstacle
+		if plugin.NameUnder(name, domain) && (g.Domain == "" || name != GateName(g.Domain)) { // the gate's own name moves with it
 			return name, nil
 		}
 	}

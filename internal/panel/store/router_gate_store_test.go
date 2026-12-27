@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,6 +37,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		VALUES ('dev_g', 'usr_g', 'link', ?, ?, ?, 1, 1, 1)`, bytes.Repeat([]byte{7}, 32), devKey, bytes.Repeat([]byte{8}, 32))
 	exec(`INSERT INTO node (id, name, address, state, created_at) VALUES ('nod_g', 'g', '192.0.2.10', 'active', 1), ('nod_h', 'h', '192.0.2.11', 'active', 1)`)
 
+	here := RouterGate{NodeID: "nod_g", Domain: "r.example.com"}
 	gate := func() {
 		t.Helper()
 		must(st.SetRouterGate(ctx, "nod_g", "r.example.com", true, now))
@@ -68,7 +70,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		n++
 		id := "lgn_" + string(rune('a'+n))
 		l := RouterLogin{ID: id, DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_" + id, Addrs: []string{"192.0.2.10"}, Actor: "adm_1"}
-		must(st.OpenRouterLogin(ctx, l, now))
+		must(st.OpenRouterLogin(ctx, l, here, now))
 		return l
 	}
 	login := func() RouterLogin {
@@ -105,7 +107,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 
 	must(st.BindRouter(ctx, "dev_g", devKey, routerKey, now))
 	poll(nil)
-	if err := st.OpenRouterLogin(ctx, RouterLogin{ID: "lgn_x", DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_x"}, now); !errors.Is(err, ErrNotFound) {
+	if err := st.OpenRouterLogin(ctx, RouterLogin{ID: "lgn_x", DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_x"}, here, now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("opened without a gate: %v", err)
 	}
 	gate()
@@ -118,7 +120,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		go func() {
 			defer wg.Done()
 			id := []string{"lgn_one", "lgn_two"}[i]
-			errs[i] = st.OpenRouterLogin(ctx, RouterLogin{ID: id, DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_" + id, Addrs: []string{"192.0.2.10"}}, now)
+			errs[i] = st.OpenRouterLogin(ctx, RouterLogin{ID: id, DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_" + id, Addrs: []string{"192.0.2.10"}}, here, now)
 		}()
 	}
 	wg.Wait()
@@ -378,9 +380,40 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		exec(`UPDATE device SET ` + column + ` = NULL WHERE id = 'dev_g'`)
 	}
 
+	// The gate went to another node while the sign-in was made: its addresses would lead to the old one.
+	for _, was := range []RouterGate{{NodeID: "nod_h", Domain: here.Domain}, {NodeID: here.NodeID, Domain: "old.example.com"}} {
+		if err := st.OpenRouterLogin(ctx, RouterLogin{ID: "lgn_y", DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_y"}, was, now); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("a sign-in for the gate as it was, %s %s: %v", was.NodeID, was.Domain, err)
+		}
+	}
+
+	// The same router with a new key of the device (its link was changed): the command ends with the sign-in, given or not.
+	for i, state := range []string{"cancelled", "unknown"} {
+		now = now.Add(time.Second)
+		gate()
+		poll(nil)
+		l = open()
+		must(st.ConfirmRouterLogins(ctx, "nod_g", []string{l.ID}, now))
+		if i == 1 {
+			if turn := poll(nil); turn.Command == nil || turn.Command.ID != l.CommandID {
+				t.Fatalf("login.open was not given: %+v", turn.Command)
+			}
+		}
+		devKey = bytes.Repeat([]byte{byte(20 + i)}, 32)
+		exec(`UPDATE device SET key_hash = ? WHERE id = 'dev_g'`, devKey)
+		must(st.BindRouter(ctx, "dev_g", devKey, routerKey, now))
+		is("closed", LoginDeviceRemoved)
+		var got string
+		must(st.R.QueryRowContext(ctx, `SELECT state FROM router_command WHERE id = ?`, l.CommandID).Scan(&got))
+		if got != state {
+			t.Fatalf("the command of the ended sign-in is %s, want %s", got, state)
+		}
+	}
+
 	// Another binding ends it.
 	now = now.Add(time.Second)
 	gate()
+	poll(nil)
 	l = open()
 	exec(`UPDATE device SET key_hash = ? WHERE id = 'dev_g'`, newKey)
 	must(st.BindRouter(ctx, "dev_g", newKey, newKey, now))
@@ -435,5 +468,49 @@ func TestRouterGateMembers(t *testing.T) {
 	got, err = st.RouterGateMembers(ctx, now.Add(RouterLoginPreparingTTL))
 	if err != nil || got[0].DeviceID != "dev_001" || got[0].LoginID != "" {
 		t.Fatalf("a sign-in that is over = %+v, %v", got[:min(len(got), 1)], err)
+	}
+}
+
+// Every router asks every few minutes: a poll, and what follows a sign-in, must not be a new text each time (see
+// TestStatementTextsDoNotChangeWithTheClock).
+func TestRouterStatementTextsDoNotChangeWithTheClock(t *testing.T) {
+	ctx, st, now := t.Context(), openTemp(t), time.Unix(1_800_000_000, 0)
+	key := bytes.Repeat([]byte{1}, 32)
+	for _, q := range []string{
+		`INSERT INTO user_group (id, name, created_at) VALUES ('grp_g', 'g', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_g', 'alice', 'grp_g', 1, x'01', x'02', 1)`,
+		`INSERT INTO device (id, user_id, kind, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at)
+			VALUES ('dev_g', 'usr_g', 'link', x'` + strings.Repeat("07", 32) + `', x'` + strings.Repeat("01", 32) + `', x'` + strings.Repeat("08", 32) + `', 1, 1, 1)`,
+		`INSERT INTO router_gate (one, node_id, domain, caa_required, set_at) VALUES (1, 'nod_g', 'r.example.com', 1, 1)`,
+	} {
+		if _, err := st.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.BindRouter(ctx, "dev_g", key, key, now); err != nil {
+		t.Fatal(err)
+	}
+	cached := map[string]bool{}
+	for n := range 2 {
+		now := now.Add(time.Duration(n) * time.Minute)
+		_, err := st.TakeRouterPoll(ctx, RouterReport{DeviceID: "dev_g", PublicKey: key, Trusted: true, Level: "full", RemoteLogin: true}, now)
+		errs := []error{err}
+		l := RouterLogin{ID: fmt.Sprint("lgn_t", n), DeviceID: "dev_g", PublicKey: key, CommandID: fmt.Sprint("rcm_t", n), Addrs: []string{"192.0.2.10"}}
+		errs = append(errs, st.OpenRouterLogin(ctx, l, RouterGate{NodeID: "nod_g", Domain: "r.example.com"}, now), st.ConfirmRouterLogins(ctx, "nod_g", []string{l.ID}, now))
+		_, err = st.RouterGateMembers(ctx, now)
+		errs = append(errs, err)
+		_, err = st.RouterLoginByID(ctx, l.ID, now)
+		errs = append(errs, err)
+		_, err = st.CloseRouterLogin(ctx, "dev_g", "", now)
+		errs = append(errs, err)
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range st.cachedTexts() {
+			if n == 1 && !cached[text] {
+				t.Errorf("a minute later is a new text: %.200s", text)
+			}
+			cached[text] = true
+		}
 	}
 }

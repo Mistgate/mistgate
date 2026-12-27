@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/routerlink"
@@ -69,10 +70,11 @@ type RouterLogin struct {
 	ReadyAt, ClosedAt  time.Time
 }
 
-// routerLoginDue is true of a sign-in l whose time is over. The numbers are the panel's own, so they are written into the query.
-func routerLoginDue(now time.Time) string {
-	return fmt.Sprintf(`(l.created_at <= %d OR (l.state = 'preparing' AND l.created_at <= %d) OR (l.state = 'asking' AND l.asked_at <= %d))`,
-		unix(now.Add(-RouterLoginTTL)), unix(now.Add(-RouterLoginPreparingTTL)), unix(now.Add(-RouterLoginAskingTTL)))
+// routerLoginDue is true of a sign-in l whose time is over; param is the placeholder of the time, in Unix seconds. The time is a
+// parameter: written into the text it would make every poll a new statement for the caches of prepared ones.
+func routerLoginDue(param string) string {
+	return fmt.Sprintf(`(%s >= CASE l.state WHEN 'preparing' THEN l.created_at + %d WHEN 'asking' THEN min(l.asked_at + %d, l.created_at + %d)
+		ELSE l.created_at + %[4]d END)`, param, seconds(RouterLoginPreparingTTL), seconds(RouterLoginAskingTTL), seconds(RouterLoginTTL))
 }
 
 // routerLoginBound is true of a sign-in l whose router is still bound to a live device with the key it was opened for.
@@ -97,8 +99,7 @@ func endRouterLogins(where string, args []any, code string, now time.Time) []Stm
 
 // expireRouterLogins is endRouterLogins of the sign-ins that match where and are over, each with the reason that holds.
 func expireRouterLogins(where string, args []any, now time.Time) []Stmt {
-	due := routerLoginDue(now)
-	return endRouterLogins(where+` AND (`+due+` OR NOT `+routerLoginBound+`)`, args,
+	return endRouterLogins(where+` AND (`+routerLoginDue("?")+` OR NOT `+routerLoginBound+`)`, append(slices.Clone(args), unix(now)),
 		`CASE WHEN NOT `+routerLoginBound+` THEN '`+LoginDeviceRemoved+`' WHEN l.state = 'preparing' THEN '`+LoginGateUnreachable+
 			`' WHEN l.state = 'asking' THEN '`+LoginNoAnswer+`' ELSE '`+LoginMaxTime+`' END`, now)
 }
@@ -168,8 +169,8 @@ type RouterGateMember struct {
 func (s *Store) RouterGateMembers(ctx context.Context, now time.Time) ([]RouterGateMember, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.public_key, coalesce(l.id, ''), coalesce(l.state, ''), coalesce(l.created_at, 0)
 		FROM router r JOIN device d ON d.id = r.device_id AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL AND d.blocked_at IS NULL
-		LEFT JOIN router_login l ON l.device_id = r.device_id AND l.closed_at = 0 AND l.public_key = r.public_key AND NOT `+routerLoginDue(now)+`
-		WHERE r.remote_login = 1 OR l.id IS NOT NULL ORDER BY l.id IS NULL, r.device_id LIMIT ?`, MaxRouterGateMembers)
+		LEFT JOIN router_login l ON l.device_id = r.device_id AND l.closed_at = 0 AND l.public_key = r.public_key AND NOT `+routerLoginDue("?")+`
+		WHERE r.remote_login = 1 OR l.id IS NOT NULL ORDER BY l.id IS NULL, r.device_id LIMIT ?`, unix(now), MaxRouterGateMembers)
 	if err != nil {
 		return nil, err
 	}
@@ -207,18 +208,18 @@ func (s *Store) RouterGateAccounts(ctx context.Context) (map[string]string, erro
 }
 
 // OpenRouterLogin writes a sign-in in preparing, only while the router may have one and has none that is not over.
-// ErrRouterLoginOpen: it has one. ErrNotFound: the router or the gate changed meanwhile.
-func (s *Store) OpenRouterLogin(ctx context.Context, l RouterLogin, now time.Time) error {
+// g is the gate it was made for. ErrRouterLoginOpen: the router has one. ErrNotFound: the router or the gate changed meanwhile.
+func (s *Store) OpenRouterLogin(ctx context.Context, l RouterLogin, g RouterGate, now time.Time) error {
 	addrs, err := json.Marshal(l.Addrs)
 	if err != nil {
 		return err
 	}
 	const may = `EXISTS (SELECT 1 FROM router r JOIN device d ON d.id = r.device_id AND d.key_hash = r.device_key_hash
 		WHERE r.device_id = ?1 AND r.public_key = ?2 AND r.trusted = 1 AND r.remote_login = 1 AND r.level IN ('full', 'consent')
-		AND d.revoked_at IS NULL AND d.blocked_at IS NULL) AND EXISTS (SELECT 1 FROM router_gate)
+		AND d.revoked_at IS NULL AND d.blocked_at IS NULL) AND EXISTS (SELECT 1 FROM router_gate WHERE node_id = ?3 AND domain = ?4)
 		AND NOT EXISTS (SELECT 1 FROM router_login WHERE device_id = ?1 AND closed_at = 0)`
 	stmts := expireRouterLogins(`l.device_id = ?`, []any{l.DeviceID}, now)
-	stmts = append(stmts, guard(may, l.DeviceID, l.PublicKey),
+	stmts = append(stmts, guard(may, l.DeviceID, l.PublicKey, g.NodeID, g.Domain),
 		Stmt{Query: `INSERT INTO router_login (id, device_id, public_key, command_id, addrs_json, actor, caa_present, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, Args: []any{l.ID, l.DeviceID, l.PublicKey, l.CommandID, string(addrs), l.Actor, boolInt(l.CAAPresent), unix(now)}})
 	_, err = s.batch(ctx, stmts...)
@@ -227,7 +228,7 @@ func (s *Store) OpenRouterLogin(ctx context.Context, l RouterLogin, now time.Tim
 	}
 	var open bool
 	if err := s.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM router_login l WHERE l.device_id = ? AND l.closed_at = 0
-		AND NOT `+routerLoginDue(now)+` AND `+routerLoginBound+`)`, l.DeviceID).Scan(&open); err != nil {
+		AND NOT `+routerLoginDue("?")+` AND `+routerLoginBound+`)`, l.DeviceID, unix(now)).Scan(&open); err != nil {
 		return err
 	}
 	if open {
@@ -247,8 +248,8 @@ func (s *Store) ConfirmRouterLogins(ctx context.Context, nodeID string, ids []st
 	_, err = s.batch(ctx,
 		Stmt{Query: `INSERT INTO router_command (id, device_id, act, args_json, actor, created_at)
 			SELECT l.command_id, l.device_id, 'login.open', json_object('id', l.id), l.actor, ? FROM router_login l WHERE ` + waiting + `
-			AND NOT ` + routerLoginDue(now) + ` AND ` + routerLoginBound + ` AND EXISTS (SELECT 1 FROM router_gate g WHERE g.node_id = ?)`,
-			Args: []any{unix(now), string(list), nodeID}},
+			AND NOT ` + routerLoginDue("?") + ` AND ` + routerLoginBound + ` AND EXISTS (SELECT 1 FROM router_gate g WHERE g.node_id = ?)`,
+			Args: []any{unix(now), string(list), unix(now), nodeID}},
 		Stmt{Query: `UPDATE router_login AS l SET state = 'asking', asked_at = ? WHERE ` + waiting + `
 			AND EXISTS (SELECT 1 FROM router_command c WHERE c.id = l.command_id)`, Args: []any{unix(now), string(list)}})
 	return err
@@ -286,8 +287,8 @@ func (s *Store) LatestRouterLogin(ctx context.Context, deviceID string, now time
 
 // RouterLoginByID returns one sign-in that is not over, ErrNotFound otherwise: what login.open is made of.
 func (s *Store) RouterLoginByID(ctx context.Context, id string, now time.Time) (RouterLogin, error) {
-	return s.routerLogin(ctx, `id = (SELECT l.id FROM router_login l WHERE l.id = ? AND l.closed_at = 0 AND NOT `+routerLoginDue(now)+
-		` AND `+routerLoginBound+`)`, id)
+	return s.routerLogin(ctx, `id = (SELECT l.id FROM router_login l WHERE l.id = ? AND l.closed_at = 0 AND NOT `+routerLoginDue("?")+
+		` AND `+routerLoginBound+`)`, id, unix(now))
 }
 
 func (s *Store) routerLogin(ctx context.Context, where string, args ...any) (RouterLogin, error) {

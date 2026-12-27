@@ -82,7 +82,7 @@ func TestUpdateNodeAddressIsNotUnderTheRouterGate(t *testing.T) {
 		return err
 	}
 	for _, name := range []string{"r.example.com", "Gate.R.example.com"} {
-		if err := update(name); code(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), "router_gate_domain_taken") {
+		if err := update(name); code(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), "router_gate_address_taken") {
 			t.Fatalf("%s as the address: %v", name, err)
 		}
 	}

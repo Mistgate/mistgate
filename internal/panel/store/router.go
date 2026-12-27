@@ -89,20 +89,20 @@ func (s *Store) Router(ctx context.Context, deviceID string) (Router, error) {
 // ErrNotFound: the device was removed or got a new key meanwhile.
 func (s *Store) BindRouter(ctx context.Context, deviceID string, deviceKeyHash, publicKey []byte, now time.Time) error {
 	const other = `device_id = ? AND EXISTS (SELECT 1 FROM router r WHERE r.device_id = router_command.device_id AND r.public_key <> ?)`
-	_, err := s.batch(ctx,
+	stmts := []Stmt{
 		guard(`EXISTS (SELECT 1 FROM device WHERE id = ?1 AND key_hash = ?2 AND kind = 'link' AND revoked_at IS NULL AND blocked_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM router WHERE device_id = ?1 AND device_key_hash = ?2 AND public_key <> ?3)`, deviceID, deviceKeyHash, publicKey),
 		Stmt{Query: `UPDATE router_command SET state = CASE state WHEN 'queued' THEN 'cancelled' ELSE 'unknown' END, closed_at = ?
 			WHERE ` + other + ` AND ` + routerOpen, Args: []any{unix(now), deviceID, publicKey}},
-		Stmt{Query: `UPDATE router_login SET state = 'closed', code = ?1, closed_at = ?2 WHERE device_id = ?3 AND closed_at = 0 AND EXISTS
-			(SELECT 1 FROM router r WHERE r.device_id = ?3 AND (r.device_key_hash <> ?4 OR r.public_key <> ?5))`,
-			Args: []any{LoginDeviceRemoved, unix(now), deviceID, deviceKeyHash, publicKey}},
+	}
+	stmts = append(stmts, endRouterLogins(`l.device_id = ? AND EXISTS (SELECT 1 FROM router r WHERE r.device_id = l.device_id AND (r.device_key_hash <> ? OR r.public_key <> ?))`,
+		[]any{deviceID, deviceKeyHash, publicKey}, `'`+LoginDeviceRemoved+`'`, now)...)
+	_, err := s.batch(ctx, append(stmts,
 		Stmt{Query: `INSERT INTO router (device_id, device_key_hash, public_key, bound_at) VALUES (?1, ?2, ?3, ?4)
 			ON CONFLICT (device_id) DO UPDATE SET device_key_hash = excluded.device_key_hash, public_key = excluded.public_key, bound_at = excluded.bound_at,
 			seen_at = 0, trusted = 1, level = 'unset', remote_login = 0, acme_account = '', state_json = '', state_at = 0
 			WHERE device_key_hash <> excluded.device_key_hash OR public_key <> excluded.public_key`,
-			Args: []any{deviceID, deviceKeyHash, publicKey, unix(now)}},
-	)
+			Args: []any{deviceID, deviceKeyHash, publicKey, unix(now)}})...)
 	if !errors.Is(err, errGuard) {
 		return err
 	}
@@ -179,23 +179,26 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 			AND (seq <= ? AND seq NOT IN (SELECT value FROM json_each(?)) OR created_at <= ?)`, Args: []any{at, p.DeviceID, forgot, string(toldJSON), dead}},
 		Stmt{Query: `UPDATE router_command SET state = 'expired', closed_at = ? WHERE device_id = ? AND closed_at = 0 AND state = 'queued' AND created_at <= ?`, Args: []any{at, p.DeviceID, dead}})
 	// login.open goes only while its sign-in waits for the router and the node's gate is up.
-	ready := `(act <> 'login.open' OR EXISTS (SELECT 1 FROM router_login l, router_gate g WHERE l.command_id = router_command.id
+	// now is the placeholder of the time.
+	ready := func(now string) string {
+		return `(act <> 'login.open' OR EXISTS (SELECT 1 FROM router_login l, router_gate g WHERE l.command_id = router_command.id
 		AND l.closed_at = 0 AND l.state = 'asking' AND NOT ` + routerLoginDue(now) + ` AND ` + routerLoginBound + `
-		AND g.pin_sha256 <> '' AND g.status_error = '' AND g.status_at > ` + strconv.FormatInt(unix(now.Add(-RouterGateStatusTTL)), 10) + `))`
+		AND g.pin_sha256 <> '' AND g.status_error = '' AND g.status_at > ` + now + ` - ` + strconv.FormatInt(seconds(RouterGateStatusTTL), 10) + `))`
+	}
 	if p.Trusted {
 		stmts = append(stmts,
 			Stmt{Query: `UPDATE router_command SET state = 'given', seq = (SELECT last_seq + 1 FROM router WHERE device_id = ?1)
-				WHERE id = (SELECT id FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'queued' AND ` + ready + `
+				WHERE id = (SELECT id FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'queued' AND ` + ready("?3") + `
 				ORDER BY act = 'login.close' DESC, created_at, id LIMIT 1)
 				AND NOT EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'given' AND seq > ?2)`,
-				Args: []any{p.DeviceID, p.Last}},
+				Args: []any{p.DeviceID, p.Last, at}},
 			Stmt{Query: `UPDATE router SET last_seq = (SELECT MAX(seq) FROM router_command WHERE device_id = ?1 AND seq > 0)
 				WHERE device_id = ?1 AND last_seq < (SELECT MAX(seq) FROM router_command WHERE device_id = ?1 AND seq > 0)`,
 				Args: []any{p.DeviceID}})
 	}
 	stmts = append(stmts,
-		Stmt{Query: `SELECT ` + routerCommandColumns + ` FROM router_command WHERE device_id = ? AND closed_at = 0 AND state = 'given' AND ?
-			AND seq > ? AND ` + ready + ` ORDER BY seq LIMIT 1`, Args: []any{p.DeviceID, boolInt(p.Trusted), p.Last}, Returning: true},
+		Stmt{Query: `SELECT ` + routerCommandColumns + ` FROM router_command WHERE device_id = ?1 AND closed_at = 0 AND state = 'given' AND ?2
+			AND seq > ?3 AND ` + ready("?4") + ` ORDER BY seq LIMIT 1`, Args: []any{p.DeviceID, boolInt(p.Trusted), p.Last, at}, Returning: true},
 		Stmt{Query: `SELECT watch_until, state_json = '' AS no_state, (EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0
 			AND state IN ('queued', 'given', 'started')) OR EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at > ?2)) AS moving,
 			remote_login, coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login,

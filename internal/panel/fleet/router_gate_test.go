@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -53,6 +54,7 @@ type gateRig struct {
 	own     []string // the names the panel's nodes and services have
 	noSite  bool     // the node has no site of its own on 443
 	changed int
+	stepUp  error  // of a session without a fresh step-up
 	rev     uint64 // of the last DesiredState
 	hash    string
 	role    *agentv1.RouterGateRole // of the last DesiredState
@@ -83,7 +85,7 @@ func newGateRig(t *testing.T) *gateRig {
 	g.routers = routers.New(e.st, seed, routers.PaceVPS, now)
 	g.routers.Gate, g.routers.Changed = g.keys, func() { g.changed++ }
 
-	admin := routergate.Admin{Store: e.st, Keys: g.keys, StepUp: func(context.Context) error { return nil },
+	admin := routergate.Admin{Store: e.st, Keys: g.keys, StepUp: func(context.Context) error { return g.stepUp },
 		PanelNames: func() []string { return []string{"https://panel.example.org/sub", "agent.example.org:443"} },
 		OwnHosts:   func(context.Context) ([]string, error) { return g.own, nil },
 		Specs:      e.f.InboundSpecs,
@@ -426,6 +428,15 @@ func TestRouterLoginConfirmedAfterReconnect(t *testing.T) {
 	if g.poke() != nil {
 		t.Fatal("the same settings were sent twice")
 	}
+	// The database did not take the node's word: the settings go out again by themselves, and the next word counts.
+	g.e.exec(`CREATE TRIGGER no_asking BEFORE UPDATE ON router_login WHEN NEW.state = 'asking' BEGIN SELECT RAISE(ABORT, 'full'); END`)
+	g.applied(sent)
+	g.e.exec(`DROP TRIGGER no_asking`)
+	g.now = g.now.Add(prepareRetryDelay)
+	if ds := g.frames(g.call(LinkIn{Kind: LinkAlarm})); ds == nil || ds.Revision <= sent || !strings.Contains(g.logs.String(), "confirm router sign-ins") {
+		t.Fatalf("after a failed write = %v", ds)
+	}
+	sent, hash = g.rev, g.hash
 	// The node applied them, and the ApplyResult was lost with the link. Its HelloAck carries the sign-in and is not confirmed.
 	resent := g.hello(2, "instance-gate", sent, hash)
 	if resent == nil {
@@ -565,10 +576,20 @@ func TestRouterGateRefusals(t *testing.T) {
 	if err := set(gateDomain, false); err != nil {
 		t.Fatal(err)
 	}
-	for address, want := range map[string]string{"de2." + gateDomain: "router_gate_domain_taken", gateDomain: "router_gate_domain_taken", "x" + gateDomain: ""} {
+	for address, want := range map[string]string{"de2." + gateDomain: "router_gate_address_taken", gateDomain: "router_gate_address_taken", "x" + gateDomain: ""} {
 		if err := g.e.f.gateDomainRefusal(g.e.ctx, address); (err == nil) != (want == "") || err != nil && !strings.HasSuffix(err.Error(), want) {
 			t.Errorf("the address %s: %v, want %q", address, err, want)
 		}
+	}
+
+	// The gate can move to the domain above its own.
+	g.own = []string{"gate." + gateDomain}
+	if err := set(strings.SplitN(gateDomain, ".", 2)[1], false); err != nil {
+		t.Errorf("the domain above: %v", err)
+	}
+	g.own = nil
+	if err := set(gateDomain, false); err != nil {
+		t.Fatal(err)
 	}
 
 	check, err := g.api.CheckRouterGate(g.e.ctx, connect.NewRequest(&routergatev1.CheckRouterGateRequest{NodeId: g.nodeID, Domain: gateDomain}))
@@ -596,6 +617,17 @@ func TestRouterGateRefusals(t *testing.T) {
 	g.e.exec(`DELETE FROM sub_mirror`)
 	g.noSite = true
 	refused(gateDomain, "router_gate_node_unfit: reason=site_name_required")
+
+	// Setting up, removing and opening need a step-up.
+	g.stepUp = connect.NewError(connect.CodePermissionDenied, errors.New("step_up_required"))
+	_, removed := g.api.RemoveRouterGate(g.e.ctx, connect.NewRequest(&routergatev1.RemoveRouterGateRequest{}))
+	_, opened := g.openLogin()
+	for what, err := range map[string]error{"set": set(gateDomain, true), "remove": removed, "open": opened} {
+		if err == nil || !strings.Contains(err.Error(), "step_up_required") {
+			t.Errorf("%s without a step-up: %v", what, err)
+		}
+	}
+	g.stepUp = nil
 
 	// Removing it ends the sign-ins and takes the role away.
 	if _, err := g.api.RemoveRouterGate(g.e.ctx, connect.NewRequest(&routergatev1.RemoveRouterGateRequest{})); err != nil {

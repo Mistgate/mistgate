@@ -433,7 +433,7 @@ func (r rpc) OpenRouterLogin(ctx context.Context, req *connect.Request[routergat
 	now := r.c.Now()
 	l := store.RouterLogin{ID: store.NewID("lgn_"), DeviceID: id, PublicKey: s.router.PublicKey, CommandID: store.NewID("rcm_"),
 		Addrs: addrs, Actor: actor(ctx), State: store.RouterLoginPreparing, CAAPresent: s.caaPresent, CreatedAt: now}
-	switch err := r.c.Store.OpenRouterLogin(ctx, l, now); {
+	switch err := r.c.Store.OpenRouterLogin(ctx, l, s.gate, now); {
 	case errors.Is(err, store.ErrRouterLoginOpen):
 		return nil, refused("open")
 	case errors.Is(err, store.ErrNotFound): // the router changed since it was read

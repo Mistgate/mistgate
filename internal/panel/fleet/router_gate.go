@@ -35,15 +35,15 @@ func unsentLogin(waiting, sent []string) bool {
 	return slices.ContainsFunc(waiting, func(id string) bool { return !slices.Contains(sent, id) })
 }
 
-// confirmRouterLogins is the node's word that it runs the settings last sent. A failed write forgets what was sent, so that the
-// next step sends it, and is confirmed, again.
+// confirmRouterLogins is the node's word that it runs the settings last sent. A failed write forgets what was sent and asks
+// for a new step, which sends it, and is confirmed, again.
 func (c *SessionCore) confirmRouterLogins(ctx context.Context, state *SessionState, now time.Time) {
 	if len(state.SentLogins) == 0 {
 		return
 	}
 	if err := c.f.st.ConfirmRouterLogins(ctx, state.NodeID, state.SentLogins, now); err != nil {
 		c.f.log.Warn("confirm router sign-ins", "code", "store_failed", "node", state.NodeID, "err", err)
-		state.SentLogins = nil
+		state.SentLogins, state.PrepareRetryAt = nil, now.Add(prepareRetryDelay)
 	}
 }
 
@@ -79,7 +79,7 @@ func (f *Fleet) gateDomainRefusal(ctx context.Context, address string) error {
 		return internalErr(f.log.Error, "read the router gate", err)
 	}
 	if plugin.NameUnder(address, g.Domain) {
-		return connect.NewError(connect.CodeAlreadyExists, errors.New("router_gate_domain_taken"))
+		return connect.NewError(connect.CodeAlreadyExists, errors.New("router_gate_address_taken"))
 	}
 	return nil
 }
