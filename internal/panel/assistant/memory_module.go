@@ -371,9 +371,13 @@ func noteWithText(ctx context.Context, user *quipuembed.UserMemory, text string)
 	return 0, nil
 }
 
+// plainNote is a text as the module compares it, letter for letter: a rule wider than its own would take one note for another.
 func plainNote(v string) string {
+	v = strings.ReplaceAll(v, "İ", "i ") // its lower case is i and a dot above, which is no letter there
 	v = strings.ReplaceAll(strings.ToLower(v), "ё", "е")
-	return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
+	return strings.Join(strings.FieldsFunc(v, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.Is(unicode.Other_Alphabetic, r)
+	}), " ")
 }
 
 // dropOldNotes removes the old notes behind what was corrected or forgotten in the new memory. It waits for a copy under way: the

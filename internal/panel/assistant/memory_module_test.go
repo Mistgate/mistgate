@@ -896,6 +896,56 @@ func TestOldWordsOfACorrectedNote(t *testing.T) {
 	}
 }
 
+// The panel and the module agree on which texts are the same note, in the scripts of the panel's languages too.
+func TestLikeNotesAreTheModulesOwn(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{
+		{"Ёлка, на nl1!", "елка на NL1"},
+		{"İstanbul node", "istanbul node"},
+		{"ISTANBUL node", "ıstanbul node"},
+		{"a\u0345b", "a b"},
+		{"کتابِ من", "کتاب من"},
+		{"مُحَمَّد", "محمد"},
+		{"می‌روم", "می روم"},
+		{"节点一。", "节点一"},
+		{"x² ½ Ⅷ", "X² ½ ⅷ"},
+		{"Straße ΟΔΟΣ", "straße οδος"},
+		{"й", "и\u0306"},
+	} {
+		if err := user.Notes.Clear(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		got, err := user.Notes.Import(t.Context(), []quipuembed.ImportNote{{Text: c[0]}, {Text: c[1]}}, quipuembed.ImportOptions{})
+		if err != nil || got[0].Reason != "" {
+			t.Fatalf("%q: %v, %v", c, got, err)
+		}
+		if same := plainNote(c[0]) == plainNote(c[1]); same != (got[1].Reason == quipuembed.CodeKnown) {
+			t.Errorf("%q: the same here %v, in the module %q", c, same, got[1].Reason)
+		}
+	}
+}
+
+// A deletion on the old memory that stops halfway leaves the note in the new one too, not hidden from it behind a mark.
+func TestStoppedDeletionLeavesTheNote(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "answer briefly")
+	f.listed(t)
+	f.as(t, store.RoleHelper)
+	f.exec(t, `CREATE TRIGGER stop BEFORE UPDATE ON assistant_memory BEGIN SELECT RAISE(ABORT,'stopped'); END`)
+	if _, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "mem_1"})); err == nil {
+		t.Fatal("it says that the note is gone")
+	}
+	f.exec(t, `DROP TRIGGER stop`)
+	f.as(t, store.RoleOwner)
+	if got := f.listed(t); !slices.Equal(got, []string{"answer briefly"}) {
+		t.Fatalf("notes = %q", got)
+	}
+}
+
 // closedTab is the context of a request whose tab closes the moment the lock of the move is taken.
 type closedTab struct {
 	context.Context

@@ -265,13 +265,15 @@ func (s *Service) dropCarried(ctx context.Context, adminID, id string) error {
 			return err
 		}
 	}
-	if _, err = user.Notes.Remove(ctx, moved); err != nil && !errors.Is(memoryNotFound(err), store.ErrNotFound) {
+	// The mark goes first: with the copy gone and the mark left, a stop in between would hide the note from the new memory for good. A
+	// like note that shared the copy stays on the old memory, so it is to be copied anew.
+	if err = s.st.UnmarkAssistantNotes(ctx, adminID, moved); err != nil {
 		return err
 	}
-	// a like note that shared the copy stays on the old memory, so it is to be copied anew
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memoryCloseWait)
-	defer cancel()
-	return s.st.UnmarkAssistantNotes(ctx, adminID, moved)
+	if _, err = user.Notes.Remove(ctx, moved); !errors.Is(memoryNotFound(err), store.ErrNotFound) {
+		return err
+	}
+	return nil
 }
 
 func memoryNotFound(err error) error {
