@@ -1,4 +1,4 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AddNodeProvider } from "@/components/add-node";
 import { ChatButton } from "@/components/assistant/chat";
@@ -266,7 +266,7 @@ function warpOf(kind: WarpKind, rc: ReachKind = "ok") {
         ? undefined
         : {
             state: kind === "ok" ? WarpState.UP : kind === "pause" ? WarpState.DISABLED : WarpState.DOWN,
-            backend: "wireguard-go", endpoint: "198.51.100.1:2408", lastHandshakeUnix: shake, warpFlag: "on", colo: "FRA", probeCloudflareOk: kind === "ok", probeOtherOk: kind === "ok",
+            backend: "wireguard-go", endpoint: "198.51.100.1:2408", lastHandshakeUnix: shake, warpFlag: "on", colo: "FRA", exitCountry: "DE", probeCloudflareOk: kind === "ok", probeOtherOk: kind === "ok",
             probeCloudflare: kind === "ok" ? { ok: true, latencyMs: 70, atUnix: NOW - 40 } : { ok: false, latencyMs: 0, atUnix: NOW - 40, errorCode: "timeout" },
             probeOther: kind === "ok" ? { ok: true, latencyMs: 90, atUnix: NOW - 40 } : { ok: false, latencyMs: 0, atUnix: NOW - 40, errorCode: "timeout" },
             consecutiveFailures: kind === "bad" || kind === "revoked" ? 12 : 0, rxBytes: 19.8 * GB, txBytes: 3.1 * GB, lastError: kind === "bad" ? "handshake_stale" : kind === "revoked" ? "warp_flag_off" : "", reportedUnix: NOW - 5, checkedUnix: NOW - 40,
@@ -274,6 +274,15 @@ function warpOf(kind: WarpKind, rc: ReachKind = "ok") {
     pendingApply: false, applyError: "", agentSupports: true, tosUrl: "https://www.cloudflare.com/application/terms/", needsAttention: kind === "revoked", attentionReason: kind === "revoked" ? "revoked" : "",
     inbounds: kind === "none" ? [] : [{ inboundId: "inb_3", profileName: "AmneziaWG 3.1", online: 1 }],
   };
+}
+
+/** Where WARP comes out (wo=yes|no|diff|long): in the node's own country, in a country nobody named (an old node), in another one, in one with a long name. */
+const exits = { yes: { colo: "FRA", country: "DE" }, no: { colo: "FRA", country: "" }, diff: { colo: "AMS", country: "NL" }, long: { colo: "LAX", country: "US" } };
+function withExit(qc: QueryClient, wo: keyof typeof exits) {
+  const { colo, country } = exits[wo];
+  qc.setQueryData(warpQuery("nod_de1").queryKey, (d) => d && { ...d, health: d.health && { ...d.health, colo, exitCountry: country } });
+  const row = { id: "warp_path", titleKey: "doctor.warp_path.title", detail: ["up via wireguard-go", colo, country].filter(Boolean).join(", "), detailCode: "warp_path.up", params: { state: "up", backend: "wireguard-go", colo, ...(country && { country }) } };
+  qc.setQueryData(doctorQuery("nod_de1").queryKey, (d) => d && { ...d, nodes: d.nodes.map((n) => ({ ...n, items: [...n.items, { ...n.items[0]!, ...row, status: DoctorStatus.OK, fixId: "", acceptedUnix: 0 }] })) });
 }
 
 /** What the node runs each protocol with. A new node has not run AmneziaWG yet; the silent one is of the time before Mist said its number. */
@@ -513,6 +522,8 @@ export function NodePageFrame() {
     const made = nodePageData(state, { long: params.get("long") === "1", wg: params.get("wg") === "1", crash: params.get("crash") === "1", os: os === "ok" || os === "upd" || os === "boot" ? os : undefined, dbg: dbg === "rec" || dbg === "done" ? dbg : undefined, wp: kind, rc, ru: ruKindOf(params.get("ru")), cn: nowKindOf(params.get("cn")) });
     // "Check now": the round is scheduled, and the cells do not change (the card keeps looking until the panel gives up waiting)
     (health as unknown as Record<string, unknown>).runChecksNow = async () => ({ scheduled: 3, skipped: 0, countryNow: params.get("cn") === "early" ? nowRoundOf("early", Math.floor(Date.now() / 1000))[0] : nowRoundOf("running", Math.floor(Date.now() / 1000))[0] });
+    const wo = params.get("wo");
+    if (wo === "yes" || wo === "no" || wo === "diff" || wo === "long") withExit(made.qc, wo);
     // mr=1: the node is a subscription mirror
     made.qc.setQueryData(mirrorsQuery.queryKey, runningMirrors(params.get("mr") === "1" ? 1 : 0));
     // the Ways in tab: the scene's relays, checks and ports (w=1 and the switches of dev-kit-node-ways.tsx)
@@ -747,6 +758,10 @@ const resolverTitles: Record<CardKind, string> = {
   none: "on, a panel that does not send the state",
   "none-off": "off, a panel that does not send the state",
 };
+for (const wo of ["yes", "no", "diff", "long"]) {
+  const title = `WARP comes out in ${wo === "yes" ? "the node's country" : wo === "no" ? "a country nobody named" : wo === "long" ? "a country with a long name" : "another country"}`;
+  for (const tab of ["exit", "doctor"]) for (const w of [1440, 400]) frames.push({ id: `node-${tab}-wo-${wo}${w === 400 ? "-phone" : ""}`, state: "calm", tab, title: `${title}, ${tab}`, w, h: 1700, q: `wp=ok&wo=${wo}` });
+}
 frames.push(...cardKinds.map((k) => ({ id: `node-exit-rsv-${k}`, state: "calm" as NState, tab: "exit", title: `Exit, the resolver: ${resolverTitles[k]}`, w: 1440, h: 1300, q: `wp=none&rsv=${k}` })));
 frames.push(
   { id: "node-exit-rsv-viewer", state: "viewer", tab: "exit", title: "Exit, the resolver: an observer", w: 1440, h: 1300, q: "wp=none&rsv=off" },

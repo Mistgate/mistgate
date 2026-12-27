@@ -258,7 +258,9 @@ type WarpHealthView struct {
 	ProbeCloudflare *WarpProbeResult `protobuf:"bytes,14,opt,name=probe_cloudflare,json=probeCloudflare,proto3" json:"probe_cloudflare,omitempty"`
 	ProbeOther      *WarpProbeResult `protobuf:"bytes,15,opt,name=probe_other,json=probeOther,proto3" json:"probe_other,omitempty"`
 	// When the node's latest health check finished (0 = unknown, an old agent).
-	CheckedUnix   int64 `protobuf:"varint,16,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	CheckedUnix int64 `protobuf:"varint,16,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	// The country Cloudflare reports for the exit address: two capital letters, "" = unknown (an old agent does not send it).
+	ExitCountry   string `protobuf:"bytes,17,opt,name=exit_country,json=exitCountry,proto3" json:"exit_country,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -403,6 +405,13 @@ func (x *WarpHealthView) GetCheckedUnix() int64 {
 		return x.CheckedUnix
 	}
 	return 0
+}
+
+func (x *WarpHealthView) GetExitCountry() string {
+	if x != nil {
+		return x.ExitCountry
+	}
+	return ""
 }
 
 type WarpProbeResult struct {
@@ -1985,7 +1994,7 @@ const file_mistgate_admin_v1_warp_proto_rawDesc = "" +
 	"\fupdated_unix\x18\x13 \x01(\x03B\x020\x02R\vupdatedUnix\x12\x1f\n" +
 	"\vhas_license\x18\x14 \x01(\bR\n" +
 	"hasLicense\x12#\n" +
-	"\rlicense_error\x18\x15 \x01(\tR\flicenseError\"\xa9\x05\n" +
+	"\rlicense_error\x18\x15 \x01(\tR\flicenseError\"\xcc\x05\n" +
 	"\x0eWarpHealthView\x122\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1c.mistgate.admin.v1.WarpStateR\x05state\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1a\n" +
@@ -2005,7 +2014,8 @@ const file_mistgate_admin_v1_warp_proto_rawDesc = "" +
 	"\x10probe_cloudflare\x18\x0e \x01(\v2\".mistgate.admin.v1.WarpProbeResultR\x0fprobeCloudflare\x12C\n" +
 	"\vprobe_other\x18\x0f \x01(\v2\".mistgate.admin.v1.WarpProbeResultR\n" +
 	"probeOther\x12%\n" +
-	"\fchecked_unix\x18\x10 \x01(\x03B\x020\x02R\vcheckedUnix\"\x80\x01\n" +
+	"\fchecked_unix\x18\x10 \x01(\x03B\x020\x02R\vcheckedUnix\x12!\n" +
+	"\fexit_country\x18\x11 \x01(\tR\vexitCountry\"\x80\x01\n" +
 	"\x0fWarpProbeResult\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1d\n" +
 	"\n" +

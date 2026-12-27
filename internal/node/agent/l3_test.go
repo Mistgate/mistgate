@@ -980,7 +980,7 @@ func TestWarpHealthAndEventsReachThePanel(t *testing.T) {
 	hs := time.Unix(1700000000, 0)
 	x.warp.mu.Lock()
 	x.warp.health = &warp.Health{State: warp.StateStarting, Backend: "kernel", Endpoint: "203.0.113.10:2408", LastHandshake: hs,
-		ProbeCloudflareOK: false, ProbeOtherOK: true, Failures: 0, RxBytes: 10, TxBytes: 20, LastError: "probe_cloudflare_failed",
+		ProbeCloudflareOK: false, ProbeOtherOK: true, ExitCountry: "DE", Failures: 0, RxBytes: 10, TxBytes: 20, LastError: "probe_cloudflare_failed",
 		ProbeCloudflare: &warp.ProbeResult{OK: false, Latency: 420 * time.Millisecond, At: hs, FailureCode: "http_502"}, CheckedAt: hs}
 	x.warp.mu.Unlock()
 	var wh *pb.WarpHealth
@@ -992,7 +992,7 @@ func TestWarpHealthAndEventsReachThePanel(t *testing.T) {
 		return false
 	}, "a stats batch with the WARP health")
 	if wh.State != pb.WarpState_WARP_STATE_STARTING || wh.Backend != "kernel" || wh.Colo != "" || wh.WarpFlag != "" || wh.ProbeCloudflareOk || !wh.ProbeOtherOk ||
-		wh.RxBytes != 10 || wh.TxBytes != 20 || wh.Endpoint != "203.0.113.10:2408" || wh.LastHandshakeUnix < hs.Unix()-2 || wh.LastHandshakeUnix > hs.Unix()+2 {
+		wh.ExitCountry != "DE" || wh.RxBytes != 10 || wh.TxBytes != 20 || wh.Endpoint != "203.0.113.10:2408" || wh.LastHandshakeUnix < hs.Unix()-2 || wh.LastHandshakeUnix > hs.Unix()+2 {
 		t.Errorf("warp health = %v", wh)
 	}
 	// the per-probe results travel too; a probe the round did not run stays unset
@@ -1155,7 +1155,7 @@ func TestDoctorSeesTheL3Path(t *testing.T) {
 	ds.Warp = warpSpecPB(true)
 	mustApply(t, x.panel, ds)
 	x.warp.mu.Lock()
-	x.warp.health = &warp.Health{State: warp.StateDown, LastError: "probe_other_failed"}
+	x.warp.health = &warp.Health{State: warp.StateDown, LastError: "probe_other_failed", Colo: "FRA", ExitCountry: "DE"}
 	x.warp.findings = []warp.Finding{{ID: "forward_drop", Detail: "iptables FORWARD policy is DROP"}}
 	x.warp.mu.Unlock()
 	rep, err := x.a.doc.Run(context.Background(), []string{"awg_backend", "warp_path"})
@@ -1164,9 +1164,9 @@ func TestDoctorSeesTheL3Path(t *testing.T) {
 	}
 	by := map[string]string{}
 	for _, r := range rep.Results {
-		by[r.ID] = r.Status.String() + " " + r.Params["hint"] + r.Params["error"]
+		by[r.ID] = r.Status.String() + " " + r.Params["hint"] + r.Params["error"] + r.Params["country"]
 	}
-	if by["warp_path"] != "FAIL probe_other_failed" {
+	if by["warp_path"] != "FAIL probe_other_failedDE" {
 		t.Errorf("warp_path = %q", by["warp_path"])
 	}
 	if by["awg_backend"] != "WARN docker_forward_drop" {

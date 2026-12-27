@@ -78,7 +78,7 @@ func healthMsg(a store.WarpAccountRow) *adminv1.WarpHealthView {
 	}
 	st := agentStateProto[h.State]
 	return &adminv1.WarpHealthView{State: st, Backend: h.Backend, Endpoint: h.Endpoint, LastHandshakeUnix: h.LastHandshakeUnix,
-		WarpFlag: h.WarpFlag, Colo: h.Colo, ProbeCloudflareOk: h.ProbeCloudflareOk, ProbeOtherOk: h.ProbeOtherOk,
+		WarpFlag: h.WarpFlag, Colo: h.Colo, ExitCountry: h.ExitCountry, ProbeCloudflareOk: h.ProbeCloudflareOk, ProbeOtherOk: h.ProbeOtherOk,
 		ConsecutiveFailures: h.ConsecutiveFailures, RxBytes: h.RxBytes, TxBytes: h.TxBytes, LastError: h.LastError,
 		ReportedUnix: a.HealthAt.Unix(), ProbeCloudflare: probeMsg(h.ProbeCloudflare), ProbeOther: probeMsg(h.ProbeOther),
 		CheckedUnix: h.CheckedUnix}

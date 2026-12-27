@@ -151,8 +151,10 @@ type Health struct {
 	Endpoint      string
 	LastHandshake time.Time
 	// Probe A: "on" | "plus" | "off" | "" (failed).
-	WarpFlag          string
-	Colo              string
+	WarpFlag string
+	Colo     string
+	// The country Cloudflare reports for the exit address: two capital letters, "" = unknown.
+	ExitCountry       string
 	ProbeCloudflareOK bool
 	ProbeOtherOK      bool
 	// Consecutive failed checks.

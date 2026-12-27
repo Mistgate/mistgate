@@ -577,7 +577,7 @@ func TestNodeHealthTextIsClippedBeforeItIsStored(t *testing.T) {
 	now := x.clock.now().Unix()
 	long := strings.Repeat("x", 4096)
 	warp := &agentv1.WarpHealth{State: agentv1.WarpState_WARP_STATE_DOWN, Backend: long, Endpoint: long,
-		WarpFlag: long, Colo: long, LastError: long, ProbeCloudflare: &agentv1.WarpProbeResult{FailureCode: long},
+		WarpFlag: long, Colo: long, ExitCountry: long, LastError: long, ProbeCloudflare: &agentv1.WarpProbeResult{FailureCode: long},
 		ProbeOther: &agentv1.WarpProbeResult{FailureCode: long}}
 	frame := awgBatch(1, now, "inb_awg", 1, warp)
 	frame.GetStats().Health[0].Awg.Backend = long
@@ -592,7 +592,7 @@ func TestNodeHealthTextIsClippedBeforeItIsStored(t *testing.T) {
 		t.Fatalf("stored AWG text lengths = %d, %d", len(awg.Backend), len(awg.BackendVersion))
 	}
 	got := x.wm.lastHealth()
-	if got == nil || len(got.Backend) != 32 || len(got.Endpoint) != 64 || len(got.WarpFlag) != 16 || len(got.Colo) != 16 ||
+	if got == nil || len(got.Backend) != 32 || len(got.Endpoint) != 64 || len(got.WarpFlag) != 16 || len(got.Colo) != 16 || len(got.ExitCountry) != 16 ||
 		len(got.LastError) != 128 || len(got.GetProbeCloudflare().FailureCode) != 64 || len(got.GetProbeOther().FailureCode) != 64 {
 		t.Fatalf("stored WARP text was not clipped: %+v", got)
 	}
