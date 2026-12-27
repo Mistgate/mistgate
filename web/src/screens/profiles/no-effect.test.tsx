@@ -40,11 +40,14 @@ describe("which values have no effect", () => {
     const v = { header_protection_key: "••••", random_trailers: true, disable_cookies: false, rekey_after_time: "", max_handshake_attempts: "18-22" };
     expect(of("awg", awg(v, "2.0"))).toEqual({ "obfuscation.header_protection_key": "only31", "obfuscation.random_trailers": "only31", "obfuscation.max_handshake_attempts": "only31" });
     expect(of("awg", awg(v))).toEqual({});
+    const all = ["header_protection_key", "random_trailers", "disable_cookies", "content_padding_addition", "rekey_after_time", "rekey_timeout", "reject_after_time", "keepalive_timeout", "max_handshake_attempts"];
+    expect(of("awg", awg(Object.fromEntries(all.map((k) => [k, "1-2"])), "2.0"))).toEqual(Object.fromEntries(all.map((k) => [`obfuscation.${k}`, "only31"])));
   });
 
   it("AmneziaWG: the junk sizes without junk", () => {
     expect(of("awg", awg({ jc: 0, jmin: 24, jmax: 71 }))).toEqual({ "obfuscation.jmin": "junkOff", "obfuscation.jmax": "junkOff" });
     expect(of("awg", awg({ jmin: 24, jmax: 71 }))).toEqual({});
+    expect(of("awg", awg({ jc: "", jmin: 24, jmax: 71 }))).toEqual({}); // being typed
   });
 
   it("AmneziaWG: the seed or I1-I5, by who makes the signature", () => {
@@ -52,8 +55,8 @@ describe("which values have no effect", () => {
     expect(of("awg", awg(v))).toEqual({ "obfuscation.signature_seed": "sharedSignature" });
     expect(of("awg", awg({ ...v, per_device_signature: true }))).toEqual({ "obfuscation.i1": "ownSignature" });
     for (const preset of ["stun", "webrtc", "dtls", "custom"]) expect(of("awg", awg({ ...v, per_device_signature: true, preset }))).toEqual({ "obfuscation.signature_seed": "sameLook" });
-    // without a seed the panel gives every device the profile's own packets
-    expect(of("awg", awg({ ...v, signature_seed: "", per_device_signature: true }))).toEqual({});
+    // a profile saved without a seed gets one
+    expect(of("awg", awg({ ...v, signature_seed: "", per_device_signature: true }))).toEqual({ "obfuscation.i1": "ownSignature" });
   });
 
   it("plain WireGuard and the other protocols: nothing", () => {

@@ -7,7 +7,8 @@ import { getAt, type Settings } from "./schema";
 //   obfs        internal/node/hysteria2/settings.go: the password is read only when there is an obfuscation
 //   3.1 only    internal/panel/protocols/awg/settings.go nodeSettings: a 2.0 server is not told of them
 //   junk        the core sends jc packets, so with 0 their size is not used
-//   signature   awg/score.go perDeviceInEffect: a chain of its own for every device, or the profile's I1-I5 for all
+//   signature   awg/score.go perDeviceInEffect: a chain of its own for every device, or the profile's I1-I5 for all (a profile saved
+//               without a seed gets one, normalize.go)
 
 export type NoEffectReason = "bbr" | "obfsOff" | "only31" | "junkOff" | "sharedSignature" | "sameLook" | "ownSignature";
 
@@ -29,11 +30,11 @@ export function noEffect(protocol: string, settings: Settings): ReadonlyMap<stri
   if (protocol === "awg" && at("version") !== "wg") {
     const o = (name: string) => `obfuscation.${name}`;
     if (at("version") === "2.0") put("only31", ...only31.map(o));
-    if (!isSet(at(o("jc")))) put("junkOff", o("jmin"), o("jmax"));
+    if (at(o("jc")) === 0) put("junkOff", o("jmin"), o("jmax"));
     const same = sameForAll.has(String(at(o("preset")) ?? ""));
     if (at(o("per_device_signature")) !== true) put("sharedSignature", o("signature_seed"));
     else if (same) put("sameLook", o("signature_seed"));
-    else if (isSet(at(o("signature_seed")))) put("ownSignature", ...["i1", "i2", "i3", "i4", "i5"].map(o));
+    else put("ownSignature", ...["i1", "i2", "i3", "i4", "i5"].map(o));
   }
   return out;
 }

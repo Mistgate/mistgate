@@ -47,8 +47,8 @@ Obfuscation
 | **Masquerade** | Built-in site | no | What the node answers to anything that is not a Hysteria2 client: **Built-in site** or **Nothing (404)**. |
 | **Ignore the client-declared speed (always BBR)** | on | no | See "Speed and fairness". |
 | **BBR profile** | Standard | no | **Standard**, **Conservative** or **Aggressive**. |
-| **Upload ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast one client may send to the node. |
-| **Download ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast the node may send to one client. |
+| **Upload ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast one client may send to the node. Only for apps that declare their own speed. |
+| **Download ceiling** | 0 (unlimited) | no | Mbit/s, up to 100000: how fast the node may send to one client. Only for apps that declare their own speed. |
 | **Relay UDP** | on | no | Off: clients can tunnel TCP only. |
 | **Exit** | Direct | no | **Direct** or **WARP**. See [WARP](warp.md). |
 
