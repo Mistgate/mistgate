@@ -752,35 +752,42 @@ func TestStopBetweenTheCopyAndItsMark(t *testing.T) {
 
 // "Forget everything" pressed while the old notes come over waits for them and takes both.
 func TestForgetAllDuringTheCopy(t *testing.T) {
-	f := newMemoryFixture(t, nil)
-	f.oldNote(t, "mem_1", "nl1 is the test node")
-	user, err := f.service.memoryOf(f.admin.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.service.memory.lockMoving(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	forgotten := make(chan error, 1)
-	go func() {
-		_, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
-		forgotten <- err
-	}()
-	select {
-	case err := <-forgotten:
-		t.Fatalf("it did not wait for the copy: %v", err)
-	case <-time.After(100 * time.Millisecond):
-	}
-	if _, err := user.Notes.Import(t.Context(), []quipuembed.ImportNote{{Text: "nl1 is the test node"}}, quipuembed.ImportOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	f.exec(t, `UPDATE assistant_memory SET moved_id=1`)
-	f.service.memory.unlockMoving()
-	if err := <-forgotten; err != nil {
-		t.Fatal(err)
-	}
-	if got, marks := f.listed(t), f.marks(t); len(got) != 0 || len(marks) != 0 {
-		t.Fatalf("notes = %q, old ones %v", got, marks)
+	// the helper is on the old memory: nothing but "Forget everything" itself waits there
+	for _, role := range []string{store.RoleOwner, store.RoleHelper} {
+		t.Run(role, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "nl1 is the test node")
+			user, err := f.service.memoryOf(f.admin.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.service.memory.lockMoving(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			f.as(t, role)
+			forgotten := make(chan error, 1)
+			go func() {
+				_, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
+				forgotten <- err
+			}()
+			select {
+			case err := <-forgotten:
+				t.Fatalf("it did not wait for the copy: %v", err)
+			case <-time.After(100 * time.Millisecond):
+			}
+			if _, err := user.Notes.Import(t.Context(), []quipuembed.ImportNote{{Text: "nl1 is the test node"}}, quipuembed.ImportOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `UPDATE assistant_memory SET moved_id=1`)
+			f.service.memory.unlockMoving()
+			if err := <-forgotten; err != nil {
+				t.Fatal(err)
+			}
+			f.as(t, store.RoleOwner)
+			if got, marks := f.listed(t), f.marks(t); len(got) != 0 || len(marks) != 0 {
+				t.Fatalf("notes = %q, old ones %v", got, marks)
+			}
+		})
 	}
 }
 
@@ -884,7 +891,15 @@ func TestDeletingWaitsForTheCopy(t *testing.T) {
 // A copy cut off before the old note got its number is found by its text, so deleting the note on the old memory deletes both.
 func TestDeletingFindsACopyWithoutANumber(t *testing.T) {
 	f := newMemoryFixture(t, nil)
-	f.oldNote(t, "mem_1", "nl1 is the test node")
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the module knows it for the same note, whatever the letters and the punctuation
+	if _, err := user.Notes.Add(t.Context(), "Ёлка is the test node!", quipuembed.AddOptions{NoModel: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.oldNote(t, "mem_1", "елка is the test node")
 	f.listed(t)
 	f.exec(t, `UPDATE assistant_memory SET moved_id=0`)
 	f.as(t, store.RoleHelper)
@@ -928,43 +943,45 @@ func TestDeletingOneOfTwoLikeNotes(t *testing.T) {
 
 // An old note without a number when its text was deleted or corrected does not bring the text back, copied in between or not.
 func TestGoneTextDoesNotComeBackWithALateCopy(t *testing.T) {
-	for _, edit := range []bool{false, true} {
-		for _, copied := range []bool{false, true} {
-			t.Run(fmt.Sprintf("edit=%v copied=%v", edit, copied), func(t *testing.T) {
-				f := newMemoryFixture(t, nil)
-				f.oldNote(t, "mem_1", "nl1 is the test node")
-				f.listed(t)
-				user, err := f.service.memoryOf(f.admin.ID)
-				if err != nil {
+	// AssistantNoteAgain: such a note is copied even when the new memory forgot its words
+	for _, c := range []struct {
+		edit, copied bool
+		mark         int64
+	}{{false, false, 0}, {false, true, 0}, {true, false, 0}, {true, true, 0}, {false, true, store.AssistantNoteAgain}, {true, true, store.AssistantNoteAgain}} {
+		t.Run(fmt.Sprintf("edit=%v copied=%v mark=%d", c.edit, c.copied, c.mark), func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_1", "nl1 is the test node")
+			f.listed(t)
+			user, err := f.service.memoryOf(f.admin.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			var changes []quipuembed.Change
+			if c.edit {
+				want = []string{"backups go at night"}
+				changes, err = editNote(t.Context(), user, 1, want[0])
+			} else {
+				changes, err = user.Notes.Remove(t.Context(), 1)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `UPDATE assistant_memory SET moved_id=?`, c.mark)
+			if c.copied {
+				if err := f.service.carryNotes(t.Context(), f.admin.ID, user); err != nil {
 					t.Fatal(err)
 				}
-				var want []string
-				var changes []quipuembed.Change
-				if edit {
-					want = []string{"backups go at night"}
-					changes, err = editNote(t.Context(), user, 1, want[0])
-				} else {
-					changes, err = user.Notes.Remove(t.Context(), 1)
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				f.exec(t, `UPDATE assistant_memory SET moved_id=0`)
-				if copied {
-					if err := f.service.carryNotes(t.Context(), f.admin.ID, user); err != nil {
-						t.Fatal(err)
-					}
-				}
-				f.service.dropOldNotes(t.Context(), f.admin.ID, changes)
-				if got := f.listed(t); !slices.Equal(got, want) {
-					t.Errorf("the new memory has %q, want %q", got, want)
-				}
-				f.as(t, store.RoleHelper)
-				if got := f.listed(t); len(got) != 0 {
-					t.Errorf("the old memory has %q", got)
-				}
-			})
-		}
+			}
+			f.service.dropOldNotes(t.Context(), f.admin.ID, changes)
+			if got := f.listed(t); !slices.Equal(got, want) {
+				t.Errorf("the new memory has %q, want %q", got, want)
+			}
+			f.as(t, store.RoleHelper)
+			if got := f.listed(t); len(got) != 0 {
+				t.Errorf("the old memory has %q", got)
+			}
+		})
 	}
 }
 
