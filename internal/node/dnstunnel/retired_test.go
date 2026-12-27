@@ -5,6 +5,8 @@ import (
 	"io"
 	"net"
 	"testing"
+
+	"github.com/mistgate/mistgate/internal/node/engine"
 )
 
 // retiredTraffic is one Collect: the bytes it handed out.
@@ -98,7 +100,51 @@ func TestRemovedDeviceKeepsItsDNSQuery(t *testing.T) {
 	}
 }
 
-// A connection that is still being made when its device is removed counts too, and a refused one leaves no hold.
+// slowDial is an egress whose connection is made only when the test lets it.
+type slowDial struct {
+	engine.Egress
+	entered, let chan struct{}
+}
+
+func (e *slowDial) TCP(addr string) (net.Conn, error) {
+	e.entered <- struct{}{}
+	<-e.let
+	return e.Egress.TCP(addr)
+}
+
+// A connection that is still being made when its device is removed: the device stays until the connection is closed.
+func TestRemovedDeviceStaysWhileItsConnectionIsMade(t *testing.T) {
+	h := newHarness(t)
+	cs := &credState{id: "crd_1", inboundID: "dns1", kid: "k"}
+	slow := &slowDial{Egress: h.out, entered: make(chan struct{}), let: make(chan struct{})}
+	in := &inbound{e: h.e, out: slow, ctx: context.Background()}
+	in.idx.Store(&index{byKID: map[string]*credState{"k": cs}})
+	made := make(chan net.Conn, 1)
+	go func() {
+		conn, err := in.dial(context.Background(), "k", "tcp", "example.com:80")
+		if err != nil {
+			t.Error(err)
+		}
+		made <- conn
+	}()
+	<-slow.entered
+	cs.removed.Store(true)
+	h.e.retired = []*credState{cs}
+	retiredTraffic(t, h.e)
+	if len(h.e.retired) != 1 {
+		t.Error("the device is forgotten while its connection is being made")
+	}
+	close(slow.let)
+	if conn := <-made; conn != nil {
+		_ = conn.Close()
+	}
+	retiredTraffic(t, h.e)
+	if len(h.e.retired) != 0 {
+		t.Error("the device is kept after its connection has closed")
+	}
+}
+
+// An open connection holds its device once, a refused one leaves no hold.
 func TestDialHoldsTheDevice(t *testing.T) {
 	h := newHarness(t)
 	cs := &credState{id: "crd_1", inboundID: "dns1", kid: "k"}
