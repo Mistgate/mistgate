@@ -51,7 +51,7 @@ const good = (lang: Lang, key: string, words: string) => {
 
 describe("the words of the remote sign-in", () => {
   it("reads the lists of the sources", () => {
-    expect([blocks.length, states.length, unfit.length, statusErrors.length, byPanel.length]).toEqual([15, 7, 10, 9, 6]);
+    expect([blocks.length, states.length, unfit.length, statusErrors.length, byPanel.length]).toEqual([15, 7, 10, 9, 8]);
     expect(routerLoginBlocks.toSorted()).toEqual([...new Set(blocks)].toSorted());
     expect(listed("In this order: ", ".")).toEqual([...routerLoginBlocks]);
   });
@@ -66,7 +66,7 @@ describe("the words of the remote sign-in", () => {
       if (s !== "ready") say(`rtr.login.at.${s}.b`, { time: "18:00" });
       if (s !== "active") say(`rtr.login.step.${s}`);
     }
-    const ends = [...byPanel, ...byRouter, ...byCommand];
+    const ends = [...new Set([...byPanel, ...byRouter, ...byCommand])];
     for (const c of ends) say(t.opt(`rtr.login.end.${c}`) ? `rtr.login.end.${c}` : `rtr.fail.${c}`);
     expect(new Set(ends.map((c) => endText(t as unknown as Tx, c))).size).toBe(ends.length);
     for (const act of ["login.open", "login.close"]) say(`rtr.act.${act}`);
