@@ -1,6 +1,7 @@
 import { dict, isLang, localeOf, ltr, type Dict } from "./i18n";
 import type { AddPane } from "./state";
 import type {
+  WgKey,
   AmneziaData,
   Announcement,
   AppEntry,
@@ -365,6 +366,9 @@ export function normalize(raw: unknown): MgData {
     devices_endpoint: str(r.devices_endpoint),
     link_device_limit: linkModes.find((m) => m === r.link_device_limit) ?? "track",
     amnezia,
+    wireguard: list(r.wireguard).flatMap((k): WgKey[] =>
+      str(k.id) ? [{ id: str(k.id), platform: str(k.platform), label: str(k.label).trim(), last_handshake_unix: num(k.last_handshake_unix), online: k.online === true, stale: k.stale === true }] : [],
+    ),
     locked: r.locked === true,
     unlock_url: str(r.unlock_url),
   };
@@ -478,6 +482,9 @@ export const hasLinkApp = (d: MgData) => usableApps(d).some((a) => a.kind === "h
 
 /** TrustTunnel is all this person has to connect with: the page opens on its key. */
 export const ttOnly = (d: MgData) => d.access.trust_tunnel === true && !d.access.happ && !d.access.amnezia;
+
+/** Plain WireGuard keys are all there is: nothing on the page's other tab is for this person. */
+export const wgOnly = (d: MgData) => d.wireguard.length > 0 && !d.access.happ && !d.access.amnezia && d.access.trust_tunnel !== true;
 
 export function storeLabel(url: string, t: Dict): string {
   let host = "";
@@ -794,7 +801,7 @@ export function describePreset(text: string, lang: Lang): string {
 export const fetchedUnix = (d: MgData): number => Math.max(0, ...d.devices.filter((x) => x.kind !== "key").map((x) => x.last_seen_unix));
 
 /** A returning visitor: an app fetched the subscription, there are keys, or this device pressed "add" before (`marked`). */
-export const isReturning = (d: MgData, marked: boolean): boolean => fetchedUnix(d) > 0 || (d.amnezia?.devices.length ?? 0) > 0 || marked;
+export const isReturning = (d: MgData, marked: boolean): boolean => fetchedUnix(d) > 0 || (d.amnezia?.devices.length ?? 0) > 0 || d.wireguard.length > 0 || marked;
 
 // --- numbers and dates -------------------------------------------------------------------------------------
 

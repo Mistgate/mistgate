@@ -26,7 +26,8 @@ import (
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
-// Self-service of AmneziaWG devices on the public page. All under the subscription link, all
+// Self-service of AmneziaWG devices on the public page, and of the plain WireGuard keys the owner gave (their files again, a new
+// name, removal; adding and rotating are not found for them). All under the subscription link, all
 // POST with JSON in and out, all only for a valid token (an unknown one gets the decoy and counts as a miss, like a
 // fetch):
 //

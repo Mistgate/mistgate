@@ -1,6 +1,6 @@
 import { checksOf, feedOf, pickerOf } from "./dev-feed";
 import { isLang } from "./i18n";
-import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, DnsPreset, Lang, MgData, Platform, Qr, ServerEntry } from "./types";
+import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, DnsPreset, Lang, MgData, Platform, Qr, ServerEntry, WgKey } from "./types";
 
 // Sample mg-data for working on the page, one per state. Used ONLY by the dev server (vite.sub.config.ts injects it
 // in place of the <!--MG_DATA--> marker for `?case=<name>&lang=ru|en|zh|fa|tr`); it is not imported by the page and never
@@ -16,6 +16,8 @@ import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, Dns
 //   windows  &sheet=pick|link|conn|key|full|made   &key=d3[&country=1]   &renew=d3 (stale)   &menu=d3|l1   &rename=d3   &ask=remove:d3|rotate:d3   &stale=d3
 //            &dns=de1|link [&dnsall=0|1] [&dnsdone=1 [&dnsskip=nl1]]   (cases dns-both, dns-link, stale-dns)       password: case=locked[&lockerr=wrong|short|latin|later|net]
 //   all      &lang=en|ru|zh|fa|tr  &theme=light|dark  &as=ios|android|windows|macos|linux
+//   WireGuard  case=wireguard | wireguard-names | wireguard-only | wireguard-off | wireguard-disabled | wireguard-quota  &tab=devices  &key=w1|w2|w3|w4 [&country=1]  &stale=w3  &menu=w1  &ask=remove:w1
+//              (w2: a key too long for a QR code; &fail=wait: the file is still on its way)
 // Dev only, besides ?case: `&as=ios|android|windows|macos|linux` pretends the page is open on that device (main.ts), `&fail=<code>`
 // makes every self-service and DNS call fail with that code (dev-api.ts).
 
@@ -159,6 +161,9 @@ export const sampleQr: Qr = {
   window: 9.98,
 };
 
+/** The code of a plain WireGuard file (the keys in it are the letters A, B and C): as dense as a real one. */
+export const sampleWgQr: Qr = { n: 85, bits: "/hsJD99xmOO2q/wVMEYxnvLmOXmQbrr4gUcundwG+Lt0OYA7KjJlG8Al26VT9/yN//knii7BOFSEa9DMQFqJB/qqqqqqqqqqqq/gDv3XGIr3F5gRAHZcQB+rL3/qUng1wmo/AURWdsi5jlaPUecia4i1mLAQyBMWyl+JihUF2ui87LpTm/q4WkTszm1XZqGLsEFlknUI+20OrmN7HQW1WpuDN6VcxIpKgsvWCflThItkliX95s/1J0xs0milmjRFx1ufH0HIWvKtn9KbDpJRBmI2s0uJ58pb+/RyigVIAkCDmDzqPyx8mtwwy+oVUpxe2MJUBJqRuboYScmlJQkuz095vqfH48lMWl6FgUpS4OW0Htw37sDka1hjCnjd20zoP9xcSKjMoFg2Nv5C+PzO9P1gEft8a0WEXq6kU1i8XevivWufbeotAeujEGGPHBwrFFjNGg+V2B+4/3+gGB+kBJoG33hS2hA0XhG+XmO4gUWyG2KJ2gMZEEzE2igWOu8lbhFGKhxmmo40/A25U94t9xG0mkqpeEk+CPC/YuKZS6XoFoXRjmsXMtIDLTKlAmgQ2IUVly2JvB7aCV0tk/knzh9GLkJkO1+dD9GjVE1Prcs9tACubyO1r2IAVs9m8ia9onJkCCxlGwpX/Up6Mx7K2thvKBSUVZpmKDm1TXs9C1z7GgT+3GNAjWhu9zNO229hilyVrKWCesp2l1I0GiVpWMQgfrIyqigMjv0ezPtOF/1kG/90bHe8edRMQsE8ZOtNNWugNGuIiupvGYJlGVejECh1Gw/9t4/HdU/kWO/DbFUqHtmcA1mkyWPxZTLAr0GMO/PNOJcCeQ8kuss7vsDjVlDhl32SFudiYOMoJWeJEAjt1+n7wOZKKCij+PirEDk13x1ONJ8HaMGa35MpWQMqEmsA34kWdOahinklkxB3+QnVZVEtyVC1I4pIMWo3PU0BweE1ttRUhws1kkVOkDCRBhmxk6XoitSmrqS0SRddP5m9sReOF6q1z3nlw3Ou937pBn+HsWHkBslK7frWiiNpA1ysut5CDU6P0IgOAJypFwhzD8ggC+gxuCMmav4IEPnulv8AT8f0YgcMSxBkV/m2ySthkmqNuqrwVqqNH/2lFSM1EbogXo/kFE+oEI/N1kmqFJ/8H0z8eG66DZWw27FsLdllBU4Nuxhgp1uBzM/j0JWJMD8M2iU9gA==", window: 17.9 };
+
 const base: MgData = {
   v: 1,
   lang: "ru",
@@ -197,6 +202,7 @@ const base: MgData = {
   // an install that was upgraded counts the devices only; the hwid-* cases show the other modes
   link_device_limit: "track",
   amnezia: amz([]),
+  wireguard: [],
   locked: false,
   unlock_url: "",
   announcements: [],
@@ -759,6 +765,21 @@ cases["dev-kinds"] = {
 // a page without the way to the support, and one without the QR code of the page
 cases.nosupport = { ...returning, support_url: "", options: { show_announcement: true, show_support: false, show_qr: true } };
 cases.noqr = { ...base, options: { show_announcement: true, show_support: true, show_qr: false } };
+
+// the plain WireGuard keys the owner gave: a router with files for two servers, one that never connected, one whose file is old, a long name
+const wgKeys: WgKey[] = [
+  { id: "w1", platform: "router", label: "Домашний роутер", last_handshake_unix: now - 2 * hour, online: false, stale: false },
+  { id: "w2", platform: "other", label: "NAS в кабинете", last_handshake_unix: 0, online: false, stale: false },
+  { id: "w3", platform: "other", label: "Приставка в гостиной", last_handshake_unix: now - 5 * day, online: false, stale: true },
+  { id: "w4", platform: "phone", label: "Роутер Keenetic Giga в загородном доме у родителей", last_handshake_unix: now - day, online: false, stale: false },
+];
+cases.wireguard = { ...returning, user: { ...returning.user, device_limit: 10, devices_used: 7 }, wireguard: wgKeys };
+// the owner shows the node names and addresses
+cases["wireguard-names"] = { ...cases.wireguard, servers: returning.servers.map((x, i) => ({ ...x, node_name: ["de1", "nl1", "fi1"][i]!, host: `${["de1", "nl1", "fi1"][i]}.example.com` })) };
+cases["wireguard-only"] = { ...base, announcement: "", access: { happ: false, amnezia: false }, amnezia: null, apps: [], devices: [], user: withUser({ devices_used: 1 }), wireguard: [wgKeys[0]!] };
+cases["wireguard-off"] = { ...off({ status: "expired", expires_unix: now - 2 * day }), wireguard: wgKeys.slice(0, 2) };
+cases["wireguard-disabled"] = { ...off({ status: "disabled" }), wireguard: wgKeys.slice(0, 2) };
+cases["wireguard-quota"] = { ...cases.quota!, wireguard: wgKeys.slice(0, 2) };
 
 export function devPage(query: string): MgData {
   const p = new URLSearchParams(query);

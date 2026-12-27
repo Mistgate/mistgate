@@ -8,8 +8,9 @@ import (
 )
 
 // The page the web build produces (when it has been built) has the shape the server relies on: one marker,
-// one inline module script, nothing external; and it stays inside the size budget (the redesign may grow the first
-// release's 389 KB page by a quarter: 486491 bytes; the fonts are most of it and gzip does not shrink them).
+// one inline module script, nothing external; and it stays inside the size budget. The budget is ours, no browser or
+// server asks for it: 512000 bytes before gzip. It was 486491 (the first release's page and a quarter) until the
+// person's own WireGuard keys came: 16 KB of code, styles and words in five languages, 4 KB of them after gzip.
 func TestBuiltUserPageHasTheExpectedShape(t *testing.T) {
 	raw, err := fs.ReadFile(web.Dist(), pageFile)
 	if err != nil {
@@ -22,7 +23,7 @@ func TestBuiltUserPageHasTheExpectedShape(t *testing.T) {
 	if p.hash == "" || len(raw) == 0 {
 		t.Fatal("empty hash or page")
 	}
-	if len(raw) > 486491 {
+	if len(raw) > 512000 {
 		t.Errorf("sub.html is %d bytes before gzip", len(raw))
 	}
 }
