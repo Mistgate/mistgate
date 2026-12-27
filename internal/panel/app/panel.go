@@ -116,6 +116,8 @@ type BackgroundJob struct {
 
 type assistantRetention interface {
 	Retention(context.Context, time.Time) error
+	// RunMemory cleans the assistant's memory until ctx ends, then closes it.
+	RunMemory(context.Context)
 }
 
 type assistantRPC interface {

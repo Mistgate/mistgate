@@ -1681,6 +1681,7 @@ func clipWarpHealth(h *agentv1.WarpHealth) {
 	h.Endpoint = clipText(h.Endpoint, 64)
 	h.WarpFlag = clipText(h.WarpFlag, 16)
 	h.Colo = clipText(h.Colo, 16)
+	h.ExitCountry = clipText(h.ExitCountry, 16)
 	h.LastError = store.CleanClip(h.LastError, 128)
 	if h.ProbeCloudflare != nil {
 		h.ProbeCloudflare.FailureCode = clipText(h.ProbeCloudflare.FailureCode, 64)

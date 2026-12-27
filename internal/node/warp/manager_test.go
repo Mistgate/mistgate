@@ -99,13 +99,14 @@ type fakeProbe struct {
 	mu   sync.Mutex
 	flag string
 	colo string
+	loc  string
 	a, b error
 }
 
-func (p *fakeProbe) A(context.Context) (string, string, error) {
+func (p *fakeProbe) A(context.Context) (trace, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.flag, p.colo, p.a
+	return trace{p.flag, p.colo, p.loc}, p.a
 }
 
 func (p *fakeProbe) B(context.Context) error {
@@ -150,7 +151,7 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	pl := &fakePlane{}
-	pr := &fakeProbe{flag: "on", colo: "FRA"}
+	pr := &fakeProbe{flag: "on", colo: "FRA", loc: "DE"}
 	clk := &clock{t: time.Unix(1_800_000_000, 0)}
 	var evs []Event
 	var mu sync.Mutex
@@ -361,7 +362,7 @@ func TestStartingBecomesUpAfterTwoGoodChecks(t *testing.T) {
 	r.healthy()
 	r.tick(5 * time.Second)
 	h, _ := r.m.Health()
-	if h.State != StateUp || !h.ProbeCloudflareOK || !h.ProbeOtherOK || h.WarpFlag != "on" || h.Colo != "FRA" || h.LastError != "" {
+	if h.State != StateUp || !h.ProbeCloudflareOK || !h.ProbeOtherOK || h.WarpFlag != "on" || h.Colo != "FRA" || h.ExitCountry != "DE" || h.LastError != "" {
 		t.Fatalf("health: %+v", h)
 	}
 	evs := r.events("warp_state")
@@ -609,6 +610,44 @@ func TestDualProbeFailuresRotateAfterReassertWithFreshHandshake(t *testing.T) {
 	r.tick(5 * time.Second)
 	if len(r.pl.setEps) != 2 || r.pl.setEps[1].String() != "198.51.100.7:1701" || len(r.pl.ups) != upsBefore {
 		t.Fatalf("dual failure should rotate to the next candidate after HandshakeWait: endpoints=%v ups=%d->%d", r.pl.setEps, upsBefore, len(r.pl.ups))
+	}
+}
+
+// The country is of the exit seen by the latest check: a failed trace, a link that is down, or a trace that went past WARP leave none.
+func TestExitCountryGoesWithTheTraceThatNamedIt(t *testing.T) {
+	country := func(r *rig) string { h, _ := r.m.Health(); return h.ExitCountry }
+	r := newRig(t)
+	bringUp(t, r)
+	if got := country(r); got != "DE" {
+		t.Fatalf("country = %q, want DE", got)
+	}
+	check := func(what, flag string, a error, want string) {
+		t.Helper()
+		r.pr.mu.Lock()
+		r.pr.flag, r.pr.a = flag, a
+		if a != nil {
+			r.pr.loc = ""
+		} else {
+			r.pr.loc = "NL"
+		}
+		r.pr.mu.Unlock()
+		r.healthy()
+		r.tick(30 * time.Second)
+		if got := country(r); got != want {
+			t.Fatalf("%s: country = %q, want %q", what, got, want)
+		}
+	}
+	check("another exit", "on", nil, "NL")
+	check("the trace failed", "", context.DeadlineExceeded, "")
+	check("back", "plus", nil, "NL")
+	check("past WARP", "off", nil, "")
+	check("back again", "on", nil, "NL")
+	r.pl.mu.Lock()
+	r.pl.linkUp = false
+	r.pl.mu.Unlock()
+	r.tick(30 * time.Second)
+	if got := country(r); got != "" {
+		t.Fatalf("the link is down: country = %q, want none", got)
 	}
 }
 

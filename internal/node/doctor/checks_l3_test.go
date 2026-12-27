@@ -148,6 +148,18 @@ func TestWarpPathCheck(t *testing.T) {
 		r := run(t, f.doctor(withInbounds(via), warpEnv(WarpInfo{Configured: true, State: "up", Backend: "kernel", Colo: "FRA"})), CheckWarpPath)
 		want(t, r, OK, "")
 		code(t, r, CodeWarpUp, "colo", "FRA", "backend", "kernel", "state", "up")
+		if _, ok := r.Params["country"]; ok { // unknown is said by leaving it out
+			t.Errorf("params = %v, want no country", r.Params)
+		}
+	})
+	t.Run("up with the country of the exit", func(t *testing.T) {
+		f := newFake(t)
+		r := run(t, f.doctor(withInbounds(via), warpEnv(WarpInfo{Configured: true, State: "up", Backend: "kernel", Colo: "FRA", Country: "DE"})), CheckWarpPath)
+		want(t, r, OK, "")
+		code(t, r, CodeWarpUp, "colo", "FRA", "country", "DE")
+		if r.Detail != "up via kernel, FRA, DE" {
+			t.Errorf("detail = %q", r.Detail)
+		}
 	})
 	t.Run("up with a failed latest probe warns", func(t *testing.T) {
 		f := newFake(t)

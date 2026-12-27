@@ -26,6 +26,7 @@ func backgroundJobs(c Config, s jobServices) []BackgroundJob {
 				}
 			}
 		}},
+		{Name: "assistant-memory", Run: func(ctx context.Context) { s.assistant.RunMemory(ctx) }},
 		{Name: "scheduled-tasks", Run: func(ctx context.Context) {
 			if s.tasks != nil {
 				s.tasks.Run(ctx)

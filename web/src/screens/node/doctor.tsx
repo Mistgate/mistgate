@@ -16,6 +16,7 @@ import { itemDetail, itemParams } from "@/lib/doctor-detail";
 import { useFmt } from "@/lib/format";
 import { doctorKind, doctorQuery, doctorWord, groupDoctor, itemTitle, useCan, type DoctorItem } from "@/lib/health";
 import { useIsOwner } from "@/lib/updates";
+import { exitLine } from "@/lib/warp-exit";
 import { checkMarks, ManualSteps, useAcceptDoctor, useDoctorItem, useRunDoctor } from "@/screens/health/doctor-parts";
 import { useFixFlow, type FixFlow } from "@/screens/health/fix";
 import { Glyph, glyphs } from "@/screens/overview-parts";
@@ -118,7 +119,7 @@ const rowClass =
   "grid min-h-11 grid-cols-[20px_minmax(160px,240px)_minmax(0,1fr)_auto_auto] items-center gap-3 px-6 transition-[opacity,background-color] duration-200 ease-out max-[1200px]:grid-cols-[20px_minmax(140px,220px)_minmax(0,1fr)_auto] max-[720px]:grid-cols-[20px_minmax(0,1fr)_auto] max-[720px]:gap-x-2.5 max-[720px]:gap-y-0.5 max-[720px]:px-4 max-[720px]:py-2 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-line";
 
 /** One line of a quiet list: a mark, the title, the node's fact in words and in the agent's own; accepted ones say by whom and bring it back. */
-function QuietRow({ nodeId, nodeName, item, mute, skipped, fresh }: { nodeId: string; nodeName: string; item: DoctorItem; mute?: boolean; skipped?: boolean; fresh?: boolean }) {
+function QuietRow({ nodeId, nodeName, country, item, mute, skipped, fresh }: { nodeId: string; nodeName: string; country: string; item: DoctorItem; mute?: boolean; skipped?: boolean; fresh?: boolean }) {
   const t = useT();
   const fmt = useFmt();
   const can = useCan();
@@ -127,7 +128,9 @@ function QuietRow({ nodeId, nodeName, item, mute, skipped, fresh }: { nodeId: st
   const params = itemParams(t, fmt, item);
   // a resolver that is off, or not looked at yet, says so; the rest of the skipped ones are just not checked
   const told = !skipped || item.detailCode === "node_resolver.off" || item.detailCode === "node_resolver.pending";
-  const fact = told ? itemDetail(t, item, params) ?? "" : t("np.doc.notChecked");
+  // WARP that works says where it comes out
+  const { colo = "", country: exit = "" } = item.params;
+  const fact = item.detailCode === "warp_path.up" && colo ? exitLine(t, fmt, country, exit, colo) : told ? itemDetail(t, item, params) ?? "" : t("np.doc.notChecked");
   const raw = skipped ? "" : item.detail;
   return (
     <li
@@ -201,7 +204,8 @@ function Group({ title, count, children }: { title: string; count: number; child
 }
 
 /** This node's doctor: its checks as the board draws them (a summary with a cell per check, problems as cards, the rest as quiet lists). */
-export function NodeDoctorTab({ nodeId, nodeName, oldResolver }: { nodeId: string; nodeName: string; oldResolver?: OldResolver }) {
+/** `country`: the node's own, to say when WARP comes out in another. */
+export function NodeDoctorTab({ nodeId, nodeName, country = "", oldResolver }: { nodeId: string; nodeName: string; country?: string; oldResolver?: OldResolver }) {
   const t = useT();
   const fmt = useFmt();
   const can = useCan();
@@ -369,7 +373,7 @@ export function NodeDoctorTab({ nodeId, nodeName, oldResolver }: { nodeId: strin
       {!never &&
         families.map((f) => {
           const rows = items.filter((i) => familyOf(i.id) === f && !g.issues.includes(i));
-          const lines = rows.map((i) => <QuietRow key={i.id} nodeId={nodeId} nodeName={nodeName} item={i} mute={g.accepted.includes(i)} skipped={g.skipped.includes(i)} fresh={fresh.has(i.id)} />);
+          const lines = rows.map((i) => <QuietRow key={i.id} nodeId={nodeId} nodeName={nodeName} country={country} item={i} mute={g.accepted.includes(i)} skipped={g.skipped.includes(i)} fresh={fresh.has(i.id)} />);
           if (old && f === "net") lines.splice(rows.findIndex((i) => i.id === "resolver") + 1, 0, <OldResolverRow key="node_resolver" old={old} />);
           if (lines.length === 0) return null;
           return (

@@ -34,6 +34,7 @@ type WarpInfo struct {
 	Backend       string
 	Endpoint      string
 	Colo          string
+	Country       string // of the exit, two capital letters; "" = unknown
 	LastError     string
 	LastHandshake time.Time
 }
@@ -150,6 +151,9 @@ func checkWarpPath(ctx context.Context, e *Env) Result {
 	if w.Colo != "" {
 		params["colo"] = w.Colo
 	}
+	if w.Country != "" {
+		params["country"] = w.Country
+	}
 	if (w.State == "up" || w.State == "starting") && warpHasCurrentFailure(w.LastError) {
 		params["error"] = clip(w.LastError, 120)
 		return Result{Status: Warn, Code: CodeWarpCheckFailed, Params: params,
@@ -163,6 +167,9 @@ func checkWarpPath(ctx context.Context, e *Env) Result {
 		}
 		if w.Colo != "" {
 			d += ", " + w.Colo
+		}
+		if w.Country != "" {
+			d += ", " + w.Country
 		}
 		return Result{Status: OK, Code: CodeWarpUp, Params: params, Detail: clip(d, 200)}
 	case "starting":

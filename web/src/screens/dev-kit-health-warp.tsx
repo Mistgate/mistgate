@@ -78,6 +78,7 @@ const health = (over: object = {}) => ({
   lastHandshakeUnix: NOW - 40,
   warpFlag: "on",
   colo: "ARN",
+  exitCountry: "SE",
   probeCloudflareOk: true,
   probeOtherOk: true,
   consecutiveFailures: 0,

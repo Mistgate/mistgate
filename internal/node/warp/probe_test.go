@@ -23,7 +23,7 @@ func TestHTTPProbeDefaultBudgetAllowsSlowResponse(t *testing.T) {
 		defer timer.Stop()
 		select {
 		case <-timer.C:
-			_, _ = w.Write([]byte("warp=on\ncolo=FRA\n"))
+			_, _ = w.Write([]byte("warp=on\ncolo=FRA\nloc=DE\n"))
 		case <-r.Context().Done():
 		}
 	}))
@@ -37,12 +37,12 @@ func TestHTTPProbeDefaultBudgetAllowsSlowResponse(t *testing.T) {
 	}
 
 	started := time.Now()
-	flag, colo, err := p.A(context.Background())
+	tr, err := p.A(context.Background())
 	if err != nil {
 		t.Fatalf("slow probe failed after %s: %v", time.Since(started), err)
 	}
-	if flag != "on" || colo != "FRA" {
-		t.Fatalf("probe result = (%q, %q), want (on, FRA)", flag, colo)
+	if tr != (trace{"on", "FRA", "DE"}) {
+		t.Fatalf("probe result = %+v, want on, FRA, DE", tr)
 	}
 	if elapsed := time.Since(started); elapsed < responseDelay || elapsed >= probeTotalTimeout {
 		t.Fatalf("probe elapsed %s, want at least %s and below the %s budget", elapsed, responseDelay, probeTotalTimeout)
@@ -70,7 +70,7 @@ func TestHTTPProbeCancelsOverBudgetResponse(t *testing.T) {
 		timeout: 120 * time.Millisecond,
 	}
 	started := time.Now()
-	_, _, err := p.A(context.Background())
+	_, err := p.A(context.Background())
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("over-budget probe error = %v, want deadline exceeded", err)
 	}

@@ -41,10 +41,11 @@ afterEach(() => {
   root = host = null;
 });
 
-async function mount(state: NState, oldResolver?: OldResolver, more: string[] = []) {
+async function mount(state: NState, oldResolver?: OldResolver, more: string[] = [], warp?: Record<string, string>) {
   const { qc } = nodePageData(state);
   // checks the scene does not have, made like its first one
   if (more.length) qc.setQueryData(doctorQuery("nod_de1").queryKey, (d) => d && { ...d, nodes: d.nodes.map((n) => ({ ...n, items: [...n.items, ...more.map((id) => ({ ...n.items[0]!, id, titleKey: `doctor.${id}.title` }))] })) });
+  if (warp) qc.setQueryData(doctorQuery("nod_de1").queryKey, (d) => d && { ...d, nodes: d.nodes.map((n) => ({ ...n, items: [...n.items, { ...n.items[0]!, id: "warp_path", titleKey: "doctor.warp_path.title", detailCode: "warp_path.up", params: warp }] })) });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -52,7 +53,7 @@ async function mount(state: NState, oldResolver?: OldResolver, more: string[] = 
     root!.render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <NodeDoctorTab nodeId="nod_de1" nodeName="de1" oldResolver={oldResolver} />
+          <NodeDoctorTab nodeId="nod_de1" nodeName="de1" country="DE" oldResolver={oldResolver} />
         </ToastProvider>
       </QueryClientProvider>,
     ),
@@ -63,6 +64,19 @@ const cells = () => [...host!.querySelectorAll(".nd-dr-strip i")].map((i) => i.c
 const buttons = (label: string) => [...host!.querySelectorAll("button")].filter((b) => b.textContent?.includes(label));
 
 describe("the Doctor tab", () => {
+  it("says where WARP comes out; a param it does not know, or an old node without the country, changes nothing else", async () => {
+    await mount("calm", undefined, [], { state: "up", backend: "kernel", colo: "AMS", country: "NL", someday: "x" });
+    expect(text()).toContain("Exit: Netherlands · AMS. The node is in Germany, sites see the Netherlands");
+    act(() => root!.unmount());
+    host!.remove();
+    await mount("calm", undefined, [], { state: "up", backend: "kernel", colo: "FRA" });
+    expect(text()).toContain("Exit: FRA, country unknown");
+    act(() => root!.unmount());
+    host!.remove();
+    await mount("calm", undefined, [], { state: "up", backend: "kernel" });
+    expect(text()).toContain("WARP is up via kernel");
+  });
+
   it("says the node is healthy and draws a cell per check, the accepted one grey", async () => {
     await mount("calm");
     expect(host!.querySelector("h3")!.textContent).toBe("The node is healthy");

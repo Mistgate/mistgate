@@ -89,8 +89,8 @@ func (m *Manager) Reach(ctx context.Context, domains []string) (ReachReport, err
 	wg.Add(len(domains) + 1)
 	go func() { // the colo of this very run: the verdicts below are about that exit
 		defer wg.Done()
-		if _, colo, err := m.probe.A(ctx); err == nil {
-			rep.Colo = colo
+		if tr, err := m.probe.A(ctx); err == nil {
+			rep.Colo = tr.colo
 		}
 	}()
 	for i, d := range domains {

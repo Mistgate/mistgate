@@ -107,7 +107,7 @@ export function NodeDetail({ data }: { data: Plain<GetNodeResponse> }) {
       value: "doctor",
       label: t("node.tab.doctor"),
       badge: issues,
-      content: search.tab === "doctor" ? <NodeDoctorTab nodeId={node.id} nodeName={node.name} oldResolver={node.resolver?.state === NodeResolverState.AGENT_OLD ? { agent: node.agentVersion, on: node.nodeResolverEnabled } : undefined} /> : null,
+      content: search.tab === "doctor" ? <NodeDoctorTab nodeId={node.id} nodeName={node.name} country={node.countryCode} oldResolver={node.resolver?.state === NodeResolverState.AGENT_OLD ? { agent: node.agentVersion, on: node.nodeResolverEnabled } : undefined} /> : null,
     },
     { value: "server", label: t("node.tab.server"), content: search.tab === "server" ? <ServerTab data={data} section={search.sv ?? "node"} onSection={setSection} /> : null },
   ];

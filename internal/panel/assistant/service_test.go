@@ -36,6 +36,19 @@ type scriptedAdapter struct {
 	defaultResponse modelResponse
 	started         chan struct{}
 	missingUsage    bool
+	// remember answers the memory's calls, which run beside an answer and are kept apart from reqs; nil finds nothing to remember
+	remember func(context.Context, modelRequest) (modelResponse, error)
+	memReqs  []modelRequest
+}
+
+func isMemoryRequest(r modelRequest) bool {
+	return r.Stable != assistantFixedPrompt && r.System == "" && len(r.Tools) == 0
+}
+
+func (a *scriptedAdapter) memoryRequests() []modelRequest {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]modelRequest(nil), a.memReqs...)
 }
 
 func (a *scriptedAdapter) Provider() adminv1.AssistantProvider {
@@ -48,6 +61,15 @@ func (a *scriptedAdapter) Check(context.Context, string) ([]modelInfo, error) {
 
 func (a *scriptedAdapter) Stream(ctx context.Context, _ string, req modelRequest, onText func(string) error) (modelResponse, error) {
 	a.mu.Lock()
+	if isMemoryRequest(req) {
+		a.memReqs = append(a.memReqs, req)
+		remember := a.remember
+		a.mu.Unlock()
+		if remember != nil {
+			return remember(ctx, req)
+		}
+		return modelResponse{Text: `{"said":[],"changes":[]}`, InputTokens: 10, OutputTokens: 5, UsageReported: true}, nil
+	}
 	a.reqs = append(a.reqs, req)
 	var response modelResponse
 	if len(a.queue) > 0 {
@@ -344,6 +366,7 @@ func newAssistantFixture(t *testing.T, responses ...modelResponse) *assistantFix
 	modelAdapter := &scriptedAdapter{queue: append([]modelResponse(nil), responses...), defaultResponse: modelResponse{Text: "answer"}}
 	runtime := &fakeAssistantRuntime{}
 	service := New(Config{Store: st, Vault: v, Providers: map[adminv1.AssistantProvider]adapter{adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK: modelAdapter}})
+	t.Cleanup(service.CloseMemory) // before the store closes
 	service.SetToolRuntime(runtime)
 	if err = service.ensureRows(ctx); err != nil {
 		t.Fatal(err)
@@ -356,13 +379,15 @@ func newAssistantFixture(t *testing.T, responses ...modelResponse) *assistantFix
 		t.Fatal(err)
 	}
 	_, handler := service.Handler()
+	f := &assistantFixture{st: st, vault: v, service: service, admin: admin, adapter: modelAdapter, runtime: runtime}
 	httpHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handler.ServeHTTP(w, r.WithContext(auth.WithAdmin(r.Context(), admin)))
+		handler.ServeHTTP(w, r.WithContext(auth.WithAdmin(r.Context(), f.admin)))
 	})
 	server := httptest.NewServer(httpHandler)
 	t.Cleanup(server.Close)
 	client := adminv1connect.NewAssistantServiceClient(server.Client(), server.URL)
-	return &assistantFixture{st: st, vault: v, service: service, admin: admin, adapter: modelAdapter, runtime: runtime, server: server, client: client}
+	f.server, f.client = server, client
+	return f
 }
 
 func scriptedTool(name, id, arguments string) modelToolCall {
@@ -1228,7 +1253,7 @@ func TestAssistantPanelNotesAreSealedAndOpenedOnlyForConsumers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prompt, err := f.service.assistantSystem(ctx, f.admin, settings, "")
+	prompt, err := f.service.assistantSystem(ctx, f.admin, settings, "", true, "")
 	if err != nil || !strings.Contains(prompt, legacy) {
 		t.Fatalf("system prompt did not open panel notes: %q %v", prompt, err)
 	}
@@ -1286,7 +1311,8 @@ func TestAssistantCompactionAndTitleCallsAreReservedAndCounted(t *testing.T) {
 	if err = f.st.R.QueryRowContext(ctx, `SELECT input_tokens,output_tokens,turns,usd FROM assistant_usage WHERE month=? AND admin_id=? AND provider=?`, monthKey(time.Now()), f.admin.ID, int32(adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK)).Scan(&input, &output, &turns, &usd); err != nil {
 		t.Fatal(err)
 	}
-	if input != 141 || output != 32 || turns != 2 || math.Abs(usd-estimatePrice(adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK, "deepseek-flash", input, output)) > 1e-12 {
+	// the two turns' calls of the memory are in it too: 10 and 5 tokens each
+	if input != 161 || output != 42 || turns != 2 || math.Abs(usd-estimatePrice(adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK, "deepseek-flash", input, output)) > 1e-12 {
 		t.Fatalf("compaction/title usage missing: input=%d output=%d turns=%d usd=%v", input, output, turns, usd)
 	}
 }

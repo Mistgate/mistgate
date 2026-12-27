@@ -37,7 +37,7 @@ export function ExitTab({ data }: { data: Plain<GetNodeResponse> }) {
     <div className="nx">
       <div className="nx-col">
         <ResolverCard key={node.id} node={node} />
-        <WarpCard nodeId={node.id} nodeName={node.name} retired={false} down={!agentLinked(node.status)} profiles={data.inbounds.length} />
+        <WarpCard nodeId={node.id} nodeName={node.name} country={node.countryCode} retired={false} down={!agentLinked(node.status)} profiles={data.inbounds.length} />
         <WarpReachCard nodeId={node.id} down={!agentLinked(node.status)} />
       </div>
       {/* keyed by the node: switching nodes starts from that node's values */}
