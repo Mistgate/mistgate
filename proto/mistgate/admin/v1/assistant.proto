@@ -28,7 +28,7 @@ import "mistgate/admin/v1/integrations.proto";
 // price table and the usage each answer reports.
 //
 // ERRORS. Connect codes, each with an AssistantError detail whose `code` the SPA words:
-//   FAILED_PRECONDITION "assistant_off", "not_allowed", "no_provider", "turn_running", "plan_not_pending";
+//   FAILED_PRECONDITION "assistant_off", "not_allowed", "no_provider", "turn_running", "plan_not_pending", "undo_gone";
 //   RESOURCE_EXHAUSTED "budget_reached", "rate_limited"; UNAVAILABLE "provider_unreachable", "provider_overloaded";
 //   INVALID_ARGUMENT "bad_key", "no_balance", "text_too_long", "note_too_long", "too_many_notes";
 //   PERMISSION_DENIED as for the rest of the admin (owner-only, step-up with its StepUpRequired detail).
@@ -85,6 +85,9 @@ service AssistantService {
   rpc ListMemory(ListMemoryRequest) returns (ListMemoryResponse);
   rpc SaveMemory(SaveMemoryRequest) returns (SaveMemoryResponse);
   rpc DeleteMemory(DeleteMemoryRequest) returns (DeleteMemoryResponse);
+  // Brings back a note as it was before a change, by the undo_id of that change; "undo_gone" when it cannot be any more: a day has
+  // passed, everything was forgotten, or the note was changed since.
+  rpc UndoMemory(UndoMemoryRequest) returns (UndoMemoryResponse);
   rpc ForgetAll(ForgetAllRequest) returns (ForgetAllResponse);
 }
 
@@ -184,6 +187,15 @@ message AssistantSettings {
   // Whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees node addresses and certificate
   // pins in its tool answers. Set by SetAssistantNodeAddresses. Off by default.
   bool node_addresses = 8;
+  // Whose assistant has the new memory, which decides by itself what to remember. UNSPECIFIED in an update keeps the value.
+  AssistantMemoryAudience memory_audience = 9;
+}
+
+enum AssistantMemoryAudience {
+  ASSISTANT_MEMORY_AUDIENCE_UNSPECIFIED = 0;
+  ASSISTANT_MEMORY_AUDIENCE_OWNER = 1;
+  // Everybody the assistant is open to.
+  ASSISTANT_MEMORY_AUDIENCE_EVERYONE = 2;
 }
 
 // What the owner chooses per provider (the key is set apart, by SetProviderKey).
@@ -393,6 +405,20 @@ message MemoryNote {
   string conversation_id = 6;
 }
 
+// What the assistant did to a note that was there already; a new one comes as "remembered".
+message MemoryChange {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_CORRECTED = 1;
+    KIND_FORGOTTEN = 2;
+  }
+  Kind kind = 1;
+  // The corrected note as it is now, or the forgotten one as it was.
+  MemoryNote note = 2;
+  // For UndoMemory.
+  string undo_id = 3;
+}
+
 message ChatMessage {
   string id = 1;
   ChatRole role = 2;
@@ -410,6 +436,8 @@ message ChatMessage {
   // Set on the two messages of a turn a follow-up started (the panel's line that opens it, CHAT_ROLE_USER, whose text is
   // the note; and the answer), and on the note a follow-up that did not run leaves.
   FollowUpTurn follow_up = 10;
+  // Notes the assistant corrected or forgot in this turn (assistant messages).
+  repeated MemoryChange memory_changes = 11;
 }
 
 // A follow-up the assistant set (its local tool follow_up): at its time the panel continues the conversation by itself.
@@ -544,7 +572,16 @@ message ChatResponse {
     FollowUp follow_up = 10;
     // The model cancelled a follow-up in this turn: its id.
     string follow_up_cancelled = 11;
+    // The answer waits until the memory has done what the message asks of it.
+    MemoryWait memory_wait = 12;
+    MemoryChange memory_changed = 13;
   }
+}
+
+enum MemoryWait {
+  MEMORY_WAIT_UNSPECIFIED = 0;
+  MEMORY_WAIT_REMEMBER = 1;
+  MEMORY_WAIT_FORGET = 2;
 }
 
 message StopTurnRequest {
@@ -582,6 +619,11 @@ message ListMemoryRequest {}
 
 message ListMemoryResponse {
   repeated MemoryNote notes = 1;
+  // This admin's assistant has the new memory (AssistantSettings.memory_audience).
+  bool new_memory = 2;
+  // Notes of the old memory that the new one refused, a likely password or key; the assistant does not read them. Each stays until
+  // it is deleted.
+  repeated MemoryNote not_carried = 3;
 }
 
 message SaveMemoryRequest {
@@ -592,13 +634,27 @@ message SaveMemoryRequest {
 
 message SaveMemoryResponse {
   MemoryNote note = 1;
+  // For UndoMemory, after an existing note was changed; empty with the old memory.
+  string undo_id = 2;
 }
 
 message DeleteMemoryRequest {
   string id = 1;
 }
 
-message DeleteMemoryResponse {}
+message DeleteMemoryResponse {
+  // For UndoMemory; empty when the note cannot be brought back.
+  string undo_id = 1;
+}
+
+message UndoMemoryRequest {
+  string undo_id = 1;
+}
+
+message UndoMemoryResponse {
+  // The note as it is now.
+  MemoryNote note = 1;
+}
 
 message ForgetAllRequest {}
 

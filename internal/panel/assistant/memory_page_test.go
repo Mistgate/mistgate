@@ -1,0 +1,269 @@
+//go:build !js
+
+package assistant
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/store"
+)
+
+func (f *memoryFixture) save(t *testing.T, id, text string) *adminv1.SaveMemoryResponse {
+	t.Helper()
+	resp, err := f.service.SaveMemory(f.ctx(t), connect.NewRequest(&adminv1.SaveMemoryRequest{Id: id, Text: text}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.Msg
+}
+
+func (f *memoryFixture) delete(t *testing.T, id string) string {
+	t.Helper()
+	resp, err := f.service.DeleteMemory(f.ctx(t), connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.Msg.UndoId
+}
+
+// undo gives the text of the note that came back, or the code of the refusal.
+func (f *memoryFixture) undo(t *testing.T, id string) string {
+	t.Helper()
+	resp, err := f.service.UndoMemory(f.ctx(t), connect.NewRequest(&adminv1.UndoMemoryRequest{UndoId: id}))
+	if err != nil {
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("the refusal is %v", err)
+		}
+		var ce *connect.Error
+		errors.As(err, &ce)
+		for _, d := range ce.Details() {
+			if v, err := d.Value(); err == nil {
+				return v.(*adminv1.AssistantError).Code
+			}
+		}
+		return ""
+	}
+	return resp.Msg.Note.GetText()
+}
+
+func TestUndoBringsANoteBack(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.listed(t)
+	if got := f.save(t, "", "answer briefly"); got.UndoId != "" {
+		t.Errorf("a new note can be undone: %v", got)
+	}
+
+	deleted := f.delete(t, "1")
+	if got := f.undo(t, deleted); got != "nl1 is the test node" {
+		t.Fatalf("undo of a deletion = %q", got)
+	}
+	if got := f.undo(t, deleted); got != "undo_gone" {
+		t.Errorf("a second undo = %q", got)
+	}
+	corrected := f.save(t, "1", "nl1 is for the family").UndoId
+	if got := f.undo(t, corrected); got != "nl1 is the test node" {
+		t.Fatalf("undo of a correction = %q", got)
+	}
+	if got := f.listed(t); !slices.Equal(got, []string{"answer briefly", "nl1 is the test node"}) {
+		t.Fatalf("notes = %q", got)
+	}
+
+	deleted = f.delete(t, "2")
+	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{deleted, "", "x", "999"} {
+		if got := f.undo(t, id); got != "undo_gone" {
+			t.Errorf("undo %q after forgetting everything = %q", id, got)
+		}
+	}
+	if got := f.listed(t); len(got) != 0 {
+		t.Fatalf("notes = %q", got)
+	}
+}
+
+func TestOldMemoryHasNoUndo(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=2`)
+	f.as(t, store.RoleHelper)
+	f.save(t, "", "answer briefly")
+	kept := f.delete(t, "1")
+	f.exec(t, `UPDATE assistant_settings SET memory_audience=1`)
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	if got := f.undo(t, kept); got != "undo_gone" {
+		t.Errorf("undo with the switch off = %q", got)
+	}
+	if got := f.save(t, "mem_1", "nl1 is for the family").UndoId; got != "" {
+		t.Errorf("undo of an old note's edit = %q", got)
+	}
+	if got := f.delete(t, "mem_1"); got != "" {
+		t.Errorf("undo of an old note's deletion = %q", got)
+	}
+}
+
+// The page shows what the new memory refused, and nothing the person deleted.
+func TestNotesThatWereNotCarriedOverAreListed(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	list := func() *adminv1.ListMemoryResponse {
+		t.Helper()
+		resp, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg
+	}
+	f.oldNote(t, "mem_1", "nl1 is the test node")
+	f.oldNote(t, "mem_2", "the password is hunter2-Xy7!qP")
+	f.oldNote(t, "mem_3", "the password is hunter3-Xy7!qP")
+	list()
+	f.exec(t, `CREATE TRIGGER stop BEFORE DELETE ON assistant_memory BEGIN SELECT RAISE(ABORT,'stopped'); END`)
+	f.delete(t, "1")
+	f.exec(t, `DROP TRIGGER stop`)
+	got := list()
+	if !got.NewMemory || len(got.Notes) != 0 || len(got.NotCarried) != 2 || got.NotCarried[0].Id != "mem_2" || !strings.Contains(got.NotCarried[0].Text, "hunter2") {
+		t.Fatalf("the page = %v", got)
+	}
+	if undo := f.delete(t, "mem_2"); undo != "" {
+		t.Errorf("undo of a refused note = %q", undo)
+	}
+	if got := list().NotCarried; len(got) != 1 || got[0].Id != "mem_3" {
+		t.Fatalf("after deleting one = %v", got)
+	}
+	f.save(t, "", "answer briefly")
+	resp, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{}))
+	if err != nil || resp.Msg.Deleted != 2 {
+		t.Fatalf("forgot %v, %v", resp, err)
+	}
+
+	f.as(t, store.RoleHelper)
+	f.oldNote(t, "mem_4", "nl1 is the test node")
+	f.oldNote(t, "mem_5", "de1 is mine")
+	f.exec(t, `UPDATE assistant_memory SET moved_id=-3 WHERE id='mem_5'`)
+	if got := list(); got.NewMemory || len(got.NotCarried) != 0 || len(got.Notes) != 1 || got.Notes[0].Id != "mem_4" {
+		t.Fatalf("the page of the old memory = %v", got)
+	}
+}
+
+func TestChatShowsWhatTheMemoryDoes(t *testing.T) {
+	f := newMemoryFixture(t, asModel(remembers))
+	waits := func(events []*adminv1.ChatResponse) []adminv1.MemoryWait {
+		var out []adminv1.MemoryWait
+		for _, e := range events {
+			if e.GetTextDelta() != "" {
+				break // only before the answer
+			}
+			if w := e.GetMemoryWait(); w != 0 {
+				out = append(out, w)
+			}
+		}
+		return out
+	}
+	changed := func(events []*adminv1.ChatResponse) *adminv1.MemoryChange {
+		t.Helper()
+		var out []*adminv1.MemoryChange
+		for _, e := range events {
+			if c := e.GetMemoryChanged(); c != nil {
+				out = append(out, c)
+			}
+		}
+		if len(out) != 1 {
+			t.Fatalf("changes = %v", out)
+		}
+		return out[0]
+	}
+	_, events := f.say(t, "", "nl1 is a test node")
+	if got := waits(events); len(got) != 0 {
+		t.Errorf("waits for a message that asks nothing of the memory: %v", got)
+	}
+	f.settle()
+	f.delete(t, f.firstNote(t))
+	_, events = f.say(t, "", "remember that nl1 is a test node")
+	if got := waits(events); !slices.Equal(got, []adminv1.MemoryWait{adminv1.MemoryWait_MEMORY_WAIT_REMEMBER}) {
+		t.Errorf("waits = %v", got)
+	}
+	note := f.firstNote(t)
+	text := f.stored(t)[0]
+	number, err := strconv.Atoi(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.adapter.remember = asModel(forgets(number))
+	conversation, events := f.say(t, "", "forget that nl1 is a test node")
+	if got := waits(events); !slices.Equal(got, []adminv1.MemoryWait{adminv1.MemoryWait_MEMORY_WAIT_FORGET}) {
+		t.Errorf("waits = %v", got)
+	}
+	change := changed(events)
+	if change.Kind != adminv1.MemoryChange_KIND_FORGOTTEN || change.Note.GetText() != text {
+		t.Fatalf("change = %v", change)
+	}
+	saved, err := f.client.GetConversation(context.Background(), connect.NewRequest(&adminv1.GetConversationRequest{Id: conversation}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := saved.Msg.Messages[len(saved.Msg.Messages)-1]
+	if len(last.MemoryChanges) != 1 || last.MemoryChanges[0].UndoId != change.UndoId || last.MemoryChanges[0].Note.GetText() != text {
+		t.Fatalf("the opened conversation has %v", last.MemoryChanges)
+	}
+	if got := f.undo(t, change.UndoId); got != text {
+		t.Fatalf("undo = %q", got)
+	}
+
+	// the assistant's own tool
+	f.adapter.remember = nil
+	f.adapter.mu.Lock()
+	f.adapter.queue = append(f.adapter.queue, modelResponse{Tools: []modelToolCall{scriptedTool("memory_forget", "call_forget", `{"id":"`+note+`"}`)}})
+	f.adapter.mu.Unlock()
+	_, events = f.say(t, "", "that note is of no use")
+	change = changed(events)
+	if change.Kind != adminv1.MemoryChange_KIND_FORGOTTEN || f.undo(t, change.UndoId) != text {
+		t.Fatalf("change by the tool = %v", change)
+	}
+}
+
+func (f *memoryFixture) firstNote(t *testing.T) string {
+	t.Helper()
+	resp, err := f.service.ListMemory(f.ctx(t), connect.NewRequest(&adminv1.ListMemoryRequest{}))
+	if err != nil || len(resp.Msg.Notes) == 0 {
+		t.Fatalf("notes = %v, %v", resp, err)
+	}
+	return resp.Msg.Notes[0].Id
+}
+
+func TestMemorySwitchInTheSettings(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	set := func(a adminv1.AssistantMemoryAudience) (adminv1.AssistantMemoryAudience, error) {
+		resp, err := f.service.UpdateAssistantSettings(f.ctx(t), connect.NewRequest(&adminv1.UpdateAssistantSettingsRequest{Settings: &adminv1.AssistantSettings{
+			Enabled: true, Provider: adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK, Effort: adminv1.AssistantEffort_ASSISTANT_EFFORT_NORMAL, Audience: adminv1.AssistantAudience_ASSISTANT_AUDIENCE_EVERYONE, MemoryAudience: a}}))
+		if err != nil {
+			return 0, err
+		}
+		read, err := f.service.GetAssistantSettings(f.ctx(t), connect.NewRequest(&adminv1.GetAssistantSettingsRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read.Msg.Settings.MemoryAudience != resp.Msg.Settings.MemoryAudience {
+			t.Errorf("answered %v, stored %v", resp.Msg.Settings.MemoryAudience, read.Msg.Settings.MemoryAudience)
+		}
+		return resp.Msg.Settings.MemoryAudience, nil
+	}
+	const owner, everyone = adminv1.AssistantMemoryAudience_ASSISTANT_MEMORY_AUDIENCE_OWNER, adminv1.AssistantMemoryAudience_ASSISTANT_MEMORY_AUDIENCE_EVERYONE
+	for _, c := range []struct {
+		in, want adminv1.AssistantMemoryAudience
+	}{{0, owner}, {everyone, everyone}, {0, everyone}, {owner, owner}} {
+		if got, err := set(c.in); err != nil || got != c.want {
+			t.Errorf("set %v: %v, %v; want %v", c.in, got, err, c.want)
+		}
+	}
+	if _, err := set(3); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("an unknown value: %v", err)
+	}
+}

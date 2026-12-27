@@ -65,7 +65,7 @@ const click = (b: Element | undefined | null) => act(async () => void b?.dispatc
 const settle = async () => {
   for (let i = 0; i < 8; i++) await act(async () => void (await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(0) : new Promise((r) => setTimeout(r, 0)))));
 };
-const msg = (role: ChatRole, body: string, extra: Record<string, unknown> = {}) => ({ id: `m-${Math.random()}`, role, text: body, createdUnix: BigInt(nowS() - 600), tools: [], plans: [], remembered: [], end: "", ...extra });
+const msg = (role: ChatRole, body: string, extra: Record<string, unknown> = {}) => ({ id: `m-${Math.random()}`, role, text: body, createdUnix: BigInt(nowS() - 600), tools: [], plans: [], remembered: [], memoryChanges: [], end: "", ...extra });
 
 function Harness({ open }: { open?: string }) {
   const c = useChat();

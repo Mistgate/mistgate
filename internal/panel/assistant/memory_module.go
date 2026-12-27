@@ -259,7 +259,7 @@ func (s *Service) memoryOf(adminID string) (*quipuembed.UserMemory, error) {
 // carryNotes copies the admin's old notes to the new memory in one step, with their dates. Each is marked once it is there, so that a
 // note deleted later is not copied again; a stop between the two is mended by the next run, which finds the note known or forgotten.
 // A note marked earlier whose copy is gone or says something else was deleted or corrected while its old row could not be removed
-// (dropOldNotes): it is marked refused, so that the assistant does not read it again when the old memory has to serve.
+// (dropOldNotes): it is marked forgotten, so that the assistant does not read it again when the old memory has to serve.
 func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuembed.UserMemory) error {
 	if err := s.memory.lockMoving(ctx); err != nil {
 		return err
@@ -274,7 +274,7 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	var markedTexts []string
 	var notes []quipuembed.ImportNote
 	for _, note := range all {
-		if note.Moved == store.AssistantNoteRefused {
+		if note.Moved == store.AssistantNoteRefused || note.Moved == store.AssistantNoteForgotten {
 			continue
 		}
 		text, err := openText(s.vault, note.Sealed, MemoryAAD(note.ID))
@@ -311,7 +311,7 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 	refused, waiting := map[string]int{}, 0
 	for i, note := range marked {
 		if now, there := texts[note.Moved]; !there || plainNote(now) != plainNote(markedTexts[i]) {
-			note.Moved = store.AssistantNoteRefused
+			note.Moved = store.AssistantNoteForgotten
 			refused[string(quipuembed.CodeForgotten)]++
 			marks = append(marks, note)
 		}
@@ -333,6 +333,9 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		case quipuembed.CodeFull:
 			waiting++
 			continue // until there is a place
+		case quipuembed.CodeForgotten:
+			old[i].Moved = store.AssistantNoteForgotten
+			refused[string(reason)]++
 		default:
 			old[i].Moved = store.AssistantNoteRefused
 			refused[string(reason)]++
@@ -690,6 +693,23 @@ func rememberedNotes(result quipuembed.LearnResult, conversationID string, now t
 	return out
 }
 
+// memoryChange is a note a turn corrected or forgot, as the chat shows it; nil for anything else.
+func memoryChange(c quipuembed.Change, conversationID string, now time.Time) *adminv1.MemoryChange {
+	kind := map[string]adminv1.MemoryChange_Kind{"replace": adminv1.MemoryChange_KIND_CORRECTED, "remove": adminv1.MemoryChange_KIND_FORGOTTEN}[c.Do]
+	if kind == adminv1.MemoryChange_KIND_UNSPECIFIED || c.Text == "" {
+		return nil
+	}
+	return &adminv1.MemoryChange{Kind: kind, UndoId: undoID(c), Note: &adminv1.MemoryNote{Id: strconv.FormatInt(c.ID, 10), Text: c.Text, ByAssistant: true, ConversationId: conversationID, UpdatedUnix: now.Unix()}}
+}
+
+// undoID is what UndoMemory takes; empty when the change cannot be taken back.
+func undoID(c quipuembed.Change) string {
+	if c.N == 0 {
+		return ""
+	}
+	return strconv.FormatInt(c.N, 10)
+}
+
 // memoryBlock is the section of the prompt with the new memory's notes that fit the message.
 func (s *Service) memoryBlock(ctx context.Context, user *quipuembed.UserMemory, message string) string {
 	found := user.Recall(ctx, message)
@@ -714,7 +734,10 @@ func (s *Service) lastAnswer(ctx context.Context, adminID, conversationID string
 }
 
 // askedOfMemory says whether the message directly asks to remember or to forget something.
-func (s *Service) askedOfMemory(ctx context.Context, message string) bool {
+func (s *Service) askedOfMemory(ctx context.Context, message string) quipuembed.Asked {
 	module := s.memory.module()
-	return module != nil && module.Asks(ctx, message) != quipuembed.AskedNothing
+	if module == nil {
+		return quipuembed.AskedNothing
+	}
+	return module.Asks(ctx, message)
 }

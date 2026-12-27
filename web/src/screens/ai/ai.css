@@ -330,6 +330,9 @@
 .aip .ai-notes, .aip .ai-convs, .aip .ai-toks, .aip .ai-recs { display: flex; flex-direction: column; padding: 0 20px 8px; }
 .aip .ai-note, .aip .ai-conv, .aip .ai-tok, .aip .ai-rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; min-height: 52px; padding: 10px 0; border-top: 1px solid var(--border); }
 .aip .ai-notes > :first-child, .aip .ai-convs > :first-child, .aip .ai-toks > :first-child, .aip .ai-recs > :first-child { border-top: 0; }
+.aip .ai-nc { padding: 12px 20px 4px; border-top: 1px solid var(--border); }
+.aip .ai-nc h4 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; }
+.aip .ai-nc p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
 .aip .ai-note > p { margin: 0; line-height: 20px; text-wrap: pretty; overflow-wrap: anywhere; }
 .aip .ai-note > p .uq-otg { margin-inline-start: 8px; display: inline-block; vertical-align: 1px; }
 .aip .ai-note.ed { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
@@ -568,6 +571,9 @@
   .ai-dlg .ai-when { flex-direction: column; }
   .aip .ai-hb button { flex: 1; }
   .aip .ai-note.new { margin-inline: 16px; }
+  .aip .ai-nc { padding-inline: 16px; }
+  .aip .ai-seg.col { flex-direction: column; align-items: stretch; height: auto; }
+  .aip .ai-seg.col > * { min-height: 40px; }
   .aip .rc-pb.ai-pb { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
   .aip .rc-pb.ai-pb > button { grid-column: 2; justify-self: start; }
   .aip .ai-seg > [role="radio"] { flex: 1 0 auto; padding-inline: 10px; }

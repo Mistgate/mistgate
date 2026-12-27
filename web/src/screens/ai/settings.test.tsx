@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
-import { AssistantAudience, AssistantEffort, AssistantProvider } from "@/gen/mistgate/admin/v1/assistant_pb";
+import { AssistantAudience, AssistantEffort, AssistantMemoryAudience, AssistantProvider } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { setLang } from "@/i18n";
 import { AssistantTab } from "./settings";
 
@@ -96,6 +96,16 @@ describe("the assistant's settings", () => {
     expect(req.settings.effort).toBe(AssistantEffort.THOROUGH);
     expect(req.settings.audience).toBe(AssistantAudience.OWNER);
     expect(req.choices.map((c) => c.provider)).toEqual([AssistantProvider.OLLAMA_CLOUD]);
+  });
+
+  it("the new memory is the owner's until it is opened to everybody", async () => {
+    await mount();
+    const choice = () => document.querySelector("[role=radiogroup][aria-label='New memory']")!;
+    expect(choice().querySelector("[aria-checked=true]")?.textContent).toBe("Only me");
+    await click([...choice().querySelectorAll("[role=radio]")][1]);
+    await click(saveButton());
+    for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect((updateAssistantSettings.mock.calls[0]![0] as { settings: { memoryAudience: number } }).settings.memoryAudience).toBe(AssistantMemoryAudience.EVERYONE);
   });
 
   it("discards changes and lists the provider in use first", async () => {

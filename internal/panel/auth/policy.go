@@ -454,6 +454,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.AssistantServiceListMemoryProcedure:                levelRead,
 	adminv1connect.AssistantServiceSaveMemoryProcedure:                levelRead,
 	adminv1connect.AssistantServiceDeleteMemoryProcedure:              levelRead,
+	adminv1connect.AssistantServiceUndoMemoryProcedure:                levelRead,
 	adminv1connect.AssistantServiceForgetAllProcedure:                 levelRead,
 }
 

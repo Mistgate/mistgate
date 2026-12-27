@@ -137,6 +137,8 @@ const (
 	// AssistantNoteAgain is one to be moved even if the new memory forgot the same words: the panel took its copy away because the old
 	// notes were changed.
 	AssistantNoteAgain = -2
+	// AssistantNoteForgotten is one the person deleted or corrected in the new memory. Nobody is shown it any more.
+	AssistantNoteForgotten = -3
 )
 
 // AssistantOldNote is a note of the old memory. Moved is its number in the new one, or one of the marks above.

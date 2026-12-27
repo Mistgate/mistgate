@@ -716,7 +716,7 @@ func TestStopBetweenTheCopyAndItsMark(t *testing.T) {
 			if _, err := user.Notes.Remove(t.Context(), 1); err != nil {
 				t.Fatal(err)
 			}
-		}, []string{"answer briefly"}, map[string]int64{"mem_1": -1, "mem_2": 2}},
+		}, []string{"answer briefly"}, map[string]int64{"mem_1": -3, "mem_2": 2}},
 		"everything is forgotten": {func(t *testing.T, f *memoryFixture, _ *quipuembed.UserMemory) {
 			if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
 				t.Fatal(err)
@@ -869,7 +869,7 @@ func TestOldWordsOfACorrectedNote(t *testing.T) {
 		mark, want int64
 		notes      []string
 	}{
-		"noted again":             {0, -1, []string{"answer at length"}},
+		"noted again":             {0, -3, []string{"answer at length"}},
 		"edited back by a person": {-2, 2, []string{"answer at length", "answer briefly"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -889,7 +889,7 @@ func TestOldWordsOfACorrectedNote(t *testing.T) {
 			if got := f.marks(t); !maps.Equal(got, map[string]int64{"mem_2": c.want}) {
 				t.Fatalf("marks = %v, want %d", got, c.want)
 			}
-			if log := f.log.String(); strings.Contains(log, "forgotten:1") != (c.want < 0) {
+			if log := f.log.String(); strings.Count(log, "forgotten:1") != map[bool]int{true: 1}[c.want < 0] { // refused once, then left alone
 				t.Fatalf("the log = %s", log)
 			}
 		})
@@ -969,7 +969,7 @@ func TestOldRowLeftBehindIsNotReadAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.listed(t)
-			if got := f.marks(t); got["mem_1"] != -1 || got["mem_2"] != 2 {
+			if got := f.marks(t); got["mem_1"] != -3 || got["mem_2"] != 2 {
 				t.Fatalf("marks = %v", got)
 			}
 			notes, err := f.service.listMemory(t.Context(), f.admin.ID, true)

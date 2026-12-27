@@ -76,6 +76,8 @@ type toolExecution struct {
 	args string
 	card *adminv1.PlanCard
 	note *adminv1.MemoryNote
+	// change: the note the tool forgot, when it can be brought back
+	change *adminv1.MemoryChange
 	// followUp: the follow-up the tool set; cancelled: the id of the one it cancelled
 	followUp  *adminv1.FollowUp
 	cancelled string
@@ -380,7 +382,7 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 
 	// which memory this turn has is asked once: its notes, its tools and what it remembers go together
 	memory := s.newMemory(turnCtx, admin)
-	block, asked := "", false
+	block, asked := "", quipuembed.AskedNothing
 	if memory != nil {
 		// first: the module's first call after a start compiles its core, which Recall's short limit would not wait for
 		asked = s.askedOfMemory(turnCtx, in.userText)
@@ -481,6 +483,7 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 	var turnTools []*adminv1.ToolCall
 	var turnPlans []*adminv1.PlanCard
 	var remembered []*adminv1.MemoryNote
+	var memoryChanges []*adminv1.MemoryChange
 	var usedCalls int
 	totalInput, totalOutput := compactInput, compactOutput
 	totalUSD := compactUSD
@@ -556,8 +559,15 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 		if learned = s.learn(admin, memory, current, learnFrom); learned != nil {
 			release := context.AfterFunc(turnCtx, learned.cancel)
 			defer release() // runs before the turn's own cancel: after a normal end Learn finishes by itself
-			if asked && learned.wait(turnCtx, 0) {
-				turnSystem = strings.TrimSpace(turnSystem + "\n\n" + learnedNote(learned.result))
+			if asked != quipuembed.AskedNothing {
+				wait := adminv1.MemoryWait_MEMORY_WAIT_REMEMBER
+				if asked == quipuembed.AskedForget {
+					wait = adminv1.MemoryWait_MEMORY_WAIT_FORGET
+				}
+				_ = send(&adminv1.ChatResponse{Event: &adminv1.ChatResponse_MemoryWait{MemoryWait: wait}}) // a closed tab ends turnCtx
+				if learned.wait(turnCtx, 0) {
+					turnSystem = strings.TrimSpace(turnSystem + "\n\n" + learnedNote(learned.result))
+				}
 			}
 		}
 	}
@@ -735,6 +745,13 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 					break
 				}
 			}
+			if execution.change != nil {
+				memoryChanges = append(memoryChanges, execution.change)
+				if err = send(&adminv1.ChatResponse{Event: &adminv1.ChatResponse_MemoryChanged{MemoryChanged: execution.change}}); err != nil {
+					terminalError, end = "provider_unreachable", "error"
+					break
+				}
+			}
 			if execution.followUp != nil {
 				if err = send(&adminv1.ChatResponse{Event: &adminv1.ChatResponse_FollowUp{FollowUp: execution.followUp}}); err != nil {
 					terminalError, end = "provider_unreachable", "error"
@@ -766,6 +783,12 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 			// a tab closed at this point changes nothing: the answer and the note are stored
 			_ = send(&adminv1.ChatResponse{Event: &adminv1.ChatResponse_Remembered{Remembered: note}})
 		}
+		for _, change := range learned.result.Changes {
+			if change := memoryChange(change, conversationID, s.now()); change != nil {
+				memoryChanges = append(memoryChanges, change)
+				_ = send(&adminv1.ChatResponse{Event: &adminv1.ChatResponse_MemoryChanged{MemoryChanged: change}})
+			}
+		}
 	}
 
 	turnBody := assistantBody(end, terminalError)
@@ -773,6 +796,7 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 	turnBody.Tools = turnTools
 	turnBody.Plans = turnPlans
 	turnBody.Remembered = remembered
+	turnBody.MemoryChanges = memoryChanges
 	turnBody.Transcript = turnTranscript
 	if _, err = s.saveMessageID(context.WithoutCancel(ctx), assistantMessageID, conversationID, admin.ID, "assistant", segment, turnBody, s.now()); err != nil {
 		s.log.Warn("assistant turn save failed", "code", "assistant_turn_unsaved", "conversation_id", conversationID, "err", err)
@@ -1102,10 +1126,11 @@ func (s *Service) executeLocalTool(ctx context.Context, admin store.Admin, conve
 		}
 		return toolExecution{output: toolOutput{text: `{"saved":true,"note_id":"` + note.Id + `"}`}, note: note}
 	case "memory_forget":
-		if err := s.forgetAssistantMemory(ctx, admin, args.ID); err != nil {
+		gone, err := s.forgetAssistantMemory(ctx, admin, args.ID)
+		if err != nil {
 			return toolExecution{output: toolOutput{err: true, text: "memory note not found"}}
 		}
-		return toolExecution{output: toolOutput{text: `{"deleted":true}`}}
+		return toolExecution{output: toolOutput{text: `{"deleted":true}`}, change: memoryChange(gone, conversationID, s.now())}
 	case "conversation_search":
 		matches, err := s.searchAssistantConversations(ctx, admin.ID, args.Query)
 		if err != nil {

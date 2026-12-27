@@ -37,47 +37,54 @@ function Notes() {
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(scene.has("new-note"));
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(() => {
-    const n = q.data?.[0];
+    const n = q.data?.notes[0];
     return scene.has("edit-note") && n ? { id: n.id, text: n.text } : null;
   });
-  const [asking, setAsking] = useState(() => (scene.has("ask-note") ? (q.data?.[1]?.id ?? "") : ""));
-  const [fresh, setFresh] = useState(() => (scene.has("fresh-note") ? (q.data?.[0]?.id ?? "") : ""));
+  const [asking, setAsking] = useState(() => (scene.has("ask-note") ? (q.data?.notes[1]?.id ?? "") : ""));
+  const [fresh, setFresh] = useState(() => (scene.has("fresh-note") ? (q.data?.notes[0]?.id ?? "") : ""));
   const [forget, setForget] = useState(scene.has("dlg-forget"));
   const refusal = (e: unknown) => {
     const k = assistantErrorKey(e);
-    toast.error(k ? t(k) : errorText(e, t));
+    toast.error(k ? t(k, { n: q.data?.newMemory ? 200 : 100 }) : errorText(e, t));
   };
   const done = () => void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
+  const undo = useMutation({ mutationFn: (undoId: string) => assistant.undoMemory({ undoId }), onSuccess: (r) => flash(r.note?.id ?? ""), onError: refusal, onSettled: done });
+  // the old memory has no undo: its answers carry no id for one
+  const back = (undoId: string) => (undoId ? { undo: () => undo.mutate(undoId), undoLabel: t("ai.mem.back") } : undefined);
+  const flash = (id: string) => {
+    setFresh(id);
+    if (id) setTimeout(() => setFresh((f) => (f === id ? "" : f)), 1600);
+  };
   const save = useMutation({
     mutationFn: (n: { id: string; text: string }) => assistant.saveMemory(n),
     onSuccess: (res) => {
       setDraft("");
       setAdding(false);
       setEditing(null);
-      const id = res.note?.id ?? "";
-      setFresh(id);
-      if (id) setTimeout(() => setFresh((f) => (f === id ? "" : f)), 1600);
+      flash(res.note?.id ?? "");
+      if (res.undoId) toast(t("ai.mem.corrected", { text: res.note?.text ?? "" }), back(res.undoId));
       done();
     },
     onError: refusal,
   });
   const del = useMutation({
     mutationFn: (id: string) => assistant.deleteMemory({ id }),
-    onSuccess: () => (setAsking(""), toast(t("ai.mem.deleted")), done()),
+    onSuccess: (r) => (setAsking(""), toast(t("ai.mem.deleted"), back(r.undoId)), done()),
     onError: refusal,
   });
   const all = useMutation({ mutationFn: () => assistant.forgetAll({}), onSuccess: () => (setForget(false), toast(t("aip.mem.forgotToast")), done()), onError: refusal });
-  const notes = q.data ?? [];
+  const { notes = [], notCarried = [], newMemory = false } = q.data ?? {};
 
   return (
     <Sec
       tone="lav"
       d={ICONS.note}
       title={t("aip.mem.title")}
-      lead={t("aip.mem.lead")}
+      lead={t(newMemory ? "aip.mem.leadNew" : "aip.mem.lead")}
+      foot={newMemory ? t("aip.mem.day") : undefined}
       aside={
         <>
-          {notes.length > 0 && (
+          {notes.length + notCarried.length > 0 && (
             <Button size="md" onClick={() => setForget(true)}>
               {t("ai.mem.forgetAll")}
             </Button>
@@ -119,6 +126,19 @@ function Notes() {
           />
         ))}
       </div>
+      {notCarried.length > 0 && (
+        <>
+          <div className="ai-nc">
+            <h4>{t("aip.mem.left")}</h4>
+            <p>{t("aip.mem.leftHint")}</p>
+          </div>
+          <div className="ai-notes">
+            {notCarried.map((n) => (
+              <NoteRow key={n.id} note={n} asking={asking === n.id} onAsk={(v) => setAsking(v ? n.id : "")} onDelete={() => del.mutate(n.id)} />
+            ))}
+          </div>
+        </>
+      )}
       {forget && (
         <Dlg
           title={t("ai.mem.forgetT")}
@@ -142,9 +162,10 @@ function Notes() {
   );
 }
 
-function NoteRow({ note, fresh, editing, asking, onEdit, onAsk, onSave, onDelete }: { note: Note; fresh: boolean; editing: string | null; asking: boolean; onEdit: (v: string | null) => void; onAsk: (v: boolean) => void; onSave: () => void; onDelete: () => void }) {
+/** A note; without onEdit it can only be deleted. */
+function NoteRow({ note, fresh, editing = null, asking, onEdit, onAsk, onSave, onDelete }: { note: Note; fresh?: boolean; editing?: string | null; asking: boolean; onEdit?: (v: string | null) => void; onAsk: (v: boolean) => void; onSave?: () => void; onDelete: () => void }) {
   const t = useT();
-  if (editing !== null) {
+  if (editing !== null && onEdit) {
     return (
       <div className="ai-note ed">
         <textarea className="an-i sb-ta" rows={2} maxLength={400} autoFocus aria-label={t("ai.mem.edit")} value={editing} onChange={(e) => onEdit(e.target.value)} />
@@ -178,9 +199,11 @@ function NoteRow({ note, fresh, editing, asking, onEdit, onAsk, onSave, onDelete
         </span>
       ) : (
         <span className="ai-na">
-          <Button size="md" onClick={() => onEdit(note.text)}>
-            {t("ai.mem.edit")}
-          </Button>
+          {onEdit && (
+            <Button size="md" onClick={() => onEdit(note.text)}>
+              {t("ai.mem.edit")}
+            </Button>
+          )}
           <Button size="md" onClick={() => onAsk(true)}>
             {t("ai.mem.delete")}
           </Button>

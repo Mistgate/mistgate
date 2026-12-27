@@ -16,6 +16,10 @@ export const en = {
   "ai.effort.normal": "Normal",
   "ai.effort.thorough": "Thorough",
   "ai.set.audience": "Who may use it",
+  "ai.set.memory": "New memory",
+  "ai.set.memoryHint": "The assistant decides by itself what to remember from a conversation. This takes one more short request to the model per message",
+  "ai.set.memoryOwner": "Only me",
+  "ai.set.memoryAll": "Everyone who may use the assistant",
   "ai.aud.owner": "Only me",
   "ai.aud.admins": "Owner and helpers",
   "ai.aud.everyone": "Everyone in the panel",
@@ -110,6 +114,11 @@ export const en = {
   "ai.mem.deleted": "Deleted",
   "ai.mem.saved": "Remembered: {text}",
   "ai.mem.undo": "Forget",
+  "ai.mem.corrected": "Corrected a note: {text}",
+  "ai.mem.forgot": "Forgot: {text}",
+  "ai.mem.back": "Bring back",
+  "ai.mem.waitRemember": "Remembering…",
+  "ai.mem.waitForget": "Forgetting…",
 
   "ai.conv.search": "Search conversations",
   "ai.conv.untitled": "Untitled conversation",
@@ -192,7 +201,8 @@ export const en = {
   "ai.err.no_balance": "The provider account has no balance.",
   "ai.err.text_too_long": "The message is too long.",
   "ai.err.note_too_long": "A note is at most 400 characters.",
-  "ai.err.too_many_notes": "There are 100 notes already; delete some first.",
+  "ai.err.too_many_notes": "There are {n} notes already; delete some first.",
+  "ai.err.undo_gone": "This note can no longer be brought back",
 
 };
 
@@ -210,6 +220,10 @@ export const ru: Record<keyof typeof en, string> = {
   "ai.effort.normal": "Обычно",
   "ai.effort.thorough": "Тщательно",
   "ai.set.audience": "Кто может пользоваться",
+  "ai.set.memory": "Новая память",
+  "ai.set.memoryHint": "Ассистент сам решает, что запомнить из разговора. На это уходит ещё один короткий запрос к модели на каждое сообщение",
+  "ai.set.memoryOwner": "Только у меня",
+  "ai.set.memoryAll": "У всех, кому открыт ассистент",
   "ai.aud.owner": "Только я",
   "ai.aud.admins": "Владелец и помощники",
   "ai.aud.everyone": "Все в панели",
@@ -304,6 +318,11 @@ export const ru: Record<keyof typeof en, string> = {
   "ai.mem.deleted": "Удалено",
   "ai.mem.saved": "Запомнил: {text}",
   "ai.mem.undo": "Забыть",
+  "ai.mem.corrected": "Поправил заметку: {text}",
+  "ai.mem.forgot": "Забыл: {text}",
+  "ai.mem.back": "Вернуть",
+  "ai.mem.waitRemember": "Запоминаю…",
+  "ai.mem.waitForget": "Забываю…",
 
   "ai.conv.search": "Поиск по разговорам",
   "ai.conv.untitled": "Разговор без названия",
@@ -386,7 +405,8 @@ export const ru: Record<keyof typeof en, string> = {
   "ai.err.no_balance": "На счёте у провайдера нет денег.",
   "ai.err.text_too_long": "Сообщение слишком длинное.",
   "ai.err.note_too_long": "Заметка — не больше 400 символов.",
-  "ai.err.too_many_notes": "Заметок уже 100; сначала удалите лишние.",
+  "ai.err.too_many_notes": "Заметок уже {n}; сначала удалите лишние.",
+  "ai.err.undo_gone": "Эту заметку уже не вернуть",
 
 };
 
@@ -404,6 +424,10 @@ export const zh: typeof en = {
   "ai.effort.normal": "普通",
   "ai.effort.thorough": "深入",
   "ai.set.audience": "谁可以使用",
+  "ai.set.memory": "新记忆",
+  "ai.set.memoryHint": "助手会自行决定从对话中记住什么。每条消息会多一次简短的模型请求",
+  "ai.set.memoryOwner": "仅限我",
+  "ai.set.memoryAll": "所有可使用助手的人",
   "ai.aud.owner": "仅我自己",
   "ai.aud.admins": "所有者和助手管理员",
   "ai.aud.everyone": "面板中的所有人",
@@ -498,6 +522,11 @@ export const zh: typeof en = {
   "ai.mem.deleted": "已删除",
   "ai.mem.saved": "已记住：{text}",
   "ai.mem.undo": "忘记",
+  "ai.mem.corrected": "已修改备注：{text}",
+  "ai.mem.forgot": "已忘记：{text}",
+  "ai.mem.back": "恢复",
+  "ai.mem.waitRemember": "正在记住…",
+  "ai.mem.waitForget": "正在忘记…",
 
   "ai.conv.search": "搜索对话",
   "ai.conv.untitled": "未命名对话",
@@ -580,7 +609,8 @@ export const zh: typeof en = {
   "ai.err.no_balance": "提供商账户余额不足。",
   "ai.err.text_too_long": "消息过长。",
   "ai.err.note_too_long": "备注最多 400 个字符。",
-  "ai.err.too_many_notes": "已有 100 条备注；请先删除一些。",
+  "ai.err.too_many_notes": "已有 {n} 条备注；请先删除一些。",
+  "ai.err.undo_gone": "这条备注已无法恢复",
 
 };
 
@@ -598,6 +628,10 @@ export const fa: Record<keyof typeof en, string> = {
   "ai.effort.normal": "معمولی",
   "ai.effort.thorough": "دقیق",
   "ai.set.audience": "چه کسانی استفاده کنند",
+  "ai.set.memory": "حافظهٔ جدید",
+  "ai.set.memoryHint": "دستیار خودش تصمیم می‌گیرد چه چیزی را از گفتگو به خاطر بسپارد. برای هر پیام یک درخواست کوتاه دیگر به مدل فرستاده می‌شود",
+  "ai.set.memoryOwner": "فقط من",
+  "ai.set.memoryAll": "همهٔ کسانی که به دستیار دسترسی دارند",
   "ai.aud.owner": "فقط من",
   "ai.aud.admins": "مالک و دستیاران",
   "ai.aud.everyone": "همه در پنل",
@@ -692,6 +726,11 @@ export const fa: Record<keyof typeof en, string> = {
   "ai.mem.deleted": "حذف شد",
   "ai.mem.saved": "به یاد سپرد: {text}",
   "ai.mem.undo": "فراموش کن",
+  "ai.mem.corrected": "یادداشت را اصلاح کرد: {text}",
+  "ai.mem.forgot": "فراموش کرد: {text}",
+  "ai.mem.back": "بازگرداندن",
+  "ai.mem.waitRemember": "در حال به خاطر سپردن…",
+  "ai.mem.waitForget": "در حال فراموش کردن…",
 
   "ai.conv.search": "جستجو در گفتگوها",
   "ai.conv.untitled": "گفتگوی بی‌نام",
@@ -774,7 +813,8 @@ export const fa: Record<keyof typeof en, string> = {
   "ai.err.no_balance": "حساب ارائه‌دهنده موجودی ندارد.",
   "ai.err.text_too_long": "پیام خیلی طولانی است.",
   "ai.err.note_too_long": "هر یادداشت حداکثر ۴۰۰ نویسه است.",
-  "ai.err.too_many_notes": "۱۰۰ یادداشت وجود دارد؛ اول چندتا را حذف کنید.",
+  "ai.err.too_many_notes": "{n} یادداشت وجود دارد؛ اول چندتا را حذف کنید.",
+  "ai.err.undo_gone": "این یادداشت دیگر قابل بازگرداندن نیست",
 
 };
 
@@ -792,6 +832,10 @@ export const tr: Record<keyof typeof en, string> = {
   "ai.effort.normal": "Normal",
   "ai.effort.thorough": "Titiz",
   "ai.set.audience": "Kimler kullanabilir",
+  "ai.set.memory": "Yeni hafıza",
+  "ai.set.memoryHint": "Asistan sohbetten neyi hatırlayacağına kendisi karar verir. Bunun için her mesajda modele kısa bir istek daha gönderilir",
+  "ai.set.memoryOwner": "Yalnızca ben",
+  "ai.set.memoryAll": "Asistanı kullanabilen herkes",
   "ai.aud.owner": "Yalnızca ben",
   "ai.aud.admins": "Sahip ve yardımcılar",
   "ai.aud.everyone": "Paneldeki herkes",
@@ -886,6 +930,11 @@ export const tr: Record<keyof typeof en, string> = {
   "ai.mem.deleted": "Silindi",
   "ai.mem.saved": "Hatırladı: {text}",
   "ai.mem.undo": "Unut",
+  "ai.mem.corrected": "Notu düzeltti: {text}",
+  "ai.mem.forgot": "Unuttu: {text}",
+  "ai.mem.back": "Geri al",
+  "ai.mem.waitRemember": "Hatırlanıyor…",
+  "ai.mem.waitForget": "Unutuluyor…",
 
   "ai.conv.search": "Sohbetlerde ara",
   "ai.conv.untitled": "Adsız sohbet",
@@ -968,6 +1017,7 @@ export const tr: Record<keyof typeof en, string> = {
   "ai.err.no_balance": "Sağlayıcı hesabında bakiye yok.",
   "ai.err.text_too_long": "İleti çok uzun.",
   "ai.err.note_too_long": "Bir not en çok 400 karakterdir.",
-  "ai.err.too_many_notes": "Zaten 100 not var; önce bazılarını sil.",
+  "ai.err.too_many_notes": "Zaten {n} not var; önce bazılarını sil.",
+  "ai.err.undo_gone": "Bu not artık geri alınamaz",
 
 };

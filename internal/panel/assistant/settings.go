@@ -26,6 +26,7 @@ type settingsRow struct {
 	retention     uint32
 	fallback      adminv1.AssistantProvider
 	nodeAddresses bool
+	memory        adminv1.AssistantMemoryAudience
 }
 
 type providerRow struct {
@@ -44,7 +45,7 @@ type providerRow struct {
 func (s *Service) readSettings(ctx context.Context) (settingsRow, error) {
 	var row settingsRow
 	var enabled int
-	err := s.st.R.QueryRowContext(ctx, `SELECT enabled,provider,effort,audience,panel_notes_enc,retention_days,fallback_provider FROM assistant_settings WHERE id=1`).Scan(&enabled, &row.provider, &row.effort, &row.audience, &row.panelNotesEnc, &row.retention, &row.fallback)
+	err := s.st.R.QueryRowContext(ctx, `SELECT enabled,provider,effort,audience,panel_notes_enc,retention_days,fallback_provider,memory_audience FROM assistant_settings WHERE id=1`).Scan(&enabled, &row.provider, &row.effort, &row.audience, &row.panelNotesEnc, &row.retention, &row.fallback, &row.memory)
 	if err != nil {
 		return row, err
 	}
@@ -182,7 +183,7 @@ func (s *Service) GetAssistantSettings(ctx context.Context, _ *connect.Request[a
 }
 
 func settingsProto(row settingsRow) *adminv1.AssistantSettings {
-	return &adminv1.AssistantSettings{Enabled: row.enabled, Provider: row.provider, Effort: row.effort, Audience: row.audience, PanelNotes: row.panelNotes, RetentionDays: row.retention, FallbackProvider: row.fallback, NodeAddresses: row.nodeAddresses}
+	return &adminv1.AssistantSettings{Enabled: row.enabled, Provider: row.provider, Effort: row.effort, Audience: row.audience, PanelNotes: row.panelNotes, RetentionDays: row.retention, FallbackProvider: row.fallback, NodeAddresses: row.nodeAddresses, MemoryAudience: row.memory}
 }
 
 func (s *Service) UpdateAssistantSettings(ctx context.Context, req *connect.Request[adminv1.UpdateAssistantSettingsRequest]) (*connect.Response[adminv1.UpdateAssistantSettingsResponse], error) {
@@ -200,7 +201,7 @@ func (s *Service) UpdateAssistantSettings(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	in := req.Msg.Settings
-	if in.RetentionDays != 0 && (in.RetentionDays < 7 || in.RetentionDays > 365) || utf8.RuneCountInString(in.PanelNotes) > 4000 || !validEffort(in.Effort) || !validAudience(in.Audience) || !validProvider(in.Provider) && in.Provider != adminv1.AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED {
+	if in.RetentionDays != 0 && (in.RetentionDays < 7 || in.RetentionDays > 365) || utf8.RuneCountInString(in.PanelNotes) > 4000 || !validEffort(in.Effort) || !validAudience(in.Audience) || in.MemoryAudience < 0 || in.MemoryAudience > adminv1.AssistantMemoryAudience_ASSISTANT_MEMORY_AUDIENCE_EVERYONE || !validProvider(in.Provider) && in.Provider != adminv1.AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("assistant settings are invalid"))
 	}
 	if in.Enabled && in.Provider == adminv1.AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED {
@@ -282,15 +283,19 @@ func (s *Service) UpdateAssistantSettings(ctx context.Context, req *connect.Requ
 		}
 	}
 	sealedNotes := sealText(s.vault, in.PanelNotes, PanelNotesAAD())
-	if err = s.st.SaveAssistantSettings(ctx, choices, in.Enabled, int32(in.Provider), int32(in.Effort), int32(in.Audience), int32(in.FallbackProvider), sealedNotes, in.RetentionDays, s.now()); err != nil {
+	if err = s.st.SaveAssistantSettings(ctx, choices, in.Enabled, int32(in.Provider), int32(in.Effort), int32(in.Audience), int32(in.FallbackProvider), int32(in.MemoryAudience), sealedNotes, in.RetentionDays, s.now()); err != nil {
 		return nil, err
 	}
-	s.audit(ctx, admin, "assistant_settings_update", "ok", map[string]any{"enabled": in.Enabled, "provider": in.Provider.String(), "audience": in.Audience.String(), "fallback_provider": in.FallbackProvider.String()})
+	s.audit(ctx, admin, "assistant_settings_update", "ok", map[string]any{"enabled": in.Enabled, "provider": in.Provider.String(), "audience": in.Audience.String(), "fallback_provider": in.FallbackProvider.String(), "memory_audience": in.MemoryAudience.String()})
 	nodeAddresses, err := s.st.AssistantNodeAddresses(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row := settingsRow{enabled: in.Enabled, provider: in.Provider, effort: in.Effort, audience: in.Audience, panelNotes: in.PanelNotes, panelNotesEnc: sealedNotes, retention: in.RetentionDays, fallback: in.FallbackProvider, nodeAddresses: nodeAddresses}
+	memory, err := s.st.AssistantMemoryAudience(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row := settingsRow{enabled: in.Enabled, provider: in.Provider, effort: in.Effort, audience: in.Audience, panelNotes: in.PanelNotes, panelNotesEnc: sealedNotes, retention: in.RetentionDays, fallback: in.FallbackProvider, nodeAddresses: nodeAddresses, memory: adminv1.AssistantMemoryAudience(memory)}
 	resp := &adminv1.UpdateAssistantSettingsResponse{Settings: settingsProto(row)}
 	for _, spec := range providerSpecs {
 		status, e := providerProto(s, ctx, spec.provider)
