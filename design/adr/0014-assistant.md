@@ -110,6 +110,23 @@ assistant act, a chat that reaches anything its human cannot.
   memory. The core and the wrapper are of one release of quipu-embed (0.3.0, record format 1), the core the file attached to
   it, checked by its SHA-256. `assistant_memory_count` holds numbers only. It is the VPS edition's; the Cloudflare edition
   has the tables and leaves them empty.
+  - **Who has it:** `assistant_settings.memory_audience`, 1 the owner (the default), 2 everybody the assistant is open to. A turn asks
+    once, and gets the notes, the tools and the learning of one memory, never of both. `memory_save` is not offered with the new one.
+  - **The old notes** come over at the first use, in one import and with their dates. Each old row is then marked with the number its
+    note got (`moved_id`): a stop between the two makes no copies, for the module knows its notes, also the deleted ones, by their
+    words. -1 is a note the module refused (a password, too long, or deleted there before): it stays in the old table and the
+    assistant no longer reads it. -2 is one whose copy the panel took away because the old notes were changed: it comes over again.
+    What finds no place waits. What is forgotten or corrected in the new memory is deleted in the old one too, and the other way
+    round, so a switch brings nothing back. "Forget everything" waits for a move under way and empties the old table first. If the
+    move fails, the turn uses the old notes and the next one tries again.
+  - **Beside the answer:** the call uses the turn's provider and model at the lightest effort, for at most 20 seconds. A ready answer
+    waits 3 seconds for it; a later note appears on the page. A direct "remember" or "forget" goes first, and the answer is told what
+    came of it. A stop, a closed tab, a revoked access and the turn's time limit end it. Before the record is written, the access and the
+    switch are read again. Follow-ups, scheduled tasks and read-only admins teach it nothing.
+  - **Budget:** it counts like any call, and it is skipped when it would leave less than the running answers need. An answer that finds
+    the budget held by it waits for its end and asks again.
+  - **Failures** cost the note, never the answer. The log has the module's codes, not the text.
+  - **Cleaning** runs once an hour: a forgotten note stays about a day for an undo.
 
 ### Limits
 

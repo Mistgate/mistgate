@@ -135,7 +135,7 @@ func (s *Store) InsertAssistantMemory(ctx context.Context, id, adminID string, s
 }
 
 func (s *Store) UpdateAssistantMemory(ctx context.Context, id, adminID string, sealed []byte, now time.Time) (bool, error) {
-	r, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET text_enc=?,by_assistant=0,conversation_id='',updated_at=? WHERE id=? AND admin_id=?`, sealed, unix(now), id, adminID)
+	r, err := s.W.ExecContext(ctx, `UPDATE assistant_memory SET text_enc=?,moved_id=?,by_assistant=0,conversation_id='',updated_at=? WHERE id=? AND admin_id=?`, sealed, AssistantNoteAgain, unix(now), id, adminID)
 	if err != nil {
 		return false, err
 	}
