@@ -6,6 +6,7 @@ import { cx } from "@/lib/cx";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { D, Gl } from "./pf-bits";
+import { noEffect, noEffectText } from "./no-effect";
 import { errorsOf, getAt, isChanged, listIssues, makeSecret, setAt, type Field, type Group, type Settings } from "./schema";
 import { NumberInput, SecretField, StringList, type Problem } from "./schema-form";
 import { problemText } from "./problem-text";
@@ -50,6 +51,7 @@ export function PageFields({ protocol, groups, settings, base, problems, onChang
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (groups.length === 0) return <section className="card pp-sec pp-sh"><p className="pp-quiet">{t("profiles.noSchema")}</p></section>;
   const shown = groups.map((group) => (hidden ? { ...group, fields: group.fields.filter((f) => !hidden.has(f.id)) } : group));
+  const idle = noEffect(protocol, settings);
   // the name leads the first card that has fields (the first card at all, when none has)
   const firstId = (shown.find((g) => g.fields.length > 0) ?? shown[0])?.id;
   return (
@@ -74,6 +76,7 @@ export function PageFields({ protocol, groups, settings, base, problems, onChang
             offers={offers}
             extra={extra?.(f)}
             dirty={isChanged(f, settings, base)}
+            idle={noEffectText(t, idle.get(f.id))}
             problems={errorsOf(f, problems)}
             onChange={(path, value) => onChange(setAt(settings, path, value))}
           />
@@ -110,8 +113,8 @@ export function PageFields({ protocol, groups, settings, base, problems, onChang
 
 /** One row of a protocol's form, from the schema's field: its label, hint, control and problems. `after` sits in the box's line (a "Random port" button), `below` under the control,
  *  `masked` shows a typed value as dots (the board hides the block of AmneziaWG's keys until "Show values"). `words` win over the dictionary's ("title",
- *  "hint", "enum.<value>") and give a critical field its own tip ("crit"). */
-export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, problems, onChange, after, below, masked, words }: { words?: Record<string, string>; protocol: string; f: Field; t: Tx; settings: Settings; locked: boolean; offers?: Props["offers"]; extra?: ReactNode; dirty: boolean; problems: Problem[]; onChange: (path: string[], value: unknown) => void; after?: ReactNode; below?: ReactNode; masked?: boolean }) {
+ *  "hint", "enum.<value>") and give a critical field its own tip ("crit"). `idle`: why the value has no effect now (no-effect.ts). */
+export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirty, problems, onChange, after, below, masked, words, idle }: { idle?: string; words?: Record<string, string>; protocol: string; f: Field; t: Tx; settings: Settings; locked: boolean; offers?: Props["offers"]; extra?: ReactNode; dirty: boolean; problems: Problem[]; onChange: (path: string[], value: unknown) => void; after?: ReactNode; below?: ReactNode; masked?: boolean }) {
   const copy = (part: string) => words?.[part] ?? t.opt(`profiles.f.${protocol}.${f.id}.${part}`);
   const label = copy("title") ?? f.title;
   const hint = copy("hint") ?? f.hint;
@@ -119,7 +122,8 @@ export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirt
   const invalid = problems.length > 0;
   const choices = f.choices.filter((c) => offers?.(f, c.value, settings) ?? true).map((c) => ({ ...c, label: copy(`enum.${c.value}`) ?? c.label }));
   const errId = useId();
-  const describedBy = invalid ? errId : undefined;
+  const idleId = useId();
+  const describedBy = cx(invalid && errId, idle && idleId) || undefined;
   // a list shows a bad item's problem under that item; the server's sentence about the whole list would repeat it
   const onItem = f.kind === "list" ? new Set<string>(listIssues(asList(getAt(settings, f.path)), f.pattern).filter((x) => x !== null)) : null;
   const shown = onItem ? problems.filter((p) => !(p.pointer === f.key && p.code && onItem.has(p.code))) : problems;
@@ -212,6 +216,11 @@ export function FieldRow({ protocol, f, t, settings, locked, offers, extra, dirt
       </div>
       <div className="pp-ct">
         {control}
+        {idle && (
+          <p id={idleId} className="pp-q1">
+            {idle}
+          </p>
+        )}
         {below}
         {shown.length > 0 && (
           <span id={errId} className="pp-fes">

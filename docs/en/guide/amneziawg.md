@@ -120,6 +120,8 @@ Critical settings must match on the node and in every client; changing them make
 
 While you edit, the editor warns about legal but risky values: too many junk packets, Jmax not below the MTU, S4 that does not fit 1500 at this MTU (with the MTU that would fit), an MTU below the 1280 minimum of IPv6, S4 = 16 in 2.0, H values of plain WireGuard, a narrow H range, cookie replies turned off, a keepalive longer than a NAT timeout, a look on an unusual port.
 
+A value that another setting makes useless stays as it is, and the line "Has no effect now" under its group says why: for example the junk sizes with zero junk packets, or I1–I5 while every device has its own signature.
+
 *Panel slots*
 
 ## Client networks and addresses
