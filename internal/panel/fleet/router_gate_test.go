@@ -638,8 +638,8 @@ func TestRouterGateRefusals(t *testing.T) {
 	}
 }
 
-// The CAA line of another router: while that one is linked, or only blocked, it stands in nobody's way. Once it is removed or
-// linked anew with another account, its old line lets a stranger get a certificate, and the panel names the line to remove.
+// The CAA line of another router: while that one is linked, parked too, it stands in nobody's way. Once it is removed, blocked
+// or linked anew with another account, its old line lets a stranger get a certificate, and the panel names the line to remove.
 func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
 	const account = "https://acme-v02.api.letsencrypt.org/acme/acct/456"
 	line := func(account string) string {
@@ -685,9 +685,8 @@ func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
 	if caa := gate().Caa; len(caa) != 2 || caa[0].DeviceId != "dev_2" || caa[0].UserName != "alice" || caa[0].Model != "Keenetic Giga" || caa[1].Model != "" {
 		t.Fatalf("whose records = %v", caa)
 	}
-	e.exec(`UPDATE device SET blocked_at = 1 WHERE id = 'dev_2'`)
-	free("the other one blocked")
-	e.exec(`UPDATE device SET blocked_at = NULL WHERE id = 'dev_2'`)
+	e.exec(`UPDATE device SET parked_at = 1 WHERE id = 'dev_2'`)
+	free("the other one parked")
 
 	e.exec(`UPDATE router SET acme_account = ? WHERE device_id = 'dev_2'`, account+"7")
 	extra("the other one linked anew", only, old)
@@ -696,7 +695,12 @@ func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
 	}
 	e.exec(`UPDATE router SET acme_account = ? WHERE device_id = 'dev_2'`, account)
 
-	e.exec(`UPDATE device SET revoked_at = 1 WHERE id = 'dev_2'`)
+	// Blocking revokes the device, as removing does.
+	if _, err := e.st.Access().BlockDevice(e.ctx, "dev_2", g.now); err != nil {
+		t.Fatal(err)
+	}
+	extra("the other one blocked", only, old)
+	e.exec(`UPDATE device SET blocked_at = NULL WHERE id = 'dev_2'`)
 	extra("the other one removed", only, old)
 	g.caa = []string{line(account)}
 	extra("the own line missing too", []string{"needs_caa", "caa_extra"}, old)

@@ -27,10 +27,10 @@ Only the owner of the panel can set this up and open a sign-in. The assistant, A
 
 ## CAA records
 
-A node that was broken into could ask for a certificate for the name of a router and show a false page. A CAA record prevents that: it tells the certificate authority that only the account of this router may get one. By default the panel does not open a sign-in without it.
+A node that was broken into could ask for a certificate for the name of a router and show a false page. A CAA record prevents that: it tells the certificate authority that only the accounts of your routers may get one. By default the panel does not open a sign-in without it.
 
 - Every router has a record of its own, and all of them stand on the domain itself (`r.example.com`). The panel shows each with a copy button once the router has made its account.
-- **Remove extra records.** The record of a router that was removed or linked anew, another certificate authority, or a record without an account lets somebody else get a certificate. While there is one, the sign-in stays closed to every router, and the panel shows the text of the records to remove.
+- **Remove extra records.** The record of a router that was removed, blocked or linked anew, another certificate authority, or a record without an account lets somebody else get a certificate. While there is one, the sign-in stays closed to every router, and the panel shows the text of the records to remove.
 - **Require a CAA record** can be turned off. Then a sign-in opens without protection from a broken-into node, and the page says so.
 
 ## Opening a sign-in

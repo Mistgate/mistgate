@@ -191,9 +191,8 @@ func (s *Store) RouterGateMembers(ctx context.Context, now time.Time) ([]RouterG
 // RouterAccount is a router's account with the certificate authority, and whose router it is. Model is "" when the app told none.
 type RouterAccount struct{ DeviceID, Account, Model, UserName string }
 
-// RouterGateAccounts returns the ACME accounts of the linked routers that told one, by the person's name. A blocked device is among
-// them: it comes back with its account, and blocking one router must not close the sign-in to the others. The gate leads no name to
-// it meanwhile, so it gets no certificate.
+// RouterGateAccounts returns the ACME accounts of the linked routers that told one, by the person's name. A parked device is
+// among them. One that was removed or blocked is not: blocking revokes the device, and it never comes back with this account.
 func (s *Store) RouterGateAccounts(ctx context.Context) ([]RouterAccount, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.acme_account, d.model, u.name FROM router r JOIN device d ON d.id = r.device_id
 		AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL JOIN user u ON u.id = d.user_id WHERE r.acme_account <> ''

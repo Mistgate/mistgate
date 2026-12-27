@@ -103,6 +103,18 @@ const leaked = () => document.documentElement.outerHTML.includes("secret-part") 
 const steps = () => [...host!.querySelectorAll("ol > li")].map((li) => `${li.textContent}${li.className ? `:${li.className}` : ""}`);
 
 describe("opening a sign-in", () => {
+  it("can be ended again at once when the request failed and the panel hangs", async () => {
+    answer(login("asking"));
+    await draw();
+    api.closeRouterLogin.mockRejectedValue(new ConnectError("gone", Code.Unavailable));
+    api.getRouterLogin.mockImplementation(() => new Promise(() => {}));
+    const end = () => act(async () => button(en["rtr.login.finish"])!.click());
+    await end();
+    await wait(20);
+    await end();
+    expect(api.closeRouterLogin).toHaveBeenCalledTimes(2);
+  });
+
   it("asks for a step-up, sends the request once whatever the hurry, and shows what goes on", async () => {
     answer();
     await draw();

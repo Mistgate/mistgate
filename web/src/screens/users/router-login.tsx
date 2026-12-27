@@ -46,14 +46,19 @@ export function RouterLogin({ deviceId, name, level }: { deviceId: string; name:
     if (running.current) return;
     running.current = true;
     setBusy(true);
+    let failed = false;
     try {
       await call();
     } catch (e) {
+      failed = true;
       pressed.current = false;
       if (!isStepUpCancelled(e)) toast.error(errorText(e, t));
     }
     // after a refusal too: what is on the screen was behind
-    await Promise.all([q.refetch(), qc.invalidateQueries({ queryKey: routerQuery(deviceId).queryKey })]);
+    void qc.invalidateQueries({ queryKey: routerQuery(deviceId).queryKey });
+    const read = q.refetch();
+    // but the button is there again at once: with no network the read would hold it
+    if (!failed) await read;
     running.current = false;
     setBusy(false);
   }
@@ -278,7 +283,7 @@ function Ready({ login, title, failed, readAt, finish }: { login: Login; title: 
 }
 
 /** Endings that somebody chose or that the rules bring: nothing broke. */
-const calm = ["ended_home", "ended_remote", "ended_panel", "idle", "max_time", "ticket_expired", "wrong_password", "level_changed", "switch_off", "device_removed", "gate_removed"];
+const calm = ["ended_home", "ended_remote", "ended_panel", "idle", "max_time", "ticket_expired", "wrong_password", "level_changed", "switch_off", "device_removed"];
 
 /** Why a sign-in ended: its own words, those of a command the router refused, or the code itself. */
 export function endText(t: Tx, code: string): ReactNode {
