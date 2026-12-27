@@ -967,6 +967,8 @@ func TestAssistantPlanHumanActionsRequireOwnerAndRespectInbox(t *testing.T) {
 
 func TestAssistantOwnershipBudgetRateAndRetention(t *testing.T) {
 	f := newAssistantFixture(t)
+	started := time.Now()
+	f.service.now = func() time.Time { return started } // the limit is per calendar minute: all the turns fall in one
 	ctx := context.Background()
 	if _, err := f.st.W.ExecContext(ctx, `UPDATE assistant_provider SET budget_usd=0 WHERE provider=?`, int32(adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK)); err != nil {
 		t.Fatal(err)
