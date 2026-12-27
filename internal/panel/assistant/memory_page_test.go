@@ -401,6 +401,12 @@ func TestForgetEverythingWhileTheMemoryDoesNotAnswer(t *testing.T) {
 		t.Error("it says that everything is forgotten")
 	}
 	f.service.memory.mu.Lock()
+	f.service.memory.current = nil
+	f.service.memory.mu.Unlock()
+	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("without the module it says %v", err)
+	}
+	f.service.memory.mu.Lock()
 	f.service.memory.current = whole
 	f.service.memory.mu.Unlock()
 	_ = failing.Close()

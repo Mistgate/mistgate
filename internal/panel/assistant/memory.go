@@ -489,7 +489,12 @@ func editNote(ctx context.Context, user *quipuembed.UserMemory, number int64, te
 // record even where there is none: a Learn under way then finds its notes stale. A record that does not open is removed whole.
 func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, error) {
 	if s.memory.module() == nil {
-		return 0, nil
+		if _, err := s.st.AssistantMemoryState(ctx, adminID); errors.Is(err, store.ErrNotFound) {
+			return 0, nil
+		} else if err != nil {
+			return 0, err
+		}
+		return 0, connect.NewError(connect.CodeUnavailable, errors.New("the memory does not answer now")) // its notes would be back with the module
 	}
 	user, err := s.memoryOf(adminID)
 	if err != nil {

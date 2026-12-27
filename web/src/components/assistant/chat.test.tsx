@@ -309,6 +309,28 @@ describe("the assistant's chat", () => {
     expect(document.querySelector("[data-slot=error]")).toBeNull();
   });
 
+  it("a second press of Forget asks nothing and leaves the way back", async () => {
+    chat.mockImplementation(async function* () {
+      yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });
+      yield ev("remembered", remembered);
+      yield ev("done", { end: "end", title: "" });
+    });
+    await mount();
+    await send("de1 is for the family");
+    let answer: (r: { undoId: string }) => void = () => {};
+    deleteMemory.mockClear();
+    deleteMemory.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    deleteMemory.mockRejectedValueOnce(new ConnectError("none", Code.NotFound));
+    await click(button("Forget"));
+    await click(button("Forget"));
+    await settle();
+    answer({ undoId: "9" });
+    await settle();
+    expect(deleteMemory).toHaveBeenCalledTimes(1);
+    expect(button("Bring back")).toBeDefined();
+    deleteMemory.mockReset();
+  });
+
   it("a note of the old memory that is not found keeps its line: it may live on in the new one", async () => {
     chat.mockImplementation(async function* () {
       yield ev("started", { conversationId: "cnv_2", userMessageId: "m1", assistantMessageId: "m2" });

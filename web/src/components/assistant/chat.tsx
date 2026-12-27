@@ -50,6 +50,7 @@ export function useChat() {
   const [s, setS] = useState<ChatState>(empty);
   const abort = useRef<AbortController | null>(null);
   const convRef = useRef("");
+  const forgetting = useRef(new Set<string>());
 
   const patchLast = useCallback((f: (m: Msg) => Msg) => {
     setS((cur) => {
@@ -223,6 +224,8 @@ export function useChat() {
   }
 
   async function forget(noteId: string) {
+    if (forgetting.current.has(noteId)) return; // a second press: its "not found" would take the way back away
+    forgetting.current.add(noteId);
     try {
       const { undoId } = await assistant.deleteMemory({ id: noteId }).catch((e: unknown) => {
         // forgotten already: by a second press, or on the page. An old "mem_…" may live on under a number, so there the error is said
@@ -241,6 +244,7 @@ export function useChat() {
     } catch (e) {
       setS((cur) => ({ ...cur, error: assistantErrorKey(e) ?? errorText(e, t) }));
     }
+    forgetting.current.delete(noteId);
     void qc.invalidateQueries({ queryKey: ["assistant", "memory"] });
   }
 
