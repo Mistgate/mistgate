@@ -251,24 +251,39 @@ func TestRegisterNeedsTimeForTheAnswer(t *testing.T) {
 	e.wantErr(err, connect.CodeResourceExhausted, "cloudflare_rate_limited: status=429")
 }
 
-// While Cloudflare asks to wait, the automatic replacement sends nothing and keeps its attempt of the hour.
-func TestAutoReregisterKeepsItsHourWhileCloudflareIsQuiet(t *testing.T) {
-	e := newEnv(t)
-	node := e.addNode("de1")
-	if _, err := e.register(node); err != nil {
-		t.Fatal(err)
-	}
-	e.autoReregister()
-	e.s.quiet = e.now.Add(10 * time.Minute)
-	e.cf.revoke(1)
-	for _, want := range []bool{false, true} {
-		if err := e.s.NeedsAttention(e.ctx, node, "down_after_ladder"); err != nil {
-			t.Fatal(err)
-		}
-		if ok, err := e.s.AutoReregister(e.ctx, node); ok != want || err != nil {
-			t.Fatalf("replaced = %v, %v; want %v", ok, err, want)
-		}
-		e.now = e.now.Add(10 * time.Minute)
+// When nothing would be sent, because Cloudflare asks to wait or the job's time runs out, the automatic replacement keeps its
+// attempt of the hour.
+func TestAutoReregisterKeepsItsHourWhenNothingIsSent(t *testing.T) {
+	for name, c := range map[string]struct{ quiet, left time.Duration }{
+		"a long silence":                {time.Minute, 2 * time.Minute},
+		"no time":                       {0, registerTime - time.Second},
+		"no time after a short silence": {8 * time.Second, registerTime + 4*time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			node := e.addNode("de1")
+			if _, err := e.register(node); err != nil {
+				t.Fatal(err)
+			}
+			e.autoReregister()
+			e.now = e.now.Add(10 * time.Minute)
+			e.s.quiet = e.now.Add(c.quiet)
+			e.cf.revoke(1)
+			ctx, cancel := context.WithTimeout(e.ctx, c.left)
+			defer cancel()
+			for _, try := range []struct {
+				ctx  context.Context
+				want bool
+			}{{ctx, false}, {e.ctx, true}} {
+				if err := e.s.NeedsAttention(e.ctx, node, "down_after_ladder"); err != nil {
+					t.Fatal(err)
+				}
+				if ok, err := e.s.AutoReregister(try.ctx, node); ok != try.want || err != nil {
+					t.Fatalf("replaced = %v, %v; want %v", ok, err, try.want)
+				}
+				e.now = e.now.Add(10 * time.Minute)
+			}
+		})
 	}
 }
 

@@ -355,9 +355,24 @@ const maxQuietWait = 10 * time.Second
 // whose answer comes too late to be stored.
 const registerTime = 10 * time.Second
 
+// timeToRegister tells whether a registration that begins after d leaves ctx enough time for its answer.
+func timeToRegister(ctx context.Context, d time.Duration) bool {
+	end, ok := ctx.Deadline()
+	return !ok || time.Until(end) >= max(d, 0)+registerTime
+}
+
+// beforeRegister is how long the next registration has to wait: what Cloudflare asked for and the gap to the previous one.
+func (s *Service) beforeRegister() time.Duration {
+	wait := s.quiet.Sub(s.now())
+	if !s.lastReg.IsZero() {
+		wait = max(wait, s.cfg.Pause()-s.now().Sub(s.lastReg))
+	}
+	return wait
+}
+
 // waitToRegister waits d before a registration, or says at once that there would be no time left for it.
 func (s *Service) waitToRegister(ctx context.Context, d time.Duration) error {
-	if end, ok := ctx.Deadline(); ok && time.Until(end) < max(d, 0)+registerTime {
+	if !timeToRegister(ctx, d) {
 		return context.DeadlineExceeded
 	}
 	if d <= 0 {
@@ -377,14 +392,10 @@ func (s *Service) registerWith(ctx context.Context, n store.NodeRow, p Params, t
 	if err != nil {
 		return store.WarpAccountRow{}, secrets{}, s.internal("make key", err)
 	}
-	wait := s.quiet.Sub(s.now())
-	if wait > maxQuietWait { // Cloudflare asked to be left alone for longer than a click waits
+	if wait := s.quiet.Sub(s.now()); wait > maxQuietWait { // Cloudflare asked to be left alone for longer than a click waits
 		return store.WarpAccountRow{}, secrets{}, s.cloudflareErr(n.ID, "register", &APIError{Status: http.StatusTooManyRequests, RetryAfter: wait})
 	}
-	if !s.lastReg.IsZero() { // keep the gap to the previous registration
-		wait = max(wait, s.cfg.Pause()-s.now().Sub(s.lastReg))
-	}
-	if err := s.waitToRegister(ctx, wait); err != nil {
+	if err := s.waitToRegister(ctx, s.beforeRegister()); err != nil {
 		return store.WarpAccountRow{}, secrets{}, fail(connect.CodeUnavailable, "cloudflare_unreachable")
 	}
 	var reg Registration
@@ -977,8 +988,12 @@ func (s *Service) AutoReregister(ctx context.Context, nodeID string) (bool, erro
 		return false, s.internal("read auto-registration limit", err)
 	}
 	now := s.now()
-	if !last.IsZero() && now.Sub(last) < time.Hour || s.quiet.Sub(now) > maxQuietWait {
-		return false, nil // with Cloudflare asking to wait, nothing would be sent: the hour is not spent on it
+	if !last.IsZero() && now.Sub(last) < time.Hour {
+		return false, nil
+	}
+	// nothing would be sent, so the hour is not spent on it; the second is for the two calls below
+	if s.quiet.Sub(now) > maxQuietWait || !timeToRegister(ctx, s.beforeRegister()+time.Second) {
+		return false, nil
 	}
 	n, err := s.node(ctx, nodeID, true)
 	if err != nil {
