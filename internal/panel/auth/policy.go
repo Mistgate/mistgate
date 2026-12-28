@@ -183,6 +183,11 @@ var procedureLevels = map[string]level{
 	adminv1connect.ProvisioningServiceRevealNodeServerPasswordProcedure: levelOwner, // credential reveal is owner-only and needs step-up
 	adminv1connect.ProvisioningServiceForgetNodeServerAccessProcedure:   levelOwner, // deletes a saved credential; needs step-up
 
+	adminv1connect.ProvisioningServiceGetPanelSSHKeyRotationProcedure:    levelOwner,
+	adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure:  levelOwner, // changes authorized_keys on every node; needs step-up
+	adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure:  levelOwner, // needs step-up
+	adminv1connect.ProvisioningServiceFinishPanelSSHKeyRotationProcedure: levelOwner, // gives up the key login to nodes; needs step-up
+
 	adminv1connect.ProfileServiceListProtocolsProcedure:          levelRead,
 	adminv1connect.ProfileServiceListProfilesProcedure:           levelRead,
 	adminv1connect.ProfileServiceSetProfileOrderProcedure:        levelOwner,

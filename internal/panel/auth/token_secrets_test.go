@@ -62,6 +62,7 @@ func TestTokenReachableResponsesCarryNoSecret(t *testing.T) {
 		"mistgate.admin.v1.NodeServerAccess.password_saved":                   "a bool: whether a password is saved, not the password",
 		"mistgate.admin.v1.NodeServerAccess.password_login":                   "a bool: whether the saved password last logged in over SSH",
 		"mistgate.admin.v1.NodeServerAccess.panel_key_fingerprint":            "the fingerprint of the panel's public SSH key",
+		"mistgate.admin.v1.NodeServerAccess.panel_key_lost":                   "a bool: the recorded panel key is none the panel has",
 		"mistgate.admin.v1.GetPanelSSHKeyResponse.public_key":                 "the panel's public SSH key, meant to be copied to servers; the private key is never returned",
 		"mistgate.admin.v1.ListNodeServerKeysResponse.keys":                   "public SSH keys from a server's authorized_keys file; private keys are never read or returned",
 		"mistgate.admin.v1.AddNodeServerKeyResponse.key":                      "the public key just added to a server",

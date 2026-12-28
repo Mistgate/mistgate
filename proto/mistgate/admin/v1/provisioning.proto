@@ -9,6 +9,15 @@ import "mistgate/admin/v1/common.proto";
 service ProvisioningService {
   rpc GetSSHFingerprint(GetSSHFingerprintRequest) returns (GetSSHFingerprintResponse);
   rpc GetPanelSSHKey(GetPanelSSHKeyRequest) returns (GetPanelSSHKeyResponse);
+  // Replacing the panel's SSH key: the new key is put on every node next to the old one, proven by a login, and only then the old one
+  // is removed. It goes on in the background and survives a restart; a node that cannot be reached keeps the old key and is tried again.
+  // The edge edition answers panel_ssh_key_rotation_unavailable (Unimplemented).
+  rpc GetPanelSSHKeyRotation(GetPanelSSHKeyRotationRequest) returns (GetPanelSSHKeyRotationResponse);
+  rpc StartPanelSSHKeyRotation(StartPanelSSHKeyRotationRequest) returns (StartPanelSSHKeyRotationResponse);
+  // Lets a held replacement go on and tries the waiting nodes now.
+  rpc RetryPanelSSHKeyRotation(RetryPanelSSHKeyRotationRequest) returns (RetryPanelSSHKeyRotationResponse);
+  // Ends it without the nodes it is not finished on and erases the old key: the panel cannot log in with a key to the ones that waited.
+  rpc FinishPanelSSHKeyRotation(FinishPanelSSHKeyRotationRequest) returns (FinishPanelSSHKeyRotationResponse);
   rpc CheckSSH(CheckSSHRequest) returns (CheckSSHResponse);
   rpc StartNodeProvision(StartNodeProvisionRequest) returns (StartNodeProvisionResponse);
   rpc RetryNodeProvision(RetryNodeProvisionRequest) returns (RetryNodeProvisionResponse);
@@ -32,6 +41,56 @@ message GetPanelSSHKeyResponse {
   string public_key = 1;
   string fingerprint = 2;
 }
+
+message PanelSSHKeyRotation {
+  // none: there never was one. running. held: the database came out of a backup, the owner has to let it go on. finished.
+  string state = 1;
+  // The panel's key now, the new one from the start of a replacement on. Empty: the panel has no key yet.
+  string fingerprint = 2;
+  string old_fingerprint = 3;
+  int64 started_unix = 4 [jstype = JS_NUMBER];
+  int64 finished_unix = 5 [jstype = JS_NUMBER];
+  repeated PanelSSHKeyRotationNode nodes = 6;
+}
+
+// A node that had the old key when the replacement began.
+message PanelSSHKeyRotationNode {
+  string node_id = 1;
+  string node_name = 2;
+  // waiting: the new key is not proven there yet. cleaning: it is, the old one is still to be removed. done. retired: the panel does
+  // not connect to it. The owner finished without the node: lost (from waiting), old_left (from cleaning).
+  string state = 3;
+  // Why the last attempt did not finish the node.
+  string error_code = 4;
+  uint32 attempts = 5;
+  int64 attempted_unix = 6 [jstype = JS_NUMBER];
+  // When it is tried again; 0: as soon as its turn comes.
+  int64 next_unix = 7 [jstype = JS_NUMBER];
+}
+
+message GetPanelSSHKeyRotationRequest {}
+message GetPanelSSHKeyRotationResponse { PanelSSHKeyRotation rotation = 1; }
+
+message StartPanelSSHKeyRotationRequest {
+  bool confirm = 1;
+  // The key to replace: refused with panel_ssh_key_changed when the panel has another one by now.
+  string fingerprint = 2;
+}
+message StartPanelSSHKeyRotationResponse { PanelSSHKeyRotation rotation = 1; }
+
+message RetryPanelSSHKeyRotationRequest {
+  bool confirm = 1;
+  string old_fingerprint = 2;
+}
+message RetryPanelSSHKeyRotationResponse { PanelSSHKeyRotation rotation = 1; }
+
+message FinishPanelSSHKeyRotationRequest {
+  bool confirm = 1;
+  string old_fingerprint = 2;
+  // Exactly the nodes that are waiting or cleaning, each tried at least once.
+  repeated string node_ids = 3;
+}
+message FinishPanelSSHKeyRotationResponse { PanelSSHKeyRotation rotation = 1; }
 
 message GetSSHFingerprintRequest {
   string host = 1;
@@ -209,6 +268,8 @@ message NodeServerAccess {
   string panel_key_fingerprint = 13;
   // Set when host is left empty: the caller is a token the owner has not allowed to see node addresses.
   bool address_hidden = 14;
+  // The recorded panel key is none the panel has: its replacement was finished without this node.
+  bool panel_key_lost = 15;
 }
 
 message ListNodeServerAccessRequest {}

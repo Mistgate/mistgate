@@ -80,6 +80,13 @@ var tokenProcedures = map[string]int{
 	adminv1connect.ProvisioningServiceAddNodeServerKeyProcedure:        TokenAccessApproved, // node_server_key_add and node_server_keys_add
 	adminv1connect.ProvisioningServiceRemoveNodeServerKeyProcedure:     TokenAccessApproved,
 	adminv1connect.ProvisioningServiceStartNodeProvisionProcedure:      TokenAccessApproved,
+
+	// The replacement of the panel's SSH key: fingerprints, node names and states are read directly, the changes need the approval.
+	adminv1connect.ProvisioningServiceGetPanelSSHKeyRotationProcedure:    TokenAccessDirect,
+	adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure:  TokenAccessApproved,
+	adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure:  TokenAccessApproved,
+	adminv1connect.ProvisioningServiceFinishPanelSSHKeyRotationProcedure: TokenAccessApproved,
+
 	// The country verdicts of GetChecks over time (the Reachability page), read like them.
 	adminv1connect.CountryReachabilityServiceGetReachabilityHistoryProcedure: TokenAccessDirect,
 	// The kl!ck reports per node, operator and region: counts and the names the app saw, no address or person.
@@ -290,6 +297,10 @@ var stepUpProcedures = map[string]bool{
 	AssistantSetProviderKeyProcedure:                          true,
 	AssistantRemoveProviderKeyProcedure:                       true,
 	AssistantSetNodeAddressesProcedure:                        true,
+
+	adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure:  true, // changes authorized_keys on every node
+	adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure:  true,
+	adminv1connect.ProvisioningServiceFinishPanelSSHKeyRotationProcedure: true, // gives up the key login to nodes
 }
 
 // userChangePlanProcedures identifies direct-write procedures whose owner-approved plan may exceed the unattended
@@ -330,6 +341,8 @@ var grantProcedures = map[string][]string{
 	"update_download_timeout":     {adminv1connect.UpdateServiceSetUpdateDownloadTimeoutProcedure},
 	NodeInstallTool:               {adminv1connect.ProvisioningServiceStartNodeProvisionProcedure},
 	"node_server_password_rotate": {adminv1connect.ProvisioningServiceRotateNodeServerPasswordProcedure},
+	"panel_ssh_key_rotate":        {adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure},
+	"panel_ssh_key_rotate_finish": {adminv1connect.ProvisioningServiceFinishPanelSSHKeyRotationProcedure},
 	"node_server_key_add":         {adminv1connect.ProvisioningServiceAddNodeServerKeyProcedure},
 	"node_server_keys_add":        {adminv1connect.ProvisioningServiceAddNodeServerKeyProcedure},
 	"node_server_key_remove":      {adminv1connect.ProvisioningServiceRemoveNodeServerKeyProcedure},

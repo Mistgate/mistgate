@@ -39,6 +39,18 @@ const (
 	// ProvisioningServiceGetPanelSSHKeyProcedure is the fully-qualified name of the
 	// ProvisioningService's GetPanelSSHKey RPC.
 	ProvisioningServiceGetPanelSSHKeyProcedure = "/mistgate.admin.v1.ProvisioningService/GetPanelSSHKey"
+	// ProvisioningServiceGetPanelSSHKeyRotationProcedure is the fully-qualified name of the
+	// ProvisioningService's GetPanelSSHKeyRotation RPC.
+	ProvisioningServiceGetPanelSSHKeyRotationProcedure = "/mistgate.admin.v1.ProvisioningService/GetPanelSSHKeyRotation"
+	// ProvisioningServiceStartPanelSSHKeyRotationProcedure is the fully-qualified name of the
+	// ProvisioningService's StartPanelSSHKeyRotation RPC.
+	ProvisioningServiceStartPanelSSHKeyRotationProcedure = "/mistgate.admin.v1.ProvisioningService/StartPanelSSHKeyRotation"
+	// ProvisioningServiceRetryPanelSSHKeyRotationProcedure is the fully-qualified name of the
+	// ProvisioningService's RetryPanelSSHKeyRotation RPC.
+	ProvisioningServiceRetryPanelSSHKeyRotationProcedure = "/mistgate.admin.v1.ProvisioningService/RetryPanelSSHKeyRotation"
+	// ProvisioningServiceFinishPanelSSHKeyRotationProcedure is the fully-qualified name of the
+	// ProvisioningService's FinishPanelSSHKeyRotation RPC.
+	ProvisioningServiceFinishPanelSSHKeyRotationProcedure = "/mistgate.admin.v1.ProvisioningService/FinishPanelSSHKeyRotation"
 	// ProvisioningServiceCheckSSHProcedure is the fully-qualified name of the ProvisioningService's
 	// CheckSSH RPC.
 	ProvisioningServiceCheckSSHProcedure = "/mistgate.admin.v1.ProvisioningService/CheckSSH"
@@ -87,6 +99,15 @@ const (
 type ProvisioningServiceClient interface {
 	GetSSHFingerprint(context.Context, *connect.Request[v1.GetSSHFingerprintRequest]) (*connect.Response[v1.GetSSHFingerprintResponse], error)
 	GetPanelSSHKey(context.Context, *connect.Request[v1.GetPanelSSHKeyRequest]) (*connect.Response[v1.GetPanelSSHKeyResponse], error)
+	// Replacing the panel's SSH key: the new key is put on every node next to the old one, proven by a login, and only then the old one
+	// is removed. It goes on in the background and survives a restart; a node that cannot be reached keeps the old key and is tried again.
+	// The edge edition answers panel_ssh_key_rotation_unavailable (Unimplemented).
+	GetPanelSSHKeyRotation(context.Context, *connect.Request[v1.GetPanelSSHKeyRotationRequest]) (*connect.Response[v1.GetPanelSSHKeyRotationResponse], error)
+	StartPanelSSHKeyRotation(context.Context, *connect.Request[v1.StartPanelSSHKeyRotationRequest]) (*connect.Response[v1.StartPanelSSHKeyRotationResponse], error)
+	// Lets a held replacement go on and tries the waiting nodes now.
+	RetryPanelSSHKeyRotation(context.Context, *connect.Request[v1.RetryPanelSSHKeyRotationRequest]) (*connect.Response[v1.RetryPanelSSHKeyRotationResponse], error)
+	// Ends it without the nodes it is not finished on and erases the old key: the panel cannot log in with a key to the ones that waited.
+	FinishPanelSSHKeyRotation(context.Context, *connect.Request[v1.FinishPanelSSHKeyRotationRequest]) (*connect.Response[v1.FinishPanelSSHKeyRotationResponse], error)
 	CheckSSH(context.Context, *connect.Request[v1.CheckSSHRequest]) (*connect.Response[v1.CheckSSHResponse], error)
 	StartNodeProvision(context.Context, *connect.Request[v1.StartNodeProvisionRequest]) (*connect.Response[v1.StartNodeProvisionResponse], error)
 	RetryNodeProvision(context.Context, *connect.Request[v1.RetryNodeProvisionRequest]) (*connect.Response[v1.RetryNodeProvisionResponse], error)
@@ -125,6 +146,30 @@ func NewProvisioningServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+ProvisioningServiceGetPanelSSHKeyProcedure,
 			connect.WithSchema(provisioningServiceMethods.ByName("GetPanelSSHKey")),
+			connect.WithClientOptions(opts...),
+		),
+		getPanelSSHKeyRotation: connect.NewClient[v1.GetPanelSSHKeyRotationRequest, v1.GetPanelSSHKeyRotationResponse](
+			httpClient,
+			baseURL+ProvisioningServiceGetPanelSSHKeyRotationProcedure,
+			connect.WithSchema(provisioningServiceMethods.ByName("GetPanelSSHKeyRotation")),
+			connect.WithClientOptions(opts...),
+		),
+		startPanelSSHKeyRotation: connect.NewClient[v1.StartPanelSSHKeyRotationRequest, v1.StartPanelSSHKeyRotationResponse](
+			httpClient,
+			baseURL+ProvisioningServiceStartPanelSSHKeyRotationProcedure,
+			connect.WithSchema(provisioningServiceMethods.ByName("StartPanelSSHKeyRotation")),
+			connect.WithClientOptions(opts...),
+		),
+		retryPanelSSHKeyRotation: connect.NewClient[v1.RetryPanelSSHKeyRotationRequest, v1.RetryPanelSSHKeyRotationResponse](
+			httpClient,
+			baseURL+ProvisioningServiceRetryPanelSSHKeyRotationProcedure,
+			connect.WithSchema(provisioningServiceMethods.ByName("RetryPanelSSHKeyRotation")),
+			connect.WithClientOptions(opts...),
+		),
+		finishPanelSSHKeyRotation: connect.NewClient[v1.FinishPanelSSHKeyRotationRequest, v1.FinishPanelSSHKeyRotationResponse](
+			httpClient,
+			baseURL+ProvisioningServiceFinishPanelSSHKeyRotationProcedure,
+			connect.WithSchema(provisioningServiceMethods.ByName("FinishPanelSSHKeyRotation")),
 			connect.WithClientOptions(opts...),
 		),
 		checkSSH: connect.NewClient[v1.CheckSSHRequest, v1.CheckSSHResponse](
@@ -216,22 +261,26 @@ func NewProvisioningServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // provisioningServiceClient implements ProvisioningServiceClient.
 type provisioningServiceClient struct {
-	getSSHFingerprint        *connect.Client[v1.GetSSHFingerprintRequest, v1.GetSSHFingerprintResponse]
-	getPanelSSHKey           *connect.Client[v1.GetPanelSSHKeyRequest, v1.GetPanelSSHKeyResponse]
-	checkSSH                 *connect.Client[v1.CheckSSHRequest, v1.CheckSSHResponse]
-	startNodeProvision       *connect.Client[v1.StartNodeProvisionRequest, v1.StartNodeProvisionResponse]
-	retryNodeProvision       *connect.Client[v1.RetryNodeProvisionRequest, v1.RetryNodeProvisionResponse]
-	getNodeProvision         *connect.Client[v1.GetNodeProvisionRequest, v1.GetNodeProvisionResponse]
-	listNodeProvisions       *connect.Client[v1.ListNodeProvisionsRequest, v1.ListNodeProvisionsResponse]
-	listNodeProvisionEvents  *connect.Client[v1.ListNodeProvisionEventsRequest, v1.ListNodeProvisionEventsResponse]
-	listNodeServerAccess     *connect.Client[v1.ListNodeServerAccessRequest, v1.ListNodeServerAccessResponse]
-	listNodeServerKeys       *connect.Client[v1.ListNodeServerKeysRequest, v1.ListNodeServerKeysResponse]
-	addNodeServerKey         *connect.Client[v1.AddNodeServerKeyRequest, v1.AddNodeServerKeyResponse]
-	removeNodeServerKey      *connect.Client[v1.RemoveNodeServerKeyRequest, v1.RemoveNodeServerKeyResponse]
-	attachNodeServerAccess   *connect.Client[v1.AttachNodeServerAccessRequest, v1.AttachNodeServerAccessResponse]
-	rotateNodeServerPassword *connect.Client[v1.RotateNodeServerPasswordRequest, v1.RotateNodeServerPasswordResponse]
-	revealNodeServerPassword *connect.Client[v1.RevealNodeServerPasswordRequest, v1.RevealNodeServerPasswordResponse]
-	forgetNodeServerAccess   *connect.Client[v1.ForgetNodeServerAccessRequest, v1.ForgetNodeServerAccessResponse]
+	getSSHFingerprint         *connect.Client[v1.GetSSHFingerprintRequest, v1.GetSSHFingerprintResponse]
+	getPanelSSHKey            *connect.Client[v1.GetPanelSSHKeyRequest, v1.GetPanelSSHKeyResponse]
+	getPanelSSHKeyRotation    *connect.Client[v1.GetPanelSSHKeyRotationRequest, v1.GetPanelSSHKeyRotationResponse]
+	startPanelSSHKeyRotation  *connect.Client[v1.StartPanelSSHKeyRotationRequest, v1.StartPanelSSHKeyRotationResponse]
+	retryPanelSSHKeyRotation  *connect.Client[v1.RetryPanelSSHKeyRotationRequest, v1.RetryPanelSSHKeyRotationResponse]
+	finishPanelSSHKeyRotation *connect.Client[v1.FinishPanelSSHKeyRotationRequest, v1.FinishPanelSSHKeyRotationResponse]
+	checkSSH                  *connect.Client[v1.CheckSSHRequest, v1.CheckSSHResponse]
+	startNodeProvision        *connect.Client[v1.StartNodeProvisionRequest, v1.StartNodeProvisionResponse]
+	retryNodeProvision        *connect.Client[v1.RetryNodeProvisionRequest, v1.RetryNodeProvisionResponse]
+	getNodeProvision          *connect.Client[v1.GetNodeProvisionRequest, v1.GetNodeProvisionResponse]
+	listNodeProvisions        *connect.Client[v1.ListNodeProvisionsRequest, v1.ListNodeProvisionsResponse]
+	listNodeProvisionEvents   *connect.Client[v1.ListNodeProvisionEventsRequest, v1.ListNodeProvisionEventsResponse]
+	listNodeServerAccess      *connect.Client[v1.ListNodeServerAccessRequest, v1.ListNodeServerAccessResponse]
+	listNodeServerKeys        *connect.Client[v1.ListNodeServerKeysRequest, v1.ListNodeServerKeysResponse]
+	addNodeServerKey          *connect.Client[v1.AddNodeServerKeyRequest, v1.AddNodeServerKeyResponse]
+	removeNodeServerKey       *connect.Client[v1.RemoveNodeServerKeyRequest, v1.RemoveNodeServerKeyResponse]
+	attachNodeServerAccess    *connect.Client[v1.AttachNodeServerAccessRequest, v1.AttachNodeServerAccessResponse]
+	rotateNodeServerPassword  *connect.Client[v1.RotateNodeServerPasswordRequest, v1.RotateNodeServerPasswordResponse]
+	revealNodeServerPassword  *connect.Client[v1.RevealNodeServerPasswordRequest, v1.RevealNodeServerPasswordResponse]
+	forgetNodeServerAccess    *connect.Client[v1.ForgetNodeServerAccessRequest, v1.ForgetNodeServerAccessResponse]
 }
 
 // GetSSHFingerprint calls mistgate.admin.v1.ProvisioningService.GetSSHFingerprint.
@@ -242,6 +291,26 @@ func (c *provisioningServiceClient) GetSSHFingerprint(ctx context.Context, req *
 // GetPanelSSHKey calls mistgate.admin.v1.ProvisioningService.GetPanelSSHKey.
 func (c *provisioningServiceClient) GetPanelSSHKey(ctx context.Context, req *connect.Request[v1.GetPanelSSHKeyRequest]) (*connect.Response[v1.GetPanelSSHKeyResponse], error) {
 	return c.getPanelSSHKey.CallUnary(ctx, req)
+}
+
+// GetPanelSSHKeyRotation calls mistgate.admin.v1.ProvisioningService.GetPanelSSHKeyRotation.
+func (c *provisioningServiceClient) GetPanelSSHKeyRotation(ctx context.Context, req *connect.Request[v1.GetPanelSSHKeyRotationRequest]) (*connect.Response[v1.GetPanelSSHKeyRotationResponse], error) {
+	return c.getPanelSSHKeyRotation.CallUnary(ctx, req)
+}
+
+// StartPanelSSHKeyRotation calls mistgate.admin.v1.ProvisioningService.StartPanelSSHKeyRotation.
+func (c *provisioningServiceClient) StartPanelSSHKeyRotation(ctx context.Context, req *connect.Request[v1.StartPanelSSHKeyRotationRequest]) (*connect.Response[v1.StartPanelSSHKeyRotationResponse], error) {
+	return c.startPanelSSHKeyRotation.CallUnary(ctx, req)
+}
+
+// RetryPanelSSHKeyRotation calls mistgate.admin.v1.ProvisioningService.RetryPanelSSHKeyRotation.
+func (c *provisioningServiceClient) RetryPanelSSHKeyRotation(ctx context.Context, req *connect.Request[v1.RetryPanelSSHKeyRotationRequest]) (*connect.Response[v1.RetryPanelSSHKeyRotationResponse], error) {
+	return c.retryPanelSSHKeyRotation.CallUnary(ctx, req)
+}
+
+// FinishPanelSSHKeyRotation calls mistgate.admin.v1.ProvisioningService.FinishPanelSSHKeyRotation.
+func (c *provisioningServiceClient) FinishPanelSSHKeyRotation(ctx context.Context, req *connect.Request[v1.FinishPanelSSHKeyRotationRequest]) (*connect.Response[v1.FinishPanelSSHKeyRotationResponse], error) {
+	return c.finishPanelSSHKeyRotation.CallUnary(ctx, req)
 }
 
 // CheckSSH calls mistgate.admin.v1.ProvisioningService.CheckSSH.
@@ -319,6 +388,15 @@ func (c *provisioningServiceClient) ForgetNodeServerAccess(ctx context.Context, 
 type ProvisioningServiceHandler interface {
 	GetSSHFingerprint(context.Context, *connect.Request[v1.GetSSHFingerprintRequest]) (*connect.Response[v1.GetSSHFingerprintResponse], error)
 	GetPanelSSHKey(context.Context, *connect.Request[v1.GetPanelSSHKeyRequest]) (*connect.Response[v1.GetPanelSSHKeyResponse], error)
+	// Replacing the panel's SSH key: the new key is put on every node next to the old one, proven by a login, and only then the old one
+	// is removed. It goes on in the background and survives a restart; a node that cannot be reached keeps the old key and is tried again.
+	// The edge edition answers panel_ssh_key_rotation_unavailable (Unimplemented).
+	GetPanelSSHKeyRotation(context.Context, *connect.Request[v1.GetPanelSSHKeyRotationRequest]) (*connect.Response[v1.GetPanelSSHKeyRotationResponse], error)
+	StartPanelSSHKeyRotation(context.Context, *connect.Request[v1.StartPanelSSHKeyRotationRequest]) (*connect.Response[v1.StartPanelSSHKeyRotationResponse], error)
+	// Lets a held replacement go on and tries the waiting nodes now.
+	RetryPanelSSHKeyRotation(context.Context, *connect.Request[v1.RetryPanelSSHKeyRotationRequest]) (*connect.Response[v1.RetryPanelSSHKeyRotationResponse], error)
+	// Ends it without the nodes it is not finished on and erases the old key: the panel cannot log in with a key to the ones that waited.
+	FinishPanelSSHKeyRotation(context.Context, *connect.Request[v1.FinishPanelSSHKeyRotationRequest]) (*connect.Response[v1.FinishPanelSSHKeyRotationResponse], error)
 	CheckSSH(context.Context, *connect.Request[v1.CheckSSHRequest]) (*connect.Response[v1.CheckSSHResponse], error)
 	StartNodeProvision(context.Context, *connect.Request[v1.StartNodeProvisionRequest]) (*connect.Response[v1.StartNodeProvisionResponse], error)
 	RetryNodeProvision(context.Context, *connect.Request[v1.RetryNodeProvisionRequest]) (*connect.Response[v1.RetryNodeProvisionResponse], error)
@@ -353,6 +431,30 @@ func NewProvisioningServiceHandler(svc ProvisioningServiceHandler, opts ...conne
 		ProvisioningServiceGetPanelSSHKeyProcedure,
 		svc.GetPanelSSHKey,
 		connect.WithSchema(provisioningServiceMethods.ByName("GetPanelSSHKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	provisioningServiceGetPanelSSHKeyRotationHandler := connect.NewUnaryHandler(
+		ProvisioningServiceGetPanelSSHKeyRotationProcedure,
+		svc.GetPanelSSHKeyRotation,
+		connect.WithSchema(provisioningServiceMethods.ByName("GetPanelSSHKeyRotation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	provisioningServiceStartPanelSSHKeyRotationHandler := connect.NewUnaryHandler(
+		ProvisioningServiceStartPanelSSHKeyRotationProcedure,
+		svc.StartPanelSSHKeyRotation,
+		connect.WithSchema(provisioningServiceMethods.ByName("StartPanelSSHKeyRotation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	provisioningServiceRetryPanelSSHKeyRotationHandler := connect.NewUnaryHandler(
+		ProvisioningServiceRetryPanelSSHKeyRotationProcedure,
+		svc.RetryPanelSSHKeyRotation,
+		connect.WithSchema(provisioningServiceMethods.ByName("RetryPanelSSHKeyRotation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	provisioningServiceFinishPanelSSHKeyRotationHandler := connect.NewUnaryHandler(
+		ProvisioningServiceFinishPanelSSHKeyRotationProcedure,
+		svc.FinishPanelSSHKeyRotation,
+		connect.WithSchema(provisioningServiceMethods.ByName("FinishPanelSSHKeyRotation")),
 		connect.WithHandlerOptions(opts...),
 	)
 	provisioningServiceCheckSSHHandler := connect.NewUnaryHandler(
@@ -445,6 +547,14 @@ func NewProvisioningServiceHandler(svc ProvisioningServiceHandler, opts ...conne
 			provisioningServiceGetSSHFingerprintHandler.ServeHTTP(w, r)
 		case ProvisioningServiceGetPanelSSHKeyProcedure:
 			provisioningServiceGetPanelSSHKeyHandler.ServeHTTP(w, r)
+		case ProvisioningServiceGetPanelSSHKeyRotationProcedure:
+			provisioningServiceGetPanelSSHKeyRotationHandler.ServeHTTP(w, r)
+		case ProvisioningServiceStartPanelSSHKeyRotationProcedure:
+			provisioningServiceStartPanelSSHKeyRotationHandler.ServeHTTP(w, r)
+		case ProvisioningServiceRetryPanelSSHKeyRotationProcedure:
+			provisioningServiceRetryPanelSSHKeyRotationHandler.ServeHTTP(w, r)
+		case ProvisioningServiceFinishPanelSSHKeyRotationProcedure:
+			provisioningServiceFinishPanelSSHKeyRotationHandler.ServeHTTP(w, r)
 		case ProvisioningServiceCheckSSHProcedure:
 			provisioningServiceCheckSSHHandler.ServeHTTP(w, r)
 		case ProvisioningServiceStartNodeProvisionProcedure:
@@ -488,6 +598,22 @@ func (UnimplementedProvisioningServiceHandler) GetSSHFingerprint(context.Context
 
 func (UnimplementedProvisioningServiceHandler) GetPanelSSHKey(context.Context, *connect.Request[v1.GetPanelSSHKeyRequest]) (*connect.Response[v1.GetPanelSSHKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProvisioningService.GetPanelSSHKey is not implemented"))
+}
+
+func (UnimplementedProvisioningServiceHandler) GetPanelSSHKeyRotation(context.Context, *connect.Request[v1.GetPanelSSHKeyRotationRequest]) (*connect.Response[v1.GetPanelSSHKeyRotationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProvisioningService.GetPanelSSHKeyRotation is not implemented"))
+}
+
+func (UnimplementedProvisioningServiceHandler) StartPanelSSHKeyRotation(context.Context, *connect.Request[v1.StartPanelSSHKeyRotationRequest]) (*connect.Response[v1.StartPanelSSHKeyRotationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProvisioningService.StartPanelSSHKeyRotation is not implemented"))
+}
+
+func (UnimplementedProvisioningServiceHandler) RetryPanelSSHKeyRotation(context.Context, *connect.Request[v1.RetryPanelSSHKeyRotationRequest]) (*connect.Response[v1.RetryPanelSSHKeyRotationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProvisioningService.RetryPanelSSHKeyRotation is not implemented"))
+}
+
+func (UnimplementedProvisioningServiceHandler) FinishPanelSSHKeyRotation(context.Context, *connect.Request[v1.FinishPanelSSHKeyRotationRequest]) (*connect.Response[v1.FinishPanelSSHKeyRotationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProvisioningService.FinishPanelSSHKeyRotation is not implemented"))
 }
 
 func (UnimplementedProvisioningServiceHandler) CheckSSH(context.Context, *connect.Request[v1.CheckSSHRequest]) (*connect.Response[v1.CheckSSHResponse], error) {

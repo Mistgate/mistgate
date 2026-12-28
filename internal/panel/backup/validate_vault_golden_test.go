@@ -295,6 +295,16 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 	if _, err := panel.Provision.GetPanelSSHKey(ctx, connect.NewRequest(&adminv1.GetPanelSSHKeyRequest{})); err != nil {
 		t.Fatal(err)
 	}
+	// Its replacement keeps the old key as it was sealed; the call itself wants a signed-in session.
+	panelKey, err := st.PanelSSHKey(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextKey := panelKey
+	nextKey.Fingerprint = "SHA256:golden-next-key"
+	if err := st.StartPanelKeyRotation(ctx, panelKey.Fingerprint, nextKey, owner.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 
 	// SSH credentials use shared production AAD helpers and production store operations.
 	now := time.Now().UTC()
@@ -503,6 +513,7 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 		"Telegram chat of a person":        "SELECT count(*) FROM user_telegram_chat WHERE length(chat_enc) > 0",
 		"pending auth ceremony TOTP":       "SELECT count(*) FROM auth_ceremony WHERE length(totp_enc) > 0",
 		"panel SSH key":                    "SELECT count(*) FROM panel_ssh_key WHERE length(private_key) > 0",
+		"previous panel SSH key":           "SELECT count(*) FROM panel_ssh_key_rotation WHERE length(old_key_enc) > 0",
 		"panel backup secret":              "SELECT count(*) FROM panel_backup_settings WHERE length(secret_access_key) > 0",
 		"assistant provider key":           "SELECT count(*) FROM assistant_provider WHERE length(key_enc) > 0",
 		"assistant conversation title":     "SELECT count(*) FROM assistant_conversation WHERE length(title_enc) > 0",

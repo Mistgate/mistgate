@@ -22,6 +22,9 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 	"golang.org/x/crypto/ssh"
@@ -648,4 +651,186 @@ func TestSuccessorKeepsEveryOtherByte(t *testing.T) {
 	if got, err := withSuccessor([]byte(other), oldFingerprint, next); err != nil || string(got) != other+"\n"+next+"\n" {
 		t.Fatalf("a file without the old key: %q, %v", got, err)
 	}
+}
+
+func (f *rotateFleet) owner() context.Context {
+	return auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: "owner"})
+}
+
+func wantCode(t *testing.T, what string, err error, code string) {
+	t.Helper()
+	var e *connect.Error
+	if !errors.As(err, &e) || e.Message() != code {
+		t.Fatalf("%s: %v, want %s", what, err, code)
+	}
+}
+
+func TestRotationCallsStartRetryAndFinish(t *testing.T) {
+	f := newRotateFleet(t, "de1", "nl1", "us1")
+	if _, err := f.st.W.ExecContext(context.Background(), `UPDATE node SET state = 'retired' WHERE name = 'us1'`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := f.owner()
+	get := func() *adminv1.PanelSSHKeyRotation {
+		t.Helper()
+		got, err := f.svc.GetPanelSSHKeyRotation(ctx, connect.NewRequest(&adminv1.GetPanelSSHKeyRotationRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Msg.Rotation
+	}
+	if r := get(); r.State != "none" || r.Fingerprint != f.old.Fingerprint || len(r.Nodes) != 0 {
+		t.Fatalf("before = %v", r)
+	}
+	start := func(confirm bool, fingerprint string) (*adminv1.PanelSSHKeyRotation, error) {
+		got, err := f.svc.StartPanelSSHKeyRotation(ctx, connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: confirm, Fingerprint: fingerprint}))
+		if err != nil {
+			return nil, err
+		}
+		return got.Msg.Rotation, nil
+	}
+	retry := func(old string) error {
+		_, err := f.svc.RetryPanelSSHKeyRotation(ctx, connect.NewRequest(&adminv1.RetryPanelSSHKeyRotationRequest{Confirm: true, OldFingerprint: old}))
+		return err
+	}
+	finish := func(ids ...string) (*adminv1.PanelSSHKeyRotation, error) {
+		got, err := f.svc.FinishPanelSSHKeyRotation(ctx, connect.NewRequest(&adminv1.FinishPanelSSHKeyRotationRequest{Confirm: true, OldFingerprint: f.old.Fingerprint, NodeIds: ids}))
+		if err != nil {
+			return nil, err
+		}
+		return got.Msg.Rotation, nil
+	}
+	if _, err := start(false, f.old.Fingerprint); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("start without confirmation: %v", err)
+	}
+	other := "SHA256:" + strings.Repeat("A", 43)
+	_, err := start(true, other)
+	wantCode(t, "start for another key", err, "panel_ssh_key_changed")
+	wantCode(t, "retry before the start", retry(f.old.Fingerprint), "panel_ssh_key_changed")
+
+	first, err := start(true, f.old.Fingerprint)
+	if err != nil || first.State != "running" || first.OldFingerprint != f.old.Fingerprint || first.Fingerprint == f.old.Fingerprint || len(first.Nodes) != 3 {
+		t.Fatalf("start = %v, %v", first, err)
+	}
+	again, err := start(true, f.old.Fingerprint)
+	if err != nil || again.Fingerprint != first.Fingerprint {
+		t.Fatalf("the same start again = %v, %v: a second new key?", again, err)
+	}
+	_, err = start(true, first.Fingerprint)
+	wantCode(t, "start of a second replacement", err, "panel_ssh_key_rotation_active")
+	if f.new, err = f.st.PanelSSHKey(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, err = finish("nod_de1", "nod_nl1")
+	wantCode(t, "finish before the first attempt", err, "panel_ssh_key_rotation_running")
+
+	f.servers["de1"].down = true
+	f.run()
+	_, err = finish("nod_de1", "nod_nl1")
+	wantCode(t, "finish with a node that is done", err, "panel_ssh_key_rotation_changed")
+	if n := get().Nodes; n[0].State != "waiting" || n[0].ErrorCode != "ssh_connection_failed" || n[0].Attempts != 1 || n[0].NextUnix != f.now.Add(rotateRetry).Unix() ||
+		n[1].State != "done" || n[2].State != "retired" {
+		t.Fatalf("nodes = %v", n)
+	}
+	dialled := f.dials["2200"]
+	if err := retry(f.old.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if f.run(); f.dials["2200"] == dialled {
+		t.Fatal("the retry did not try the node now")
+	}
+	last, err := finish("nod_de1")
+	if err != nil || last.State != "finished" || last.Nodes[0].State != "lost" || last.FinishedUnix != f.now.Unix() {
+		t.Fatalf("finish = %v, %v", last, err)
+	}
+	f.wantFinished("nl1")
+
+	// de1 has the old key only. The owner puts the new one there by hand; the panel gets back in and forgets the loss.
+	lost := func() map[string]bool {
+		t.Helper()
+		list, err := f.svc.ListNodeServerAccess(ctx, connect.NewRequest(&adminv1.ListNodeServerAccessRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, a := range list.Msg.Access {
+			out[a.NodeName] = a.PanelKeyLost
+		}
+		return out
+	}
+	if got, want := lost(), map[string]bool{"de1": true, "nl1": false, "us1": true}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("lost = %v, want %v", got, want)
+	}
+	server := f.servers["de1"]
+	server.down = false
+	add := &adminv1.AddNodeServerKeyRequest{NodeId: "nod_de1", PanelKey: true, Confirm: true}
+	if _, err := f.svc.AddNodeServerKey(ctx, connect.NewRequest(add)); err == nil {
+		t.Fatal("the panel got in with a key it does not have")
+	}
+	server.file = append(server.file, f.new.PublicKey+"\n"...)
+	if _, err := f.svc.AddNodeServerKey(ctx, connect.NewRequest(add)); err != nil {
+		t.Fatal(err)
+	}
+	if lost()["de1"] || f.recorded("de1") != f.new.Fingerprint {
+		t.Fatal("the access is still marked lost")
+	}
+}
+
+func TestRotationCallsNeedTheStepUp(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	refused := errors.New("step-up")
+	f.svc.cfg.StepUp = func(context.Context) error { return refused }
+	_, start := f.svc.StartPanelSSHKeyRotation(f.owner(), connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: true, Fingerprint: f.old.Fingerprint}))
+	_, retry := f.svc.RetryPanelSSHKeyRotation(f.owner(), connect.NewRequest(&adminv1.RetryPanelSSHKeyRotationRequest{Confirm: true, OldFingerprint: f.old.Fingerprint}))
+	_, finish := f.svc.FinishPanelSSHKeyRotation(f.owner(), connect.NewRequest(&adminv1.FinishPanelSSHKeyRotationRequest{Confirm: true, OldFingerprint: f.old.Fingerprint}))
+	for what, err := range map[string]error{"start": start, "retry": retry, "finish": finish} {
+		if !errors.Is(err, refused) {
+			t.Errorf("%s without the step-up: %v", what, err)
+		}
+	}
+	if _, err := f.st.PanelKeyRotation(context.Background()); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a replacement was started: %v", err)
+	}
+}
+
+// While the panel replaces its key on a node, nobody else adds or removes one of the two there; other keys are the owner's as ever.
+func TestPanelKeysAreHeldOnANodeDuringTheReplacement(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	ctx, server := f.owner(), f.servers["de1"]
+	server.file = append(server.file, f.new.PublicKey+"\n"...)
+	was := server.contents()
+	add := func(req *adminv1.AddNodeServerKeyRequest) error {
+		req.NodeId, req.Confirm = "nod_de1", true
+		_, err := f.svc.AddNodeServerKey(ctx, connect.NewRequest(req))
+		return err
+	}
+	remove := func(fingerprint string) error {
+		_, err := f.svc.RemoveNodeServerKey(ctx, connect.NewRequest(&adminv1.RemoveNodeServerKeyRequest{NodeId: "nod_de1", Fingerprint: fingerprint, Confirm: true, ConfirmPanelKey: true}))
+		return err
+	}
+	const active = "panel_ssh_key_rotation_active"
+	wantCode(t, "add the panel's key", add(&adminv1.AddNodeServerKeyRequest{PanelKey: true}), active)
+	wantCode(t, "add the old key as text", add(&adminv1.AddNodeServerKeyRequest{PublicKey: f.old.PublicKey}), active)
+	wantCode(t, "remove the old key", remove(f.old.Fingerprint), active)
+	wantCode(t, "remove the new key", remove(f.new.Fingerprint), active)
+	if server.contents() != was {
+		t.Fatal("the file changed")
+	}
+	list, err := f.svc.ListNodeServerKeys(ctx, connect.NewRequest(&adminv1.ListNodeServerKeysRequest{NodeId: "nod_de1"}))
+	if err != nil || len(list.Msg.Keys) != 2 || !list.Msg.Keys[0].PanelKey || !list.Msg.Keys[1].PanelKey {
+		t.Fatalf("keys = %v, %v: both are the panel's", list, err)
+	}
+	own, err := f.svc.newPanelSSHKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := add(&adminv1.AddNodeServerKeyRequest{PublicKey: own.PublicKey}); err != nil {
+		t.Fatal(err)
+	}
+	if err := remove(own.Fingerprint); err != nil || server.contents() != was {
+		t.Fatalf("a key of the owner's: %v", err)
+	}
+	f.run()
+	f.wantFinished("de1")
 }

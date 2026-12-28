@@ -141,6 +141,38 @@ func (s *Service) knownPanelKeys(ctx context.Context) ([]store.PanelSSHKey, erro
 	return []store.PanelSSHKey{current}, nil
 }
 
+func keyFingerprints(keys []store.PanelSSHKey) []string {
+	out := make([]string, 0, len(keys))
+	for _, key := range keys {
+		out = append(out, key.Fingerprint)
+	}
+	return out
+}
+
+// rotationHoldsKey refuses a change of one of the panel's keys on a node where the panel is replacing it.
+func (s *Service) rotationHoldsKey(ctx context.Context, nodeID, fingerprint string) error {
+	rotation, err := s.st.PanelKeyRotation(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		s.cfg.Log.Error("read the replacement of the panel SSH key", "err", err)
+		return internalConnectError()
+	}
+	if !rotation.Active() || fingerprint != rotation.OldKey.Fingerprint && fingerprint != rotation.NewFingerprint {
+		return nil
+	}
+	nodes, err := s.st.PanelKeyRotationNodes(ctx)
+	if err != nil {
+		s.cfg.Log.Error("read the nodes of the replacement of the panel SSH key", "err", err)
+		return internalConnectError()
+	}
+	if slices.ContainsFunc(nodes, func(n store.PanelKeyRotationNode) bool { return n.NodeID == nodeID && n.Open() }) {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("panel_ssh_key_rotation_active"))
+	}
+	return nil
+}
+
 // dialAccess uses the panel's key recorded for the node first, then the panel's other key when the server refuses that one (a
 // replacement that was interrupted, a database out of a backup, a key the owner put back by hand), then a saved password that was
 // last proven to work. Only a refusal leads to the next login: an unreachable server or another host key ends it.

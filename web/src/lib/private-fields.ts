@@ -74,7 +74,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
     deviceModel displayName distDir dnsExpected dnsFound dnsResolvers dnsZone dohUrl domain domains domesticDns dotHost downloadBase downloadUrl
     effectiveTitle endpoint endpointV4 endpointV6 entry excerpt exitIp expected fallbackUrl fileName filename fingerprint fingerprints foreign
     found gateName geoipAddress geositeAddress hint host hostname html installCommand ip ipv4 ipv6 keyHint last lastUsedIp login matches message name nodes note notes
-    nsName pagePassword pages panelKeyFingerprint panelName panelNotes password path paths peerPublicKey pendingPassword previousSiteName probeName
+    nsName oldFingerprint pagePassword pages panelKeyFingerprint panelName panelNotes password path paths peerPublicKey pendingPassword previousSiteName probeName
     problemSummary prompt publicKey publicLabel publicUrl cdnProvider cdnRegion questions range referenceBlocked referenceOpen remoteDns secret
     seen server serverCommand serverDetail serverNameTemplate siteName nextSiteName sourceLabel src sshHost sshProbe storedJson subscriptionBase subscriptionName
     subscriptionUrl suffixes supportUrl tag tcp text texts title titles tlsServerName tlsServerNameOverride to toIp token tokenName tosAcceptedBy

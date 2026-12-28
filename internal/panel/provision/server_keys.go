@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -162,7 +163,8 @@ func displaySSHComment(value string) string {
 	return string(cleaned)
 }
 
-func parseAuthorizedKeys(contents []byte, panelFingerprint string) ([]*adminv1.NodeServerKey, uint32) {
+// parseAuthorizedKeys lists the keys of the file; the ones of panelFingerprints are marked as the panel's.
+func parseAuthorizedKeys(contents []byte, panelFingerprints ...string) ([]*adminv1.NodeServerKey, uint32) {
 	keys := make([]*adminv1.NodeServerKey, 0)
 	byFingerprint := make(map[string]*adminv1.NodeServerKey)
 	var other uint32
@@ -184,7 +186,7 @@ func parseAuthorizedKeys(contents []byte, panelFingerprint string) ([]*adminv1.N
 			bits, _ := serverKeyBits(parsed.publicKey)
 			key = &adminv1.NodeServerKey{
 				Type: parsed.publicKey.Type(), Bits: uint32(bits), Fingerprint: fingerprint,
-				Comment: displaySSHComment(parsed.comment), PanelKey: fingerprint == panelFingerprint,
+				Comment: displaySSHComment(parsed.comment), PanelKey: slices.Contains(panelFingerprints, fingerprint),
 			}
 			byFingerprint[fingerprint] = key
 			keys = append(keys, key)
@@ -373,6 +375,9 @@ func (s *Service) AddNodeServerKey(ctx context.Context, req *connect.Request[adm
 			return nil, internalConnectError()
 		}
 	}
+	if err := s.rotationHoldsKey(ctx, access.NodeID, entry.Fingerprint); err != nil {
+		return nil, err
+	}
 	conn, _, err := s.dialAccess(ctx, access)
 	if err != nil {
 		return nil, savedAccessError(err)
@@ -460,6 +465,9 @@ func (s *Service) RemoveNodeServerKey(ctx context.Context, req *connect.Request[
 	}
 	if access.NodeRetired {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("node_retired"))
+	}
+	if err := s.rotationHoldsKey(ctx, access.NodeID, req.Msg.Fingerprint); err != nil {
+		return nil, err
 	}
 	panelFingerprint := ""
 	if panel, panelErr := s.st.PanelSSHKey(ctx); panelErr == nil {
@@ -784,14 +792,12 @@ func (s *Service) ListNodeServerKeys(ctx context.Context, req *connect.Request[a
 	if err != nil {
 		return nil, authorizedKeysConnectError(err)
 	}
-	panelFingerprint := ""
-	if key, keyErr := s.st.PanelSSHKey(ctx); keyErr == nil {
-		panelFingerprint = key.Fingerprint
-	} else if !errors.Is(keyErr, store.ErrNotFound) {
-		s.cfg.Log.Error("read panel SSH fingerprint for key list", "err", keyErr)
+	panelKeys, err := s.knownPanelKeys(ctx)
+	if err != nil {
+		s.cfg.Log.Error("read panel SSH fingerprint for key list", "err", err)
 		return nil, internalConnectError()
 	}
-	keys, other := parseAuthorizedKeys(contents, panelFingerprint)
+	keys, other := parseAuthorizedKeys(contents, keyFingerprints(panelKeys)...)
 	return connect.NewResponse(&adminv1.ListNodeServerKeysResponse{Keys: keys, OtherLines: other}), nil
 }
 
