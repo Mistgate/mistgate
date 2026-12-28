@@ -302,7 +302,7 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 	}
 	nextKey := panelKey
 	nextKey.Fingerprint = "SHA256:golden-next-key"
-	if err := st.StartPanelKeyRotation(ctx, panelKey.Fingerprint, nextKey, owner.ID, time.Now()); err != nil {
+	if err := st.StartPanelKeyRotation(ctx, panelKey.Fingerprint, nil, nextKey, owner.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

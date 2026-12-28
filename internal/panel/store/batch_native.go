@@ -14,13 +14,16 @@ func (s *Store) batchStore(ctx context.Context, stmts ...Stmt) ([]StmtResult, er
 // batchDurable is batch whose changes, and all before them, are on the disk when it returns. The database is otherwise open with
 // synchronous=NORMAL: after a power loss the last commits may be gone.
 func (s *Store) batchDurable(ctx context.Context, stmts ...Stmt) ([]StmtResult, error) {
-	s.durableMu.Lock()
-	defer s.durableMu.Unlock()
-	if _, err := s.W.ExecContext(ctx, `PRAGMA synchronous = FULL`); err != nil { // of the only writing connection
+	conn, err := s.W.Conn(ctx) // the only writing one, and the same for all of this
+	if err != nil {
 		return nil, err
 	}
-	defer s.W.ExecContext(context.WithoutCancel(ctx), `PRAGMA synchronous = NORMAL`)
-	return s.batch(ctx, stmts...)
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA synchronous = FULL`); err != nil {
+		return nil, err
+	}
+	defer conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA synchronous = NORMAL`)
+	return guarded(runSQLBatch(ctx, conn, nil, stmts...))
 }
 
 // readStore runs a read batch on a reader admitted in arrival order, as BEGIN ... COMMIT on the reader's own
@@ -147,7 +150,13 @@ func (rd *reader) exec(ctx context.Context, query string) error {
 	return err
 }
 
-func runSQLBatch(ctx context.Context, db *sql.DB, cache *batchStmtCache, stmts ...Stmt) ([]StmtResult, error) {
+// sqlBeginner is a *sql.DB or one connection of it.
+type sqlBeginner interface {
+	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+}
+
+func runSQLBatch(ctx context.Context, db sqlBeginner, cache *batchStmtCache, stmts ...Stmt) ([]StmtResult, error) {
 	prepared := make([]*sql.Stmt, len(stmts))
 	if cache != nil {
 		for i, stmt := range stmts {

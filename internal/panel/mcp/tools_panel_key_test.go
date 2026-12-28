@@ -74,7 +74,7 @@ func TestPanelKeyRotateStartsAfterTheApproval(t *testing.T) {
 		t.Fatal("the owner does not see the whole fingerprint")
 	}
 	approveAndApply(t, e, s, "panel_ssh_key_rotate", p)
-	wantRotationCall(t, e, &adminv1.StartPanelSSHKeyRotationRequest{Confirm: true, Fingerprint: testPanelKeyFingerprint})
+	wantRotationCall(t, e, &adminv1.StartPanelSSHKeyRotationRequest{Confirm: true, Fingerprint: testPanelKeyFingerprint, NodeIds: []string{nodeA, nodeB}})
 	if calls := e.w.calls("/mistgate.admin.v1.ProvisioningService/StartPanelSSHKeyRotation"); len(calls) != 1 || calls[0].Approved != p.PlanID {
 		t.Fatalf("the start did not run under the plan's grant: %+v", calls)
 	}

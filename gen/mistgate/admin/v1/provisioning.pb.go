@@ -376,7 +376,9 @@ type StartPanelSSHKeyRotationRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Confirm bool                   `protobuf:"varint,1,opt,name=confirm,proto3" json:"confirm,omitempty"`
 	// The key to replace: refused with panel_ssh_key_changed when the panel has another one by now.
-	Fingerprint   string `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	Fingerprint string `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// Exactly the live nodes that have this key: refused with panel_ssh_key_rotation_changed when they are others by now.
+	NodeIds       []string `protobuf:"bytes,3,rep,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -423,6 +425,13 @@ func (x *StartPanelSSHKeyRotationRequest) GetFingerprint() string {
 		return x.Fingerprint
 	}
 	return ""
+}
+
+func (x *StartPanelSSHKeyRotationRequest) GetNodeIds() []string {
+	if x != nil {
+		return x.NodeIds
+	}
+	return nil
 }
 
 type StartPanelSSHKeyRotationResponse struct {
@@ -3110,10 +3119,11 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"\tnext_unix\x18\a \x01(\x03B\x020\x02R\bnextUnix\"\x1f\n" +
 	"\x1dGetPanelSSHKeyRotationRequest\"d\n" +
 	"\x1eGetPanelSSHKeyRotationResponse\x12B\n" +
-	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"]\n" +
+	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"x\n" +
 	"\x1fStartPanelSSHKeyRotationRequest\x12\x18\n" +
 	"\aconfirm\x18\x01 \x01(\bR\aconfirm\x12 \n" +
-	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\"f\n" +
+	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\x12\x19\n" +
+	"\bnode_ids\x18\x03 \x03(\tR\anodeIds\"f\n" +
 	" StartPanelSSHKeyRotationResponse\x12B\n" +
 	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"d\n" +
 	"\x1fRetryPanelSSHKeyRotationRequest\x12\x18\n" +

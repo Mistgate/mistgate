@@ -215,7 +215,7 @@ The panel goes node by node:
 - **Other lines stay as they are**, byte for byte.
 - **A node that does not answer keeps the old key.** The panel tries it again by itself, after 10 minutes at first and at least once an hour later on. Until the last node is done the panel keeps both keys.
 - **New nodes get the new key from the start**, and **Copy key** in the wizard gives the new one. If your hoster adds the panel's key to new servers, replace it there too, and on a server you put it on yourself whose installation did not finish.
-- **After the panel starts or is updated**, the replacement goes on two minutes later.
+- **After the panel starts or is updated**, the replacement goes on five minutes later.
 - **Retired nodes are not touched.** The old key stays on them until you remove it yourself.
 - **While it goes on** the panel's key cannot be added to or unbound from a node that still waits, and no second replacement starts. It does not start while an install job runs.
 

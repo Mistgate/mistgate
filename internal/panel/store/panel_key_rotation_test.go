@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"reflect"
@@ -59,9 +60,24 @@ func rotationStates(t *testing.T, st *Store) map[string]string {
 	return out
 }
 
+// liveNodes are the live nodes with the key of that fingerprint, as a caller of the start sees them.
+func liveNodes(t *testing.T, st *Store, fingerprint string) []string {
+	t.Helper()
+	var raw string
+	if err := st.R.QueryRowContext(context.Background(), `SELECT json_group_array(a.node_id) FROM node_server_access a JOIN node n ON n.id = a.node_id
+		WHERE n.state != 'retired' AND a.panel_key_fp = ?`, fingerprint).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
 func mustStart(t *testing.T, st *Store, from, to string) {
 	t.Helper()
-	if err := st.StartPanelKeyRotation(context.Background(), "SHA256:"+from, rotationKey(to), "adm_owner", rotationNow); err != nil {
+	if err := st.StartPanelKeyRotation(context.Background(), "SHA256:"+from, liveNodes(t, st, "SHA256:"+from), rotationKey(to), "adm_owner", rotationNow); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -126,7 +142,7 @@ func TestPanelKeyRotationKeepsTheOldKeyUntilNoNodeNeedsIt(t *testing.T) {
 func TestPanelKeyRotationStartIsRefused(t *testing.T) {
 	st, ctx := rotationStore(t), context.Background()
 	start := func(from string) error {
-		return st.StartPanelKeyRotation(ctx, "SHA256:"+from, rotationKey("new"), "adm_owner", rotationNow)
+		return st.StartPanelKeyRotation(ctx, "SHA256:"+from, liveNodes(t, st, "SHA256:"+from), rotationKey("new"), "adm_owner", rotationNow)
 	}
 	if err := start("other"); !errors.Is(err, ErrPanelKeyChanged) {
 		t.Fatalf("start for another key: %v", err)
@@ -150,8 +166,13 @@ func TestPanelKeyRotationStartIsRefused(t *testing.T) {
 	if _, err := st.W.ExecContext(ctx, `UPDATE node_provision_job SET state = 'failed'`); err != nil {
 		t.Fatal(err)
 	}
+	for _, nodes := range [][]string{nil, {"nod_de1"}, {"nod_de1", "nod_nl1", "nod_us1"}} {
+		if err := st.StartPanelKeyRotation(ctx, "SHA256:old", nodes, rotationKey("new"), "adm_owner", rotationNow); !errors.Is(err, ErrPanelKeyNodesChanged) {
+			t.Fatalf("start for the nodes %v: %v", nodes, err)
+		}
+	}
 	mustStart(t, st, "old", "new")
-	if err := st.StartPanelKeyRotation(ctx, "SHA256:new", rotationKey("third"), "adm_owner", rotationNow); !errors.Is(err, ErrPanelKeyRotationActive) {
+	if err := st.StartPanelKeyRotation(ctx, "SHA256:new", nil, rotationKey("third"), "adm_owner", rotationNow); !errors.Is(err, ErrPanelKeyRotationActive) {
 		t.Fatalf("second start: %v", err)
 	}
 	if r, err := st.PanelKeyRotation(ctx); err != nil || r.OldKey.Fingerprint != "SHA256:old" {

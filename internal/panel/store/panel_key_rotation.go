@@ -65,12 +65,18 @@ const (
 )
 
 // StartPanelKeyRotation makes next the panel's key and keeps the old one for the nodes that have it. It is on the disk when this
-// returns, as PanelKeyNodeSwitched is: a server must not lose its old key while a power loss could still take the new one from the panel. expected is the fingerprint of
-// the key the caller means to replace.
-func (s *Store) StartPanelKeyRotation(ctx context.Context, expected string, next PanelSSHKey, by string, now time.Time) error {
+// returns, as PanelKeyNodeSwitched is: a server must not lose its old key while a power loss could still take the new one from the panel.
+// expected is the fingerprint of the key the caller means to replace, nodeIDs are exactly the live nodes that have it.
+func (s *Store) StartPanelKeyRotation(ctx context.Context, expected string, nodeIDs []string, next PanelSSHKey, by string, now time.Time) error {
 	const isKey = `EXISTS (SELECT 1 FROM panel_ssh_key WHERE id = 1 AND fingerprint = ?)`
-	_, err := s.batchDurable(ctx,
-		guard(`NOT `+panelKeyRotationActive+` AND `+isKey+` AND NOT `+provisionActive, expected),
+	const sameNodes = `(SELECT json_group_array(node_id) FROM (SELECT a.node_id FROM node_server_access a JOIN node n ON n.id = a.node_id
+		WHERE n.state != 'retired' AND a.panel_key_fp = ? ORDER BY a.node_id)) = ?`
+	nodes, err := sortedJSON(nodeIDs)
+	if err != nil {
+		return err
+	}
+	_, err = s.batchDurable(ctx,
+		guard(`NOT `+panelKeyRotationActive+` AND `+isKey+` AND NOT `+provisionActive+` AND `+sameNodes, expected, expected, nodes),
 		Stmt{Query: `DELETE FROM panel_ssh_key_rotation_node`},
 		Stmt{Query: `DELETE FROM panel_ssh_key_rotation`},
 		Stmt{Query: `INSERT INTO panel_ssh_key_rotation (id, old_key_enc, old_public_key, old_fingerprint, new_fingerprint, started_by, started_at)
@@ -84,8 +90,8 @@ func (s *Store) StartPanelKeyRotation(ctx context.Context, expected string, next
 	if !errors.Is(err, errGuard) {
 		return err
 	}
-	var active, same bool
-	if err := s.R.QueryRowContext(ctx, `SELECT `+panelKeyRotationActive+`, `+isKey, expected).Scan(&active, &same); err != nil {
+	var active, same, installing bool
+	if err := s.R.QueryRowContext(ctx, `SELECT `+panelKeyRotationActive+`, `+isKey+`, `+provisionActive, expected).Scan(&active, &same, &installing); err != nil {
 		return err
 	}
 	switch {
@@ -93,9 +99,18 @@ func (s *Store) StartPanelKeyRotation(ctx context.Context, expected string, next
 		return ErrPanelKeyRotationActive
 	case !same:
 		return ErrPanelKeyChanged
-	default:
+	case installing:
 		return ErrProvisionActive
+	default:
+		return ErrPanelKeyNodesChanged
 	}
+}
+
+func sortedJSON(ids []string) (string, error) {
+	ids = append([]string{}, ids...)
+	slices.Sort(ids)
+	raw, err := json.Marshal(ids)
+	return string(raw), err
 }
 
 // PanelKeyRotation returns the replacement that goes on or the last one, ErrNotFound when there never was one.
@@ -216,16 +231,14 @@ func (s *Store) ResumePanelKeyRotation(ctx context.Context, old string) error {
 // FinishPanelKeyRotationWithout ends the replacement without the nodes nodeIDs, the owner's explicit decision: the panel has no key
 // for the ones that waited. They must be exactly the live nodes it is not finished on, each tried at least once.
 func (s *Store) FinishPanelKeyRotationWithout(ctx context.Context, old string, nodeIDs []string, now time.Time) error {
-	ids := slices.Clone(nodeIDs)
-	slices.Sort(ids)
-	raw, err := json.Marshal(append([]string{}, ids...))
+	nodes, err := sortedJSON(nodeIDs)
 	if err != nil {
 		return err
 	}
 	const same = `EXISTS (SELECT 1 FROM panel_ssh_key_rotation WHERE finished_at = 0 AND old_fingerprint = ?)
 		AND (SELECT json_group_array(node_id) FROM (SELECT r.node_id ` + panelKeyOpenNodes + ` ORDER BY r.node_id)) = ?`
 	_, err = s.batch(ctx,
-		guard(same+` AND NOT EXISTS (SELECT 1 `+panelKeyOpenNodes+` AND r.attempts = 0)`, old, string(raw)),
+		guard(same+` AND NOT EXISTS (SELECT 1 `+panelKeyOpenNodes+` AND r.attempts = 0)`, old, nodes),
 		Stmt{Query: `UPDATE panel_ssh_key_rotation_node SET state = CASE state WHEN 'waiting' THEN 'lost' ELSE 'old_left' END, next_at = 0
 			WHERE node_id IN (SELECT r.node_id ` + panelKeyOpenNodes + `)`},
 		Stmt{Query: `UPDATE panel_ssh_key_rotation SET finished_at = ?, old_key_enc = X'' WHERE id = 1`, Args: []any{unix(now)}},
@@ -234,7 +247,7 @@ func (s *Store) FinishPanelKeyRotationWithout(ctx context.Context, old string, n
 		return err
 	}
 	var listed bool
-	if err := s.R.QueryRowContext(ctx, `SELECT `+same, old, string(raw)).Scan(&listed); err != nil {
+	if err := s.R.QueryRowContext(ctx, `SELECT `+same, old, nodes).Scan(&listed); err != nil {
 		return err
 	}
 	if !listed {

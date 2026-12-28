@@ -37,7 +37,7 @@ func (s *Service) StartPanelSSHKeyRotation(ctx context.Context, req *connect.Req
 		s.cfg.Log.Error("make a new panel SSH key", "err", err)
 		return nil, internalConnectError()
 	}
-	err = s.st.StartPanelKeyRotation(ctx, req.Msg.Fingerprint, next, by, s.cfg.Now())
+	err = s.st.StartPanelKeyRotation(ctx, req.Msg.Fingerprint, req.Msg.NodeIds, next, by, s.cfg.Now())
 	if errors.Is(err, store.ErrPanelKeyRotationActive) {
 		rotation, readErr := s.st.PanelKeyRotation(ctx)
 		if readErr != nil || rotation.OldKey.Fingerprint != req.Msg.Fingerprint {

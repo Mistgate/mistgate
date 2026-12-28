@@ -22,7 +22,9 @@ type batchStmtCache struct {
 	closed     bool
 }
 
-func (c *batchStmtCache) prepare(ctx context.Context, db *sql.DB, query string) (*sql.Stmt, error) {
+func (c *batchStmtCache) prepare(ctx context.Context, db interface {
+	PrepareContext(context.Context, string) (*sql.Stmt, error)
+}, query string) (*sql.Stmt, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -350,7 +352,10 @@ func guard(cond string, args ...any) Stmt {
 // start with guard(cond), followed by plain writes; on errGuard, a plain read
 // after the batch chooses the error message while the guard supplies atomicity.
 func (s *Store) batch(ctx context.Context, stmts ...Stmt) ([]StmtResult, error) {
-	results, err := s.batchStore(ctx, stmts...)
+	return guarded(s.batchStore(ctx, stmts...))
+}
+
+func guarded(results []StmtResult, err error) ([]StmtResult, error) {
 	if err != nil && strings.Contains(err.Error(), "CHECK constraint failed: batch_guard") {
 		return nil, errGuard
 	}

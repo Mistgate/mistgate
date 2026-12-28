@@ -202,13 +202,29 @@ func (f *rotateFleet) restart() {
 	}}
 }
 
+// live are the live nodes that have the old key.
+func (f *rotateFleet) live() []string {
+	f.t.Helper()
+	all, err := f.st.NodeServerAccesses(context.Background())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var ids []string
+	for _, a := range all {
+		if !a.NodeRetired && a.PanelKeyFingerprint == f.old.Fingerprint {
+			ids = append(ids, a.NodeID)
+		}
+	}
+	return ids
+}
+
 func (f *rotateFleet) start() {
 	f.t.Helper()
 	next, err := f.svc.newPanelSSHKey()
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if err := f.st.StartPanelKeyRotation(context.Background(), f.old.Fingerprint, next, "adm_owner", f.now); err != nil {
+	if err := f.st.StartPanelKeyRotation(context.Background(), f.old.Fingerprint, f.live(), next, "adm_owner", f.now); err != nil {
 		f.t.Fatal(err)
 	}
 	f.new = next
@@ -729,8 +745,9 @@ func TestRotationCallsStartRetryAndFinish(t *testing.T) {
 	if r := get(); r.State != "none" || r.Fingerprint != f.old.Fingerprint || len(r.Nodes) != 0 {
 		t.Fatalf("before = %v", r)
 	}
+	nodes := f.live()
 	start := func(confirm bool, fingerprint string) (*adminv1.PanelSSHKeyRotation, error) {
-		got, err := f.svc.StartPanelSSHKeyRotation(ctx, connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: confirm, Fingerprint: fingerprint}))
+		got, err := f.svc.StartPanelSSHKeyRotation(ctx, connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: confirm, Fingerprint: fingerprint, NodeIds: nodes}))
 		if err != nil {
 			return nil, err
 		}
@@ -754,6 +771,11 @@ func TestRotationCallsStartRetryAndFinish(t *testing.T) {
 	_, err := start(true, other)
 	wantCode(t, "start for another key", err, "panel_ssh_key_changed")
 	wantCode(t, "retry before the start", retry(f.old.Fingerprint), "panel_ssh_key_changed")
+
+	nodes = nodes[:1]
+	_, err = start(true, f.old.Fingerprint)
+	wantCode(t, "start for fewer nodes than have the key", err, "panel_ssh_key_rotation_changed")
+	nodes = f.live()
 
 	first, err := start(true, f.old.Fingerprint)
 	if err != nil || first.State != "running" || first.OldFingerprint != f.old.Fingerprint || first.Fingerprint == f.old.Fingerprint || len(first.Nodes) != 3 {

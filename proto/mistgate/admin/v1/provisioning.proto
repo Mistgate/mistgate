@@ -75,6 +75,8 @@ message StartPanelSSHKeyRotationRequest {
   bool confirm = 1;
   // The key to replace: refused with panel_ssh_key_changed when the panel has another one by now.
   string fingerprint = 2;
+  // Exactly the live nodes that have this key: refused with panel_ssh_key_rotation_changed when they are others by now.
+  repeated string node_ids = 3;
 }
 message StartPanelSSHKeyRotationResponse { PanelSSHKeyRotation rotation = 1; }
 

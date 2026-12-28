@@ -1926,6 +1926,15 @@ func (w *world) GetPanelSSHKeyRotation(context.Context, *connect.Request[adminv1
 }
 
 func (w *world) StartPanelSSHKeyRotation(_ context.Context, r *connect.Request[adminv1.StartPanelSSHKeyRotationRequest]) (*connect.Response[adminv1.StartPanelSSHKeyRotationResponse], error) {
+	var live []string
+	for _, a := range w.serverAccess {
+		if !a.NodeRetired && a.PanelKeyFingerprint == r.Msg.Fingerprint {
+			live = append(live, a.NodeId)
+		}
+	}
+	if !slices.Equal(live, r.Msg.NodeIds) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("panel_ssh_key_rotation_changed"))
+	}
 	w.panelKeyRotationReq = append(w.panelKeyRotationReq, r.Msg)
 	return connect.NewResponse(&adminv1.StartPanelSSHKeyRotationResponse{}), nil
 }

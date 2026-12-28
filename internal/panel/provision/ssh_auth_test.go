@@ -553,6 +553,16 @@ func TestRecoverySSHDeadlineCoversOpeningSession(t *testing.T) {
 	}
 }
 
+func TestADisconnectThatQuotesTheRefusalIsNone(t *testing.T) {
+	const words = "ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain"
+	if err := classifyAuthError(errors.New("ssh: handshake failed: "+words), true); !errors.Is(err, ErrAuthRejected) {
+		t.Fatalf("the refusal: %v", err)
+	}
+	if err := classifyAuthError(errors.New(`ssh: handshake failed: ssh: disconnect, reason 14: `+words), true); errors.Is(err, ErrAuthRejected) {
+		t.Fatalf("a disconnect: %v", err)
+	}
+}
+
 // Before the host key is checked anybody on the way can say that the login is refused.
 func TestARefusalBeforeTheHostKeyIsNotTheServers(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

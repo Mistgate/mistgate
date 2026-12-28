@@ -94,8 +94,7 @@ func rotationActive(r *adminv1.PanelSSHKeyRotation) bool {
 
 var panelKeyRotate = changeSpec[panelKeyArgs]{
 	name: "panel_ssh_key_rotate", min: ProfileAdmin, danger: true,
-	procs: procs(adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure,
-		adminv1connect.ProvisioningServiceListNodeServerAccessProcedure),
+	procs:     procs(adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure),
 	planProcs: procs(adminv1connect.ProvisioningServiceGetPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceListNodeServerAccessProcedure),
 	desc: "Replace the panel's own SSH key on every node that has it. The panel makes a new key, puts it next to the old one, proves it with a login and only then removes the old one; " +
 		"an unreachable node keeps the old key and is tried again. While a replacement goes on or is held, the plan goes on with it and tries the waiting nodes now. Follow it with panel_ssh_key_rotation_get.",
@@ -174,21 +173,12 @@ var panelKeyRotate = changeSpec[panelKeyArgs]{
 			}
 			return doneWith("panel_ssh_key_rotate_resumed", "The replacement of the panel's SSH key goes on. Follow it with panel_ssh_key_rotation_get."), nil
 		}
-		list, err := c.cl.Provisioning.ListNodeServerAccess(c.ctx, connect.NewRequest(&adminv1.ListNodeServerAccessRequest{}))
-		if err != nil {
-			return done{}, apiError(err)
-		}
-		var nodeIDs []string
-		for _, a := range list.Msg.GetAccess() {
-			if !a.GetNodeRetired() && a.GetPanelKeyFingerprint() == p.Fingerprint {
-				nodeIDs = append(nodeIDs, a.GetNodeId())
-			}
-		}
-		slices.Sort(nodeIDs)
-		if planned := slices.Sorted(slices.Values(p.NodeIDs)); !slices.Equal(nodeIDs, planned) {
+		_, err = c.cl.Provisioning.StartPanelSSHKeyRotation(c.ctx, connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: true, Fingerprint: p.Fingerprint, NodeIds: p.NodeIDs}))
+		var refused *connect.Error
+		if errors.As(err, &refused) && refused.Message() == "panel_ssh_key_rotation_changed" {
 			return done{}, failure("changed_since_plan", "the nodes with the panel's key changed after the plan; make a new plan")
 		}
-		if _, err := c.cl.Provisioning.StartPanelSSHKeyRotation(c.ctx, connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: true, Fingerprint: p.Fingerprint})); err != nil {
+		if err != nil {
 			return done{}, apiError(err)
 		}
 		return doneWith("panel_ssh_key_rotate_started", "The replacement of the panel's SSH key has started. Follow it with panel_ssh_key_rotation_get."), nil
