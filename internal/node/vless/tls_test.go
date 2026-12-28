@@ -126,6 +126,7 @@ func TestXrayClientTLSFrontTransportsAndTraffic(t *testing.T) {
 	}{
 		{transport: "xhttp", mode: "stream-up", alpn: "h2"},
 		{transport: "xhttp", mode: "packet-up", alpn: "h2"},
+		{transport: "xhttp", mode: "stream-one", alpn: "h2"},
 		{transport: "ws", alpn: "http/1.1"},
 	} {
 		t.Run(tc.transport+"/"+tc.mode, func(t *testing.T) {
