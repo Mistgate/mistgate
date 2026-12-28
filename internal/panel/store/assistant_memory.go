@@ -115,6 +115,12 @@ func (s *Store) AssistantMemoryCounts(ctx context.Context, adminID, from, to str
 	return out, rows.Err()
 }
 
+// DropAssistantMemoryCounts removes everybody's counters of the days before day.
+func (s *Store) DropAssistantMemoryCounts(ctx context.Context, day string) error {
+	_, err := s.W.ExecContext(ctx, `DELETE FROM assistant_memory_count WHERE day < ?`, day)
+	return err
+}
+
 // ForgetAssistantMemory removes the admin's record and counters. The notes of the old table are not touched.
 func (s *Store) ForgetAssistantMemory(ctx context.Context, adminID string) error {
 	_, err := s.batch(ctx,
