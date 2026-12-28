@@ -187,9 +187,13 @@ var transactionShape2 = map[string]string{
 }
 
 var transactionShape3 = map[string]string{
-	"fleet_node.go:NodeApplied":                   "The node row, guarded live drift update, and json_each inbound results commit in one fixed three-statement batch.",
-	"fleet_stats.go:SkipSeq":                      "Writes only inside a transaction; D1 stages the sequence update and commits it as one batch.",
-	"scheduled_task_timezone.go:SetPanelTimezone": "The schedule offset and enabled tasks' next runs change in one batch.",
+	"fleet_node.go:NodeApplied":                           "The node row, guarded live drift update, and json_each inbound results commit in one fixed three-statement batch.",
+	"fleet_stats.go:SkipSeq":                              "Writes only inside a transaction; D1 stages the sequence update and commits it as one batch.",
+	"scheduled_task_timezone.go:SetPanelTimezone":         "The schedule offset and enabled tasks' next runs change in one batch.",
+	"panel_key_rotation.go:StartPanelKeyRotation":         "A guard (no replacement, no installation, the expected key) precedes the copy of the old key, the new key and the list of nodes in one fixed batch.",
+	"panel_key_rotation.go:PanelKeyNodeSwitched":          "A guard on the live open node precedes its key and its state in one fixed batch.",
+	"panel_key_rotation.go:ResumePanelKeyRotation":        "A guard on the replacement precedes the end of the hold and of the waits in one fixed batch.",
+	"panel_key_rotation.go:FinishPanelKeyRotationWithout": "A guard on the exact list of tried open nodes precedes their states and the erasure of the old key in one fixed batch.",
 }
 
 func TestTransactionCallSitesClassified(t *testing.T) {
