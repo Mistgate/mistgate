@@ -1297,9 +1297,12 @@ func TestAnImportLeftBehindSavesNothing(t *testing.T) {
 	}
 
 	// importNotes closes the gate of what it leaves
+	short, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	left := make(chan context.Context, 1)
 	store := hookedStore{memoryStore: m, load: func(ctx context.Context) error {
 		left <- ctx
+		cancel() // it is left once it is at work
 		<-ctx.Done()
 		return ctx.Err()
 	}}
@@ -1312,8 +1315,6 @@ func TestAnImportLeftBehindSavesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
 	if _, err := importNotes(short, user, []quipuembed.ImportNote{{Text: "nl1 is the test node"}}); err == nil {
 		t.Fatal("the import did not end with its context")
 	}
@@ -1473,6 +1474,7 @@ func TestACopyThatMeetsForgetComesOverLater(t *testing.T) {
 			}
 			f.exec(t, `UPDATE assistant_memory SET moved_id=?`, store.AssistantNoteAgain)
 			f.oldNote(t, "mem_1", "nl1 is the test node")
+			f.exec(t, `UPDATE assistant_memory SET created_at=1 WHERE id='mem_1'`) // the first to be taken, so that there is one to mark
 			before := f.marks(t)
 			if user := f.service.newMemory(f.forgottenAtSave(t, save), f.admin); user != nil {
 				t.Fatal("the new memory serves without the old notes")
