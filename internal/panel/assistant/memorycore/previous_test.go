@@ -35,7 +35,7 @@ func TestTheRecordsPassBetweenThisCoreAndThePreviousOne(t *testing.T) {
 	}
 }
 
-// The check itself: a core that reads or writes the record otherwise is caught.
+// The check itself catches a core that knows one field of the record under another name. It is one example, not every way to differ.
 func TestAHandOverThatLosesSomethingIsSeen(t *testing.T) {
 	// the same length, so the file stays valid: the core then knows a field of the note under another name
 	broken := bytes.Replace(Wasm, []byte("textgrouppersonsourcefrom"), []byte("textgrouppersonsourcefrop"), 1)
@@ -104,10 +104,13 @@ func records(t *testing.T, writer, reader []byte) ([]recordAt, error) {
 	// a note of the model, replaced by it in another conversation, deleted at the end; one with an old date; one by hand and corrected; one of
 	// the model, deleted
 	people := []quipuembed.Person{{ID: "bob", Name: "Bob"}}
+	var replaced int64
 	for _, in := range []quipuembed.LearnInput{{Message: "Remember: nl1 is the test node.", From: "one", People: people}, {Message: "nl1 is for guests now.", From: "two", People: people}} {
 		now = now.Add(time.Minute)
 		if got := first.Learn(ctx, in); got.Err != nil || len(got.Changes) != 1 {
 			return nil, fmt.Errorf("learn: %+v", got)
+		} else {
+			replaced = got.Changes[0].N // of the last one
 		}
 	}
 	notes, err := first.Notes.List(ctx)
@@ -157,8 +160,14 @@ func records(t *testing.T, writer, reader []byte) ([]recordAt, error) {
 			}
 			return nil
 		}},
+		{"after the undo of what the first core replaced", func() error {
+			if got, err := then.Undo(ctx, []int64{replaced}); err != nil || len(got.Undone) != 1 || got.Undone[0].Before == nil || *got.Undone[0].Before != "nl1 is the test node" {
+				return fmt.Errorf("%+v, %v", got, err)
+			}
+			return nil
+		}},
 		{"after a search", func() error {
-			if got := then.Recall(ctx, "what is nl1?"); got.Err != nil || !strings.Contains(got.Block, "nl1 is for guests") {
+			if got := then.Recall(ctx, "what is nl1?"); got.Err != nil || !strings.Contains(got.Block, "nl1 is the test node") {
 				return fmt.Errorf("%+v", got)
 			}
 			return nil

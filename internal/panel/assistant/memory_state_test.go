@@ -213,7 +213,14 @@ func memoryFailures(t *testing.T, st memoryStore, adminID string) map[string]int
 }
 
 // coreThatSays is the smallest WebAssembly module with the core's three functions; every call gets the same reply.
-func coreThatSays(reply string) []byte {
+func coreThatSays(reply string) []byte { return fakeCore(reply, false) }
+
+// hangingCore says that it fits and never comes back from any other request.
+func hangingCore() []byte {
+	return fakeCore(`{"ok":true,"version":"9.0.0","contract":1,"reads":[1],"writes":1}`, true)
+}
+
+func fakeCore(reply string, hangs bool) []byte {
 	const at = 4096                                                                   // the request's place; the reply lies at 0
 	number := func(n int) []byte { return []byte{byte(n&0x7f | 0x80), byte(n >> 7)} } // LEB128 of a number below 8192
 	section := func(id byte, body ...[]byte) []byte {
@@ -224,12 +231,17 @@ func coreThatSays(reply string) []byte {
 		return slices.Concat([]byte{byte(len(name))}, []byte(name), []byte{kind, index})
 	}
 	gives := func(n int) []byte { return slices.Concat([]byte{5, 0, 0x41}, number(n), []byte{0x0b}) }
+	call := gives(len(reply))
+	if hangs { // if the request is longer than 63 bytes, which that for the version is not: loop for ever
+		call = slices.Concat([]byte{0, 0, 0x20, 1, 0x41, 63, 0x4b, 0x04, 0x40, 0x03, 0x40, 0x0c, 0, 0x0b, 0x0b, 0x41}, number(len(reply)), []byte{0x0b})
+		call[0] = byte(len(call) - 1)
+	}
 	return slices.Concat([]byte("\x00asm\x01\x00\x00\x00"),
 		section(1, []byte{3, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7f}),
 		section(3, []byte{3, 0, 1, 2}),
 		section(5, []byte{1, 0, 1}),
 		section(7, []byte{4}, export("memory", 2, 0), export("qe_alloc", 0, 0), export("qe_call", 0, 1), export("qe_out", 0, 2)),
-		section(10, []byte{3}, gives(at), gives(len(reply)), gives(0)),
+		section(10, []byte{3}, gives(at), call, gives(0)),
 		section(11, []byte{1, 0, 0x41, 0, 0x0b}, number(len(reply)), []byte(reply)))
 }
 

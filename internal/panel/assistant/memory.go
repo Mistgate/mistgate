@@ -573,7 +573,15 @@ func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, er
 		return 0, err // the record may be whole: thrown away, its numbers would begin anew under the buttons of old answers
 	}
 	if err != nil {
-		return 0, user.Forget(ctx)
+		// The record goes, and an empty one takes its place: a call that began before finds that one instead of nothing, and does not
+		// begin the memory anew with the note it had.
+		if err := user.Forget(ctx); err != nil {
+			return 0, err
+		}
+		if err := user.Notes.Clear(ctx); quipuembed.CodeOf(err) != quipuembed.CodeContract { // a core that does not fit writes nothing anyway
+			return 0, err
+		}
+		return 0, nil
 	}
 	return int64(len(notes)), user.Notes.Clear(ctx)
 }

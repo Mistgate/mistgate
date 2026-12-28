@@ -571,6 +571,10 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 			}
 		}
 	}
+	if learned == nil && asked != quipuembed.AskedNothing && in.followUp == nil {
+		// the panel is stopping, or this turn may not learn: the answer must not promise it
+		turnSystem = strings.TrimSpace(turnSystem + "\n\n" + learnedNote(quipuembed.LearnResult{Err: errors.New("not started")}))
+	}
 
 	// callModel is a model call of the turn. Nobody watches a follow-up's turn, so there it does what a scheduled run does: a
 	// provider error worth it is tried again after a wait (5 s, then 30 s), and a provider that keeps failing before the turn

@@ -34,8 +34,9 @@ const (
 	memorySpent = "usdMicros"
 )
 
-// memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more.
-var memoryRecallTime = 300 * time.Millisecond
+// memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more. The search in a full memory of the
+// longest notes takes 60 ms on a fast desktop (BenchmarkRecall), and a small server is several times slower.
+var memoryRecallTime = time.Second
 
 // memoryMoneyWait is how long an answer waits for the money a memory call holds: a call that heeds its end is over by then.
 var memoryMoneyWait = memoryLearnTime + memoryCloseWait
@@ -306,7 +307,7 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		notes = append(notes, quipuembed.ImportNote{Text: text, Created: time.Unix(note.Created, 0)})
 	}
 	// an admin has at most 100 old notes, one import takes 200
-	results, err := user.Notes.Import(ctx, notes, quipuembed.ImportOptions{})
+	results, err := importNotes(ctx, user, notes)
 	if err != nil {
 		return err
 	}
@@ -365,6 +366,26 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		s.log.Info("assistant memory: old notes not carried over", "refused", refused, "damaged", unread, "waiting", waiting)
 	}
 	return failed
+}
+
+// importNotes is Import that is not waited for once ctx ends: the module gives its core minutes for an import, more than an answer has.
+// An import left behind writes nothing, for the module looks at ctx right before it saves.
+func importNotes(ctx context.Context, user *quipuembed.UserMemory, notes []quipuembed.ImportNote) ([]quipuembed.ImportResult, error) {
+	var results []quipuembed.ImportResult
+	done := make(chan error, 1)
+	go func() {
+		imported, err := user.Notes.Import(ctx, notes, quipuembed.ImportOptions{})
+		if err == nil {
+			results = imported
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return results, err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // addAgain writes by hand a note whose words the new memory forgot only because the panel took the copy away.

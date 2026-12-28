@@ -291,6 +291,15 @@ func TestDirectMemoryRequestComesBeforeTheAnswer(t *testing.T) {
 	if got := f.lastAnswerRequest().System; !strings.Contains(got, "did not manage") {
 		t.Fatalf("the answer does not know that nothing was remembered:\n%s", got)
 	}
+	f.settle()
+	f.adapter.remember = asModel(remembers)
+	f.service.memory.mu.Lock()
+	f.service.memory.closed = true // the panel is stopping: no more work beside the answers
+	f.service.memory.mu.Unlock()
+	f.say(t, "", "remember that nl1 is a test node")
+	if got := f.lastAnswerRequest().System; !strings.Contains(got, "did not manage") {
+		t.Fatalf("the answer does not know that remembering did not begin:\n%s", got)
+	}
 }
 
 // However the memory's call fails, the answer comes whole, and the log has neither the text nor the provider's words.
@@ -1222,6 +1231,62 @@ func TestHangingCopyLeavesTheAnswer(t *testing.T) {
 	}
 	if got := f.lastAnswerRequest().System; !strings.Contains(got, oldMemoryHead) {
 		t.Fatalf("the answer went without the old notes:\n%s", got)
+	}
+}
+
+// A core that never comes back costs a turn some seconds and its new memory, not the answer, and the panel still stops.
+func TestHangingCoreLeavesTheAnswer(t *testing.T) {
+	for name, carried := range map[string]bool{"before the old notes came over": false, "after": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newMemoryFixture(t, asModel(remembers))
+			f.oldNote(t, "mem_1", "the old note")
+			if carried {
+				f.listed(t)
+			}
+			hanging, err := quipuembed.New(quipuembed.Options{Wasm: hangingCore(), Store: memoryStore{st: f.st, vault: f.vault, now: time.Now}, Model: f.service.memoryModel})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = f.useMemory(hanging).Close()
+			// closing it ends its calls: a turn that waits for them fails here and not with the time of the whole test
+			end := time.AfterFunc(memoryOpenWait*5, func() { _ = hanging.Close() })
+			defer end.Stop()
+
+			start := time.Now()
+			f.say(t, "", "remember that nl1 is the test node")
+			if took := time.Since(start); took > memoryOpenWait*5 {
+				t.Errorf("the answer took %v", took)
+			}
+			// Which of the notes that came over were deleted since is known to the core alone: then the answer does without them.
+			if got := f.lastAnswerRequest(); strings.Contains(got.System, "the old note") == carried || !slices.Contains(toolNames(got), "memory_save") {
+				t.Errorf("the answer is not on the old memory:\n%s", got.System)
+			}
+			if n := len(f.adapter.memoryRequests()); n != 0 {
+				t.Errorf("%d memory calls were paid for nothing", n)
+			}
+			start = time.Now()
+			f.service.CloseMemory()
+			if took := time.Since(start); took > memoryCloseWait*3 {
+				t.Errorf("the panel stopped after %v", took)
+			}
+		})
+	}
+}
+
+// "Forget everything" on a record that does not open, while a call that began earlier is still at work.
+func TestForgetEverythingLeavesNoRoomForALateNote(t *testing.T) {
+	slow := newSlowMemory()
+	f := newMemoryFixture(t, slow.answer)
+	f.say(t, "", "nl1 is the test node") // it learns from this, and found no record yet
+	f.exec(t, `INSERT INTO assistant_memory_state(admin_id,state_enc,rev,purge_at,updated_at) VALUES(?,?,1,0,0)`, f.admin.ID, []byte("not sealed"))
+	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	close(slow.release)
+	f.settle()
+	if got := f.stored(t); len(got) != 0 {
+		t.Fatalf("notes after forgetting everything = %q", got)
 	}
 }
 
