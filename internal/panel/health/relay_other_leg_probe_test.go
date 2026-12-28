@@ -230,6 +230,20 @@ func TestHealthyRelayIsProbedOnlyForTheReturnToIPv4(t *testing.T) {
 		})
 	}
 
+	t.Run("on IPv6 with the return and proven: without a diagnosis", func(t *testing.T) {
+		e, id := setup(t, `active_leg = '6', leg_return = 1`)
+		ok := store.RelayStage{Status: "ok"}
+		check := store.RelayCheck{At: e.clock.Now().Unix(), Network: "udp", Port: 8443, To: "[2001:db8::7]:443", Leg: ok, Path: ok}
+		check.Settle()
+		if err := e.st.SetRelayCheck(e.ctx, id, check); err != nil {
+			t.Fatal(err)
+		}
+		e.relayRound(t, id)
+		if n := e.probes(); n != 1 || len(e.fl.relayCalls) != 0 {
+			t.Fatalf("%d probes and %d diagnoses, want 1 and none", n, len(e.fl.relayCalls))
+		}
+	})
+
 	t.Run("on IPv6 with the return: every half hour", func(t *testing.T) {
 		e, id := setup(t, `active_leg = '6', leg_return = 1`)
 		e.relayRound(t, id)
