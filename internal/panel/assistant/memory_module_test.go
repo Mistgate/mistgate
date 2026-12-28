@@ -1710,7 +1710,6 @@ func TestCloseMemoryWaitsForTheMoneyOfACutCall(t *testing.T) {
 	}
 }
 
-// A note removed by hand is erased for good a day later.
 func (f *memoryFixture) count(t *testing.T, admin, day string, counters map[string]int64) {
 	t.Helper()
 	if err := f.st.AddAssistantMemoryCounts(t.Context(), admin, day, counters); err != nil {
@@ -1748,6 +1747,12 @@ func TestMemoryMonthCountsOnlyItsAdminAndMonth(t *testing.T) {
 // The counters of a real turn are the ones the month reads: a renamed counter would leave a zero on the page.
 func TestMemoryMonthReadsWhatATurnCounts(t *testing.T) {
 	f := newMemoryFixture(t, asModel(remembers))
+	// the module takes the clock when it opens; one that stands still cannot pass into the next month
+	f.service.CloseMemory()
+	now := time.Now()
+	f.service.now = func() time.Time { return now }
+	f.service.memory = memoryModule{}
+	f.service.openMemory()
 	conversation, _ := f.say(t, "", "nl1 is the test node")
 	f.adapter.remember = func(context.Context, modelRequest) (modelResponse, error) {
 		return modelResponse{}, errors.New("refused")
@@ -1781,7 +1786,7 @@ func TestOldMemoryCountersAreDropped(t *testing.T) {
 	done := make(chan struct{})
 	go func() { defer close(done); f.service.RunMemory(ctx) }()
 	var days []string
-	for range 500 {
+	for range 6000 { // a minute, for a busy machine; the first pass comes at once
 		rows, err := f.st.AssistantMemoryCounts(t.Context(), "", "2000-01-01", "2100-01-01")
 		if err != nil {
 			t.Fatal(err)
@@ -1802,6 +1807,7 @@ func TestOldMemoryCountersAreDropped(t *testing.T) {
 	}
 }
 
+// A note removed by hand is erased for good a day later.
 func TestMemoryCleaningErasesWhatWasForgotten(t *testing.T) {
 	f := newMemoryFixture(t, nil)
 	user, err := f.service.memoryOf(f.admin.ID)

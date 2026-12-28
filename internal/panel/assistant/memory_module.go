@@ -221,10 +221,10 @@ func (s *Service) dropMemoryCounts(ctx context.Context) {
 
 // memoryMonth is what the new memory did for one admin this month: numbers, never a text.
 type memoryMonth struct {
-	answers, withMemory      int64 // every answer, and those that got a note
-	added, replaced, removed int64 // by the model
-	undone                   int64 // of these, taken back
-	edited                   int64 // by hand
+	answers, withMemory      int64 // turns that looked for notes, stopped ones too, and those that got one
+	added, replaced, removed int64 // by the model beside an answer
+	undone                   int64 // changes of the model taken back this month, whenever they were made
+	edited                   int64 // all other changes: by hand, with memory_forget, by the panel; "Forget everything" adds every note it erased
 	failed                   int64 // searches and learnings that failed; a stop is no failure
 }
 
@@ -263,7 +263,8 @@ func (s *Service) memoryMonth(ctx context.Context, adminID string) (memoryMonth,
 	return m, nil
 }
 
-// memoryMonthUSD is what everybody's memory cost this month, a part of the assistant's own sum: for the owner only.
+// memoryMonthUSD is what everybody's memory cost this month: for the owner only. It is a part of the assistant's
+// own sum, except for a call that runs over the end of a month: that sum has it in the month it began, this one where it ended.
 func (s *Service) memoryMonthUSD(ctx context.Context) (float64, error) {
 	from, to := monthDays(s.now())
 	rows, err := s.st.AssistantMemoryCounts(ctx, "", from, to)
