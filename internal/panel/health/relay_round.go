@@ -103,7 +103,7 @@ func (s *Service) roundRelay(ctx context.Context, id string) (Result, bool) {
 		if previous.Monitor != nil && previous.Monitor.AutoCheckTargetKey == key {
 			monitor.AutoCheckAt = previous.Monitor.AutoCheckAt
 			monitor.AutoCheckTargetKey = previous.Monitor.AutoCheckTargetKey
-			monitor.AutoRetryUsed = previous.Monitor.AutoRetryUsed
+			monitor.AutoRetryUsed = previous.Monitor.AutoRetryUsed && !link.Usable()
 		}
 		checked, res.retryRelay = s.diagnoseRelay(ctx, link, &monitor)
 	}
@@ -157,8 +157,9 @@ func (s *Service) probeOtherLeg(ctx context.Context, link store.RelayLink, monit
 
 // A passing client probe with a missing proof gets one early retry. Reserve it before
 // the RPC so a restart or a failed check cannot turn it into a retry every minute.
-// The budget resets on recovery or a target change. The retry leaves AutoCheckAt alone: it may come late in the interval, and the
-// next diagnosis of a relay that fails again must not wait for it.
+// The budget resets on a target change, or once the relay is usable again: a check beside a passing client probe resets it
+// at once, otherwise the next round that finds the relay usable does. The retry leaves AutoCheckAt alone: it may come late
+// in the interval, and the next diagnosis of a relay that fails again must not wait for it.
 func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, monitor *store.RelayMonitorCheck) (checked, retry bool) {
 	id := link.ID
 	now := s.now()

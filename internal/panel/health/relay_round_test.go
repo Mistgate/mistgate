@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -446,6 +447,54 @@ func TestLateRelayRetryKeepsTheScheduledDiagnosis(t *testing.T) {
 	run(up, 20*time.Minute, 2)
 	run(down, time.Minute, 2)
 	run(down, relayAutoCheckInterval-21*time.Minute, 3)
+}
+
+// A proof that came while the client probe failed gives the early retry back, whoever made the diagnosis.
+func TestProofDuringAnOutageGivesTheRetryBack(t *testing.T) {
+	for _, byHand := range []bool{false, true} {
+		t.Run(fmt.Sprintf("by hand %v", byHand), func(t *testing.T) {
+			e, id := newPassingRelayMonitorEnv(t)
+			up := e.s.cfg.Dialers["hysteria2"]
+			down := Dialer(func(context.Context, Target, DialOptions) (Tunnel, error) {
+				return nil, errors.New("probe dial failed")
+			})
+			calls := 0
+			diagnose := func(ctx context.Context, status string) (store.RelayCheck, error) {
+				stage := store.RelayStage{Status: status}
+				c := store.RelayCheck{At: e.clock.Now().Unix(), Network: "udp", Port: 8443, To: "de1.example.com:443", Leg: stage, Path: stage}
+				c.Settle()
+				return c, e.st.SetRelayCheck(ctx, id, c)
+			}
+			run := func(client Dialer, status string, after time.Duration, want int) {
+				t.Helper()
+				e.clock.Advance(after)
+				e.s.cfg.Dialers["hysteria2"] = client
+				e.fl.relayCheck = func(ctx context.Context, _ string, _ ...string) (store.RelayCheck, error) {
+					calls++
+					return diagnose(ctx, status)
+				}
+				if _, ran := e.s.roundRelay(e.ctx, relayTargetID(id)); !ran || calls != want {
+					t.Fatalf("ran=%v checks=%d, want %d", ran, calls, want)
+				}
+			}
+			run(down, "fail", 0, 1)
+			run(up, "fail", e.s.cfg.FailedEvery, 2) // the early retry
+			run(up, "fail", e.s.cfg.FailedEvery, 2)
+			proven := 3
+			if byHand {
+				must(diagnose(e.ctx, "ok"))
+				proven = 2
+				run(down, "fail", e.s.cfg.FailedEvery, proven)
+				must(diagnose(e.ctx, "fail"))
+			} else {
+				run(down, "ok", relayAutoCheckInterval, proven)
+				run(down, "fail", relayAutoCheckInterval, proven+1)
+				proven++
+			}
+			run(up, "fail", e.s.cfg.FailedEvery, proven+1)
+			run(up, "fail", e.s.cfg.FailedEvery, proven+1)
+		})
+	}
 }
 
 // A reservation that was not stored lets no check run and spends nothing: the check stays owed.
