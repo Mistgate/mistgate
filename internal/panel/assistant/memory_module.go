@@ -369,8 +369,11 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 }
 
 // importNotes is Import that is not waited for once ctx ends: the module gives its core minutes for an import, more than an answer has.
-// An import left behind writes nothing, for the module looks at ctx right before it saves.
+// When it returns, an import left behind has saved all or will save nothing: the next run, or a deletion, sees what is there.
 func importNotes(ctx context.Context, user *quipuembed.UserMemory, notes []quipuembed.ImportNote) ([]quipuembed.ImportResult, error) {
+	gate := &saveGate{}
+	defer gate.close()
+	ctx = context.WithValue(ctx, memorySaveGate{}, gate)
 	var results []quipuembed.ImportResult
 	done := make(chan error, 1)
 	go func() {
@@ -773,5 +776,7 @@ func (s *Service) askedOfMemory(ctx context.Context, message string) quipuembed.
 	if module == nil {
 		return quipuembed.AskedNothing
 	}
+	ctx, cancel := context.WithTimeout(ctx, memoryOpenWait) // calls of others may hold all the places
+	defer cancel()
 	return module.Asks(ctx, message)
 }

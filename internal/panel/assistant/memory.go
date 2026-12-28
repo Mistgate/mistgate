@@ -554,7 +554,7 @@ func editNote(ctx context.Context, user *quipuembed.UserMemory, number int64, te
 }
 
 // clearNewMemory erases the notes of the new memory at once, those kept for an undo too, and says how many there were. It writes a
-// record even where there is none: a Learn under way then finds its notes stale. A record that does not open is removed whole.
+// record even where there is none: a Learn under way then finds its notes stale. A record that does not open is written over.
 func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, error) {
 	if s.memory.module() == nil {
 		if _, err := s.st.AssistantMemoryState(ctx, adminID); errors.Is(err, store.ErrNotFound) {
@@ -573,15 +573,13 @@ func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, er
 		return 0, err // the record may be whole: thrown away, its numbers would begin anew under the buttons of old answers
 	}
 	if err != nil {
-		// The record goes, and an empty one takes its place: a call that began before finds that one instead of nothing, and does not
-		// begin the memory anew with the note it had.
-		if err := user.Forget(ctx); err != nil {
-			return 0, err
+		// An empty record takes its place in one step: a call that began before finds that one, and never nothing, where it could begin
+		// the memory anew with the note it had.
+		err := user.Notes.Clear(context.WithValue(ctx, memoryAnew{}, true))
+		if quipuembed.CodeOf(err) == quipuembed.CodeContract {
+			return 0, user.Forget(ctx) // this core makes no record, so no call of this panel has one to save either
 		}
-		if err := user.Notes.Clear(ctx); quipuembed.CodeOf(err) != quipuembed.CodeContract { // a core that does not fit writes nothing anyway
-			return 0, err
-		}
-		return 0, nil
+		return 0, err
 	}
 	return int64(len(notes)), user.Notes.Clear(ctx)
 }

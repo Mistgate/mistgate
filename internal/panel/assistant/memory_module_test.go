@@ -20,6 +20,7 @@ import (
 	quipuembed "github.com/limeflash/quipu-embed/go"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/assistant/memorycore"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -1274,14 +1275,79 @@ func TestHangingCoreLeavesTheAnswer(t *testing.T) {
 	}
 }
 
+// An import nobody waits for any more must not save: a deletion after it would not see the copy, and the note would be back.
+func TestAnImportLeftBehindSavesNothing(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	m := memoryStore{st: f.st, vault: f.vault, now: time.Now}
+	gate := &saveGate{}
+	ctx := context.WithValue(t.Context(), memorySaveGate{}, gate)
+	if saved, err := m.Save(ctx, f.admin.ID, `{"v":1}`, 0, time.Time{}); err != nil || !saved {
+		t.Fatalf("while somebody waits = %v, %v", saved, err)
+	}
+	record, err := m.Load(ctx, f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate.close()
+	if saved, err := m.Save(ctx, f.admin.ID, `{"v":2}`, record.Rev, time.Time{}); err == nil || saved {
+		t.Fatalf("left behind = %v, %v", saved, err)
+	}
+
+	// importNotes closes the gate of what it leaves
+	left := make(chan context.Context, 1)
+	store := hookedStore{memoryStore: m, load: func(ctx context.Context) error {
+		left <- ctx
+		<-ctx.Done()
+		return ctx.Err()
+	}}
+	memory, err := quipuembed.New(quipuembed.Options{Wasm: memorycore.Wasm, Store: store, Model: f.service.memoryModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer memory.Close()
+	user, err := memory.ForUser(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := importNotes(short, user, []quipuembed.ImportNote{{Text: "nl1 is the test node"}}); err == nil {
+		t.Fatal("the import did not end with its context")
+	}
+	if g, ok := (<-left).Value(memorySaveGate{}).(*saveGate); !ok || !g.closed {
+		t.Fatal("the import left behind may still save")
+	}
+}
+
+// hookedStore does something of the test before a record is read.
+type hookedStore struct {
+	memoryStore
+	load func(context.Context) error
+}
+
+func (s hookedStore) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
+	if err := s.load(ctx); err != nil {
+		return nil, err
+	}
+	return s.memoryStore.Load(ctx, adminID)
+}
+
 // "Forget everything" on a record that does not open, while a call that began earlier is still at work.
 func TestForgetEverythingLeavesNoRoomForALateNote(t *testing.T) {
 	slow := newSlowMemory()
 	f := newMemoryFixture(t, slow.answer)
 	f.say(t, "", "nl1 is the test node") // it learns from this, and found no record yet
+	<-slow.started
 	f.exec(t, `INSERT INTO assistant_memory_state(admin_id,state_enc,rev,purge_at,updated_at) VALUES(?,?,1,0,0)`, f.admin.ID, []byte("not sealed"))
+	f.exec(t, `CREATE TABLE gone(id TEXT)`)
+	f.exec(t, `CREATE TRIGGER went AFTER DELETE ON assistant_memory_state BEGIN INSERT INTO gone VALUES(OLD.admin_id); END`)
 	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
 		t.Fatal(err)
+	}
+	// not even for a moment is there nothing: a note could be saved then
+	var gone int
+	if err := f.st.R.QueryRowContext(t.Context(), `SELECT count(*) FROM gone`).Scan(&gone); err != nil || gone != 0 {
+		t.Fatalf("the record was away %d times, %v", gone, err)
 	}
 	close(slow.release)
 	f.settle()

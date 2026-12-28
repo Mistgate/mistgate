@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	quipuembed "github.com/limeflash/quipu-embed/go"
@@ -32,9 +33,30 @@ func memoryBusy(err error) bool {
 		!slices.Contains([]quipuembed.Code{quipuembed.CodeState, quipuembed.CodeNewer, quipuembed.CodeContract}, quipuembed.CodeOf(err))
 }
 
+// memoryAnew in a context: the record there is not read, and what is saved takes its place.
+type memoryAnew struct{}
+
+// memorySaveGate in a context holds the *saveGate its saves go through.
+type memorySaveGate struct{}
+
+// saveGate lets the one who stops waiting for a call know that it is not saving now and will not save later.
+type saveGate struct {
+	mu     sync.Mutex
+	closed bool
+}
+
+func (g *saveGate) close() {
+	g.mu.Lock()
+	g.closed = true
+	g.mu.Unlock()
+}
+
 // Load gives nil, nil only when there is no record. One that does not open is an error: taken for "no notes yet", it would be written
 // over by the next save.
 func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
+	if ctx.Value(memoryAnew{}) != nil {
+		return nil, nil
+	}
 	state, err := m.st.AssistantMemoryState(ctx, adminID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
@@ -53,6 +75,17 @@ func (m memoryStore) Save(ctx context.Context, adminID, data string, rev int64, 
 	if check, ok := ctx.Value(memorySaveCheck{}).(func(context.Context) error); ok {
 		if err := check(ctx); err != nil {
 			return false, err
+		}
+	}
+	if ctx.Value(memoryAnew{}) != nil {
+		err := m.st.ReplaceAssistantMemoryState(ctx, adminID, m.vault.Seal([]byte(data), MemoryStateAAD(adminID)), m.now())
+		return err == nil, err
+	}
+	if gate, ok := ctx.Value(memorySaveGate{}).(*saveGate); ok {
+		gate.mu.Lock()
+		defer gate.mu.Unlock()
+		if gate.closed {
+			return false, context.Canceled
 		}
 	}
 	return m.st.SaveAssistantMemoryState(ctx, adminID, m.vault.Seal([]byte(data), MemoryStateAAD(adminID)), rev, purgeAt, m.now())
