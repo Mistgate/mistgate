@@ -822,7 +822,7 @@ export const fa: Record<keyof typeof en, string> = {
   "ai.err.note_too_long": "هر یادداشت حداکثر ۴۰۰ نویسه است.",
   "ai.err.too_many_notes": "{n} یادداشت وجود دارد؛ اول چندتا را حذف کنید.",
   "ai.err.undo_gone": "این یادداشت دیگر قابل بازگرداندن نیست",
-  "ai.err.memory_cleared": "حافظه همین حالا پاک شد. دوباره امتحان کنید.",
+  "ai.err.memory_cleared": "حافظه همین حالا پاک شد. دوباره امتحان کن.",
 
 };
 
