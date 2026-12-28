@@ -35,7 +35,7 @@ export const fieldKinds: ReadonlyMap<string, Kind> = new Map([
     gainedNodeIds geo globalProxy group groupColor groupIds headers helloKexNodesWithout inRuBlocklists inboundId inputSchemaJson
     ipType jobId jurisdiction kernel kernelFrom kernelNewest kernelRunning kernelTo key keyDeviceId kind lang language lastApplyStatus lastUpdate
     lastUpdated layer leg level linkViaNodeId listId listNames listedBy liveState logoVersion lostNodeIds madeByVersion matchDeclared metric minChrome
-    minOther minVersion mode model module nameEn nameRu namesLanguage needVersion network newCountry nextCursor nextNodeId nextPageToken 
+    minOther minVersion mode model module moduleVersion nameEn nameRu namesLanguage needVersion network newCountry nextCursor nextNodeId nextPageToken 
     noProbe nodeId nodeIds nodeProtocols nodesWithoutCounters nodesWithoutJournal noteCode noteEn noteRu notReady notable off offeredReleaseChannel
     oldCountry onlineNodeIds op opKey openPorts operator optionsJson org os osVersion outcome outcomeCode packages page panelSource pauseKey
     phase photos photosSource pinnedOperator planId platform pointer policy ports presetId presetIds presetName previous previousSiteId profile
