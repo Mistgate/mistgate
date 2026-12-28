@@ -51,6 +51,7 @@ const keyCodes: Record<string, MessageKey> = {
   ssh_authorized_keys_unavailable: "node.sshKeys.error.unavailable",
   ssh_authentication_failed: "node.sshKeys.error.auth",
   node_server_access_not_found: "node.sshKeys.error.noAccess",
+  panel_ssh_key_rotation_active: "node.sshKeys.error.rotating",
   node_server_password_not_saved: "node.sshAccess.error.notSaved",
   node_retired: "node.sshAccess.error.retired",
 };

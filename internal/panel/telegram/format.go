@@ -912,6 +912,8 @@ var toolTitles = map[string]localizedText{
 	"node_server_password_rotate":      {en: "Change a node’s SSH password", ru: "Сменить SSH-пароль ноды", zh: "更改节点的 SSH 密码"},
 	"node_server_key_add":              {en: "Add a node SSH key", ru: "Добавить SSH-ключ ноды", zh: "添加节点 SSH 密钥"},
 	"node_server_key_remove":           {en: "Remove a node SSH key", ru: "Удалить SSH-ключ ноды", zh: "移除节点 SSH 密钥"},
+	"panel_ssh_key_rotate":             {en: "Replace the panel’s SSH key", ru: "Заменить SSH-ключ панели", zh: "更换面板的 SSH 密钥"},
+	"panel_ssh_key_rotate_finish":      {en: "Finish the key replacement without some nodes", ru: "Завершить замену ключа без части нод", zh: "不等部分节点，结束密钥更换"},
 	"subscription_app_upsert":          {en: "Add or change an app on the user page", ru: "Добавить или изменить приложение на странице пользователя", zh: "添加或更改用户页面上的应用"},
 	"subscription_app_remove":          {en: "Remove an app from the user page", ru: "Убрать приложение со страницы пользователя", zh: "移除用户页面上的应用"},
 	"channel_measure":                  {en: "Measure a node’s channel", ru: "Измерить канал ноды", zh: "测量节点的通道"},

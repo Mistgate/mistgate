@@ -202,6 +202,26 @@ Yalnızca parolalı bir düğüm kartın başlığının altında **Panel anahta
 
 Elle komutla kurulmuş bir düğümün kayıtlı SSH erişimi yoktur: **Sunucu → SSH erişimi** kartı "Panel bu sunucu için SSH erişimi tutmuyor" yazar ve **SSH erişimini bağla** sunar. Pencere SSH adresini (düğümün adresi doldurulmuş) ve portu alır, onay için ana bilgisayar anahtarını gösterir ve girişi kurulum sihirbazı gibi sorar: **Panel anahtarı**, **Panel anahtarını da sunucuya ekle** ile **Parola** ya da **Kendi anahtarım**. Panel bir kez girer, sunucunun bu düğümün kimliğini taşıdığını denetler ve erişimi kaydeder; başka bir düğüme ait sunucu reddedilir. Parola girdiği hâlde panel anahtarı eklenemezse erişim parolayla kaydedilir ve kart nedenini yazar.
 
+### Panel anahtarını değiştirme
+
+Panelin bütün düğümler için tek bir SSH anahtarı vardır ve her yerde onun yerine yenisini koyabilir. Bunun için henüz düğme yok: [yapay zekâ ajanınızdan](ai-agents.md) `panel_ssh_key_rotate` çağırmasını isteyin ve planı yönetim panelinde onaylayın.
+
+Panel düğüm düğüm ilerler:
+
+1. Eski anahtarla girer ve yenisini `~/.ssh/authorized_keys` içinde onun yanına ekler; satırda `from=` gibi kısıtlamalar varsa yeni anahtar da aynılarını alır.
+2. Bir kez daha, yalnızca yeni anahtarla girer.
+3. Eski anahtarı ancak bundan sonra kaldırır ve sunucunun onu artık kabul etmediğini denetler.
+
+- **Diğer satırlar olduğu gibi kalır**, tek bayt bile değişmez.
+- **Yanıt vermeyen düğüm eski anahtarı korur.** Panel kendiliğinden yeniden dener: önce 10 dakika sonra, ardından en az saatte bir. Son düğüm bitene kadar panel iki anahtarı da saklar.
+- **Yeni düğümler baştan yeni anahtarı alır** ve sihirbazdaki **Anahtarı kopyala** da yenisini verir. Barındırıcınız panel anahtarını yeni sunuculara ekliyorsa orada da değiştirin.
+- **Kullanımdan kaldırılan düğümlere dokunulmaz.** Eski anahtar, siz kaldırana kadar onlarda kalır.
+- **Değişim sürerken** panel anahtarı hâlâ bekleyen bir düğüme eklenemez veya ondan kaldırılamaz ve ikinci bir değişim başlamaz. Bir kurulum işi sürerken değişim başlamaz.
+
+Bütün düğümler bitince panel eski anahtarı kendisi siler. Bir düğüm artık yoksa `panel_ssh_key_rotate_finish` çağrılmasını isteyin: panel onu beklemeden eski anahtarı siler ve o düğüme bir daha anahtarla giremez. Girişi geri almak için yeni anahtarı barındırıcının konsolundan ekleyin.
+
+Değişimden hemen sonra yeni bir yedek alın: öncekinde eski anahtar vardır. Değişim sürerken panelin önceki sürümünü geri koyarsanız o sürüm yalnızca yeni anahtarı bilir: yeni sürüm yeniden çalışana kadar bekleyen düğümlere yalnızca kayıtlı parolayla girilebilir.
+
 *Cloudflare Workers üzerindeki panel*
 
 ## Cloudflare sürümünde
@@ -211,6 +231,7 @@ Uç sürüm (Cloudflare Workers üzerindeki panel) de düğümleri SSH ile kurar
 - **Panel Cloudflare'in ağından bağlanır**, bildiğiniz bir sunucudan ya da bilgisayarınızdan değil. Kurulum süresince yeni sunucuda SSH, portunda internetten gelen TCP'yi kabul etmelidir; hem sağlayıcının güvenlik duvarında ya da güvenlik grubunda hem de ana bilgisayar güvenlik duvarında. Yalnızca kendi IP'nize ya da sabit bir panel adresine izin veren bir kural kontrolün zaman aşımına uğramasına yol açar: Cloudflare bir Worker'ın hangi adreslerden bağlandığını yayımlamaz. Kayıtlı parolayı sonra değiştirmeniz veya göstermeniz de SSH üzerinden olur; bunun için de yeniden açın.
 - **Ajan GitHub'daki imzalı sürümden gelir**; panelin sürümüyle eşleşen sürüm. Düğüm panelin herkese açık adresi üzerinden kayıt olur. Sürüm olmayan bir panel derlemesinin güvenilir ajanı yoktur ve sihirbaz bunu söyler.
 - **“Reddedildi ya da ulaşılamıyor”** (sihirbaz “Panelin ağı bu adresle bağlantıyı reddetti ya da sunucuya oradan ulaşılamıyor” der), Cloudflare ağının paneli o adrese bağlamadığı anlamına gelir. Bir Worker'dan platformun reddi ile kapalı bir port aynı görünür; bu yüzden panel hangisi olduğunu söyleyemez. Şunlara bakın: Cloudflare'e ait bir adres ya da Cloudflare'in proxy'sinin arkasındaki bir ad (DNS listesinde turuncu bulut), ki orada sunucunun kendi adresine ya da yalnızca DNS olan bir ada ihtiyacınız vardır; özel bir ağ ya da yalnızca bir VPN veya bastion üzerinden ulaşılan bir sunucu; yanlış bir port ya da üzerinde SSH hizmetinin olmaması.
+- **Panel anahtarı** bu sürümde değiştirilemez: yapay zekâ ajanı araçları bu sürümde yoktur.
 
 Panel sunucuya bu yolla ulaşamadığında düğümü elle kurulum komutuyla kurun: sihirbaz bu hatanın yanında **Komutla elle kur** seçeneğini sunar ve [Düğüm ekleme](add-node.md) sayfası onu anlatır. Cloudflare'in art arda üç kez yarıda kestiği bir kurulum başarısız olarak durur; yeniden deneyin ya da elle komutu kullanın.
 

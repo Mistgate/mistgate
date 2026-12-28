@@ -99,7 +99,7 @@ func (s *Service) rotateNode(ctx context.Context, nodeID string) error {
 	if ctx.Err() != nil {
 		return nil // the panel stops: the node is taken up again at the next start
 	}
-	fingerprints := map[string]string{"node_id": nodeID, "old_fingerprint": rotation.OldKey.Fingerprint, "fingerprint": current.Fingerprint}
+	fingerprints := map[string]string{"node_id": nodeID, "node": node.NodeName, "old_fingerprint": rotation.OldKey.Fingerprint, "fingerprint": current.Fingerprint}
 	if err == nil {
 		if err := s.st.PanelKeyNodeDone(ctx, nodeID); err != nil {
 			return err

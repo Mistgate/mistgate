@@ -300,6 +300,9 @@ func TestRotateReplacesTheKeyOnEveryNode(t *testing.T) {
 		if actor != "adm_owner" || !strings.Contains(params, f.new.Fingerprint) || strings.Contains(params, "AAAA") {
 			t.Errorf("audit row %s of %s: %s", action, actor, params)
 		}
+		if strings.HasPrefix(action, "node.") && !strings.Contains(params, `"node":"`) {
+			t.Errorf("audit row %s does not name the node: %s", action, params)
+		}
 		actions = append(actions, action)
 	}
 	if want := []string{"node.ssh_key_replace", "node.ssh_key_replace", "panel.ssh_key_rotate_finish"}; !reflect.DeepEqual(actions, want) {

@@ -44,9 +44,9 @@ meta:
 
 | 代码 | 含义 | 工具 |
 |---|---|---|
-| `step_up` | 操作本身要求在管理后台再次确认。 | 滚动更新工具、`os_rollout_start`、`os_rollout_cancel`、`os_rollout_pause`、`os_rollout_resume`、`node_rollback`、`node_update_schedule` 及其取消工具、`node_awg_backend`、`update_timezone`、`update_download_timeout`、`retention`、`node_install`、`node_server_password_rotate`、`node_server_key_add`、`node_server_keys_add`、`node_server_key_remove` |
+| `step_up` | 操作本身要求在管理后台再次确认。 | 滚动更新工具、`os_rollout_start`、`os_rollout_cancel`、`os_rollout_pause`、`os_rollout_resume`、`node_rollback`、`node_update_schedule` 及其取消工具、`node_awg_backend`、`update_timezone`、`update_download_timeout`、`retention`、`node_install`、`node_server_password_rotate`、`node_server_key_add`、`node_server_keys_add`、`node_server_key_remove`、`panel_ssh_key_rotate`、`panel_ssh_key_rotate_finish` |
 | `fleet` | 会更改节点上运行的内容或移除用户访问权限。 | `node_fix`、`node_decoy`、`node_check_source`、`resolver_rules_set`、`node_ipv6`、`relay`、`group_update`、`node_sharing_set`、滚动更新工具、`os_rollout_start`、`os_rollout_cancel`、`os_rollout_pause`、`os_rollout_resume`、`node_rollback`、`node_update_schedule` 及其取消工具、`node_install`、`node_server_password_rotate`、`node_server_key_add`、`node_server_keys_add`、`node_server_key_remove`；所有协议配置创建、更新和部署计划；站点所在或将被分配到节点时的 `decoy_site_assign`、`decoy_site_unassign`、`decoy_site_version` 和 `decoy_site_revert` |
-| `bulk` | 一个计划影响多个目标，或一次影响超过 3 位用户。 | 多节点 `rollout_start`、多节点 `node_server_keys_add`、`user_disable`、`user_reset_traffic` |
+| `bulk` | 一个计划影响多个目标，或一次影响超过 3 位用户。 | 多节点 `rollout_start`、多节点 `node_server_keys_add`、`user_disable`、`user_reset_traffic`、涉及两个或更多节点的 `panel_ssh_key_rotate` |
 | `user_change_limit` | 加上此计划，令牌将超出每小时用户更改限额（10 次，见[限制](../api.md#限制)），因此计划不会被拒绝，而是等待所有者批准。卡片会显示限额已用多少。 | `user_disable`、`user_reset_traffic`、`user_update`、`users_nodes_set`、`device_revoke` |
 | `traffic` | 它会在节点之间发送大量测试流量。 | `path_speed` |
 | `channel_traffic` | 每个方向最多有 2 GiB 经过该节点和最多三个对端节点。 | `channel_measure` |
@@ -56,7 +56,8 @@ meta:
 | `schedule` | 会让面板自动地一次又一次运行工具或助手。 | `task_create`、`task_update`、`task_delete` |
 | `panel_site` | 会更改面板自身地址上显示的站点。 | 面板是目标之一或站点已在面板上时的 `decoy_site_assign`、`decoy_site_unassign`、`decoy_site_version` 和 `decoy_site_revert` |
 | `decoy_library` | 只更改伪装站点库：在站点被放到节点或面板上之前，正在运行的内容不会改变。 | `decoy_site_ready`；未涉及任何节点和面板时的其他伪装站点计划 |
-| `irreversible` | 此操作无法撤销。 | `decoy_site_delete` |
+| `irreversible` | 此操作无法撤销。 | `decoy_site_delete`、`panel_ssh_key_rotate_finish` |
+| `ssh_key_rotate` | 面板会编辑列表中每个节点的 `authorized_keys`。 | `panel_ssh_key_rotate` |
 
 `group_update` 使用 `fleet`，因为更改分组的协议配置或禁用节点可能改变其成员的访问权限。分组中仍有成员时，`group_delete` 会拒绝执行。`node_update` 仅限元数据、面向订阅的开关、协议配置在节点上的端口和节点的 REALITY 目标（后两者同时触发 `fleet`）；它的所有更改都需要所有者审批，因为底层的节点更新 API 还接受会改变运行状态的字段，而此工具不开放这些字段。
 

@@ -362,6 +362,9 @@ type world struct {
 	rotateReq           []*adminv1.RotateNodeServerPasswordRequest
 	installReq          []*adminv1.StartNodeProvisionRequest
 	addServerKeyReq     []*adminv1.AddNodeServerKeyRequest
+	panelKeyRotation    *adminv1.PanelSSHKeyRotation // nil: none, with the test key
+	panelKeyRotationReq []any
+	serverAccess        []*adminv1.NodeServerAccess // nil: the usual ones
 	serverKeyAddErrNode string
 	serverKeyAddErr     error
 	removeServerKeyReq  []*adminv1.RemoveNodeServerKeyRequest
@@ -1914,7 +1917,33 @@ const (
 	testPanelKeyFingerprint = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 )
 
+func (w *world) GetPanelSSHKeyRotation(context.Context, *connect.Request[adminv1.GetPanelSSHKeyRotationRequest]) (*connect.Response[adminv1.GetPanelSSHKeyRotationResponse], error) {
+	r := w.panelKeyRotation
+	if r == nil {
+		r = &adminv1.PanelSSHKeyRotation{State: "none", Fingerprint: testPanelKeyFingerprint}
+	}
+	return connect.NewResponse(&adminv1.GetPanelSSHKeyRotationResponse{Rotation: r}), nil
+}
+
+func (w *world) StartPanelSSHKeyRotation(_ context.Context, r *connect.Request[adminv1.StartPanelSSHKeyRotationRequest]) (*connect.Response[adminv1.StartPanelSSHKeyRotationResponse], error) {
+	w.panelKeyRotationReq = append(w.panelKeyRotationReq, r.Msg)
+	return connect.NewResponse(&adminv1.StartPanelSSHKeyRotationResponse{}), nil
+}
+
+func (w *world) RetryPanelSSHKeyRotation(_ context.Context, r *connect.Request[adminv1.RetryPanelSSHKeyRotationRequest]) (*connect.Response[adminv1.RetryPanelSSHKeyRotationResponse], error) {
+	w.panelKeyRotationReq = append(w.panelKeyRotationReq, r.Msg)
+	return connect.NewResponse(&adminv1.RetryPanelSSHKeyRotationResponse{}), nil
+}
+
+func (w *world) FinishPanelSSHKeyRotation(_ context.Context, r *connect.Request[adminv1.FinishPanelSSHKeyRotationRequest]) (*connect.Response[adminv1.FinishPanelSSHKeyRotationResponse], error) {
+	w.panelKeyRotationReq = append(w.panelKeyRotationReq, r.Msg)
+	return connect.NewResponse(&adminv1.FinishPanelSSHKeyRotationResponse{}), nil
+}
+
 func (w *world) ListNodeServerAccess(context.Context, *connect.Request[adminv1.ListNodeServerAccessRequest]) (*connect.Response[adminv1.ListNodeServerAccessResponse], error) {
+	if w.serverAccess != nil {
+		return connect.NewResponse(&adminv1.ListNodeServerAccessResponse{Access: w.serverAccess}), nil
+	}
 	return connect.NewResponse(&adminv1.ListNodeServerAccessResponse{Access: []*adminv1.NodeServerAccess{
 		{NodeId: nodeA, NodeName: "de1", Host: "203.0.113.10", Port: 22, Username: "root", Fingerprint: testHostKey, PasswordSaved: true, PasswordLogin: true},
 		{NodeId: nodeB, NodeName: "nl1", Host: "192.0.2.11", Port: 22, Username: "root", Fingerprint: testHostKey, PasswordSaved: true, PasswordLogin: true},

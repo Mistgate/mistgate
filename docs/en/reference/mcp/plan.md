@@ -44,9 +44,9 @@ A plan needs the owner when one of these applies (the `danger` list):
 
 | Code | Meaning | Tools |
 |---|---|---|
-| `step_up` | The operation itself asks for a fresh confirmation in the admin. | the rollout tools, `os_rollout_start`, `os_rollout_cancel`, `os_rollout_pause`, `os_rollout_resume`, `node_rollback`, `node_update_schedule` and its cancel, `node_awg_backend`, `update_timezone`, `update_download_timeout`, `retention`, `node_install`, `node_server_password_rotate`, `node_server_key_add`, `node_server_keys_add`, `node_server_key_remove` |
+| `step_up` | The operation itself asks for a fresh confirmation in the admin. | the rollout tools, `os_rollout_start`, `os_rollout_cancel`, `os_rollout_pause`, `os_rollout_resume`, `node_rollback`, `node_update_schedule` and its cancel, `node_awg_backend`, `update_timezone`, `update_download_timeout`, `retention`, `node_install`, `node_server_password_rotate`, `node_server_key_add`, `node_server_keys_add`, `node_server_key_remove`, `panel_ssh_key_rotate`, `panel_ssh_key_rotate_finish` |
 | `fleet` | It changes what runs on the nodes or removes access from users. | `node_fix`, `node_decoy`, `node_check_source`, `resolver_rules_set`, `node_ipv6`, `relay`, `group_update`, `node_sharing_set`, the rollout tools, `os_rollout_start`, `os_rollout_cancel`, `os_rollout_pause`, `os_rollout_resume`, `node_rollback`, `node_update_schedule` and its cancel, `node_install`, `node_server_password_rotate`, `node_server_key_add`, `node_server_keys_add`, `node_server_key_remove`; all profile creation, update and deployment plans; `decoy_site_assign`, `decoy_site_unassign`, `decoy_site_version` and `decoy_site_revert` when a node stands on the site or is given it |
-| `bulk` | It affects multiple targets in one plan, or more than 3 users at once. | multi-node `rollout_start`, multi-node `node_server_keys_add`, `user_disable`, `user_reset_traffic` |
+| `bulk` | It affects multiple targets in one plan, or more than 3 users at once. | multi-node `rollout_start`, multi-node `node_server_keys_add`, `user_disable`, `user_reset_traffic`, `panel_ssh_key_rotate` with two nodes or more |
 | `user_change_limit` | With this plan the token would pass its hourly limit of user changes (10, see [Limits](../api.md#limits)), so the plan waits for the owner instead of being refused. The card shows how much of the limit is used. | `user_disable`, `user_reset_traffic`, `user_update`, `users_nodes_set`, `device_revoke` |
 | `traffic` | It sends bulk test traffic between nodes. | `path_speed` |
 | `channel_traffic` | It moves up to 2 GiB per direction through the node and each of up to three partner nodes. | `channel_measure` |
@@ -56,7 +56,8 @@ A plan needs the owner when one of these applies (the `danger` list):
 | `schedule` | It makes the panel run tools or the assistant on its own, again and again. | `task_create`, `task_update`, `task_delete` |
 | `panel_site` | It changes the site shown at the panel's own address. | `decoy_site_assign`, `decoy_site_unassign`, `decoy_site_version` and `decoy_site_revert` when the panel is among the targets or the site stands on it |
 | `decoy_library` | It changes only the library of decoy sites: nothing that runs changes until a site is put on a node or the panel. | `decoy_site_ready`; the other decoy site plans when no node and not the panel is touched |
-| `irreversible` | It cannot be undone. | `decoy_site_delete` |
+| `irreversible` | It cannot be undone. | `decoy_site_delete`, `panel_ssh_key_rotate_finish` |
+| `ssh_key_rotate` | The panel edits `authorized_keys` on every node listed. | `panel_ssh_key_rotate` |
 
 `group_update` uses `fleet` because changing a group's profiles or disabled nodes can change its members' access. `group_delete` refuses while people are in the group. `node_update` is limited to metadata, subscription-facing switches, the port of a profile on the node and the REALITY target of a node (the last two also raise `fleet`); all its changes use owner approval because the underlying node update API also accepts runtime-changing fields, which this tool does not expose.
 

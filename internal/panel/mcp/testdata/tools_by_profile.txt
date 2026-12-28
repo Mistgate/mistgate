@@ -333,6 +333,11 @@ os_updates_status
 outdated_devices
 panel_logs
 panel_resources
+panel_ssh_key_rotate_apply
+panel_ssh_key_rotate_finish_apply
+panel_ssh_key_rotate_finish_plan
+panel_ssh_key_rotate_plan
+panel_ssh_key_rotation_get
 path_loss_matrix
 path_probe
 path_speed_apply

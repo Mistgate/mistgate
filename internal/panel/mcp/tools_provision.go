@@ -52,6 +52,8 @@ type serverAccessView struct {
 	PasswordSaved   bool   `json:"password_saved"`
 	PasswordLogin   bool   `json:"password_login"`
 	PanelKeyFP      string `json:"panel_key_fingerprint"`
+	// PanelKeyLost: the panel's key was replaced without this node, so the panel cannot log in there with a key.
+	PanelKeyLost bool `json:"panel_key_lost,omitempty"`
 }
 
 func nodeProvisionTools() []toolDef {
@@ -74,6 +76,7 @@ func nodeProvisionTools() []toolDef {
 					Username: a.GetUsername(), Fingerprint: a.GetFingerprint(), ConfiguredUnix: a.GetConfiguredUnix(),
 					RotationPending: a.GetRotationPending(), Retired: a.GetNodeRetired(),
 					PasswordSaved: a.GetPasswordSaved(), PasswordLogin: a.GetPasswordLogin(), PanelKeyFP: a.GetPanelKeyFingerprint(),
+					PanelKeyLost: a.GetPanelKeyLost(),
 				})
 			}
 			return out, nil

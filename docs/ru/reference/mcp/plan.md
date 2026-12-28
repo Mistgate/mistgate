@@ -44,9 +44,9 @@ meta:
 
 | Код | Значение | Инструменты |
 |---|---|---|
-| `step_up` | Сама операция в админке просит свежего подтверждения. | инструменты раскатки, `os_rollout_start`, `os_rollout_cancel`, `os_rollout_pause`, `os_rollout_resume`, `node_rollback`, `node_update_schedule` и его отмена, `node_awg_backend`, `update_timezone`, `update_download_timeout`, `retention`, `node_install`, `node_server_password_rotate`, `node_server_key_add`, `node_server_keys_add`, `node_server_key_remove` |
+| `step_up` | Сама операция в админке просит свежего подтверждения. | инструменты раскатки, `os_rollout_start`, `os_rollout_cancel`, `os_rollout_pause`, `os_rollout_resume`, `node_rollback`, `node_update_schedule` и его отмена, `node_awg_backend`, `update_timezone`, `update_download_timeout`, `retention`, `node_install`, `node_server_password_rotate`, `node_server_key_add`, `node_server_keys_add`, `node_server_key_remove`, `panel_ssh_key_rotate`, `panel_ssh_key_rotate_finish` |
 | `fleet` | Меняет работу нод или убирает доступ пользователей. | `node_fix`, `node_decoy`, `node_check_source`, `resolver_rules_set`, `node_ipv6`, `relay`, `group_update`, `node_sharing_set`, инструменты раскатки, `os_rollout_start`, `os_rollout_cancel`, `os_rollout_pause`, `os_rollout_resume`, `node_rollback`, `node_update_schedule` и его отмена, `node_install`, `node_server_password_rotate`, `node_server_key_add`, `node_server_keys_add`, `node_server_key_remove`; все планы создания, обновления и развёртывания профилей; `decoy_site_assign`, `decoy_site_unassign`, `decoy_site_version` и `decoy_site_revert`, когда на сайте стоит нода или она его получает |
-| `bulk` | Затрагивает несколько целей в одном плане или больше 3 пользователей сразу. | массовые `rollout_start` и `node_server_keys_add`, `user_disable`, `user_reset_traffic` |
+| `bulk` | Затрагивает несколько целей в одном плане или больше 3 пользователей сразу. | массовые `rollout_start` и `node_server_keys_add`, `user_disable`, `user_reset_traffic`, `panel_ssh_key_rotate` от двух нод |
 | `user_change_limit` | С этим планом токен превысит часовой лимит изменений пользователей (10, см. [«Ограничения»](../api.md#ограничения)), поэтому план не отклоняется, а ждёт владельца. В карточке видно, сколько лимита использовано. | `user_disable`, `user_reset_traffic`, `user_update`, `users_nodes_set`, `device_revoke` |
 | `traffic` | Гонит объёмный тестовый трафик между нодами. | `path_speed` |
 | `channel_traffic` | Гонит до 2 ГиБ в каждую сторону через ноду и каждую из трёх нод-напарников. | `channel_measure` |
@@ -56,7 +56,8 @@ meta:
 | `schedule` | Панель будет сама, раз за разом, запускать инструменты или ассистента. | `task_create`, `task_update`, `task_delete` |
 | `panel_site` | Меняет сайт на адресе панели. | `decoy_site_assign`, `decoy_site_unassign`, `decoy_site_version` и `decoy_site_revert`, когда панель среди целей или сайт стоит на ней |
 | `decoy_library` | Меняет только библиотеку сайтов-ширм: пока сайт не поставлен на ноду или панель, ничего из работающего не меняется. | `decoy_site_ready`; остальные планы сайтов-ширм, когда не затронуты ни нода, ни панель |
-| `irreversible` | Это нельзя отменить. | `decoy_site_delete` |
+| `irreversible` | Это нельзя отменить. | `decoy_site_delete`, `panel_ssh_key_rotate_finish` |
+| `ssh_key_rotate` | Панель правит `authorized_keys` на каждой ноде из списка. | `panel_ssh_key_rotate` |
 
 `group_update` относится к `fleet`, потому что смена профилей или отключённых нод группы может изменить доступ её участников. `group_delete` отклоняется, пока в группе есть люди. `node_update` ограничен метаданными, переключателями, которые видны в подписке, портом профиля на ноде и целью REALITY ноды (два последних поднимают и `fleet`); все его изменения требуют одобрения владельца, потому что API обновления ноды принимает и поля, меняющие работу ноды, которые этот инструмент не открывает.
 
