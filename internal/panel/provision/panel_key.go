@@ -156,7 +156,7 @@ func (s *Service) rotationHoldsKey(ctx context.Context, nodeID, fingerprint stri
 		return nil
 	}
 	if err != nil {
-		s.cfg.Log.Error("read the replacement of the panel SSH key", "err", err)
+		s.cfg.Log.Error("read the replacement of the panel SSH key", "code", "store_failed", "err", err)
 		return internalConnectError()
 	}
 	if !rotation.Active() || fingerprint != rotation.OldKey.Fingerprint && fingerprint != rotation.NewFingerprint {
@@ -164,7 +164,7 @@ func (s *Service) rotationHoldsKey(ctx context.Context, nodeID, fingerprint stri
 	}
 	nodes, err := s.st.PanelKeyRotationNodes(ctx)
 	if err != nil {
-		s.cfg.Log.Error("read the nodes of the replacement of the panel SSH key", "err", err)
+		s.cfg.Log.Error("read the nodes of the replacement of the panel SSH key", "code", "store_failed", "err", err)
 		return internalConnectError()
 	}
 	if slices.ContainsFunc(nodes, func(n store.PanelKeyRotationNode) bool { return n.NodeID == nodeID && n.Open() }) {

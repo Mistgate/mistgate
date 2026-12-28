@@ -802,7 +802,7 @@ func (s *Service) ListNodeServerAccess(ctx context.Context, _ *connect.Request[a
 	out := &adminv1.ListNodeServerAccessResponse{Access: make([]*adminv1.NodeServerAccess, 0, len(items))}
 	keys, err := s.knownPanelKeys(ctx)
 	if err != nil {
-		s.cfg.Log.Error("read the panel SSH keys for the server access list", "err", err)
+		s.cfg.Log.Error("read the panel SSH keys for the server access list", "code", "store_failed", "err", err)
 		return nil, internalConnectError()
 	}
 	known := keyFingerprints(keys)

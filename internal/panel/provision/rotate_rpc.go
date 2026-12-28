@@ -34,7 +34,7 @@ func (s *Service) StartPanelSSHKeyRotation(ctx context.Context, req *connect.Req
 	defer s.accessMu.Unlock()
 	next, err := s.newPanelSSHKey()
 	if err != nil {
-		s.cfg.Log.Error("make a new panel SSH key", "err", err)
+		s.cfg.Log.Error("make a new panel SSH key", "code", "panel_key_failed", "err", err)
 		return nil, internalConnectError()
 	}
 	err = s.st.StartPanelKeyRotation(ctx, req.Msg.Fingerprint, req.Msg.NodeIds, next, by, s.cfg.Now())
@@ -133,14 +133,14 @@ func (s *Service) rotationError(what string, err error) error {
 			return connect.NewError(connect.CodeFailedPrecondition, errors.New(code))
 		}
 	}
-	s.cfg.Log.Error("change the replacement of the panel SSH key", "step", what, "err", err)
+	s.cfg.Log.Error("change the replacement of the panel SSH key", "code", "store_failed", "step", what, "err", err)
 	return internalConnectError()
 }
 
 func (s *Service) rotationView(ctx context.Context) (*adminv1.PanelSSHKeyRotation, error) {
 	view, err := s.readRotation(ctx)
 	if err != nil {
-		s.cfg.Log.Error("read the replacement of the panel SSH key", "err", err)
+		s.cfg.Log.Error("read the replacement of the panel SSH key", "code", "store_failed", "err", err)
 		return nil, internalConnectError()
 	}
 	return view, nil
