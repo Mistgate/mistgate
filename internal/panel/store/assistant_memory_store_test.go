@@ -125,4 +125,9 @@ func assistantMemoryStoreProof(t *testing.T, st *Store) {
 	counts("adm_a", "2026-12-01", "2026-12-31")
 	load("adm_b", "other")
 	counts("adm_b", "2026-12-27", "2026-12-27", b27)
+
+	if err := st.DropAssistantMemoryCounts(ctx, "2026-12-28"); err != nil {
+		t.Fatal(err)
+	}
+	counts("", "2026-01-01", "2026-12-28", AssistantMemoryCount{"adm_b", "2026-12-28", "added", 9})
 }

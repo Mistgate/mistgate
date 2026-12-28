@@ -32,6 +32,8 @@ const (
 	memoryCloseWait = 5 * time.Second // for a provider's call that does not heed its end: the panel stops all the same
 	// memorySpent counts what the memory's calls cost, in millionths of a dollar.
 	memorySpent = "usdMicros"
+	// memoryCountMonths is how many whole months of counters are kept besides the current one.
+	memoryCountMonths = 13
 )
 
 // memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more. The search in a full memory of the
@@ -172,13 +174,14 @@ func (s *Service) CloseMemory() {
 	}
 }
 
-// RunMemory erases what was forgotten a day ago, once an hour, and closes the memory when ctx ends.
+// RunMemory erases what was forgotten a day ago and the counters that are too old, once an hour, and closes the memory when ctx ends.
 func (s *Service) RunMemory(ctx context.Context) {
 	defer s.CloseMemory()
 	t := time.NewTicker(memoryPurge)
 	defer t.Stop()
 	for {
 		s.purgeMemory(ctx)
+		s.dropMemoryCounts(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -205,6 +208,82 @@ func (s *Service) purgeMemory(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// dropMemoryCounts needs no module: the counters age with the memory off too.
+func (s *Service) dropMemoryCounts(ctx context.Context) {
+	now := s.now().UTC()
+	first := time.Date(now.Year(), now.Month()-memoryCountMonths, 1, 0, 0, 0, 0, time.UTC)
+	if err := s.st.DropAssistantMemoryCounts(ctx, first.Format(time.DateOnly)); err != nil && ctx.Err() == nil {
+		s.log.Warn("assistant memory: old counters stay", "code", "store")
+	}
+}
+
+// memoryMonth is what the new memory did for one admin this month: numbers, never a text.
+type memoryMonth struct {
+	answers, withMemory      int64 // turns that looked for notes, stopped ones too, and those that got one
+	added, replaced, removed int64 // by the model beside an answer
+	undone                   int64 // changes of the model taken back this month, whenever they were made
+	edited                   int64 // all other changes: by hand, with memory_forget, by the panel; "Forget everything" adds every note it erased
+	failed                   int64 // searches and learnings that failed; a stop is no failure
+}
+
+func (s *Service) memoryMonth(ctx context.Context, adminID string) (memoryMonth, error) {
+	var m memoryMonth
+	if adminID == "" { // to the store it means everybody
+		return m, errors.New("no admin")
+	}
+	from, to := monthDays(s.now())
+	rows, err := s.st.AssistantMemoryCounts(ctx, adminID, from, to)
+	if err != nil {
+		return m, err
+	}
+	for _, r := range rows {
+		switch r.Counter {
+		case "answers":
+			m.answers += r.Value
+		case "withMemory":
+			m.withMemory += r.Value
+		case "added":
+			m.added += r.Value
+		case "replaced":
+			m.replaced += r.Value
+		case "removed":
+			m.removed += r.Value
+		case "undone":
+			m.undone += r.Value
+		case "edited":
+			m.edited += r.Value
+		default:
+			if code, ok := strings.CutPrefix(r.Counter, "failed_"); ok && code != string(quipuembed.CodeAborted) {
+				m.failed += r.Value
+			}
+		}
+	}
+	return m, nil
+}
+
+// memoryMonthUSD is what everybody's memory cost this month: for the owner only. It is a part of the assistant's
+// own sum, except for a call that runs over the end of a month: that sum has it in the month it began, this one where it ended.
+func (s *Service) memoryMonthUSD(ctx context.Context) (float64, error) {
+	from, to := monthDays(s.now())
+	rows, err := s.st.AssistantMemoryCounts(ctx, "", from, to)
+	if err != nil {
+		return 0, err
+	}
+	var micros int64
+	for _, r := range rows {
+		if r.Counter == memorySpent {
+			micros += r.Value
+		}
+	}
+	return float64(micros) / 1e6, nil
+}
+
+// monthDays are the first and the last possible day of the month in UTC, the month of the assistant's spending.
+func monthDays(now time.Time) (from, to string) {
+	month := monthKey(now)
+	return month + "-01", month + "-31"
 }
 
 // memoryOn says whether the admin uses the new memory.

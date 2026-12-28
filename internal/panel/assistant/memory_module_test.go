@@ -1710,6 +1710,103 @@ func TestCloseMemoryWaitsForTheMoneyOfACutCall(t *testing.T) {
 	}
 }
 
+func (f *memoryFixture) count(t *testing.T, admin, day string, counters map[string]int64) {
+	t.Helper()
+	if err := f.st.AddAssistantMemoryCounts(t.Context(), admin, day, counters); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMemoryMonthCountsOnlyItsAdminAndMonth(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	// still December in UTC, January already where the panel stands
+	f.service.now = func() time.Time { return time.Date(2027, 1, 1, 2, 0, 0, 0, time.FixedZone("", 3*3600)) }
+	all := map[string]int64{"answers": 100, "withMemory": 100, "added": 100, "replaced": 100, "removed": 100, "undone": 100, "edited": 100, "failed_core": 100, memorySpent: 5_000_000}
+	me := f.admin.ID
+	f.count(t, me, "2026-11-30", all)
+	f.count(t, me, "2027-01-01", all)
+	f.count(t, me, "2026-12-01", map[string]int64{"answers": 7, "withMemory": 5, "added": 4, "replaced": 3, "removed": 2, "undone": 1, "edited": 6, memorySpent: 120_000})
+	f.count(t, me, "2026-12-31", map[string]int64{"answers": 10, "failed_timeout": 2, "failed_model": 1, "failed_aborted": 50, "learns": 9, "tokensIn": 900, memorySpent: 4_000})
+	f.count(t, "adm_other", "2026-12-15", map[string]int64{"answers": 1000, "failed_core": 1000, memorySpent: 1_000_000})
+
+	want := memoryMonth{answers: 17, withMemory: 5, added: 4, replaced: 3, removed: 2, undone: 1, edited: 6, failed: 3}
+	if got, err := f.service.memoryMonth(t.Context(), me); err != nil || got != want {
+		t.Fatalf("month = %+v, %v; want %+v", got, err, want)
+	}
+	if got, err := f.service.memoryMonth(t.Context(), "adm_new"); err != nil || got != (memoryMonth{}) {
+		t.Fatalf("month without answers = %+v, %v", got, err)
+	}
+	if got, err := f.service.memoryMonth(t.Context(), ""); err == nil {
+		t.Fatalf("nobody's month = %+v", got)
+	}
+	if usd, err := f.service.memoryMonthUSD(t.Context()); err != nil || usd != 1.124 {
+		t.Fatalf("spent = %v, %v; want 1.124", usd, err)
+	}
+}
+
+// The counters of a real turn are the ones the month reads: a renamed counter would leave a zero on the page.
+func TestMemoryMonthReadsWhatATurnCounts(t *testing.T) {
+	f := newMemoryFixture(t, asModel(remembers))
+	// the module takes the clock when it opens; one that stands still cannot pass into the next month
+	f.service.CloseMemory()
+	now := time.Now()
+	f.service.now = func() time.Time { return now }
+	f.service.memory = memoryModule{}
+	f.service.openMemory()
+	conversation, _ := f.say(t, "", "nl1 is the test node")
+	f.adapter.remember = func(context.Context, modelRequest) (modelResponse, error) {
+		return modelResponse{}, errors.New("refused")
+	}
+	f.say(t, conversation, "and which node is for tests")
+	user, err := f.service.memoryOf(f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := user.Notes.Add(t.Context(), "de1 is for the family", quipuembed.AddOptions{NoModel: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.service.CloseMemory() // the counting goes on after the answer
+	want := memoryMonth{answers: 2, withMemory: 1, added: 1, edited: 1, failed: 1}
+	if got, err := f.service.memoryMonth(t.Context(), f.admin.ID); err != nil || got != want {
+		t.Fatalf("month = %+v, %v; want %+v", got, err, want)
+	}
+	if usd, err := f.service.memoryMonthUSD(t.Context()); err != nil || usd <= 0 {
+		t.Fatalf("spent = %v, %v", usd, err)
+	}
+}
+
+func TestOldMemoryCountersAreDropped(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	f.service.now = func() time.Time { return time.Date(2027, 3, 31, 12, 0, 0, 0, time.UTC) }
+	for _, day := range []string{"2025-12-31", "2026-01-31", "2026-02-01", "2027-03-31"} {
+		f.count(t, f.admin.ID, day, map[string]int64{"answers": 1})
+	}
+	f.service.CloseMemory() // the counters age without the module too
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); f.service.RunMemory(ctx) }()
+	var days []string
+	for range 6000 { // a minute, for a busy machine; the first pass comes at once
+		rows, err := f.st.AssistantMemoryCounts(t.Context(), "", "2000-01-01", "2100-01-01")
+		if err != nil {
+			t.Fatal(err)
+		}
+		days = nil
+		for _, r := range rows {
+			days = append(days, r.Day)
+		}
+		if len(days) < 4 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	stop()
+	<-done
+	if want := []string{"2026-02-01", "2027-03-31"}; !slices.Equal(days, want) {
+		t.Fatalf("days left = %v, want %v", days, want)
+	}
+}
+
 // A note removed by hand is erased for good a day later.
 func TestMemoryCleaningErasesWhatWasForgotten(t *testing.T) {
 	f := newMemoryFixture(t, nil)

@@ -110,6 +110,10 @@ assistant act, a chat that reaches anything its human cannot.
   memory. The core and the wrapper are of one release of quipu-embed (0.4.0, record format 1), the core the file attached to
   it, checked by its SHA-256. `assistant_memory_count` holds numbers only. It is the VPS edition's; the Cloudflare edition
   has the tables and leaves them empty.
+  - **Counters** are kept for the current month and the 13 before it; the hourly cleaning drops older ones, with the memory off too.
+    An admin's month (UTC, as the assistant's spending) is read from the admin's own counters; what the memory cost is one sum of
+    everybody, for the owner. "Forget everything" leaves them, except when the record does not open
+    (damaged, or of another core): then they go with it.
   - **Who has it:** `assistant_settings.memory_audience`, 1 the owner (the default), 2 everybody the assistant is open to. A turn asks
     once, and gets the notes, the tools and the learning of one memory, never of both. `memory_save` is not offered with the new one.
   - **The old notes** come over at the first use, in one import and with their dates. Each old row is then marked with the number its
