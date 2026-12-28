@@ -13,11 +13,11 @@ import _ "embed"
 
 const (
 	// Version is the release of the file and of the Go wrapper in go.mod.
-	Version = "0.3.0"
+	Version = "0.4.0"
 	// Commit is the quipu-embed commit of that release.
-	Commit = "abc65b90242f515e12aa5de027a2a6c0b5788f83"
+	Commit = "275ef96d6f4601a37f6eecfee8b144bb978996d0"
 	// SHA256 is the checksum of the file, the one the release gives.
-	SHA256 = "09bf253b580698946536942224fb3b17187f79341ec9b82bbb0ba28b821467b1"
+	SHA256 = "ac52d34c644dd08abb686e51918d7b4cd2ddf810897f18f58a9b32a637364412"
 )
 
 // Wasm is the core, for quipuembed.Options. Read only.

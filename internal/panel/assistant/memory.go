@@ -158,6 +158,9 @@ func (s *Service) UndoMemory(ctx context.Context, req *connect.Request[adminv1.U
 	if err == nil && noPlace(result) {
 		result, err = s.undoInPlace(ctx, admin.ID, user, number)
 	}
+	if quipuembed.CodeOf(err) == quipuembed.CodeStale {
+		return nil, codeConnect("undo_gone") // everything was forgotten meanwhile
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +223,7 @@ func (s *Service) undoInPlace(ctx context.Context, adminID string, user *quipuem
 		return result, err
 	}
 	removed, err := user.Notes.Remove(ctx, last.ID)
-	if err != nil && !errors.Is(memoryNotFound(err), store.ErrNotFound) {
+	if err != nil && !errors.Is(memoryRefusal(err), store.ErrNotFound) {
 		return result, err
 	}
 	if len(removed) > 0 && plainNote(removed[0].Text) != plainNote(text) { // corrected this very moment: a correction does not wait for the lock
@@ -385,7 +388,7 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 		}
 		changes, err := user.Notes.Remove(ctx, number)
 		if err != nil {
-			return none, memoryNotFound(err)
+			return none, memoryRefusal(err)
 		}
 		s.dropOldNotes(ctx, admin.ID, changes)
 		return none, nil // no way back while it is off
@@ -406,7 +409,7 @@ func (s *Service) forgetAssistantMemory(ctx context.Context, admin store.Admin, 
 				changes, err = []quipuembed.Change{{Do: "remove", ID: number}}, nil // gone there already, and the old note stayed
 			}
 			if err != nil {
-				return none, memoryNotFound(err)
+				return none, memoryRefusal(err)
 			}
 			s.dropOldNotes(ctx, admin.ID, changes)
 			return changes[0], nil
@@ -458,15 +461,19 @@ func (s *Service) dropCarried(ctx context.Context, adminID, id string) error {
 	if err = s.st.UnmarkAssistantNotes(ctx, adminID, moved); err != nil {
 		return err
 	}
-	if _, err = user.Notes.Remove(ctx, moved); !errors.Is(memoryNotFound(err), store.ErrNotFound) {
+	if _, err = user.Notes.Remove(ctx, moved); !errors.Is(memoryRefusal(err), store.ErrNotFound) {
 		return err
 	}
 	return nil
 }
 
-func memoryNotFound(err error) error {
-	if quipuembed.CodeOf(err) == quipuembed.CodeID {
+// memoryRefusal words a refusal to change a note: it is not there, or everything was forgotten while the call ran.
+func memoryRefusal(err error) error {
+	switch quipuembed.CodeOf(err) {
+	case quipuembed.CodeID:
 		return store.ErrNotFound
+	case quipuembed.CodeStale:
+		return codeConnect("memory_cleared")
 	}
 	return err
 }
@@ -516,6 +523,8 @@ func (s *Service) saveNewMemory(ctx context.Context, adminID string, user *quipu
 		return nil, "", codeConnect("note_too_long")
 	case quipuembed.CodeKnown:
 		return nil, "", connect.NewError(connect.CodeAlreadyExists, errors.New("the memory has this note already"))
+	case quipuembed.CodeStale:
+		return nil, "", codeConnect("memory_cleared")
 	case quipuembed.CodeSecret:
 		return nil, "", connect.NewError(connect.CodeInvalidArgument, errors.New("the note looks like a password or a key"))
 	default:
@@ -554,7 +563,7 @@ func editNote(ctx context.Context, user *quipuembed.UserMemory, number int64, te
 }
 
 // clearNewMemory erases the notes of the new memory at once, those kept for an undo too, and says how many there were. It writes a
-// record even where there is none: a Learn under way then finds its notes stale. A record that does not open is removed whole.
+// record even where there is none: a Learn under way then finds its notes stale. A record that does not open is removed.
 func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, error) {
 	if s.memory.module() == nil {
 		if _, err := s.st.AssistantMemoryState(ctx, adminID); errors.Is(err, store.ErrNotFound) {
@@ -573,9 +582,9 @@ func (s *Service) clearNewMemory(ctx context.Context, adminID string) (int64, er
 		return 0, err // the record may be whole: thrown away, its numbers would begin anew under the buttons of old answers
 	}
 	if err != nil {
-		return 0, user.Forget(ctx)
+		return 0, user.Forget(ctx) // the module sees to it that no call that began before brings a note back
 	}
-	return int64(len(notes)), user.Notes.Clear(ctx)
+	return int64(len(notes)), memoryRefusal(user.Notes.Clear(ctx))
 }
 
 func (s *Service) requireAccess(ctx context.Context, admin store.Admin) error {

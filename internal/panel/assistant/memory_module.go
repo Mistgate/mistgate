@@ -34,8 +34,9 @@ const (
 	memorySpent = "usdMicros"
 )
 
-// memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more.
-var memoryRecallTime = 300 * time.Millisecond
+// memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more. The search in a full memory of the
+// longest notes takes up to 90 ms on a fast desktop (BenchmarkRecall), and a small server is several times slower.
+var memoryRecallTime = time.Second
 
 // memoryMoneyWait is how long an answer waits for the money a memory call holds: a call that heeds its end is over by then.
 var memoryMoneyWait = memoryLearnTime + memoryCloseWait
@@ -306,7 +307,7 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		notes = append(notes, quipuembed.ImportNote{Text: text, Created: time.Unix(note.Created, 0)})
 	}
 	// an admin has at most 100 old notes, one import takes 200
-	results, err := user.Notes.Import(ctx, notes, quipuembed.ImportOptions{})
+	results, err := importNotes(ctx, user, notes)
 	if err != nil {
 		return err
 	}
@@ -337,6 +338,9 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		}
 		if reason == quipuembed.CodeForgotten && old[i].Moved == store.AssistantNoteAgain {
 			if id, reason, failed = addAgain(ctx, user, notes[i].Text); failed != nil {
+				if quipuembed.CodeOf(failed) == quipuembed.CodeStale {
+					return failed // everything was forgotten: with a mark, a copy that is gone would count as deleted by hand
+				}
 				break // what was taken is marked all the same
 			}
 		}
@@ -365,6 +369,29 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		s.log.Info("assistant memory: old notes not carried over", "refused", refused, "damaged", unread, "waiting", waiting)
 	}
 	return failed
+}
+
+// importNotes is Import that is not waited for once ctx ends: the module gives its core minutes for an import, more than an answer has.
+// When it returns, an import left behind has saved all or will save nothing: the next run, or a deletion, sees what is there.
+func importNotes(ctx context.Context, user *quipuembed.UserMemory, notes []quipuembed.ImportNote) ([]quipuembed.ImportResult, error) {
+	gate := &saveGate{}
+	defer gate.close()
+	ctx = context.WithValue(ctx, memorySaveGate{}, gate)
+	var results []quipuembed.ImportResult
+	done := make(chan error, 1)
+	go func() {
+		imported, err := user.Notes.Import(ctx, notes, quipuembed.ImportOptions{})
+		if err == nil {
+			results = imported
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return results, err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // addAgain writes by hand a note whose words the new memory forgot only because the panel took the copy away.
@@ -752,5 +779,7 @@ func (s *Service) askedOfMemory(ctx context.Context, message string) quipuembed.
 	if module == nil {
 		return quipuembed.AskedNothing
 	}
+	ctx, cancel := context.WithTimeout(ctx, memoryOpenWait) // calls of others may hold all the places
+	defer cancel()
 	return module.Asks(ctx, message)
 }

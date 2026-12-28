@@ -768,6 +768,9 @@ func TestMemoryPageNamesTheModuleVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if resp.Msg.NewMemory != (f.admin.Role == store.RoleOwner) {
+			t.Errorf("new memory = %v for %s", resp.Msg.NewMemory, f.admin.Role)
+		}
 		return resp.Msg.ModuleVersion
 	}
 	if got := version(); got != memorycore.Version {
