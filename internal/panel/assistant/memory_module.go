@@ -256,6 +256,19 @@ func (s *Service) memoryOf(adminID string) (*quipuembed.UserMemory, error) {
 	return module.ForUser(adminID)
 }
 
+// memoryVersion is what the running core says of itself, empty when it does not: the notes are shown all the same.
+func (s *Service) memoryVersion(ctx context.Context) string {
+	module := s.memory.module()
+	if module == nil {
+		return ""
+	}
+	version, err := module.Version(ctx)
+	if err != nil {
+		s.log.Warn("assistant memory: no version", "code", string(quipuembed.CodeOf(err)))
+	}
+	return version.Version
+}
+
 // carryNotes copies the admin's old notes to the new memory in one step, with their dates. Each is marked once it is there, so that a
 // note deleted later is not copied again; a stop between the two is mended by the next run, which finds the note known or forgotten.
 // A note marked earlier whose copy is gone or says something else was deleted or corrected while its old row could not be removed

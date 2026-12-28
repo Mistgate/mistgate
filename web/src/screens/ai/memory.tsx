@@ -17,6 +17,7 @@ import { Dlg, ErrCard, Gl, ICONS, Sec, Skeleton, useScene } from "./bits";
 export const openInChat = (id: string) => window.dispatchEvent(new CustomEvent("mistgate:assistant-open", { detail: { id } }));
 
 export function MemoryTab() {
+  const t = useT();
   const notes = useQuery(memoryQuery);
   const convs = useQuery(conversationsQuery(""));
   if ((notes.isPending && !notes.data) || (convs.isPending && !convs.data)) return <Skeleton />;
@@ -25,6 +26,11 @@ export function MemoryTab() {
     <div className="sb-tab">
       <Notes />
       <Conversations />
+      {notes.data?.moduleVersion && (
+        <p className="ai-mod">
+          {t("aip.mem.module")} <span className="mono">quipu-embed {notes.data.moduleVersion}</span>
+        </p>
+      )}
     </div>
   );
 }

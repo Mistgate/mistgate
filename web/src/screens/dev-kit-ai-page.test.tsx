@@ -156,6 +156,7 @@ describe("what a scene shows", () => {
     await draw("mem");
     expect(body()).toContain("Every note goes into every conversation");
     expect(body()).not.toContain("within a day");
+    expect(body()).not.toContain("Memory module");
     await press("Delete");
     await press("Delete");
     await wait(400);
@@ -166,6 +167,7 @@ describe("what a scene shows", () => {
     expect(body()).not.toContain("Every note goes into every conversation");
     expect(body()).toContain("A deleted note can be brought back within a day");
     expect($(".ai-nc")?.textContent).toContain("Not carried over");
+    expect($(".ai-mod")?.textContent).toBe("Memory module: quipu-embed 0.3.0");
     const left = all(".ai-notes")[1]!;
     expect([...left.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Delete"]);
     await press("Delete");

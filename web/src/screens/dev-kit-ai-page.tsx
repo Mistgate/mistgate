@@ -100,11 +100,13 @@ const models = [
 export function memoryData(mods: ReadonlySet<string>) {
   // "new": the new memory; "left": notes it did not take over; "wait": notes it has no place for
   const newMemory = mods.has("new");
-  if (mods.has("empty")) return { newMemory, notes: [], notCarried: [], waiting: [], conversations: [] };
+  const moduleVersion = newMemory ? "0.3.0" : "";
+  if (mods.has("empty")) return { newMemory, moduleVersion, notes: [], notCarried: [], waiting: [], conversations: [] };
   const note = (id: string, text: string, byAssistant: boolean, ago: number) => ({ id, text, createdUnix: NOW - ago, updatedUnix: NOW - ago, byAssistant, conversationId: byAssistant ? "cnv_1" : "" });
   const conv = (id: string, title: string, ago: number, messages: number, over: Record<string, unknown> = {}) => ({ id, title, createdUnix: NOW - ago - 600, updatedUnix: NOW - ago, messages, taskId: "", unread: false, followUpUnix: 0, ...over });
   return {
     newMemory,
+    moduleVersion,
     notCarried: mods.has("left") ? [note("mem_8", "The password of the old router is not-a-real-one-7Qx", false, 60 * D)] : [],
     waiting: mods.has("wait") ? [note("mem_9", "sg1 is for guests: a small monthly quota is enough there.", false, 70 * D), note("mem_10", "Updates go out on weekdays, never on a Friday.", false, 80 * D)] : [],
     notes: [
@@ -121,7 +123,7 @@ export function memoryData(mods: ReadonlySet<string>) {
   };
 }
 
-const memoryOf = ({ notes, notCarried, waiting, newMemory }: ReturnType<typeof memoryData>) => ({ notes, notCarried, waiting, newMemory });
+const memoryOf = ({ notes, notCarried, waiting, newMemory, moduleVersion }: ReturnType<typeof memoryData>) => ({ notes, notCarried, waiting, newMemory, moduleVersion });
 
 // ---- tasks
 const run = (id: string, taskId: string, st: RunStatus, ago: number, took: number, over: Record<string, unknown> = {}) => ({

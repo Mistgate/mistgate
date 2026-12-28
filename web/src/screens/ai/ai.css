@@ -337,6 +337,7 @@
 .aip .ai-notes > :first-child, .aip .ai-convs > :first-child, .aip .ai-toks > :first-child, .aip .ai-recs > :first-child { border-top: 0; }
 .aip .ai-nc { padding: 12px 20px 4px; border-top: 1px solid var(--border); }
 .aip .ai-nc h4 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; }
+.aip .ai-mod { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; padding: 0 20px; font-size: 12px; line-height: 20px; color: var(--muted); }
 .aip .ai-nc p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
 .aip .ai-note > p { margin: 0; line-height: 20px; text-wrap: pretty; overflow-wrap: anywhere; }
 .aip .ai-note > p .uq-otg { margin-inline-start: 8px; display: inline-block; vertical-align: 1px; }
@@ -577,6 +578,7 @@
   .aip .ai-hb button { flex: 1; }
   .aip .ai-note.new { margin-inline: 16px; }
   .aip .ai-nc { padding-inline: 16px; }
+  .aip .ai-mod { padding-inline: 16px 88px; } /* clear of the assistant's button */
   .aip .an-i.ai-search { margin-inline: 16px; width: calc(100% - 32px); }
   .aip .ai-seg.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .aip .ai-seg.who { display: grid; grid-template-columns: minmax(0, 1fr); height: auto; }

@@ -199,7 +199,7 @@ export function AiKit() {
   }
   if (state === "memory") {
     return (
-      <Shot id="ai-memory" title="AI → Memory" seed={[[["assistant", "memory"], { notes, notCarried: [], waiting: [], newMemory: false }], [["assistant", "conversations", ""], conversations]]}>
+      <Shot id="ai-memory" title="AI → Memory" seed={[[["assistant", "memory"], { notes, notCarried: [], waiting: [], newMemory: false, moduleVersion: "" }], [["assistant", "conversations", ""], conversations]]}>
         <div className="aip">
           <MemoryTab />
         </div>

@@ -631,6 +631,8 @@ message ListMemoryResponse {
   repeated MemoryNote not_carried = 3;
   // Notes of the old memory that wait for a place: the new one is full. The assistant does not read them; they come over by themselves.
   repeated MemoryNote waiting = 4;
+  // The version of the module behind the new memory, as the running module tells it; empty with the old memory.
+  string module_version = 5;
 }
 
 message SaveMemoryRequest {
