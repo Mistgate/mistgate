@@ -33,7 +33,8 @@ import "mistgate/admin/v1/integrations.proto";
 // price table and the usage each answer reports.
 //
 // ERRORS. Connect codes, each with an AssistantError detail whose `code` the SPA words:
-//   FAILED_PRECONDITION "assistant_off", "not_allowed", "no_provider", "turn_running", "plan_not_pending", "undo_gone";
+//   FAILED_PRECONDITION "assistant_off", "not_allowed", "no_provider", "turn_running", "plan_not_pending", "undo_gone",
+//   "memory_cleared" (everything was forgotten while the call ran, nothing was written: try again);
 //   RESOURCE_EXHAUSTED "budget_reached", "rate_limited"; UNAVAILABLE "provider_unreachable", "provider_overloaded";
 //   INVALID_ARGUMENT "bad_key", "no_balance", "text_too_long", "note_too_long", "too_many_notes";
 //   PERMISSION_DENIED as for the rest of the admin (owner-only, step-up with its StepUpRequired detail).

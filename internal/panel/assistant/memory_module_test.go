@@ -439,8 +439,10 @@ func TestTurnCutShortRemembersNothing(t *testing.T) {
 				continue
 			}
 			f.settle()
-			if _, err := f.st.AssistantMemoryState(t.Context(), f.admin.ID); !errors.Is(err, store.ErrNotFound) {
-				t.Fatalf("a record was written: %v", err)
+			// The record may be there, for a call begins it before the model is asked. The module may be closed.
+			record, err := memoryStore{st: f.st, vault: f.vault, now: time.Now}.Load(t.Context(), f.admin.ID)
+			if err != nil || record != nil && !strings.Contains(record.Data, `"notes":[]`) {
+				t.Fatalf("the record = %+v, %v", record, err)
 			}
 		})
 	}
@@ -477,8 +479,8 @@ func TestFailedSendEndsTheMemoryCall(t *testing.T) {
 		t.Fatal("the memory's call goes on")
 	}
 	f.settle()
-	if _, err := f.st.AssistantMemoryState(t.Context(), f.admin.ID); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("a record was written: %v", err)
+	if got := f.stored(t); len(got) != 0 { // the record may be there: a call begins it before the model is asked
+		t.Fatalf("notes = %q", got)
 	}
 }
 
@@ -1241,6 +1243,7 @@ func TestHangingCoreLeavesTheAnswer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newMemoryFixture(t, asModel(remembers))
+			f.save(t, "", "answer briefly") // with a record there, the import itself is the first call that hangs
 			f.oldNote(t, "mem_1", "the old note")
 			if carried {
 				f.listed(t)
@@ -1371,27 +1374,116 @@ func (s hookedStore) Load(ctx context.Context, adminID string) (*quipuembed.Reco
 	return s.memoryStore.Load(ctx, adminID)
 }
 
-// "Forget everything" on a record that does not open, while a call that began earlier is still at work.
-func TestForgetEverythingLeavesNoRoomForALateNote(t *testing.T) {
+// "Forget everything" on a record that does not open, while the model still thinks about a call that began earlier.
+func TestForgetWhileTheModelThinks(t *testing.T) {
 	slow := newSlowMemory()
 	f := newMemoryFixture(t, slow.answer)
-	f.say(t, "", "nl1 is the test node") // it learns from this, and found no record yet
+	f.say(t, "", "nl1 is the test node") // it learns from this
 	<-slow.started
-	f.exec(t, `INSERT INTO assistant_memory_state(admin_id,state_enc,rev,purge_at,updated_at) VALUES(?,?,1,0,0)`, f.admin.ID, []byte("not sealed"))
-	f.exec(t, `CREATE TABLE gone(id TEXT)`)
-	f.exec(t, `CREATE TRIGGER went AFTER DELETE ON assistant_memory_state BEGIN INSERT INTO gone VALUES(OLD.admin_id); END`)
+	f.exec(t, `UPDATE assistant_memory_state SET state_enc=?`, []byte("not sealed"))
 	if _, err := f.service.ForgetAll(f.ctx(t), connect.NewRequest(&adminv1.ForgetAllRequest{})); err != nil {
 		t.Fatal(err)
 	}
-	// not even for a moment is there nothing: a note could be saved then
-	var gone int
-	if err := f.st.R.QueryRowContext(t.Context(), `SELECT count(*) FROM gone`).Scan(&gone); err != nil || gone != 0 {
-		t.Fatalf("the record was away %d times, %v", gone, err)
+	if _, err := f.st.AssistantMemoryState(t.Context(), f.admin.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the record that does not open = %v", err)
 	}
 	close(slow.release)
 	f.settle()
 	if got := f.stored(t); len(got) != 0 {
 		t.Fatalf("notes after forgetting everything = %q", got)
+	}
+	if got := f.log.String(); strings.Contains(got, "stale") {
+		t.Errorf("it counts as a failure:\n%s", got)
+	}
+}
+
+// forgottenAtSave is a context whose save number n finds that everything was forgotten a moment ago.
+func (f *memoryFixture) forgottenAtSave(t *testing.T, n int) context.Context {
+	return context.WithValue(f.ctx(t), memorySaveCheck{}, func(ctx context.Context) error {
+		if n--; n != 0 {
+			return nil
+		}
+		user, err := f.service.memoryOf(f.admin.ID)
+		if err != nil {
+			return err
+		}
+		return user.Forget(ctx)
+	})
+}
+
+// A change by hand that meets "Forget everything" writes nothing and says so.
+func TestAChangeThatMeetsForgetEverything(t *testing.T) {
+	for name, c := range map[string]struct {
+		call func(*memoryFixture, context.Context) error
+		want string
+	}{
+		"a new note": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.SaveMemory(ctx, connect.NewRequest(&adminv1.SaveMemoryRequest{Text: "nl1 is the test node"}))
+			return err
+		}, "memory_cleared"},
+		"a correction": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.SaveMemory(ctx, connect.NewRequest(&adminv1.SaveMemoryRequest{Id: "1", Text: "answer at length"}))
+			return err
+		}, "memory_cleared"},
+		"a deletion": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.DeleteMemory(ctx, connect.NewRequest(&adminv1.DeleteMemoryRequest{Id: "1"}))
+			return err
+		}, "memory_cleared"},
+		"a second one": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.ForgetAll(ctx, connect.NewRequest(&adminv1.ForgetAllRequest{}))
+			return err
+		}, "memory_cleared"},
+		"an undo": {func(f *memoryFixture, ctx context.Context) error {
+			_, err := f.service.UndoMemory(ctx, connect.NewRequest(&adminv1.UndoMemoryRequest{UndoId: f.delete(t, "2")}))
+			return err
+		}, "undo_gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.save(t, "", "answer briefly")
+			f.save(t, "", "nl2 is for the family")
+			var ce *connect.Error
+			if err := c.call(f, f.forgottenAtSave(t, 1)); !errors.As(err, &ce) || len(ce.Details()) != 1 || ce.Code() != connect.CodeFailedPrecondition {
+				t.Fatalf("the answer is %v", err)
+			}
+			detail, err := ce.Details()[0].Value()
+			if err != nil || detail.(*adminv1.AssistantError).Code != c.want {
+				t.Errorf("the code is %v, %v, want %s", detail, err, c.want)
+			}
+			if got := f.stored(t); len(got) != 0 {
+				t.Errorf("notes after forgetting everything = %q", got)
+			}
+		})
+	}
+}
+
+// Old notes on their way to the new memory when that one is forgotten stay as they were and come over with the next turn.
+func TestACopyThatMeetsForgetComesOverLater(t *testing.T) {
+	for name, save := range map[string]int{"the import": 1, "a note written again": 2} {
+		t.Run(name, func(t *testing.T) {
+			f := newMemoryFixture(t, nil)
+			f.oldNote(t, "mem_2", "answer briefly")
+			f.listed(t)
+			user, err := f.service.memoryOf(f.admin.ID)
+			if err == nil {
+				_, err = user.Notes.Remove(t.Context(), 1)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `UPDATE assistant_memory SET moved_id=?`, store.AssistantNoteAgain)
+			f.oldNote(t, "mem_1", "nl1 is the test node")
+			before := f.marks(t)
+			if user := f.service.newMemory(f.forgottenAtSave(t, save), f.admin); user != nil {
+				t.Fatal("the new memory serves without the old notes")
+			}
+			if got := f.marks(t); !maps.Equal(got, before) {
+				t.Fatalf("marks = %v, want %v", got, before)
+			}
+			if got := f.listed(t); !slices.Equal(got, []string{"answer briefly", "nl1 is the test node"}) {
+				t.Fatalf("the next turn has %q", got)
+			}
+		})
 	}
 }
 

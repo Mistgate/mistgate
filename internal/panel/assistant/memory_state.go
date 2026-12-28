@@ -33,9 +33,6 @@ func memoryBusy(err error) bool {
 		!slices.Contains([]quipuembed.Code{quipuembed.CodeState, quipuembed.CodeNewer, quipuembed.CodeContract}, quipuembed.CodeOf(err))
 }
 
-// memoryAnew in a context: the record there is not read, and what is saved takes its place.
-type memoryAnew struct{}
-
 // memorySaveGate in a context holds the *saveGate its saves go through.
 type memorySaveGate struct{}
 
@@ -54,9 +51,6 @@ func (g *saveGate) close() {
 // Load gives nil, nil only when there is no record. One that does not open is an error: taken for "no notes yet", it would be written
 // over by the next save.
 func (m memoryStore) Load(ctx context.Context, adminID string) (*quipuembed.Record, error) {
-	if ctx.Value(memoryAnew{}) != nil {
-		return nil, nil
-	}
 	state, err := m.st.AssistantMemoryState(ctx, adminID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
@@ -76,10 +70,6 @@ func (m memoryStore) Save(ctx context.Context, adminID, data string, rev int64, 
 		if err := check(ctx); err != nil {
 			return false, err
 		}
-	}
-	if ctx.Value(memoryAnew{}) != nil {
-		err := m.st.ReplaceAssistantMemoryState(ctx, adminID, m.vault.Seal([]byte(data), MemoryStateAAD(adminID)), m.now())
-		return err == nil, err
 	}
 	if gate, ok := ctx.Value(memorySaveGate{}).(*saveGate); ok {
 		gate.mu.Lock()

@@ -149,6 +149,7 @@ func records(t *testing.T, writer, reader []byte) ([]recordAt, error) {
 	}
 
 	var out []recordAt
+	var begun float64
 	for _, step := range []struct {
 		when string
 		do   func() error
@@ -200,6 +201,16 @@ func records(t *testing.T, writer, reader []byte) ([]recordAt, error) {
 			if err := json.Unmarshal(raw, into); err != nil {
 				return nil, fmt.Errorf("%s: %w", step.when, err)
 			}
+			// Each record begins with a number of its own; what counts is how it goes on.
+			record := (*into).(map[string]any)
+			epoch, ok := record["epoch"].(float64)
+			if !ok {
+				return nil, fmt.Errorf("%s: the record has no epoch", step.when)
+			}
+			if begun == 0 {
+				begun = epoch
+			}
+			record["epoch"] = epoch - begun
 		}
 		out = append(out, at)
 	}

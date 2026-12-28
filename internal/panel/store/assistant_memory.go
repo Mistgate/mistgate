@@ -58,15 +58,6 @@ func (s *Store) SaveAssistantMemoryState(ctx context.Context, adminID string, se
 	return n == 1, err
 }
 
-// ReplaceAssistantMemoryState writes the record over whatever is there, in one step: a save that began before it finds a revision it
-// does not know.
-func (s *Store) ReplaceAssistantMemoryState(ctx context.Context, adminID string, sealed []byte, now time.Time) error {
-	_, err := s.W.ExecContext(ctx, `INSERT INTO assistant_memory_state(admin_id,state_enc,rev,purge_at,updated_at) VALUES(?,?,?,0,?)
-		ON CONFLICT(admin_id) DO UPDATE SET state_enc=excluded.state_enc,rev=excluded.rev,purge_at=0,updated_at=excluded.updated_at`,
-		adminID, sealed, rand.Int64N(1<<53-1)+1, unix(now))
-	return err
-}
-
 // AssistantMemoryDue gives at most limit admins whose record has something to clean, the oldest first.
 func (s *Store) AssistantMemoryDue(ctx context.Context, now time.Time, limit int) ([]string, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT admin_id FROM assistant_memory_state WHERE purge_at > 0 AND purge_at <= ? ORDER BY purge_at,admin_id LIMIT ?`, now.UnixMilli(), limit)

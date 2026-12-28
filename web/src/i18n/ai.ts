@@ -204,6 +204,7 @@ export const en = {
   "ai.err.note_too_long": "A note is at most 400 characters.",
   "ai.err.too_many_notes": "There are {n} notes already; delete some first.",
   "ai.err.undo_gone": "This note can no longer be brought back",
+  "ai.err.memory_cleared": "The memory was just cleared. Try again.",
 
 };
 
@@ -409,6 +410,7 @@ export const ru: Record<keyof typeof en, string> = {
   "ai.err.note_too_long": "Заметка — не больше 400 символов.",
   "ai.err.too_many_notes": "Заметок уже {n}; сначала удалите лишние.",
   "ai.err.undo_gone": "Эту заметку уже не вернуть",
+  "ai.err.memory_cleared": "Память только что очистили. Повтори.",
 
 };
 
@@ -614,6 +616,7 @@ export const zh: typeof en = {
   "ai.err.note_too_long": "备注最多 400 个字符。",
   "ai.err.too_many_notes": "已有 {n} 条备注；请先删除一些。",
   "ai.err.undo_gone": "这条备注已无法恢复",
+  "ai.err.memory_cleared": "记忆刚刚被清空，请重试。",
 
 };
 
@@ -819,6 +822,7 @@ export const fa: Record<keyof typeof en, string> = {
   "ai.err.note_too_long": "هر یادداشت حداکثر ۴۰۰ نویسه است.",
   "ai.err.too_many_notes": "{n} یادداشت وجود دارد؛ اول چندتا را حذف کنید.",
   "ai.err.undo_gone": "این یادداشت دیگر قابل بازگرداندن نیست",
+  "ai.err.memory_cleared": "حافظه همین حالا پاک شد. دوباره امتحان کنید.",
 
 };
 
@@ -1024,5 +1028,6 @@ export const tr: Record<keyof typeof en, string> = {
   "ai.err.note_too_long": "Bir not en çok 400 karakterdir.",
   "ai.err.too_many_notes": "Zaten {n} not var; önce bazılarını sil.",
   "ai.err.undo_gone": "Bu not artık geri alınamaz",
+  "ai.err.memory_cleared": "Bellek az önce temizlendi. Tekrar dene.",
 
 };

@@ -35,7 +35,7 @@ const (
 )
 
 // memoryRecallTime is how long an answer waits for the notes; the tests give a busy machine more. The search in a full memory of the
-// longest notes takes 60 ms on a fast desktop (BenchmarkRecall), and a small server is several times slower.
+// longest notes takes up to 90 ms on a fast desktop (BenchmarkRecall), and a small server is several times slower.
 var memoryRecallTime = time.Second
 
 // memoryMoneyWait is how long an answer waits for the money a memory call holds: a call that heeds its end is over by then.
@@ -338,6 +338,9 @@ func (s *Service) carryNotes(ctx context.Context, adminID string, user *quipuemb
 		}
 		if reason == quipuembed.CodeForgotten && old[i].Moved == store.AssistantNoteAgain {
 			if id, reason, failed = addAgain(ctx, user, notes[i].Text); failed != nil {
+				if quipuembed.CodeOf(failed) == quipuembed.CodeStale {
+					return failed // everything was forgotten: with a mark, a copy that is gone would count as deleted by hand
+				}
 				break // what was taken is marked all the same
 			}
 		}

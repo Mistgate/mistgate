@@ -73,7 +73,7 @@ export const providerName = (p: AssistantProvider): MessageKey => providers.find
 const errorCodes = new Set([
   "assistant_off", "not_allowed", "no_provider", "edition", "turn_running", "plan_not_pending", "budget_reached", "rate_limited",
   "provider_unreachable", "provider_overloaded", "bad_key", "no_balance", "text_too_long", "note_too_long", "too_many_notes",
-  "follow_up_not_pending", "undo_gone",
+  "follow_up_not_pending", "undo_gone", "memory_cleared",
 ]);
 
 /** Why a follow-up did not run, in words: the reasons of its own, then the codes the chat's errors word. */
