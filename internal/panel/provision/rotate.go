@@ -31,6 +31,9 @@ var (
 // rotateNext takes one node further in the replacement of the panel's SSH key, or ends it when no node is left. ran is false when
 // there was nothing to do now. What it did is in the database after every step, so a stopped panel goes on from there.
 func (s *Service) rotateNext(ctx context.Context) (ran bool, err error) {
+	if s.cfg.Now().Before(s.rotateFrom) {
+		return false, nil
+	}
 	rotation, err := s.st.PanelKeyRotation(ctx)
 	if errors.Is(err, store.ErrNotFound) || err == nil && (!rotation.Active() || rotation.Held) {
 		return false, nil
@@ -159,6 +162,9 @@ func (s *Service) replaceNodeKey(ctx context.Context, access store.NodeServerAcc
 	contents, digest, err = readRemoteAuthorizedKeys(ctx, proven)
 	if err != nil {
 		return err
+	}
+	if len(withoutKey(contents, current.Fingerprint)) == len(contents) {
+		return errors.New("authorized_keys_changed") // somebody took the new key out since the login: the old one stays
 	}
 	if err := s.st.PanelKeyNodeSwitched(ctx, access.NodeID, s.cfg.Now()); err != nil {
 		return err

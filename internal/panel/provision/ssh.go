@@ -280,6 +280,7 @@ func (c *Client) dialPinned(handshakeParent, lifetime context.Context, target Ta
 	}
 	defer stopHandshake()
 
+	pinned := false
 	config := &ssh.ClientConfig{
 		User:              username,
 		Auth:              auth,
@@ -289,12 +290,16 @@ func (c *Client) dialPinned(handshakeParent, lifetime context.Context, target Ta
 			if ssh.FingerprintSHA256(key) != expected {
 				return ErrHostKey
 			}
+			pinned = true
 			return nil
 		},
 	}
 	clientConn, chans, reqs, err := ssh.NewClientConn(conn, target.Address(), config)
 	if err != nil {
 		conn.Close()
+		if !pinned {
+			return nil, err // whatever it says, it is not the server's word on the login: anybody on the way may have sent it
+		}
 		return nil, classifyAuthError(err, asked.Load())
 	}
 	stopHandshake()

@@ -157,7 +157,7 @@ func TestAuthorizedKeysRemoteScriptsUseCASAndSafeModes(t *testing.T) {
 	}
 	root := t.TempDir()
 	keyData := []byte("ssh-ed25519 AAAA example\n")
-	if output, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg none", keyData); code != 0 || output != "" {
+	if output, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg none "+authorizedKeysDigest(keyData), keyData); code != 0 || output != "" {
 		t.Fatalf("write a new authorized_keys file: output %q, exit %d", output, code)
 	}
 	sshDir := filepath.Join(root, ".ssh")
@@ -174,7 +174,19 @@ func TestAuthorizedKeysRemoteScriptsUseCASAndSafeModes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg wrong", []byte("changed\n")); code != 13 {
+	// the connection broke while the file was being sent
+	longer := append(bytes.Clone(keyData), "ssh-ed25519 BBBB another\n"...)
+	if _, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg "+authorizedKeysDigest(keyData)+" "+authorizedKeysDigest(longer), longer[:len(longer)/2]); code != 15 {
+		t.Fatalf("half a file: exit = %d, want 15", code)
+	}
+	if left, err := os.ReadDir(sshDir); err != nil || len(left) != 2 {
+		t.Fatalf("half a file left %v, %v", left, err)
+	}
+	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, keyData) {
+		t.Fatalf("half a file took the place: %q, %v", got, err)
+	}
+
+	if _, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg wrong x", []byte("changed\n")); code != 13 {
 		t.Fatalf("hash mismatch exit = %d, want 13", code)
 	}
 	if _, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(readAuthorizedKeysScript)+" mg", nil); code != 0 {
@@ -190,7 +202,7 @@ func TestAuthorizedKeysRemoteScriptsUseCASAndSafeModes(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "outside"), file); err != nil {
 		t.Fatal(err)
 	}
-	if _, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg none", keyData); code != 12 {
+	if _, code := runRemoteKeyScript(t, root, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg none "+authorizedKeysDigest(keyData), keyData); code != 12 {
 		t.Fatalf("authorized_keys symlink exit = %d, want 12", code)
 	}
 
@@ -202,7 +214,7 @@ func TestAuthorizedKeysRemoteScriptsUseCASAndSafeModes(t *testing.T) {
 	if _, code := runRemoteKeyScript(t, linkedHome, "sh -c "+shellQuote(readAuthorizedKeysScript)+" mg", nil); code != 12 {
 		t.Fatalf(".ssh directory symlink read exit = %d, want 12", code)
 	}
-	if _, code := runRemoteKeyScript(t, linkedHome, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg none", keyData); code != 12 {
+	if _, code := runRemoteKeyScript(t, linkedHome, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg none "+authorizedKeysDigest(keyData), keyData); code != 12 {
 		t.Fatalf(".ssh directory symlink write exit = %d, want 12", code)
 	}
 
@@ -216,7 +228,7 @@ func TestAuthorizedKeysRemoteScriptsUseCASAndSafeModes(t *testing.T) {
 	if _, code := runRemoteKeyScript(t, largeHome, "sh -c "+shellQuote(readAuthorizedKeysScript)+" mg", nil); code != 14 {
 		t.Fatalf("oversized authorized_keys read exit = %d, want 14", code)
 	}
-	if _, code := runRemoteKeyScript(t, largeHome, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg wrong", keyData); code != 14 {
+	if _, code := runRemoteKeyScript(t, largeHome, "sh -c "+shellQuote(writeAuthorizedKeysScript)+" mg wrong x", keyData); code != 14 {
 		t.Fatalf("oversized authorized_keys write exit = %d, want 14", code)
 	}
 }

@@ -11,6 +11,18 @@ func (s *Store) batchStore(ctx context.Context, stmts ...Stmt) ([]StmtResult, er
 	return runSQLBatch(ctx, s.W, &s.writeStmtCache, stmts...)
 }
 
+// batchDurable is batch whose changes, and all before them, are on the disk when it returns. The database is otherwise open with
+// synchronous=NORMAL: after a power loss the last commits may be gone.
+func (s *Store) batchDurable(ctx context.Context, stmts ...Stmt) ([]StmtResult, error) {
+	s.durableMu.Lock()
+	defer s.durableMu.Unlock()
+	if _, err := s.W.ExecContext(ctx, `PRAGMA synchronous = FULL`); err != nil { // of the only writing connection
+		return nil, err
+	}
+	defer s.W.ExecContext(context.WithoutCancel(ctx), `PRAGMA synchronous = NORMAL`)
+	return s.batch(ctx, stmts...)
+}
+
 // readStore runs a read batch on a reader admitted in arrival order, as BEGIN ... COMMIT on the reader's own
 // connection with a context that cannot be cancelled. A database/sql transaction starts a goroutine per transaction
 // and per query, and the driver one per statement, to watch a cancellable context: about 25 per subscription fetch.

@@ -390,6 +390,7 @@
     "page_password_remove",
     "page_password_restore",
     "panel_key_finish",
+    "panel_key_held",
     "panel_key_hoster",
     "panel_key_replace",
     "panel_key_resume",

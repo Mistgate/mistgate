@@ -34,6 +34,11 @@ func (s *Store) batchStore(ctx context.Context, stmts ...Stmt) ([]StmtResult, er
 	return out, nil
 }
 
+// batchDurable is batch: D1 answers once a write is kept.
+func (s *Store) batchDurable(ctx context.Context, stmts ...Stmt) ([]StmtResult, error) {
+	return s.batch(ctx, stmts...)
+}
+
 func (s *Store) readStore(ctx context.Context, stmts ...Stmt) ([]StmtResult, error) {
 	return s.batchStore(ctx, stmts...)
 }

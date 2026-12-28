@@ -214,7 +214,8 @@ Panel düğüm düğüm ilerler:
 
 - **Diğer satırlar olduğu gibi kalır**, tek bayt bile değişmez.
 - **Yanıt vermeyen düğüm eski anahtarı korur.** Panel kendiliğinden yeniden dener: önce 10 dakika sonra, ardından en az saatte bir. Son düğüm bitene kadar panel iki anahtarı da saklar.
-- **Yeni düğümler baştan yeni anahtarı alır** ve sihirbazdaki **Anahtarı kopyala** da yenisini verir. Barındırıcınız panel anahtarını yeni sunuculara ekliyorsa orada da değiştirin.
+- **Yeni düğümler baştan yeni anahtarı alır** ve sihirbazdaki **Anahtarı kopyala** da yenisini verir. Barındırıcınız panel anahtarını yeni sunuculara ekliyorsa orada da, ayrıca anahtarı kendiniz koyduğunuz ve kurulumu bitmemiş bir sunucuda da değiştirin.
+- **Panel başladıktan veya güncellendikten sonra** değişim iki dakika sonra devam eder.
 - **Kullanımdan kaldırılan düğümlere dokunulmaz.** Eski anahtar, siz kaldırana kadar onlarda kalır.
 - **Değişim sürerken** panel anahtarı hâlâ bekleyen bir düğüme eklenemez veya ondan kaldırılamaz ve ikinci bir değişim başlamaz. Bir kurulum işi sürerken değişim başlamaz.
 

@@ -39,6 +39,8 @@ var transactionShape1 = map[string]string{
 	"access_profile.go:CreateInbound":                "A node-not-retired guard precedes the inbound insert and its retained-key clear in one fixed batch.",
 	"access_profile.go:CreateGroup":                  "Computes an automatic color in the insert and replaces the profile set in one fixed batch.",
 	"batch_native.go:runSQLBatch":                    "Runs one SQL transaction on the explicitly selected reader or writer pool.",
+	"batch_native.go:batchDurable":                   "Runs one batch with the writing connection syncing each commit to the disk.",
+	"batch_d1.go:batchDurable":                       "D1 keeps a batch before it answers, so this is the batch itself.",
 	"batch.go:retryGuarded":                          "Runs guarded batches and serializes local retries after a guard fails.",
 	"device_park.go:ParkIdleDevices":                 "Releases the parked devices whose conditions ended and parks the idle ones of full people, each in one idempotent UPDATE, in one fixed batch.",
 	"fleet_node.go:NodeDesired":                      "The desired revision update and node_sent digest upsert run in one fixed batch.",
@@ -221,7 +223,7 @@ func TestTransactionCallSitesClassified(t *testing.T) {
 					return true
 				}
 				selector, ok := call.Fun.(*ast.SelectorExpr)
-				if ok && (selector.Sel.Name == "BeginTx" || selector.Sel.Name == "batch" || selector.Sel.Name == "retryGuarded") {
+				if ok && (selector.Sel.Name == "BeginTx" || selector.Sel.Name == "batch" || selector.Sel.Name == "batchDurable" || selector.Sel.Name == "retryGuarded") {
 					found = true
 				}
 				return true

@@ -76,8 +76,11 @@ func newRotateServer(t *testing.T, file string) *rotateServer {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		words := strings.Fields(command)
-		if strings.Trim(words[len(words)-1], "'") != authorizedKeysDigest(d.file) {
+		if strings.Trim(words[len(words)-2], "'") != authorizedKeysDigest(d.file) {
 			return nil, exitError(13)
+		}
+		if strings.Trim(words[len(words)-1], "'") != authorizedKeysDigest(contents) {
+			return nil, exitError(15)
 		}
 		if d.written != nil && !d.written(d.file, contents) {
 			return nil, errors.New("refused by the test")
@@ -498,6 +501,47 @@ func TestRotateDoesNotOverwriteAnEditOfTheOwner(t *testing.T) {
 	if f.rotation().Active() {
 		t.Fatal("not finished")
 	}
+}
+
+// A panel that was just updated may be put back with its data from before: until that is over, no node gets a key.
+func TestRotateWaitsAfterAStart(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	_ = f.svc.Run(stopped)
+	f.start()
+	f.now = f.now.Add(rotateSettle - time.Second)
+	f.run()
+	f.wantStates(map[string]string{"de1": "waiting"})
+	if f.dials["2200"] != 0 {
+		t.Fatal("the panel went to the node at once")
+	}
+	f.now = f.now.Add(time.Second)
+	f.run()
+	f.wantFinished("de1")
+}
+
+// Another tool wrote the file anew between the login with the new key and the removal of the old one.
+func TestRotateKeepsTheOldKeyWhenTheNewOneIsGone(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	d, once := f.servers["de1"], false
+	d.after = func(event string) {
+		if event == eventLogin && !once && d.entered(f.new.Fingerprint) {
+			once = true
+			d.mu.Lock()
+			d.file = []byte(ownerLine + f.old.PublicKey + "\n")
+			d.mu.Unlock()
+		}
+	}
+	f.run()
+	f.wantStates(map[string]string{"de1": "waiting authorized_keys_changed"})
+	if got := d.contents(); got != ownerLine+f.old.PublicKey+"\n" {
+		t.Fatalf("the file is\n%s", got)
+	}
+	f.now = f.now.Add(rotateRetryMax)
+	f.run()
+	f.wantFinished("de1")
 }
 
 func TestRotateNeverConnectsToARetiredNode(t *testing.T) {

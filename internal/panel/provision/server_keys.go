@@ -38,6 +38,9 @@ else
   printf 'none\n'
 fi`
 
+// writeAuthorizedKeysScript takes the digest of the file it replaces and that of the file it gets on stdin: a connection that breaks
+// ends stdin early, and half a file must not lock everybody out. The new file is on the disk before it takes the place, and its
+// place before the script ends.
 const writeAuthorizedKeysScript = `set -eu
 umask 077
 d="$HOME/.ssh"; f="$d/authorized_keys"
@@ -56,11 +59,14 @@ chmod 700 "$d"
 tmp=$(mktemp "$d/.authorized_keys.XXXXXX")
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 cat > "$tmp"
+[ "$(sha256sum < "$tmp" | cut -d' ' -f1)" = "$2" ] || exit 15
 chmod 600 "$tmp"
+sync "$tmp" 2>/dev/null || sync
 cur=none
 if [ -f "$f" ]; then cur=$(sha256sum < "$f" | cut -d' ' -f1); fi
 [ "$cur" = "$1" ] || exit 13
 mv -f "$tmp" "$f"
+sync "$d" 2>/dev/null || sync
 command -v restorecon >/dev/null 2>&1 && restorecon "$f" || true`
 
 type parsedAuthorizedKey struct {
@@ -742,7 +748,7 @@ func writeRemoteAuthorizedKeys(ctx context.Context, conn *Connection, contents [
 	if len(contents) > maxAuthorizedKeysBytes {
 		return errors.New("authorized_keys_too_large")
 	}
-	command := "sh -c " + shellQuote(writeAuthorizedKeysScript) + " mg " + shellQuote(expected)
+	command := "sh -c " + shellQuote(writeAuthorizedKeysScript) + " mg " + shellQuote(expected) + " " + shellQuote(authorizedKeysDigest(contents))
 	_, exitCode, err := runSSHCaptureAsUser(ctx, conn, command, strings.NewReader(string(contents)), 15*time.Second, 1024)
 	if err != nil {
 		return err

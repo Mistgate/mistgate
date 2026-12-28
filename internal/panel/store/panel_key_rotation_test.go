@@ -275,3 +275,38 @@ func TestPanelKeyRotationMigrationDownRefusesAnUnfinishedOne(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 }
+
+// The new key is on the panel's disk before a server loses the old one, whatever happens to the power.
+func TestPanelKeyRotationIsOnTheDiskAtOnce(t *testing.T) {
+	st, ctx := rotationStore(t), context.Background()
+	mode := func() (n int) {
+		t.Helper()
+		if err := st.W.QueryRowContext(ctx, `PRAGMA synchronous`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// the mode each change of the replacement is written in
+	for _, q := range []string{`CREATE TABLE seen (what TEXT, mode INTEGER)`,
+		`CREATE TRIGGER seen_start AFTER INSERT ON panel_ssh_key_rotation BEGIN INSERT INTO seen SELECT 'start', synchronous FROM pragma_synchronous; END`,
+		`CREATE TRIGGER seen_switch AFTER UPDATE ON node_server_access BEGIN INSERT INTO seen SELECT 'switch', synchronous FROM pragma_synchronous; END`} {
+		if _, err := st.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usual := mode()
+	mustStart(t, st, "old", "new")
+	if err := st.PanelKeyNodeSwitched(ctx, "nod_de1", rotationNow); err != nil {
+		t.Fatal(err)
+	}
+	var seen string
+	if err := st.W.QueryRowContext(ctx, `SELECT group_concat(what || mode, ' ') FROM seen`).Scan(&seen); err != nil {
+		t.Fatal(err)
+	}
+	if seen != "start2 switch2" {
+		t.Errorf("written with %q, want 2 (FULL) for both", seen)
+	}
+	if got := mode(); got != usual || usual != 1 {
+		t.Errorf("synchronous = %d afterwards, %d before, want 1 (NORMAL)", got, usual)
+	}
+}

@@ -71,7 +71,7 @@ func TestServerKeyManagementAndAttachNodeServerAccess(t *testing.T) {
 			if len(parts) == 0 {
 				return nil, errors.New("authorized_keys script has no CAS value")
 			}
-			expected := strings.Trim(parts[len(parts)-1], "'")
+			expected := strings.Trim(parts[len(parts)-2], "'")
 			remoteMu.Lock()
 			defer remoteMu.Unlock()
 			current := "none"

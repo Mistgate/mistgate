@@ -121,6 +121,8 @@ type Service struct {
 	active    map[string]context.CancelFunc
 	drainMu   sync.Mutex // one Drain pass at a time; held for a whole job
 	recovered bool       // Drain has requeued the jobs a dead process left running (guarded by drainMu)
+	// rotateFrom is when the replacement of the panel's key may go on after a start; only the goroutine of Run uses it
+	rotateFrom time.Time
 }
 
 type credentials struct {

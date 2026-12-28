@@ -80,6 +80,23 @@ func TestPanelKeyRotateStartsAfterTheApproval(t *testing.T) {
 	}
 }
 
+// The owner approved the nodes of the list, not one that got the key since.
+func TestPanelKeyRotateRefusesOtherNodesThanPlanned(t *testing.T) {
+	e := newTestEnv(t)
+	_, secret := e.token(ProfileAdmin)
+	s := e.session(secret)
+	e.w.serverAccess = []*adminv1.NodeServerAccess{{NodeId: nodeA, NodeName: "de1", PanelKeyFingerprint: testPanelKeyFingerprint}}
+	p := planOf(t, s, "panel_ssh_key_rotate", map[string]any{})
+	e.w.serverAccess = append(e.w.serverAccess, &adminv1.NodeServerAccess{NodeId: nodeB, NodeName: "nl1", PanelKeyFingerprint: testPanelKeyFingerprint})
+	if err := e.plans.decide(p.PlanID, true); err != nil {
+		t.Fatal(err)
+	}
+	text, failed := callTool(t, s, "panel_ssh_key_rotate_apply", map[string]any{"confirm_token": p.ConfirmToken})
+	if !failed || storedPlan(t, e, p.PlanID).OutcomeCode != "changed_since_plan" || len(e.w.panelKeyRotationReq) != 0 {
+		t.Fatalf("applied to a node that was not in the plan: %s, %v", text, e.w.panelKeyRotationReq)
+	}
+}
+
 func runningPanelKeyRotation(state string) *adminv1.PanelSSHKeyRotation {
 	return &adminv1.PanelSSHKeyRotation{State: state, Fingerprint: testPanelKeyFingerprint, OldFingerprint: oldPanelKeyFingerprint, StartedUnix: 1_800_000_000,
 		Nodes: []*adminv1.PanelSSHKeyRotationNode{
@@ -98,7 +115,7 @@ func TestPanelKeyRotateGoesOnWithAHeldOne(t *testing.T) {
 		e.w.panelKeyRotation = runningPanelKeyRotation(state)
 		e.w.serverAccess = []*adminv1.NodeServerAccess{{NodeId: nodeB, NodeName: "nl1", PanelKeyFingerprint: testPanelKeyFingerprint}}
 		p := planOf(t, s, "panel_ssh_key_rotate", map[string]any{})
-		if got := panelKeyFacts(p); got["nodes"] != "de1, fi1" || got["effect"] != "panel_key_resume" {
+		if got := panelKeyFacts(p); got["nodes"] != "de1, fi1" || got["effect"] != "panel_key_resume" || (got["state"] == "panel_key_held") != (state == "held") {
 			t.Fatalf("facts = %v", got)
 		}
 		approveAndApply(t, e, s, "panel_ssh_key_rotate", p)

@@ -69,7 +69,7 @@ func panelKeyTools() []toolDef {
 type panelKeyArgs struct{ ReasonField }
 
 // panelKeyStored is what the owner approved: the key that is replaced, whether the replacement goes on already, and the nodes to
-// finish without.
+// begin with or to finish without.
 type panelKeyStored struct {
 	Fingerprint string
 	Resume      bool
@@ -94,7 +94,8 @@ func rotationActive(r *adminv1.PanelSSHKeyRotation) bool {
 
 var panelKeyRotate = changeSpec[panelKeyArgs]{
 	name: "panel_ssh_key_rotate", min: ProfileAdmin, danger: true,
-	procs:     procs(adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure),
+	procs: procs(adminv1connect.ProvisioningServiceStartPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceRetryPanelSSHKeyRotationProcedure,
+		adminv1connect.ProvisioningServiceListNodeServerAccessProcedure),
 	planProcs: procs(adminv1connect.ProvisioningServiceGetPanelSSHKeyRotationProcedure, adminv1connect.ProvisioningServiceListNodeServerAccessProcedure),
 	desc: "Replace the panel's own SSH key on every node that has it. The panel makes a new key, puts it next to the old one, proves it with a login and only then removes the old one; " +
 		"an unreachable node keeps the old key and is tried again. While a replacement goes on or is held, the plan goes on with it and tries the waiting nodes now. Follow it with panel_ssh_key_rotation_get.",
@@ -111,7 +112,7 @@ var panelKeyRotate = changeSpec[panelKeyArgs]{
 			return nil, apiError(err)
 		}
 		resume := rotationActive(r)
-		var nodes, without, retired []string
+		var nodes, nodeIDs, without, retired []string
 		for _, a := range list.Msg.GetAccess() {
 			switch name := nm(a.GetNodeName()); {
 			case a.GetNodeRetired():
@@ -120,7 +121,7 @@ var panelKeyRotate = changeSpec[panelKeyArgs]{
 				}
 			case a.GetPanelKeyFingerprint() == r.GetFingerprint():
 				if !resume {
-					nodes = append(nodes, name)
+					nodes, nodeIDs = append(nodes, name), append(nodeIDs, a.GetNodeId())
 				}
 			case a.GetPanelKeyFingerprint() == "" || a.GetPanelKeyLost():
 				without = append(without, name)
@@ -141,11 +142,14 @@ var panelKeyRotate = changeSpec[panelKeyArgs]{
 		}
 		facts := slices.Concat(nodeFacts, withoutFacts, retiredFacts)
 		facts = append(facts, Fact{Key: "current_key", Value: r.GetFingerprint()})
-		stored := panelKeyStored{Fingerprint: r.GetFingerprint(), Resume: resume}
+		stored := panelKeyStored{Fingerprint: r.GetFingerprint(), Resume: resume, NodeIDs: nodeIDs}
 		summary := "Replace the panel's SSH key on the nodes that have it."
 		if resume {
 			stored.Fingerprint = r.GetOldFingerprint()
 			summary = "Go on with the replacement of the panel's SSH key and try the waiting nodes now."
+			if r.GetState() == "held" {
+				facts = append(facts, codedFact("state", "The replacement is on hold: the panel was restored from a backup. Go on only if this is the panel in use, not a copy of it.", "panel_key_held"))
+			}
 			facts = append(facts, codedFact("effect", "The panel goes on with the replacement and tries the waiting nodes now. No new key is made.", "panel_key_resume"))
 		} else {
 			facts = append(facts, codedFact("effect", "The panel makes a new key, puts it on each node and checks the login. Only then it removes the old one.", "panel_key_replace"))
@@ -169,6 +173,20 @@ var panelKeyRotate = changeSpec[panelKeyArgs]{
 				return done{}, apiError(err)
 			}
 			return doneWith("panel_ssh_key_rotate_resumed", "The replacement of the panel's SSH key goes on. Follow it with panel_ssh_key_rotation_get."), nil
+		}
+		list, err := c.cl.Provisioning.ListNodeServerAccess(c.ctx, connect.NewRequest(&adminv1.ListNodeServerAccessRequest{}))
+		if err != nil {
+			return done{}, apiError(err)
+		}
+		var nodeIDs []string
+		for _, a := range list.Msg.GetAccess() {
+			if !a.GetNodeRetired() && a.GetPanelKeyFingerprint() == p.Fingerprint {
+				nodeIDs = append(nodeIDs, a.GetNodeId())
+			}
+		}
+		slices.Sort(nodeIDs)
+		if planned := slices.Sorted(slices.Values(p.NodeIDs)); !slices.Equal(nodeIDs, planned) {
+			return done{}, failure("changed_since_plan", "the nodes with the panel's key changed after the plan; make a new plan")
 		}
 		if _, err := c.cl.Provisioning.StartPanelSSHKeyRotation(c.ctx, connect.NewRequest(&adminv1.StartPanelSSHKeyRotationRequest{Confirm: true, Fingerprint: p.Fingerprint})); err != nil {
 			return done{}, apiError(err)

@@ -64,11 +64,12 @@ const (
 	provisionActive = `EXISTS (SELECT 1 FROM node_provision_job WHERE state IN ('queued', 'running', 'cancel_requested'))`
 )
 
-// StartPanelKeyRotation makes next the panel's key and keeps the old one for the nodes that have it. expected is the fingerprint of
+// StartPanelKeyRotation makes next the panel's key and keeps the old one for the nodes that have it. It is on the disk when this
+// returns, as PanelKeyNodeSwitched is: a server must not lose its old key while a power loss could still take the new one from the panel. expected is the fingerprint of
 // the key the caller means to replace.
 func (s *Store) StartPanelKeyRotation(ctx context.Context, expected string, next PanelSSHKey, by string, now time.Time) error {
 	const isKey = `EXISTS (SELECT 1 FROM panel_ssh_key WHERE id = 1 AND fingerprint = ?)`
-	_, err := s.batch(ctx,
+	_, err := s.batchDurable(ctx,
 		guard(`NOT `+panelKeyRotationActive+` AND `+isKey+` AND NOT `+provisionActive, expected),
 		Stmt{Query: `DELETE FROM panel_ssh_key_rotation_node`},
 		Stmt{Query: `DELETE FROM panel_ssh_key_rotation`},
@@ -172,7 +173,7 @@ func (s *Store) changePanelKeyNode(ctx context.Context, query string, args ...an
 // PanelKeyNodeSwitched records that the new key opens the node: from here on it is the node's key, and the old one is to be
 // removed. ErrConflict: the node is retired by now, or its access is of another key.
 func (s *Store) PanelKeyNodeSwitched(ctx context.Context, nodeID string, now time.Time) error {
-	_, err := s.batch(ctx,
+	_, err := s.batchDurable(ctx,
 		guard(`EXISTS (SELECT 1 FROM panel_ssh_key_rotation k JOIN node_server_access a ON a.panel_key_fp IN (k.old_fingerprint, k.new_fingerprint)
 			WHERE k.finished_at = 0 AND a.node_id = ? AND a.node_id IN (SELECT r.node_id `+panelKeyOpenNodes+`))`, nodeID),
 		Stmt{Query: `UPDATE node_server_access SET panel_key_fp = (SELECT new_fingerprint FROM panel_ssh_key_rotation WHERE id = 1)
