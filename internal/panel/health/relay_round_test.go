@@ -449,7 +449,6 @@ func TestLateRelayRetryKeepsTheScheduledDiagnosis(t *testing.T) {
 	run(down, relayAutoCheckInterval-21*time.Minute, 3)
 }
 
-// A reservation that was not stored lets no check run and spends nothing: the check stays owed.
 // A proof that came while the client probe failed gives the early retry back, whoever made the diagnosis.
 func TestProofDuringAnOutageGivesTheRetryBack(t *testing.T) {
 	for _, byHand := range []bool{false, true} {
@@ -498,6 +497,7 @@ func TestProofDuringAnOutageGivesTheRetryBack(t *testing.T) {
 	}
 }
 
+// A reservation that was not stored lets no check run and spends nothing: the check stays owed.
 func TestFailedRelayReservationSpendsNothing(t *testing.T) {
 	e, id := newPassingRelayMonitorEnv(t)
 	e.fl.relayCheck = func(context.Context, string, ...string) (store.RelayCheck, error) {
