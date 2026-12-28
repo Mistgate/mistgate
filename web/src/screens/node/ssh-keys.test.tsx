@@ -227,6 +227,7 @@ describe("the keys block", () => {
       ["ssh_public_key_invalid", "node.sshKeys.error.invalid"],
       ["ssh_public_key_weak", "node.sshKeys.error.weak"],
       ["authorized_keys_changed", "node.sshKeys.error.changed"],
+      ["panel_ssh_key_rotation_active", "node.sshKeys.error.rotating"],
       ["ssh_host_key_changed", "node.ssh.error.hostKey"], // a failed login with the saved access keeps its real cause
     ] as const)("words %s for the owner, inside the form", async (code, text_) => {
       addNodeServerKey.mockRejectedValueOnce(new ConnectError(code, Code.FailedPrecondition));

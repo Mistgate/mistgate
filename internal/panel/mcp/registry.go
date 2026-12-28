@@ -60,7 +60,7 @@ func (t toolDef) description() string {
 // registry is every tool; a name may appear twice with different minimum profiles (node_doctor has a refresh argument only
 // for operators): a server takes the highest entry its profile reaches.
 var registry = slices.Concat(
-	readTools(), ownerReadTools(), changeTools(), routerTools(), nodeProvisionTools(), subscriptionTools(),
+	readTools(), ownerReadTools(), changeTools(), routerTools(), nodeProvisionTools(), panelKeyTools(), subscriptionTools(),
 	groupTools(), dnsTools(), resolverRulesTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
 	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), subscriptionMirrorTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
 	ipRegionTools(), siteReachTools(), checkSourcesTools(), tspuTools(), nodeSpeedTools(), integrationsTools(), announcementTools(),

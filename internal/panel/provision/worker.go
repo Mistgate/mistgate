@@ -153,8 +153,14 @@ func (s *Service) requeue(ctx context.Context) error {
 	return s.st.RequeueNodeProvisionJobs(ctx, s.cfg.Now(), keep)
 }
 
-// Run recovers interrupted jobs and executes queued installations serially.
+// rotateSettle is how long after a start the replacement of the panel's SSH key waits. A panel that was just updated and fails in its
+// first minutes is put back together with its data as they were before: no node may have a key by then that those data do not know.
+const rotateSettle = 5 * time.Minute
+
+// Run recovers interrupted jobs and executes queued installations serially; between them it replaces the panel's SSH key on the nodes,
+// one at a time, while a replacement goes on.
 func (s *Service) Run(ctx context.Context) error {
+	s.rotateFrom = s.cfg.Now().Add(rotateSettle)
 	if err := s.requeue(ctx); err != nil {
 		return fmt.Errorf("provision: recover jobs: %w", err)
 	}
@@ -167,6 +173,15 @@ func (s *Service) Run(ctx context.Context) error {
 				return nil
 			}
 			return err
+		}
+		if !ran {
+			ran, err = s.rotateNext(ctx)
+			if err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return err
+			}
 		}
 		if ran {
 			continue

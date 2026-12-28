@@ -438,7 +438,7 @@ func externalReadArgs() map[string]map[string]any {
 		"subscription_settings_get": {}, "alerts_list": {"include_history": true}, "events_search": {}, "checks_results": {"daily_days": 7},
 		"checks_run_now": {"node": "de1"}, "health_summary": {}, "klick_reports": {}, "reachability_history": {}, "node_connections": {"node": "de1"},
 		"fleet_connections": {}, "node_journal": {"node": "de1"}, "audit_search": {"hours": 24}, "updates_status": {}, "backup_status": {}, "dns_presets_list": {},
-		"profiles_list": {}, "protocols_list": {}, "relays_list": {}, "node_server_access_list": {}, "node_server_keys_list": {"node": "de1"},
+		"profiles_list": {}, "protocols_list": {}, "relays_list": {}, "node_server_access_list": {}, "node_server_keys_list": {"node": "de1"}, "panel_ssh_key_rotation_get": {},
 		"node_ipv6_check": {"node": "de1"}, "relay_candidates": {"node": "de1"}, "dns_preset_get": {"id": "dns_missing"}, "profile_get": {"profile_id": "prf_missing"}, "relay_check": {"relay_id": "rly_missing"},
 		"timeline": {"hours": 24}, "fleet_digest": {}, "user_diagnose": {"user_id": "usr_missing"}, "node_runtime": {}, "path_loss_matrix": {"hours": 24},
 		"path_probe": {"from": "de1", "to": "nl1", "kind": "udp"}, "node_trace": {"from": "de1", "to": "nl1"}, "node_dns_check": {"node": "de1"}, "node_neighbor_sites": {"node": "de1", "stored_only": true},
@@ -1054,7 +1054,7 @@ func (e *env) scenario() {
 		"subscription_settings_get": {}, "alerts_list": {"include_history": true}, "events_search": {}, "checks_results": {"daily_days": 7},
 		"checks_run_now": {"node": "de1"}, "health_summary": {}, "klick_reports": {}, "reachability_history": {}, "node_connections": {"node": "de1"},
 		"fleet_connections": {}, "node_journal": {}, "audit_search": {"hours": 24}, "updates_status": {}, "backup_status": {}, "dns_presets_list": {},
-		"profiles_list": {}, "protocols_list": {}, "relays_list": {}, "node_server_access_list": {}, "node_server_keys_list": {"node": "de1"},
+		"profiles_list": {}, "protocols_list": {}, "relays_list": {}, "node_server_access_list": {}, "node_server_keys_list": {"node": "de1"}, "panel_ssh_key_rotation_get": {},
 		"node_ipv6_check": {"node": "de1"}, "relay_candidates": {"node": "de1"},
 		"timeline": {"hours": 24}, "fleet_digest": {}, "user_diagnose": {"user_id": userIDs[0]}, "node_runtime": {}, "path_loss_matrix": {"hours": 24},
 		// they send test traffic between nodes, so they are not read-only; the throwaway panel has no connected nodes (needsFixture)

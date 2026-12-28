@@ -32,6 +32,7 @@ type fakeSSHD struct {
 	keyAttempts   int
 	authorizedKey ssh.PublicKey
 	passwordCheck func(string) bool
+	keyCheck      func(ssh.PublicKey) bool // decides instead of authorizedKey
 	exec          provisionSSHExecutor
 }
 
@@ -70,6 +71,12 @@ func newFakeSSHD(t *testing.T, methods loginMethods, exec provisionSSHExecutor) 
 			d.keyAttempts++
 			authorized := d.authorizedKey
 			d.mu.Unlock()
+			if d.keyCheck != nil {
+				if d.keyCheck(key) {
+					return nil, nil
+				}
+				return nil, errors.New("no authorized key")
+			}
 			if authorized != nil && ssh.FingerprintSHA256(authorized) == ssh.FingerprintSHA256(key) {
 				return nil, nil
 			}
@@ -543,5 +550,52 @@ func TestRecoverySSHDeadlineCoversOpeningSession(t *testing.T) {
 	case <-closed:
 	case <-time.After(time.Second):
 		t.Fatal("recovery did not close its connection on timeout")
+	}
+}
+
+func TestADisconnectThatQuotesTheRefusalIsNone(t *testing.T) {
+	const words = "ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain"
+	if err := classifyAuthError(errors.New("ssh: handshake failed: "+words), true); !errors.Is(err, ErrAuthRejected) {
+		t.Fatalf("the refusal: %v", err)
+	}
+	if err := classifyAuthError(errors.New(`ssh: handshake failed: ssh: disconnect, reason 14: `+words), true); errors.Is(err, ErrAuthRejected) {
+		t.Fatalf("a disconnect: %v", err)
+	}
+}
+
+// Before the host key is checked anybody on the way can say that the login is refused.
+func TestARefusalBeforeTheHostKeyIsNotTheServers(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			text := "ssh: unable to authenticate, no supported methods remain"
+			payload := append([]byte{1, 0, 0, 0, 14, 0, 0, 0, byte(len(text))}, text...) // SSH_MSG_DISCONNECT
+			payload = append(payload, 0, 0, 0, 0)
+			padding := 8 - (5+len(payload))%8 + 8
+			packet := append([]byte{0, 0, 0, byte(1 + len(payload) + padding), byte(padding)}, payload...)
+			_, _ = conn.Write(append([]byte("SSH-2.0-other\r\n"), append(packet, make([]byte, padding)...)...))
+			_, _ = io.Copy(io.Discard, conn)
+			_ = conn.Close()
+		}
+	}()
+	d := newFakeSSHD(t, loginMethods{key: true}, nil)
+	client := d.client()
+	client.dialer = testDialer(func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
+	})
+	_, err = client.DialKey(context.Background(), mustTarget(t), "root", testSigner(t), d.fingerprint())
+	if err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
+		t.Fatalf("the forged words did not arrive: %v", err)
+	}
+	if errors.Is(err, ErrAuthRejected) {
+		t.Fatalf("a forged refusal is taken for the server's: %v", err)
 	}
 }

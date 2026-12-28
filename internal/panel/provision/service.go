@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,6 +121,8 @@ type Service struct {
 	active    map[string]context.CancelFunc
 	drainMu   sync.Mutex // one Drain pass at a time; held for a whole job
 	recovered bool       // Drain has requeued the jobs a dead process left running (guarded by drainMu)
+	// rotateFrom is when the replacement of the panel's key may go on after a start; only the goroutine of Run uses it
+	rotateFrom time.Time
 }
 
 type credentials struct {
@@ -797,9 +800,16 @@ func (s *Service) ListNodeServerAccess(ctx context.Context, _ *connect.Request[a
 		return nil, internalConnectError()
 	}
 	out := &adminv1.ListNodeServerAccessResponse{Access: make([]*adminv1.NodeServerAccess, 0, len(items))}
+	keys, err := s.knownPanelKeys(ctx)
+	if err != nil {
+		s.cfg.Log.Error("read the panel SSH keys for the server access list", "code", "store_failed", "err", err)
+		return nil, internalConnectError()
+	}
+	known := keyFingerprints(keys)
 	hide := auth.HidesNodeAddresses(ctx) // the SSH host is the node's address (or a name that resolves to it)
 	for _, item := range items {
 		v := nodeServerAccessView(item)
+		v.PanelKeyLost = item.PanelKeyFingerprint != "" && !slices.Contains(known, item.PanelKeyFingerprint)
 		if hide {
 			v.Host, v.AddressHidden = "", true
 		}

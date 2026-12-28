@@ -95,6 +95,8 @@ var restoredSealedValueQueries = []sealedValueQuery{
 	// panel_ssh_key.private_key is sealed with panelSSHKeyAAD; see provision.Service.ensurePanelSSHKey in provision/panel_key.go.
 	{description: "panel SSH key", table: "panel_ssh_key", columns: []string{"private_key"},
 		query: "SELECT private_key, 'panel-ssh-key' FROM panel_ssh_key WHERE length(private_key) > 0"},
+	{description: "previous panel SSH key", table: "panel_ssh_key_rotation", columns: []string{"old_key_enc"},
+		query: "SELECT old_key_enc, 'panel-ssh-key' FROM panel_ssh_key_rotation WHERE length(old_key_enc) > 0"},
 	// panel_backup_settings.secret_access_key is sealed with secretRecordID; see backup.rpc.UpdateBackupSettings in backup/service.go.
 	{description: "panel backup secret", table: "panel_backup_settings", columns: []string{"secret_access_key"},
 		query: "SELECT secret_access_key, 'panel_backup_settings.secret_access_key' FROM panel_backup_settings WHERE length(secret_access_key) > 0"},

@@ -39,6 +39,7 @@ var transactionShape1 = map[string]string{
 	"access_profile.go:CreateInbound":                "A node-not-retired guard precedes the inbound insert and its retained-key clear in one fixed batch.",
 	"access_profile.go:CreateGroup":                  "Computes an automatic color in the insert and replaces the profile set in one fixed batch.",
 	"batch_native.go:runSQLBatch":                    "Runs one SQL transaction on the explicitly selected reader or writer pool.",
+	"batch_d1.go:batchDurable":                       "D1 keeps a batch before it answers, so this is the batch itself.",
 	"batch.go:retryGuarded":                          "Runs guarded batches and serializes local retries after a guard fails.",
 	"device_park.go:ParkIdleDevices":                 "Releases the parked devices whose conditions ended and parks the idle ones of full people, each in one idempotent UPDATE, in one fixed batch.",
 	"fleet_node.go:NodeDesired":                      "The desired revision update and node_sent digest upsert run in one fixed batch.",
@@ -187,9 +188,13 @@ var transactionShape2 = map[string]string{
 }
 
 var transactionShape3 = map[string]string{
-	"fleet_node.go:NodeApplied":                   "The node row, guarded live drift update, and json_each inbound results commit in one fixed three-statement batch.",
-	"fleet_stats.go:SkipSeq":                      "Writes only inside a transaction; D1 stages the sequence update and commits it as one batch.",
-	"scheduled_task_timezone.go:SetPanelTimezone": "The schedule offset and enabled tasks' next runs change in one batch.",
+	"fleet_node.go:NodeApplied":                           "The node row, guarded live drift update, and json_each inbound results commit in one fixed three-statement batch.",
+	"fleet_stats.go:SkipSeq":                              "Writes only inside a transaction; D1 stages the sequence update and commits it as one batch.",
+	"scheduled_task_timezone.go:SetPanelTimezone":         "The schedule offset and enabled tasks' next runs change in one batch.",
+	"panel_key_rotation.go:StartPanelKeyRotation":         "A guard (no replacement, no installation, the expected key) precedes the copy of the old key, the new key and the list of nodes in one fixed batch.",
+	"panel_key_rotation.go:PanelKeyNodeSwitched":          "A guard on the live open node precedes its key and its state in one fixed batch.",
+	"panel_key_rotation.go:ResumePanelKeyRotation":        "A guard on the replacement precedes the end of the hold and of the waits in one fixed batch.",
+	"panel_key_rotation.go:FinishPanelKeyRotationWithout": "A guard on the exact list of tried open nodes precedes their states and the erasure of the old key in one fixed batch.",
 }
 
 func TestTransactionCallSitesClassified(t *testing.T) {
@@ -217,7 +222,7 @@ func TestTransactionCallSitesClassified(t *testing.T) {
 					return true
 				}
 				selector, ok := call.Fun.(*ast.SelectorExpr)
-				if ok && (selector.Sel.Name == "BeginTx" || selector.Sel.Name == "batch" || selector.Sel.Name == "retryGuarded") {
+				if ok && (selector.Sel.Name == "BeginTx" || selector.Sel.Name == "batch" || selector.Sel.Name == "batchDurable" || selector.Sel.Name == "retryGuarded") {
 					found = true
 				}
 				return true

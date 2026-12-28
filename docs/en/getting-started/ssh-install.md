@@ -202,6 +202,27 @@ On the **Nodes** page the owner sees "N nodes log in with a password only" while
 
 A node installed with the manual command has no saved SSH access: its **Server → SSH access** card says "The panel keeps no SSH access to this server" and offers **Connect SSH access**. The window takes the SSH address (the node's address filled in) and port, shows the host key to confirm and asks for the login as the install wizard does: **Panel key**, **Password** with **Also add the panel key to the server**, or **Own key**. The panel logs in once, checks that the server holds this node's identity and saves the access; a server that belongs to another node is refused. When the password logs in but the panel key cannot be added, the access is saved with the password and the card says why.
 
+### Replace the panel's key
+
+The panel has one SSH key for all nodes, and it can put a new one in its place everywhere. There is no button for it yet: ask your [AI agent](ai-agents.md) for `panel_ssh_key_rotate` and approve the plan in the admin.
+
+The panel goes node by node:
+
+1. It logs in with the old key and adds the new one next to it in `~/.ssh/authorized_keys`, with the same options (`from=` and others) if the line has them.
+2. It logs in once more with the new key only.
+3. Only then it removes the old key and checks that the server refuses it.
+
+- **Other lines stay as they are**, byte for byte.
+- **A node that does not answer keeps the old key.** The panel tries it again by itself, after 10 minutes at first and at least once an hour later on. Until the last node is done the panel keeps both keys.
+- **New nodes get the new key from the start**, and **Copy key** in the wizard gives the new one. If your hoster adds the panel's key to new servers, replace it there too, and on a server you put it on yourself whose installation did not finish.
+- **After the panel starts or is updated**, the replacement goes on five minutes later.
+- **Retired nodes are not touched.** The old key stays on them until you remove it yourself.
+- **While it goes on** the panel's key cannot be added to or unbound from a node that still waits, and no second replacement starts. It does not start while an install job runs.
+
+When every node is done, the panel erases the old key by itself. If a node is gone for good, ask for `panel_ssh_key_rotate_finish`: the panel erases the old key without waiting for it and can no longer log in to that node with a key. To get back in, add the new key in the hoster's console.
+
+Make a [backup](../operations/backups.md) right after the replacement: an older one holds the old key. If you put an earlier version of the panel back while a replacement goes on, that version knows only the new key: nodes that still wait can be reached with a saved password only, until the newer version runs again.
+
 *The panel on Cloudflare Workers*
 
 ## On the Cloudflare edition
@@ -211,6 +232,7 @@ The edge edition (the panel on Cloudflare Workers) installs nodes over SSH too. 
 - **The panel connects from Cloudflare's network**, not from a server you know and not from your computer. For the time of the install SSH on the new server must accept inbound TCP from the internet on its port, in the provider firewall or security group and in the host firewall. A rule that allows only your own IP, or one fixed panel address, makes the check time out: Cloudflare does not publish the addresses a Worker connects from. You change or reveal the saved password later over SSH too, so open it again for that.
 - **The agent comes from the signed release on GitHub** that matches the panel's version, and the node enrols over the panel's public address. A panel build that is not a release has no trusted agent and the wizard says so.
 - **"Refused or unreachable"** (the wizard says "The panel's network refused this address, or the server cannot be reached from it") means that Cloudflare's network did not connect the panel to that address. From a Worker a refusal by the platform and a closed port look the same, so the panel cannot say which it was. Look for: an address that belongs to Cloudflare, or a name that Cloudflare proxies (an orange cloud in the DNS list), where you need the server's own address or a DNS-only name; a private network or a server reachable only through a VPN or a bastion; a wrong port or no SSH service on it.
+- **The panel's key cannot be replaced** in this edition: the tools for AI agents are not part of it.
 
 When the panel cannot reach the server this way, install the node with the manual command: the wizard offers **Use the manual command** next to this error, and [Add a node](add-node.md) describes it. An install that Cloudflare interrupts three times in a row stops as failed; retry it or use the manual command.
 

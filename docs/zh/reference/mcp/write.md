@@ -87,6 +87,8 @@ meta:
 | `node_server_key_add` | 管理员 | 计划参数：`node`，以及一行公开 `public_key` 或 `panel_key: true`；执行时只接收 `confirm_token`。所有者先审批密钥类型、指纹和不可信注释。绝不接受私钥。 | 始终 |
 | `node_server_keys_add` | 管理员 | 计划：`nodes`（1 到 20 个节点 ID）以及一行公开 `public_key` 或 `panel_key: true`；执行：仅 `confirm_token`。所有者一次审批覆盖所有节点。计划显示密钥指纹、不可信注释，以及已存在该密钥并会跳过的节点；执行结果逐节点返回 `added`、`already_present` 或带错误代码的 `failed`。绝不接受私钥 | 始终（step-up） |
 | `node_server_key_remove` | 管理员 | 计划参数：`node` 和 `key`，即 `node_server_keys_list` 返回的 `key_id`（或完整的 SHA256 指纹）；执行时只接收 `confirm_token`。只有面板确认已保存密码可用后，才能移除面板密钥。 | 始终 |
+| `panel_ssh_key_rotate` | 管理员 | 在每个装有面板密钥的节点上更换面板自身的 SSH 密钥。计划除 `reason` 外没有参数；执行：仅 `confirm_token`。制定计划时不连接任何节点。执行会启动更换并立即返回；之后面板自行逐个节点进行，进度见 `panel_ssh_key_rotation_get`。如果更换正在进行或已暂停，同一工具会继续它并立即重试等待中的节点，不生成新密钥。参见[更换面板密钥](../../getting-started/ssh-install.md#更换面板密钥)。 | 始终（step-up） |
+| `panel_ssh_key_rotate_finish` | 管理员 | 不等未能完成的节点，结束更换并清除旧密钥。计划除 `reason` 外没有参数；执行：仅 `confirm_token`。计划会列出面板无法再用密钥登录的节点，以及可能仍留有旧密钥的节点。在每个节点至少试过一次之前不能使用；全部完成时也不需要：面板会自行结束。 | 始终（step-up） |
 | `subscription_host_set` | 管理员 | 计划参数：`node_id`、`domain`，节点 443 上没有配置提供自有站点时加 `site_name`，以及 `skip_dns_check`；执行时只接收 `confirm_token`。计划会检查这些名称是否指向该节点。主机就绪后面板地址才切换。见[订阅主机](../../guide/subscription-host.md) | 始终（step-up） |
 | `subscription_host_move` | 管理员 | 计划参数：`action` 为 `start`（带 `node_id`，需要时带 `site_name`）、`finish`（带 `force` 时，即使仍有节点经由主机连接或 DNS 尚未指向下一个节点也完成）或 `cancel`；执行时只接收 `confirm_token` | 始终（step-up） |
 | `subscription_host_disable` | 管理员 | 计划参数：面板要回到的 `public_url`，或不填并带 `force`；执行时只接收 `confirm_token`。用 `subscription_host_move` 的 `finish` 完成关闭 | 始终（step-up） |

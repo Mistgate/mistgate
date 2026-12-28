@@ -332,9 +332,10 @@ func passwordAuth(password string) (methods []ssh.AuthMethod, asked *atomic.Bool
 
 // classifyAuthError tells a refused password from a server that never took one. x/crypto/ssh reports both as the same
 // "unable to authenticate ... no supported methods remain" error; passwordAsked says whether the password left the panel.
-// Any other failure (host key, network, timeout) passes through unchanged.
+// Any other failure (host key, network, timeout) passes through unchanged, also one that only quotes those words: a disconnect carries
+// a text of the sender, and until the keys are in use anybody on the way can send one.
 func classifyAuthError(err error, passwordAsked bool) error {
-	if err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
+	if err == nil || !strings.HasPrefix(err.Error(), "ssh: handshake failed: ssh: unable to authenticate") {
 		return err
 	}
 	if passwordAsked {

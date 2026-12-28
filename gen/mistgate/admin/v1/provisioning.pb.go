@@ -109,6 +109,576 @@ func (x *GetPanelSSHKeyResponse) GetFingerprint() string {
 	return ""
 }
 
+type PanelSSHKeyRotation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// none: there never was one. running. held: the database came out of a backup, the owner has to let it go on. finished.
+	State string `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	// The panel's key now, the new one from the start of a replacement on. Empty: the panel has no key yet.
+	Fingerprint    string                     `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	OldFingerprint string                     `protobuf:"bytes,3,opt,name=old_fingerprint,json=oldFingerprint,proto3" json:"old_fingerprint,omitempty"`
+	StartedUnix    int64                      `protobuf:"varint,4,opt,name=started_unix,json=startedUnix,proto3" json:"started_unix,omitempty"`
+	FinishedUnix   int64                      `protobuf:"varint,5,opt,name=finished_unix,json=finishedUnix,proto3" json:"finished_unix,omitempty"`
+	Nodes          []*PanelSSHKeyRotationNode `protobuf:"bytes,6,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PanelSSHKeyRotation) Reset() {
+	*x = PanelSSHKeyRotation{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PanelSSHKeyRotation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PanelSSHKeyRotation) ProtoMessage() {}
+
+func (x *PanelSSHKeyRotation) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PanelSSHKeyRotation.ProtoReflect.Descriptor instead.
+func (*PanelSSHKeyRotation) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PanelSSHKeyRotation) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotation) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotation) GetOldFingerprint() string {
+	if x != nil {
+		return x.OldFingerprint
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotation) GetStartedUnix() int64 {
+	if x != nil {
+		return x.StartedUnix
+	}
+	return 0
+}
+
+func (x *PanelSSHKeyRotation) GetFinishedUnix() int64 {
+	if x != nil {
+		return x.FinishedUnix
+	}
+	return 0
+}
+
+func (x *PanelSSHKeyRotation) GetNodes() []*PanelSSHKeyRotationNode {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
+}
+
+// A node that had the old key when the replacement began.
+type PanelSSHKeyRotationNode struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	NodeId   string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NodeName string                 `protobuf:"bytes,2,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	// waiting: the new key is not proven there yet. cleaning: it is, the old one is still to be removed. done. retired: the panel does
+	// not connect to it. The owner finished without the node: lost (from waiting), old_left (from cleaning).
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// Why the last attempt did not finish the node.
+	ErrorCode     string `protobuf:"bytes,4,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	Attempts      uint32 `protobuf:"varint,5,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	AttemptedUnix int64  `protobuf:"varint,6,opt,name=attempted_unix,json=attemptedUnix,proto3" json:"attempted_unix,omitempty"`
+	// When it is tried again; 0: as soon as its turn comes.
+	NextUnix      int64 `protobuf:"varint,7,opt,name=next_unix,json=nextUnix,proto3" json:"next_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PanelSSHKeyRotationNode) Reset() {
+	*x = PanelSSHKeyRotationNode{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PanelSSHKeyRotationNode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PanelSSHKeyRotationNode) ProtoMessage() {}
+
+func (x *PanelSSHKeyRotationNode) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PanelSSHKeyRotationNode.ProtoReflect.Descriptor instead.
+func (*PanelSSHKeyRotationNode) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PanelSSHKeyRotationNode) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotationNode) GetNodeName() string {
+	if x != nil {
+		return x.NodeName
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotationNode) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotationNode) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *PanelSSHKeyRotationNode) GetAttempts() uint32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *PanelSSHKeyRotationNode) GetAttemptedUnix() int64 {
+	if x != nil {
+		return x.AttemptedUnix
+	}
+	return 0
+}
+
+func (x *PanelSSHKeyRotationNode) GetNextUnix() int64 {
+	if x != nil {
+		return x.NextUnix
+	}
+	return 0
+}
+
+type GetPanelSSHKeyRotationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPanelSSHKeyRotationRequest) Reset() {
+	*x = GetPanelSSHKeyRotationRequest{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPanelSSHKeyRotationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPanelSSHKeyRotationRequest) ProtoMessage() {}
+
+func (x *GetPanelSSHKeyRotationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPanelSSHKeyRotationRequest.ProtoReflect.Descriptor instead.
+func (*GetPanelSSHKeyRotationRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{4}
+}
+
+type GetPanelSSHKeyRotationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rotation      *PanelSSHKeyRotation   `protobuf:"bytes,1,opt,name=rotation,proto3" json:"rotation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPanelSSHKeyRotationResponse) Reset() {
+	*x = GetPanelSSHKeyRotationResponse{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPanelSSHKeyRotationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPanelSSHKeyRotationResponse) ProtoMessage() {}
+
+func (x *GetPanelSSHKeyRotationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPanelSSHKeyRotationResponse.ProtoReflect.Descriptor instead.
+func (*GetPanelSSHKeyRotationResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetPanelSSHKeyRotationResponse) GetRotation() *PanelSSHKeyRotation {
+	if x != nil {
+		return x.Rotation
+	}
+	return nil
+}
+
+type StartPanelSSHKeyRotationRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Confirm bool                   `protobuf:"varint,1,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// The key to replace: refused with panel_ssh_key_changed when the panel has another one by now.
+	Fingerprint string `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// Exactly the live nodes that have this key: refused with panel_ssh_key_rotation_changed when they are others by now.
+	NodeIds       []string `protobuf:"bytes,3,rep,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartPanelSSHKeyRotationRequest) Reset() {
+	*x = StartPanelSSHKeyRotationRequest{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartPanelSSHKeyRotationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartPanelSSHKeyRotationRequest) ProtoMessage() {}
+
+func (x *StartPanelSSHKeyRotationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartPanelSSHKeyRotationRequest.ProtoReflect.Descriptor instead.
+func (*StartPanelSSHKeyRotationRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StartPanelSSHKeyRotationRequest) GetConfirm() bool {
+	if x != nil {
+		return x.Confirm
+	}
+	return false
+}
+
+func (x *StartPanelSSHKeyRotationRequest) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *StartPanelSSHKeyRotationRequest) GetNodeIds() []string {
+	if x != nil {
+		return x.NodeIds
+	}
+	return nil
+}
+
+type StartPanelSSHKeyRotationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rotation      *PanelSSHKeyRotation   `protobuf:"bytes,1,opt,name=rotation,proto3" json:"rotation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartPanelSSHKeyRotationResponse) Reset() {
+	*x = StartPanelSSHKeyRotationResponse{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartPanelSSHKeyRotationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartPanelSSHKeyRotationResponse) ProtoMessage() {}
+
+func (x *StartPanelSSHKeyRotationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartPanelSSHKeyRotationResponse.ProtoReflect.Descriptor instead.
+func (*StartPanelSSHKeyRotationResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *StartPanelSSHKeyRotationResponse) GetRotation() *PanelSSHKeyRotation {
+	if x != nil {
+		return x.Rotation
+	}
+	return nil
+}
+
+type RetryPanelSSHKeyRotationRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Confirm        bool                   `protobuf:"varint,1,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	OldFingerprint string                 `protobuf:"bytes,2,opt,name=old_fingerprint,json=oldFingerprint,proto3" json:"old_fingerprint,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RetryPanelSSHKeyRotationRequest) Reset() {
+	*x = RetryPanelSSHKeyRotationRequest{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetryPanelSSHKeyRotationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetryPanelSSHKeyRotationRequest) ProtoMessage() {}
+
+func (x *RetryPanelSSHKeyRotationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetryPanelSSHKeyRotationRequest.ProtoReflect.Descriptor instead.
+func (*RetryPanelSSHKeyRotationRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RetryPanelSSHKeyRotationRequest) GetConfirm() bool {
+	if x != nil {
+		return x.Confirm
+	}
+	return false
+}
+
+func (x *RetryPanelSSHKeyRotationRequest) GetOldFingerprint() string {
+	if x != nil {
+		return x.OldFingerprint
+	}
+	return ""
+}
+
+type RetryPanelSSHKeyRotationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rotation      *PanelSSHKeyRotation   `protobuf:"bytes,1,opt,name=rotation,proto3" json:"rotation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetryPanelSSHKeyRotationResponse) Reset() {
+	*x = RetryPanelSSHKeyRotationResponse{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetryPanelSSHKeyRotationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetryPanelSSHKeyRotationResponse) ProtoMessage() {}
+
+func (x *RetryPanelSSHKeyRotationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetryPanelSSHKeyRotationResponse.ProtoReflect.Descriptor instead.
+func (*RetryPanelSSHKeyRotationResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RetryPanelSSHKeyRotationResponse) GetRotation() *PanelSSHKeyRotation {
+	if x != nil {
+		return x.Rotation
+	}
+	return nil
+}
+
+type FinishPanelSSHKeyRotationRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Confirm        bool                   `protobuf:"varint,1,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	OldFingerprint string                 `protobuf:"bytes,2,opt,name=old_fingerprint,json=oldFingerprint,proto3" json:"old_fingerprint,omitempty"`
+	// Exactly the nodes that are waiting or cleaning, each tried at least once.
+	NodeIds       []string `protobuf:"bytes,3,rep,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPanelSSHKeyRotationRequest) Reset() {
+	*x = FinishPanelSSHKeyRotationRequest{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPanelSSHKeyRotationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPanelSSHKeyRotationRequest) ProtoMessage() {}
+
+func (x *FinishPanelSSHKeyRotationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPanelSSHKeyRotationRequest.ProtoReflect.Descriptor instead.
+func (*FinishPanelSSHKeyRotationRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *FinishPanelSSHKeyRotationRequest) GetConfirm() bool {
+	if x != nil {
+		return x.Confirm
+	}
+	return false
+}
+
+func (x *FinishPanelSSHKeyRotationRequest) GetOldFingerprint() string {
+	if x != nil {
+		return x.OldFingerprint
+	}
+	return ""
+}
+
+func (x *FinishPanelSSHKeyRotationRequest) GetNodeIds() []string {
+	if x != nil {
+		return x.NodeIds
+	}
+	return nil
+}
+
+type FinishPanelSSHKeyRotationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rotation      *PanelSSHKeyRotation   `protobuf:"bytes,1,opt,name=rotation,proto3" json:"rotation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPanelSSHKeyRotationResponse) Reset() {
+	*x = FinishPanelSSHKeyRotationResponse{}
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPanelSSHKeyRotationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPanelSSHKeyRotationResponse) ProtoMessage() {}
+
+func (x *FinishPanelSSHKeyRotationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPanelSSHKeyRotationResponse.ProtoReflect.Descriptor instead.
+func (*FinishPanelSSHKeyRotationResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *FinishPanelSSHKeyRotationResponse) GetRotation() *PanelSSHKeyRotation {
+	if x != nil {
+		return x.Rotation
+	}
+	return nil
+}
+
 type GetSSHFingerprintRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
@@ -119,7 +689,7 @@ type GetSSHFingerprintRequest struct {
 
 func (x *GetSSHFingerprintRequest) Reset() {
 	*x = GetSSHFingerprintRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[2]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -131,7 +701,7 @@ func (x *GetSSHFingerprintRequest) String() string {
 func (*GetSSHFingerprintRequest) ProtoMessage() {}
 
 func (x *GetSSHFingerprintRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[2]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -144,7 +714,7 @@ func (x *GetSSHFingerprintRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSSHFingerprintRequest.ProtoReflect.Descriptor instead.
 func (*GetSSHFingerprintRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{2}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetSSHFingerprintRequest) GetHost() string {
@@ -180,7 +750,7 @@ type GetSSHFingerprintResponse struct {
 
 func (x *GetSSHFingerprintResponse) Reset() {
 	*x = GetSSHFingerprintResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[3]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -192,7 +762,7 @@ func (x *GetSSHFingerprintResponse) String() string {
 func (*GetSSHFingerprintResponse) ProtoMessage() {}
 
 func (x *GetSSHFingerprintResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[3]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -205,7 +775,7 @@ func (x *GetSSHFingerprintResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSSHFingerprintResponse.ProtoReflect.Descriptor instead.
 func (*GetSSHFingerprintResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{3}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetSSHFingerprintResponse) GetHost() string {
@@ -271,7 +841,7 @@ type CheckSSHRequest struct {
 
 func (x *CheckSSHRequest) Reset() {
 	*x = CheckSSHRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -283,7 +853,7 @@ func (x *CheckSSHRequest) String() string {
 func (*CheckSSHRequest) ProtoMessage() {}
 
 func (x *CheckSSHRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -296,7 +866,7 @@ func (x *CheckSSHRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckSSHRequest.ProtoReflect.Descriptor instead.
 func (*CheckSSHRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{4}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CheckSSHRequest) GetHost() string {
@@ -383,7 +953,7 @@ type NodePreflight struct {
 
 func (x *NodePreflight) Reset() {
 	*x = NodePreflight{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -395,7 +965,7 @@ func (x *NodePreflight) String() string {
 func (*NodePreflight) ProtoMessage() {}
 
 func (x *NodePreflight) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -408,7 +978,7 @@ func (x *NodePreflight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodePreflight.ProtoReflect.Descriptor instead.
 func (*NodePreflight) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{5}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *NodePreflight) GetDistribution() string {
@@ -497,7 +1067,7 @@ type CheckSSHResponse struct {
 
 func (x *CheckSSHResponse) Reset() {
 	*x = CheckSSHResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -509,7 +1079,7 @@ func (x *CheckSSHResponse) String() string {
 func (*CheckSSHResponse) ProtoMessage() {}
 
 func (x *CheckSSHResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -522,7 +1092,7 @@ func (x *CheckSSHResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckSSHResponse.ProtoReflect.Descriptor instead.
 func (*CheckSSHResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CheckSSHResponse) GetPreflight() *NodePreflight {
@@ -569,7 +1139,7 @@ type StartNodeProvisionRequest struct {
 
 func (x *StartNodeProvisionRequest) Reset() {
 	*x = StartNodeProvisionRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -581,7 +1151,7 @@ func (x *StartNodeProvisionRequest) String() string {
 func (*StartNodeProvisionRequest) ProtoMessage() {}
 
 func (x *StartNodeProvisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -594,7 +1164,7 @@ func (x *StartNodeProvisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartNodeProvisionRequest.ProtoReflect.Descriptor instead.
 func (*StartNodeProvisionRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *StartNodeProvisionRequest) GetConfirmInstall() bool {
@@ -755,7 +1325,7 @@ type RetryNodeProvisionRequest struct {
 
 func (x *RetryNodeProvisionRequest) Reset() {
 	*x = RetryNodeProvisionRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -767,7 +1337,7 @@ func (x *RetryNodeProvisionRequest) String() string {
 func (*RetryNodeProvisionRequest) ProtoMessage() {}
 
 func (x *RetryNodeProvisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -780,7 +1350,7 @@ func (x *RetryNodeProvisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryNodeProvisionRequest.ProtoReflect.Descriptor instead.
 func (*RetryNodeProvisionRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RetryNodeProvisionRequest) GetJobId() string {
@@ -848,7 +1418,7 @@ type StartNodeProvisionResponse struct {
 
 func (x *StartNodeProvisionResponse) Reset() {
 	*x = StartNodeProvisionResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -860,7 +1430,7 @@ func (x *StartNodeProvisionResponse) String() string {
 func (*StartNodeProvisionResponse) ProtoMessage() {}
 
 func (x *StartNodeProvisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -873,7 +1443,7 @@ func (x *StartNodeProvisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartNodeProvisionResponse.ProtoReflect.Descriptor instead.
 func (*StartNodeProvisionResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StartNodeProvisionResponse) GetJob() *NodeProvisionJob {
@@ -892,7 +1462,7 @@ type RetryNodeProvisionResponse struct {
 
 func (x *RetryNodeProvisionResponse) Reset() {
 	*x = RetryNodeProvisionResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -904,7 +1474,7 @@ func (x *RetryNodeProvisionResponse) String() string {
 func (*RetryNodeProvisionResponse) ProtoMessage() {}
 
 func (x *RetryNodeProvisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -917,7 +1487,7 @@ func (x *RetryNodeProvisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryNodeProvisionResponse.ProtoReflect.Descriptor instead.
 func (*RetryNodeProvisionResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RetryNodeProvisionResponse) GetJob() *NodeProvisionJob {
@@ -936,7 +1506,7 @@ type GetNodeProvisionRequest struct {
 
 func (x *GetNodeProvisionRequest) Reset() {
 	*x = GetNodeProvisionRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -948,7 +1518,7 @@ func (x *GetNodeProvisionRequest) String() string {
 func (*GetNodeProvisionRequest) ProtoMessage() {}
 
 func (x *GetNodeProvisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -961,7 +1531,7 @@ func (x *GetNodeProvisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeProvisionRequest.ProtoReflect.Descriptor instead.
 func (*GetNodeProvisionRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetNodeProvisionRequest) GetJobId() string {
@@ -980,7 +1550,7 @@ type GetNodeProvisionResponse struct {
 
 func (x *GetNodeProvisionResponse) Reset() {
 	*x = GetNodeProvisionResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -992,7 +1562,7 @@ func (x *GetNodeProvisionResponse) String() string {
 func (*GetNodeProvisionResponse) ProtoMessage() {}
 
 func (x *GetNodeProvisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1005,7 +1575,7 @@ func (x *GetNodeProvisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeProvisionResponse.ProtoReflect.Descriptor instead.
 func (*GetNodeProvisionResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetNodeProvisionResponse) GetJob() *NodeProvisionJob {
@@ -1023,7 +1593,7 @@ type ListNodeProvisionsRequest struct {
 
 func (x *ListNodeProvisionsRequest) Reset() {
 	*x = ListNodeProvisionsRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1035,7 +1605,7 @@ func (x *ListNodeProvisionsRequest) String() string {
 func (*ListNodeProvisionsRequest) ProtoMessage() {}
 
 func (x *ListNodeProvisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1048,7 +1618,7 @@ func (x *ListNodeProvisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeProvisionsRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeProvisionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{23}
 }
 
 type ListNodeProvisionsResponse struct {
@@ -1060,7 +1630,7 @@ type ListNodeProvisionsResponse struct {
 
 func (x *ListNodeProvisionsResponse) Reset() {
 	*x = ListNodeProvisionsResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1072,7 +1642,7 @@ func (x *ListNodeProvisionsResponse) String() string {
 func (*ListNodeProvisionsResponse) ProtoMessage() {}
 
 func (x *ListNodeProvisionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1085,7 +1655,7 @@ func (x *ListNodeProvisionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeProvisionsResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeProvisionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListNodeProvisionsResponse) GetJobs() []*NodeProvisionJob {
@@ -1113,7 +1683,7 @@ type NodeProvisionJob struct {
 
 func (x *NodeProvisionJob) Reset() {
 	*x = NodeProvisionJob{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +1695,7 @@ func (x *NodeProvisionJob) String() string {
 func (*NodeProvisionJob) ProtoMessage() {}
 
 func (x *NodeProvisionJob) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1138,7 +1708,7 @@ func (x *NodeProvisionJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeProvisionJob.ProtoReflect.Descriptor instead.
 func (*NodeProvisionJob) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *NodeProvisionJob) GetId() string {
@@ -1222,7 +1792,7 @@ type ListNodeProvisionEventsRequest struct {
 
 func (x *ListNodeProvisionEventsRequest) Reset() {
 	*x = ListNodeProvisionEventsRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1234,7 +1804,7 @@ func (x *ListNodeProvisionEventsRequest) String() string {
 func (*ListNodeProvisionEventsRequest) ProtoMessage() {}
 
 func (x *ListNodeProvisionEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1247,7 +1817,7 @@ func (x *ListNodeProvisionEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeProvisionEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeProvisionEventsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListNodeProvisionEventsRequest) GetJobId() string {
@@ -1283,7 +1853,7 @@ type NodeProvisionEvent struct {
 
 func (x *NodeProvisionEvent) Reset() {
 	*x = NodeProvisionEvent{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1295,7 +1865,7 @@ func (x *NodeProvisionEvent) String() string {
 func (*NodeProvisionEvent) ProtoMessage() {}
 
 func (x *NodeProvisionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1308,7 +1878,7 @@ func (x *NodeProvisionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeProvisionEvent.ProtoReflect.Descriptor instead.
 func (*NodeProvisionEvent) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *NodeProvisionEvent) GetId() uint64 {
@@ -1349,7 +1919,7 @@ type ListNodeProvisionEventsResponse struct {
 
 func (x *ListNodeProvisionEventsResponse) Reset() {
 	*x = ListNodeProvisionEventsResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1361,7 +1931,7 @@ func (x *ListNodeProvisionEventsResponse) String() string {
 func (*ListNodeProvisionEventsResponse) ProtoMessage() {}
 
 func (x *ListNodeProvisionEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1374,7 +1944,7 @@ func (x *ListNodeProvisionEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeProvisionEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeProvisionEventsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListNodeProvisionEventsResponse) GetEvents() []*NodeProvisionEvent {
@@ -1415,13 +1985,15 @@ type NodeServerAccess struct {
 	PanelKeyFingerprint string `protobuf:"bytes,13,opt,name=panel_key_fingerprint,json=panelKeyFingerprint,proto3" json:"panel_key_fingerprint,omitempty"`
 	// Set when host is left empty: the caller is a token the owner has not allowed to see node addresses.
 	AddressHidden bool `protobuf:"varint,14,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	// The recorded panel key is none the panel has: its replacement was finished without this node.
+	PanelKeyLost  bool `protobuf:"varint,15,opt,name=panel_key_lost,json=panelKeyLost,proto3" json:"panel_key_lost,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeServerAccess) Reset() {
 	*x = NodeServerAccess{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1433,7 +2005,7 @@ func (x *NodeServerAccess) String() string {
 func (*NodeServerAccess) ProtoMessage() {}
 
 func (x *NodeServerAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1446,7 +2018,7 @@ func (x *NodeServerAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeServerAccess.ProtoReflect.Descriptor instead.
 func (*NodeServerAccess) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *NodeServerAccess) GetNodeId() string {
@@ -1547,6 +2119,13 @@ func (x *NodeServerAccess) GetAddressHidden() bool {
 	return false
 }
 
+func (x *NodeServerAccess) GetPanelKeyLost() bool {
+	if x != nil {
+		return x.PanelKeyLost
+	}
+	return false
+}
+
 type ListNodeServerAccessRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1555,7 +2134,7 @@ type ListNodeServerAccessRequest struct {
 
 func (x *ListNodeServerAccessRequest) Reset() {
 	*x = ListNodeServerAccessRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1567,7 +2146,7 @@ func (x *ListNodeServerAccessRequest) String() string {
 func (*ListNodeServerAccessRequest) ProtoMessage() {}
 
 func (x *ListNodeServerAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1580,7 +2159,7 @@ func (x *ListNodeServerAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeServerAccessRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeServerAccessRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{20}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{30}
 }
 
 type ListNodeServerAccessResponse struct {
@@ -1592,7 +2171,7 @@ type ListNodeServerAccessResponse struct {
 
 func (x *ListNodeServerAccessResponse) Reset() {
 	*x = ListNodeServerAccessResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1604,7 +2183,7 @@ func (x *ListNodeServerAccessResponse) String() string {
 func (*ListNodeServerAccessResponse) ProtoMessage() {}
 
 func (x *ListNodeServerAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1617,7 +2196,7 @@ func (x *ListNodeServerAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeServerAccessResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeServerAccessResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{21}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListNodeServerAccessResponse) GetAccess() []*NodeServerAccess {
@@ -1643,7 +2222,7 @@ type NodeServerKey struct {
 
 func (x *NodeServerKey) Reset() {
 	*x = NodeServerKey{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1655,7 +2234,7 @@ func (x *NodeServerKey) String() string {
 func (*NodeServerKey) ProtoMessage() {}
 
 func (x *NodeServerKey) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1668,7 +2247,7 @@ func (x *NodeServerKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeServerKey.ProtoReflect.Descriptor instead.
 func (*NodeServerKey) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{22}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *NodeServerKey) GetType() string {
@@ -1729,7 +2308,7 @@ type ListNodeServerKeysRequest struct {
 
 func (x *ListNodeServerKeysRequest) Reset() {
 	*x = ListNodeServerKeysRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1741,7 +2320,7 @@ func (x *ListNodeServerKeysRequest) String() string {
 func (*ListNodeServerKeysRequest) ProtoMessage() {}
 
 func (x *ListNodeServerKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1754,7 +2333,7 @@ func (x *ListNodeServerKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeServerKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeServerKeysRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{23}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListNodeServerKeysRequest) GetNodeId() string {
@@ -1774,7 +2353,7 @@ type ListNodeServerKeysResponse struct {
 
 func (x *ListNodeServerKeysResponse) Reset() {
 	*x = ListNodeServerKeysResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1786,7 +2365,7 @@ func (x *ListNodeServerKeysResponse) String() string {
 func (*ListNodeServerKeysResponse) ProtoMessage() {}
 
 func (x *ListNodeServerKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1799,7 +2378,7 @@ func (x *ListNodeServerKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeServerKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeServerKeysResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{24}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListNodeServerKeysResponse) GetKeys() []*NodeServerKey {
@@ -1828,7 +2407,7 @@ type AddNodeServerKeyRequest struct {
 
 func (x *AddNodeServerKeyRequest) Reset() {
 	*x = AddNodeServerKeyRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1840,7 +2419,7 @@ func (x *AddNodeServerKeyRequest) String() string {
 func (*AddNodeServerKeyRequest) ProtoMessage() {}
 
 func (x *AddNodeServerKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1853,7 +2432,7 @@ func (x *AddNodeServerKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddNodeServerKeyRequest.ProtoReflect.Descriptor instead.
 func (*AddNodeServerKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{25}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AddNodeServerKeyRequest) GetNodeId() string {
@@ -1893,7 +2472,7 @@ type AddNodeServerKeyResponse struct {
 
 func (x *AddNodeServerKeyResponse) Reset() {
 	*x = AddNodeServerKeyResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1905,7 +2484,7 @@ func (x *AddNodeServerKeyResponse) String() string {
 func (*AddNodeServerKeyResponse) ProtoMessage() {}
 
 func (x *AddNodeServerKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1918,7 +2497,7 @@ func (x *AddNodeServerKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddNodeServerKeyResponse.ProtoReflect.Descriptor instead.
 func (*AddNodeServerKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{26}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AddNodeServerKeyResponse) GetKey() *NodeServerKey {
@@ -1940,7 +2519,7 @@ type RemoveNodeServerKeyRequest struct {
 
 func (x *RemoveNodeServerKeyRequest) Reset() {
 	*x = RemoveNodeServerKeyRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1952,7 +2531,7 @@ func (x *RemoveNodeServerKeyRequest) String() string {
 func (*RemoveNodeServerKeyRequest) ProtoMessage() {}
 
 func (x *RemoveNodeServerKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1965,7 +2544,7 @@ func (x *RemoveNodeServerKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNodeServerKeyRequest.ProtoReflect.Descriptor instead.
 func (*RemoveNodeServerKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{27}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RemoveNodeServerKeyRequest) GetNodeId() string {
@@ -2004,7 +2583,7 @@ type RemoveNodeServerKeyResponse struct {
 
 func (x *RemoveNodeServerKeyResponse) Reset() {
 	*x = RemoveNodeServerKeyResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2016,7 +2595,7 @@ func (x *RemoveNodeServerKeyResponse) String() string {
 func (*RemoveNodeServerKeyResponse) ProtoMessage() {}
 
 func (x *RemoveNodeServerKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2029,7 +2608,7 @@ func (x *RemoveNodeServerKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNodeServerKeyResponse.ProtoReflect.Descriptor instead.
 func (*RemoveNodeServerKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{28}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{38}
 }
 
 // Attach access to a node that was enrolled outside the SSH installer.
@@ -2052,7 +2631,7 @@ type AttachNodeServerAccessRequest struct {
 
 func (x *AttachNodeServerAccessRequest) Reset() {
 	*x = AttachNodeServerAccessRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2064,7 +2643,7 @@ func (x *AttachNodeServerAccessRequest) String() string {
 func (*AttachNodeServerAccessRequest) ProtoMessage() {}
 
 func (x *AttachNodeServerAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2077,7 +2656,7 @@ func (x *AttachNodeServerAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachNodeServerAccessRequest.ProtoReflect.Descriptor instead.
 func (*AttachNodeServerAccessRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{29}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AttachNodeServerAccessRequest) GetNodeId() string {
@@ -2168,7 +2747,7 @@ type AttachNodeServerAccessResponse struct {
 
 func (x *AttachNodeServerAccessResponse) Reset() {
 	*x = AttachNodeServerAccessResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2180,7 +2759,7 @@ func (x *AttachNodeServerAccessResponse) String() string {
 func (*AttachNodeServerAccessResponse) ProtoMessage() {}
 
 func (x *AttachNodeServerAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2193,7 +2772,7 @@ func (x *AttachNodeServerAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachNodeServerAccessResponse.ProtoReflect.Descriptor instead.
 func (*AttachNodeServerAccessResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{30}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AttachNodeServerAccessResponse) GetAccess() *NodeServerAccess {
@@ -2224,7 +2803,7 @@ type RotateNodeServerPasswordRequest struct {
 
 func (x *RotateNodeServerPasswordRequest) Reset() {
 	*x = RotateNodeServerPasswordRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2236,7 +2815,7 @@ func (x *RotateNodeServerPasswordRequest) String() string {
 func (*RotateNodeServerPasswordRequest) ProtoMessage() {}
 
 func (x *RotateNodeServerPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2249,7 +2828,7 @@ func (x *RotateNodeServerPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateNodeServerPasswordRequest.ProtoReflect.Descriptor instead.
 func (*RotateNodeServerPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{31}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *RotateNodeServerPasswordRequest) GetNodeId() string {
@@ -2289,7 +2868,7 @@ type RotateNodeServerPasswordResponse struct {
 
 func (x *RotateNodeServerPasswordResponse) Reset() {
 	*x = RotateNodeServerPasswordResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2301,7 +2880,7 @@ func (x *RotateNodeServerPasswordResponse) String() string {
 func (*RotateNodeServerPasswordResponse) ProtoMessage() {}
 
 func (x *RotateNodeServerPasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2314,7 +2893,7 @@ func (x *RotateNodeServerPasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateNodeServerPasswordResponse.ProtoReflect.Descriptor instead.
 func (*RotateNodeServerPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{32}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *RotateNodeServerPasswordResponse) GetRotated() bool {
@@ -2334,7 +2913,7 @@ type RevealNodeServerPasswordRequest struct {
 
 func (x *RevealNodeServerPasswordRequest) Reset() {
 	*x = RevealNodeServerPasswordRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2346,7 +2925,7 @@ func (x *RevealNodeServerPasswordRequest) String() string {
 func (*RevealNodeServerPasswordRequest) ProtoMessage() {}
 
 func (x *RevealNodeServerPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2359,7 +2938,7 @@ func (x *RevealNodeServerPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevealNodeServerPasswordRequest.ProtoReflect.Descriptor instead.
 func (*RevealNodeServerPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{33}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RevealNodeServerPasswordRequest) GetNodeId() string {
@@ -2383,7 +2962,7 @@ type RevealNodeServerPasswordResponse struct {
 
 func (x *RevealNodeServerPasswordResponse) Reset() {
 	*x = RevealNodeServerPasswordResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2395,7 +2974,7 @@ func (x *RevealNodeServerPasswordResponse) String() string {
 func (*RevealNodeServerPasswordResponse) ProtoMessage() {}
 
 func (x *RevealNodeServerPasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2408,7 +2987,7 @@ func (x *RevealNodeServerPasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevealNodeServerPasswordResponse.ProtoReflect.Descriptor instead.
 func (*RevealNodeServerPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{34}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RevealNodeServerPasswordResponse) GetPassword() string {
@@ -2441,7 +3020,7 @@ type ForgetNodeServerAccessRequest struct {
 
 func (x *ForgetNodeServerAccessRequest) Reset() {
 	*x = ForgetNodeServerAccessRequest{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2453,7 +3032,7 @@ func (x *ForgetNodeServerAccessRequest) String() string {
 func (*ForgetNodeServerAccessRequest) ProtoMessage() {}
 
 func (x *ForgetNodeServerAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2466,7 +3045,7 @@ func (x *ForgetNodeServerAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetNodeServerAccessRequest.ProtoReflect.Descriptor instead.
 func (*ForgetNodeServerAccessRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{35}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ForgetNodeServerAccessRequest) GetNodeId() string {
@@ -2484,7 +3063,7 @@ type ForgetNodeServerAccessResponse struct {
 
 func (x *ForgetNodeServerAccessResponse) Reset() {
 	*x = ForgetNodeServerAccessResponse{}
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[36]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2496,7 +3075,7 @@ func (x *ForgetNodeServerAccessResponse) String() string {
 func (*ForgetNodeServerAccessResponse) ProtoMessage() {}
 
 func (x *ForgetNodeServerAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[36]
+	mi := &file_mistgate_admin_v1_provisioning_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2509,7 +3088,7 @@ func (x *ForgetNodeServerAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetNodeServerAccessResponse.ProtoReflect.Descriptor instead.
 func (*ForgetNodeServerAccessResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{36}
+	return file_mistgate_admin_v1_provisioning_proto_rawDescGZIP(), []int{46}
 }
 
 var File_mistgate_admin_v1_provisioning_proto protoreflect.FileDescriptor
@@ -2521,7 +3100,43 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"\x16GetPanelSSHKeyResponse\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\tR\tpublicKey\x12 \n" +
-	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\"B\n" +
+	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\"\x88\x02\n" +
+	"\x13PanelSSHKeyRotation\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12 \n" +
+	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\x12'\n" +
+	"\x0fold_fingerprint\x18\x03 \x01(\tR\x0eoldFingerprint\x12%\n" +
+	"\fstarted_unix\x18\x04 \x01(\x03B\x020\x02R\vstartedUnix\x12'\n" +
+	"\rfinished_unix\x18\x05 \x01(\x03B\x020\x02R\ffinishedUnix\x12@\n" +
+	"\x05nodes\x18\x06 \x03(\v2*.mistgate.admin.v1.PanelSSHKeyRotationNodeR\x05nodes\"\xec\x01\n" +
+	"\x17PanelSSHKeyRotationNode\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
+	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x04 \x01(\tR\terrorCode\x12\x1a\n" +
+	"\battempts\x18\x05 \x01(\rR\battempts\x12)\n" +
+	"\x0eattempted_unix\x18\x06 \x01(\x03B\x020\x02R\rattemptedUnix\x12\x1f\n" +
+	"\tnext_unix\x18\a \x01(\x03B\x020\x02R\bnextUnix\"\x1f\n" +
+	"\x1dGetPanelSSHKeyRotationRequest\"d\n" +
+	"\x1eGetPanelSSHKeyRotationResponse\x12B\n" +
+	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"x\n" +
+	"\x1fStartPanelSSHKeyRotationRequest\x12\x18\n" +
+	"\aconfirm\x18\x01 \x01(\bR\aconfirm\x12 \n" +
+	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\x12\x19\n" +
+	"\bnode_ids\x18\x03 \x03(\tR\anodeIds\"f\n" +
+	" StartPanelSSHKeyRotationResponse\x12B\n" +
+	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"d\n" +
+	"\x1fRetryPanelSSHKeyRotationRequest\x12\x18\n" +
+	"\aconfirm\x18\x01 \x01(\bR\aconfirm\x12'\n" +
+	"\x0fold_fingerprint\x18\x02 \x01(\tR\x0eoldFingerprint\"f\n" +
+	" RetryPanelSSHKeyRotationResponse\x12B\n" +
+	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"\x80\x01\n" +
+	" FinishPanelSSHKeyRotationRequest\x12\x18\n" +
+	"\aconfirm\x18\x01 \x01(\bR\aconfirm\x12'\n" +
+	"\x0fold_fingerprint\x18\x02 \x01(\tR\x0eoldFingerprint\x12\x19\n" +
+	"\bnode_ids\x18\x03 \x03(\tR\anodeIds\"g\n" +
+	"!FinishPanelSSHKeyRotationResponse\x12B\n" +
+	"\brotation\x18\x01 \x01(\v2&.mistgate.admin.v1.PanelSSHKeyRotationR\brotation\"B\n" +
 	"\x18GetSSHFingerprintRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\"\xcf\x01\n" +
@@ -2626,7 +3241,7 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"\fcreated_unix\x18\x04 \x01(\x03B\x020\x02R\vcreatedUnix\"\x88\x01\n" +
 	"\x1fListNodeProvisionEventsResponse\x12=\n" +
 	"\x06events\x18\x01 \x03(\v2%.mistgate.admin.v1.NodeProvisionEventR\x06events\x12&\n" +
-	"\rnext_after_id\x18\x02 \x01(\x04B\x020\x02R\vnextAfterId\"\x81\x04\n" +
+	"\rnext_after_id\x18\x02 \x01(\x04B\x020\x02R\vnextAfterId\"\xa7\x04\n" +
 	"\x10NodeServerAccess\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12\x12\n" +
@@ -2642,7 +3257,8 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"\x0epassword_saved\x18\v \x01(\bR\rpasswordSaved\x12%\n" +
 	"\x0epassword_login\x18\f \x01(\bR\rpasswordLogin\x122\n" +
 	"\x15panel_key_fingerprint\x18\r \x01(\tR\x13panelKeyFingerprint\x12%\n" +
-	"\x0eaddress_hidden\x18\x0e \x01(\bR\raddressHidden\"\x1d\n" +
+	"\x0eaddress_hidden\x18\x0e \x01(\bR\raddressHidden\x12$\n" +
+	"\x0epanel_key_lost\x18\x0f \x01(\bR\fpanelKeyLost\"\x1d\n" +
 	"\x1bListNodeServerAccessRequest\"[\n" +
 	"\x1cListNodeServerAccessResponse\x12;\n" +
 	"\x06access\x18\x01 \x03(\v2#.mistgate.admin.v1.NodeServerAccessR\x06access\"\xc6\x01\n" +
@@ -2710,10 +3326,14 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"unverified\"8\n" +
 	"\x1dForgetNodeServerAccessRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\" \n" +
-	"\x1eForgetNodeServerAccessResponse2\xe3\x0e\n" +
+	"\x1eForgetNodeServerAccessResponse2\xf7\x12\n" +
 	"\x13ProvisioningService\x12n\n" +
 	"\x11GetSSHFingerprint\x12+.mistgate.admin.v1.GetSSHFingerprintRequest\x1a,.mistgate.admin.v1.GetSSHFingerprintResponse\x12e\n" +
-	"\x0eGetPanelSSHKey\x12(.mistgate.admin.v1.GetPanelSSHKeyRequest\x1a).mistgate.admin.v1.GetPanelSSHKeyResponse\x12S\n" +
+	"\x0eGetPanelSSHKey\x12(.mistgate.admin.v1.GetPanelSSHKeyRequest\x1a).mistgate.admin.v1.GetPanelSSHKeyResponse\x12}\n" +
+	"\x16GetPanelSSHKeyRotation\x120.mistgate.admin.v1.GetPanelSSHKeyRotationRequest\x1a1.mistgate.admin.v1.GetPanelSSHKeyRotationResponse\x12\x83\x01\n" +
+	"\x18StartPanelSSHKeyRotation\x122.mistgate.admin.v1.StartPanelSSHKeyRotationRequest\x1a3.mistgate.admin.v1.StartPanelSSHKeyRotationResponse\x12\x83\x01\n" +
+	"\x18RetryPanelSSHKeyRotation\x122.mistgate.admin.v1.RetryPanelSSHKeyRotationRequest\x1a3.mistgate.admin.v1.RetryPanelSSHKeyRotationResponse\x12\x86\x01\n" +
+	"\x19FinishPanelSSHKeyRotation\x123.mistgate.admin.v1.FinishPanelSSHKeyRotationRequest\x1a4.mistgate.admin.v1.FinishPanelSSHKeyRotationResponse\x12S\n" +
 	"\bCheckSSH\x12\".mistgate.admin.v1.CheckSSHRequest\x1a#.mistgate.admin.v1.CheckSSHResponse\x12q\n" +
 	"\x12StartNodeProvision\x12,.mistgate.admin.v1.StartNodeProvisionRequest\x1a-.mistgate.admin.v1.StartNodeProvisionResponse\x12q\n" +
 	"\x12RetryNodeProvision\x12,.mistgate.admin.v1.RetryNodeProvisionRequest\x1a-.mistgate.admin.v1.RetryNodeProvisionResponse\x12k\n" +
@@ -2742,96 +3362,119 @@ func file_mistgate_admin_v1_provisioning_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_provisioning_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_provisioning_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_mistgate_admin_v1_provisioning_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_mistgate_admin_v1_provisioning_proto_goTypes = []any{
-	(*GetPanelSSHKeyRequest)(nil),            // 0: mistgate.admin.v1.GetPanelSSHKeyRequest
-	(*GetPanelSSHKeyResponse)(nil),           // 1: mistgate.admin.v1.GetPanelSSHKeyResponse
-	(*GetSSHFingerprintRequest)(nil),         // 2: mistgate.admin.v1.GetSSHFingerprintRequest
-	(*GetSSHFingerprintResponse)(nil),        // 3: mistgate.admin.v1.GetSSHFingerprintResponse
-	(*CheckSSHRequest)(nil),                  // 4: mistgate.admin.v1.CheckSSHRequest
-	(*NodePreflight)(nil),                    // 5: mistgate.admin.v1.NodePreflight
-	(*CheckSSHResponse)(nil),                 // 6: mistgate.admin.v1.CheckSSHResponse
-	(*StartNodeProvisionRequest)(nil),        // 7: mistgate.admin.v1.StartNodeProvisionRequest
-	(*RetryNodeProvisionRequest)(nil),        // 8: mistgate.admin.v1.RetryNodeProvisionRequest
-	(*StartNodeProvisionResponse)(nil),       // 9: mistgate.admin.v1.StartNodeProvisionResponse
-	(*RetryNodeProvisionResponse)(nil),       // 10: mistgate.admin.v1.RetryNodeProvisionResponse
-	(*GetNodeProvisionRequest)(nil),          // 11: mistgate.admin.v1.GetNodeProvisionRequest
-	(*GetNodeProvisionResponse)(nil),         // 12: mistgate.admin.v1.GetNodeProvisionResponse
-	(*ListNodeProvisionsRequest)(nil),        // 13: mistgate.admin.v1.ListNodeProvisionsRequest
-	(*ListNodeProvisionsResponse)(nil),       // 14: mistgate.admin.v1.ListNodeProvisionsResponse
-	(*NodeProvisionJob)(nil),                 // 15: mistgate.admin.v1.NodeProvisionJob
-	(*ListNodeProvisionEventsRequest)(nil),   // 16: mistgate.admin.v1.ListNodeProvisionEventsRequest
-	(*NodeProvisionEvent)(nil),               // 17: mistgate.admin.v1.NodeProvisionEvent
-	(*ListNodeProvisionEventsResponse)(nil),  // 18: mistgate.admin.v1.ListNodeProvisionEventsResponse
-	(*NodeServerAccess)(nil),                 // 19: mistgate.admin.v1.NodeServerAccess
-	(*ListNodeServerAccessRequest)(nil),      // 20: mistgate.admin.v1.ListNodeServerAccessRequest
-	(*ListNodeServerAccessResponse)(nil),     // 21: mistgate.admin.v1.ListNodeServerAccessResponse
-	(*NodeServerKey)(nil),                    // 22: mistgate.admin.v1.NodeServerKey
-	(*ListNodeServerKeysRequest)(nil),        // 23: mistgate.admin.v1.ListNodeServerKeysRequest
-	(*ListNodeServerKeysResponse)(nil),       // 24: mistgate.admin.v1.ListNodeServerKeysResponse
-	(*AddNodeServerKeyRequest)(nil),          // 25: mistgate.admin.v1.AddNodeServerKeyRequest
-	(*AddNodeServerKeyResponse)(nil),         // 26: mistgate.admin.v1.AddNodeServerKeyResponse
-	(*RemoveNodeServerKeyRequest)(nil),       // 27: mistgate.admin.v1.RemoveNodeServerKeyRequest
-	(*RemoveNodeServerKeyResponse)(nil),      // 28: mistgate.admin.v1.RemoveNodeServerKeyResponse
-	(*AttachNodeServerAccessRequest)(nil),    // 29: mistgate.admin.v1.AttachNodeServerAccessRequest
-	(*AttachNodeServerAccessResponse)(nil),   // 30: mistgate.admin.v1.AttachNodeServerAccessResponse
-	(*RotateNodeServerPasswordRequest)(nil),  // 31: mistgate.admin.v1.RotateNodeServerPasswordRequest
-	(*RotateNodeServerPasswordResponse)(nil), // 32: mistgate.admin.v1.RotateNodeServerPasswordResponse
-	(*RevealNodeServerPasswordRequest)(nil),  // 33: mistgate.admin.v1.RevealNodeServerPasswordRequest
-	(*RevealNodeServerPasswordResponse)(nil), // 34: mistgate.admin.v1.RevealNodeServerPasswordResponse
-	(*ForgetNodeServerAccessRequest)(nil),    // 35: mistgate.admin.v1.ForgetNodeServerAccessRequest
-	(*ForgetNodeServerAccessResponse)(nil),   // 36: mistgate.admin.v1.ForgetNodeServerAccessResponse
-	(*NodeSharing)(nil),                      // 37: mistgate.admin.v1.NodeSharing
+	(*GetPanelSSHKeyRequest)(nil),             // 0: mistgate.admin.v1.GetPanelSSHKeyRequest
+	(*GetPanelSSHKeyResponse)(nil),            // 1: mistgate.admin.v1.GetPanelSSHKeyResponse
+	(*PanelSSHKeyRotation)(nil),               // 2: mistgate.admin.v1.PanelSSHKeyRotation
+	(*PanelSSHKeyRotationNode)(nil),           // 3: mistgate.admin.v1.PanelSSHKeyRotationNode
+	(*GetPanelSSHKeyRotationRequest)(nil),     // 4: mistgate.admin.v1.GetPanelSSHKeyRotationRequest
+	(*GetPanelSSHKeyRotationResponse)(nil),    // 5: mistgate.admin.v1.GetPanelSSHKeyRotationResponse
+	(*StartPanelSSHKeyRotationRequest)(nil),   // 6: mistgate.admin.v1.StartPanelSSHKeyRotationRequest
+	(*StartPanelSSHKeyRotationResponse)(nil),  // 7: mistgate.admin.v1.StartPanelSSHKeyRotationResponse
+	(*RetryPanelSSHKeyRotationRequest)(nil),   // 8: mistgate.admin.v1.RetryPanelSSHKeyRotationRequest
+	(*RetryPanelSSHKeyRotationResponse)(nil),  // 9: mistgate.admin.v1.RetryPanelSSHKeyRotationResponse
+	(*FinishPanelSSHKeyRotationRequest)(nil),  // 10: mistgate.admin.v1.FinishPanelSSHKeyRotationRequest
+	(*FinishPanelSSHKeyRotationResponse)(nil), // 11: mistgate.admin.v1.FinishPanelSSHKeyRotationResponse
+	(*GetSSHFingerprintRequest)(nil),          // 12: mistgate.admin.v1.GetSSHFingerprintRequest
+	(*GetSSHFingerprintResponse)(nil),         // 13: mistgate.admin.v1.GetSSHFingerprintResponse
+	(*CheckSSHRequest)(nil),                   // 14: mistgate.admin.v1.CheckSSHRequest
+	(*NodePreflight)(nil),                     // 15: mistgate.admin.v1.NodePreflight
+	(*CheckSSHResponse)(nil),                  // 16: mistgate.admin.v1.CheckSSHResponse
+	(*StartNodeProvisionRequest)(nil),         // 17: mistgate.admin.v1.StartNodeProvisionRequest
+	(*RetryNodeProvisionRequest)(nil),         // 18: mistgate.admin.v1.RetryNodeProvisionRequest
+	(*StartNodeProvisionResponse)(nil),        // 19: mistgate.admin.v1.StartNodeProvisionResponse
+	(*RetryNodeProvisionResponse)(nil),        // 20: mistgate.admin.v1.RetryNodeProvisionResponse
+	(*GetNodeProvisionRequest)(nil),           // 21: mistgate.admin.v1.GetNodeProvisionRequest
+	(*GetNodeProvisionResponse)(nil),          // 22: mistgate.admin.v1.GetNodeProvisionResponse
+	(*ListNodeProvisionsRequest)(nil),         // 23: mistgate.admin.v1.ListNodeProvisionsRequest
+	(*ListNodeProvisionsResponse)(nil),        // 24: mistgate.admin.v1.ListNodeProvisionsResponse
+	(*NodeProvisionJob)(nil),                  // 25: mistgate.admin.v1.NodeProvisionJob
+	(*ListNodeProvisionEventsRequest)(nil),    // 26: mistgate.admin.v1.ListNodeProvisionEventsRequest
+	(*NodeProvisionEvent)(nil),                // 27: mistgate.admin.v1.NodeProvisionEvent
+	(*ListNodeProvisionEventsResponse)(nil),   // 28: mistgate.admin.v1.ListNodeProvisionEventsResponse
+	(*NodeServerAccess)(nil),                  // 29: mistgate.admin.v1.NodeServerAccess
+	(*ListNodeServerAccessRequest)(nil),       // 30: mistgate.admin.v1.ListNodeServerAccessRequest
+	(*ListNodeServerAccessResponse)(nil),      // 31: mistgate.admin.v1.ListNodeServerAccessResponse
+	(*NodeServerKey)(nil),                     // 32: mistgate.admin.v1.NodeServerKey
+	(*ListNodeServerKeysRequest)(nil),         // 33: mistgate.admin.v1.ListNodeServerKeysRequest
+	(*ListNodeServerKeysResponse)(nil),        // 34: mistgate.admin.v1.ListNodeServerKeysResponse
+	(*AddNodeServerKeyRequest)(nil),           // 35: mistgate.admin.v1.AddNodeServerKeyRequest
+	(*AddNodeServerKeyResponse)(nil),          // 36: mistgate.admin.v1.AddNodeServerKeyResponse
+	(*RemoveNodeServerKeyRequest)(nil),        // 37: mistgate.admin.v1.RemoveNodeServerKeyRequest
+	(*RemoveNodeServerKeyResponse)(nil),       // 38: mistgate.admin.v1.RemoveNodeServerKeyResponse
+	(*AttachNodeServerAccessRequest)(nil),     // 39: mistgate.admin.v1.AttachNodeServerAccessRequest
+	(*AttachNodeServerAccessResponse)(nil),    // 40: mistgate.admin.v1.AttachNodeServerAccessResponse
+	(*RotateNodeServerPasswordRequest)(nil),   // 41: mistgate.admin.v1.RotateNodeServerPasswordRequest
+	(*RotateNodeServerPasswordResponse)(nil),  // 42: mistgate.admin.v1.RotateNodeServerPasswordResponse
+	(*RevealNodeServerPasswordRequest)(nil),   // 43: mistgate.admin.v1.RevealNodeServerPasswordRequest
+	(*RevealNodeServerPasswordResponse)(nil),  // 44: mistgate.admin.v1.RevealNodeServerPasswordResponse
+	(*ForgetNodeServerAccessRequest)(nil),     // 45: mistgate.admin.v1.ForgetNodeServerAccessRequest
+	(*ForgetNodeServerAccessResponse)(nil),    // 46: mistgate.admin.v1.ForgetNodeServerAccessResponse
+	(*NodeSharing)(nil),                       // 47: mistgate.admin.v1.NodeSharing
 }
 var file_mistgate_admin_v1_provisioning_proto_depIdxs = []int32{
-	5,  // 0: mistgate.admin.v1.CheckSSHResponse.preflight:type_name -> mistgate.admin.v1.NodePreflight
-	37, // 1: mistgate.admin.v1.StartNodeProvisionRequest.sharing:type_name -> mistgate.admin.v1.NodeSharing
-	15, // 2: mistgate.admin.v1.StartNodeProvisionResponse.job:type_name -> mistgate.admin.v1.NodeProvisionJob
-	15, // 3: mistgate.admin.v1.RetryNodeProvisionResponse.job:type_name -> mistgate.admin.v1.NodeProvisionJob
-	15, // 4: mistgate.admin.v1.GetNodeProvisionResponse.job:type_name -> mistgate.admin.v1.NodeProvisionJob
-	15, // 5: mistgate.admin.v1.ListNodeProvisionsResponse.jobs:type_name -> mistgate.admin.v1.NodeProvisionJob
-	17, // 6: mistgate.admin.v1.ListNodeProvisionEventsResponse.events:type_name -> mistgate.admin.v1.NodeProvisionEvent
-	19, // 7: mistgate.admin.v1.ListNodeServerAccessResponse.access:type_name -> mistgate.admin.v1.NodeServerAccess
-	22, // 8: mistgate.admin.v1.ListNodeServerKeysResponse.keys:type_name -> mistgate.admin.v1.NodeServerKey
-	22, // 9: mistgate.admin.v1.AddNodeServerKeyResponse.key:type_name -> mistgate.admin.v1.NodeServerKey
-	19, // 10: mistgate.admin.v1.AttachNodeServerAccessResponse.access:type_name -> mistgate.admin.v1.NodeServerAccess
-	2,  // 11: mistgate.admin.v1.ProvisioningService.GetSSHFingerprint:input_type -> mistgate.admin.v1.GetSSHFingerprintRequest
-	0,  // 12: mistgate.admin.v1.ProvisioningService.GetPanelSSHKey:input_type -> mistgate.admin.v1.GetPanelSSHKeyRequest
-	4,  // 13: mistgate.admin.v1.ProvisioningService.CheckSSH:input_type -> mistgate.admin.v1.CheckSSHRequest
-	7,  // 14: mistgate.admin.v1.ProvisioningService.StartNodeProvision:input_type -> mistgate.admin.v1.StartNodeProvisionRequest
-	8,  // 15: mistgate.admin.v1.ProvisioningService.RetryNodeProvision:input_type -> mistgate.admin.v1.RetryNodeProvisionRequest
-	11, // 16: mistgate.admin.v1.ProvisioningService.GetNodeProvision:input_type -> mistgate.admin.v1.GetNodeProvisionRequest
-	13, // 17: mistgate.admin.v1.ProvisioningService.ListNodeProvisions:input_type -> mistgate.admin.v1.ListNodeProvisionsRequest
-	16, // 18: mistgate.admin.v1.ProvisioningService.ListNodeProvisionEvents:input_type -> mistgate.admin.v1.ListNodeProvisionEventsRequest
-	20, // 19: mistgate.admin.v1.ProvisioningService.ListNodeServerAccess:input_type -> mistgate.admin.v1.ListNodeServerAccessRequest
-	23, // 20: mistgate.admin.v1.ProvisioningService.ListNodeServerKeys:input_type -> mistgate.admin.v1.ListNodeServerKeysRequest
-	25, // 21: mistgate.admin.v1.ProvisioningService.AddNodeServerKey:input_type -> mistgate.admin.v1.AddNodeServerKeyRequest
-	27, // 22: mistgate.admin.v1.ProvisioningService.RemoveNodeServerKey:input_type -> mistgate.admin.v1.RemoveNodeServerKeyRequest
-	29, // 23: mistgate.admin.v1.ProvisioningService.AttachNodeServerAccess:input_type -> mistgate.admin.v1.AttachNodeServerAccessRequest
-	31, // 24: mistgate.admin.v1.ProvisioningService.RotateNodeServerPassword:input_type -> mistgate.admin.v1.RotateNodeServerPasswordRequest
-	33, // 25: mistgate.admin.v1.ProvisioningService.RevealNodeServerPassword:input_type -> mistgate.admin.v1.RevealNodeServerPasswordRequest
-	35, // 26: mistgate.admin.v1.ProvisioningService.ForgetNodeServerAccess:input_type -> mistgate.admin.v1.ForgetNodeServerAccessRequest
-	3,  // 27: mistgate.admin.v1.ProvisioningService.GetSSHFingerprint:output_type -> mistgate.admin.v1.GetSSHFingerprintResponse
-	1,  // 28: mistgate.admin.v1.ProvisioningService.GetPanelSSHKey:output_type -> mistgate.admin.v1.GetPanelSSHKeyResponse
-	6,  // 29: mistgate.admin.v1.ProvisioningService.CheckSSH:output_type -> mistgate.admin.v1.CheckSSHResponse
-	9,  // 30: mistgate.admin.v1.ProvisioningService.StartNodeProvision:output_type -> mistgate.admin.v1.StartNodeProvisionResponse
-	10, // 31: mistgate.admin.v1.ProvisioningService.RetryNodeProvision:output_type -> mistgate.admin.v1.RetryNodeProvisionResponse
-	12, // 32: mistgate.admin.v1.ProvisioningService.GetNodeProvision:output_type -> mistgate.admin.v1.GetNodeProvisionResponse
-	14, // 33: mistgate.admin.v1.ProvisioningService.ListNodeProvisions:output_type -> mistgate.admin.v1.ListNodeProvisionsResponse
-	18, // 34: mistgate.admin.v1.ProvisioningService.ListNodeProvisionEvents:output_type -> mistgate.admin.v1.ListNodeProvisionEventsResponse
-	21, // 35: mistgate.admin.v1.ProvisioningService.ListNodeServerAccess:output_type -> mistgate.admin.v1.ListNodeServerAccessResponse
-	24, // 36: mistgate.admin.v1.ProvisioningService.ListNodeServerKeys:output_type -> mistgate.admin.v1.ListNodeServerKeysResponse
-	26, // 37: mistgate.admin.v1.ProvisioningService.AddNodeServerKey:output_type -> mistgate.admin.v1.AddNodeServerKeyResponse
-	28, // 38: mistgate.admin.v1.ProvisioningService.RemoveNodeServerKey:output_type -> mistgate.admin.v1.RemoveNodeServerKeyResponse
-	30, // 39: mistgate.admin.v1.ProvisioningService.AttachNodeServerAccess:output_type -> mistgate.admin.v1.AttachNodeServerAccessResponse
-	32, // 40: mistgate.admin.v1.ProvisioningService.RotateNodeServerPassword:output_type -> mistgate.admin.v1.RotateNodeServerPasswordResponse
-	34, // 41: mistgate.admin.v1.ProvisioningService.RevealNodeServerPassword:output_type -> mistgate.admin.v1.RevealNodeServerPasswordResponse
-	36, // 42: mistgate.admin.v1.ProvisioningService.ForgetNodeServerAccess:output_type -> mistgate.admin.v1.ForgetNodeServerAccessResponse
-	27, // [27:43] is the sub-list for method output_type
-	11, // [11:27] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	3,  // 0: mistgate.admin.v1.PanelSSHKeyRotation.nodes:type_name -> mistgate.admin.v1.PanelSSHKeyRotationNode
+	2,  // 1: mistgate.admin.v1.GetPanelSSHKeyRotationResponse.rotation:type_name -> mistgate.admin.v1.PanelSSHKeyRotation
+	2,  // 2: mistgate.admin.v1.StartPanelSSHKeyRotationResponse.rotation:type_name -> mistgate.admin.v1.PanelSSHKeyRotation
+	2,  // 3: mistgate.admin.v1.RetryPanelSSHKeyRotationResponse.rotation:type_name -> mistgate.admin.v1.PanelSSHKeyRotation
+	2,  // 4: mistgate.admin.v1.FinishPanelSSHKeyRotationResponse.rotation:type_name -> mistgate.admin.v1.PanelSSHKeyRotation
+	15, // 5: mistgate.admin.v1.CheckSSHResponse.preflight:type_name -> mistgate.admin.v1.NodePreflight
+	47, // 6: mistgate.admin.v1.StartNodeProvisionRequest.sharing:type_name -> mistgate.admin.v1.NodeSharing
+	25, // 7: mistgate.admin.v1.StartNodeProvisionResponse.job:type_name -> mistgate.admin.v1.NodeProvisionJob
+	25, // 8: mistgate.admin.v1.RetryNodeProvisionResponse.job:type_name -> mistgate.admin.v1.NodeProvisionJob
+	25, // 9: mistgate.admin.v1.GetNodeProvisionResponse.job:type_name -> mistgate.admin.v1.NodeProvisionJob
+	25, // 10: mistgate.admin.v1.ListNodeProvisionsResponse.jobs:type_name -> mistgate.admin.v1.NodeProvisionJob
+	27, // 11: mistgate.admin.v1.ListNodeProvisionEventsResponse.events:type_name -> mistgate.admin.v1.NodeProvisionEvent
+	29, // 12: mistgate.admin.v1.ListNodeServerAccessResponse.access:type_name -> mistgate.admin.v1.NodeServerAccess
+	32, // 13: mistgate.admin.v1.ListNodeServerKeysResponse.keys:type_name -> mistgate.admin.v1.NodeServerKey
+	32, // 14: mistgate.admin.v1.AddNodeServerKeyResponse.key:type_name -> mistgate.admin.v1.NodeServerKey
+	29, // 15: mistgate.admin.v1.AttachNodeServerAccessResponse.access:type_name -> mistgate.admin.v1.NodeServerAccess
+	12, // 16: mistgate.admin.v1.ProvisioningService.GetSSHFingerprint:input_type -> mistgate.admin.v1.GetSSHFingerprintRequest
+	0,  // 17: mistgate.admin.v1.ProvisioningService.GetPanelSSHKey:input_type -> mistgate.admin.v1.GetPanelSSHKeyRequest
+	4,  // 18: mistgate.admin.v1.ProvisioningService.GetPanelSSHKeyRotation:input_type -> mistgate.admin.v1.GetPanelSSHKeyRotationRequest
+	6,  // 19: mistgate.admin.v1.ProvisioningService.StartPanelSSHKeyRotation:input_type -> mistgate.admin.v1.StartPanelSSHKeyRotationRequest
+	8,  // 20: mistgate.admin.v1.ProvisioningService.RetryPanelSSHKeyRotation:input_type -> mistgate.admin.v1.RetryPanelSSHKeyRotationRequest
+	10, // 21: mistgate.admin.v1.ProvisioningService.FinishPanelSSHKeyRotation:input_type -> mistgate.admin.v1.FinishPanelSSHKeyRotationRequest
+	14, // 22: mistgate.admin.v1.ProvisioningService.CheckSSH:input_type -> mistgate.admin.v1.CheckSSHRequest
+	17, // 23: mistgate.admin.v1.ProvisioningService.StartNodeProvision:input_type -> mistgate.admin.v1.StartNodeProvisionRequest
+	18, // 24: mistgate.admin.v1.ProvisioningService.RetryNodeProvision:input_type -> mistgate.admin.v1.RetryNodeProvisionRequest
+	21, // 25: mistgate.admin.v1.ProvisioningService.GetNodeProvision:input_type -> mistgate.admin.v1.GetNodeProvisionRequest
+	23, // 26: mistgate.admin.v1.ProvisioningService.ListNodeProvisions:input_type -> mistgate.admin.v1.ListNodeProvisionsRequest
+	26, // 27: mistgate.admin.v1.ProvisioningService.ListNodeProvisionEvents:input_type -> mistgate.admin.v1.ListNodeProvisionEventsRequest
+	30, // 28: mistgate.admin.v1.ProvisioningService.ListNodeServerAccess:input_type -> mistgate.admin.v1.ListNodeServerAccessRequest
+	33, // 29: mistgate.admin.v1.ProvisioningService.ListNodeServerKeys:input_type -> mistgate.admin.v1.ListNodeServerKeysRequest
+	35, // 30: mistgate.admin.v1.ProvisioningService.AddNodeServerKey:input_type -> mistgate.admin.v1.AddNodeServerKeyRequest
+	37, // 31: mistgate.admin.v1.ProvisioningService.RemoveNodeServerKey:input_type -> mistgate.admin.v1.RemoveNodeServerKeyRequest
+	39, // 32: mistgate.admin.v1.ProvisioningService.AttachNodeServerAccess:input_type -> mistgate.admin.v1.AttachNodeServerAccessRequest
+	41, // 33: mistgate.admin.v1.ProvisioningService.RotateNodeServerPassword:input_type -> mistgate.admin.v1.RotateNodeServerPasswordRequest
+	43, // 34: mistgate.admin.v1.ProvisioningService.RevealNodeServerPassword:input_type -> mistgate.admin.v1.RevealNodeServerPasswordRequest
+	45, // 35: mistgate.admin.v1.ProvisioningService.ForgetNodeServerAccess:input_type -> mistgate.admin.v1.ForgetNodeServerAccessRequest
+	13, // 36: mistgate.admin.v1.ProvisioningService.GetSSHFingerprint:output_type -> mistgate.admin.v1.GetSSHFingerprintResponse
+	1,  // 37: mistgate.admin.v1.ProvisioningService.GetPanelSSHKey:output_type -> mistgate.admin.v1.GetPanelSSHKeyResponse
+	5,  // 38: mistgate.admin.v1.ProvisioningService.GetPanelSSHKeyRotation:output_type -> mistgate.admin.v1.GetPanelSSHKeyRotationResponse
+	7,  // 39: mistgate.admin.v1.ProvisioningService.StartPanelSSHKeyRotation:output_type -> mistgate.admin.v1.StartPanelSSHKeyRotationResponse
+	9,  // 40: mistgate.admin.v1.ProvisioningService.RetryPanelSSHKeyRotation:output_type -> mistgate.admin.v1.RetryPanelSSHKeyRotationResponse
+	11, // 41: mistgate.admin.v1.ProvisioningService.FinishPanelSSHKeyRotation:output_type -> mistgate.admin.v1.FinishPanelSSHKeyRotationResponse
+	16, // 42: mistgate.admin.v1.ProvisioningService.CheckSSH:output_type -> mistgate.admin.v1.CheckSSHResponse
+	19, // 43: mistgate.admin.v1.ProvisioningService.StartNodeProvision:output_type -> mistgate.admin.v1.StartNodeProvisionResponse
+	20, // 44: mistgate.admin.v1.ProvisioningService.RetryNodeProvision:output_type -> mistgate.admin.v1.RetryNodeProvisionResponse
+	22, // 45: mistgate.admin.v1.ProvisioningService.GetNodeProvision:output_type -> mistgate.admin.v1.GetNodeProvisionResponse
+	24, // 46: mistgate.admin.v1.ProvisioningService.ListNodeProvisions:output_type -> mistgate.admin.v1.ListNodeProvisionsResponse
+	28, // 47: mistgate.admin.v1.ProvisioningService.ListNodeProvisionEvents:output_type -> mistgate.admin.v1.ListNodeProvisionEventsResponse
+	31, // 48: mistgate.admin.v1.ProvisioningService.ListNodeServerAccess:output_type -> mistgate.admin.v1.ListNodeServerAccessResponse
+	34, // 49: mistgate.admin.v1.ProvisioningService.ListNodeServerKeys:output_type -> mistgate.admin.v1.ListNodeServerKeysResponse
+	36, // 50: mistgate.admin.v1.ProvisioningService.AddNodeServerKey:output_type -> mistgate.admin.v1.AddNodeServerKeyResponse
+	38, // 51: mistgate.admin.v1.ProvisioningService.RemoveNodeServerKey:output_type -> mistgate.admin.v1.RemoveNodeServerKeyResponse
+	40, // 52: mistgate.admin.v1.ProvisioningService.AttachNodeServerAccess:output_type -> mistgate.admin.v1.AttachNodeServerAccessResponse
+	42, // 53: mistgate.admin.v1.ProvisioningService.RotateNodeServerPassword:output_type -> mistgate.admin.v1.RotateNodeServerPasswordResponse
+	44, // 54: mistgate.admin.v1.ProvisioningService.RevealNodeServerPassword:output_type -> mistgate.admin.v1.RevealNodeServerPasswordResponse
+	46, // 55: mistgate.admin.v1.ProvisioningService.ForgetNodeServerAccess:output_type -> mistgate.admin.v1.ForgetNodeServerAccessResponse
+	36, // [36:56] is the sub-list for method output_type
+	16, // [16:36] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_provisioning_proto_init() }
@@ -2846,7 +3489,7 @@ func file_mistgate_admin_v1_provisioning_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_provisioning_proto_rawDesc), len(file_mistgate_admin_v1_provisioning_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   37,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
