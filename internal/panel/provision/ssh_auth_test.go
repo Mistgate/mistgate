@@ -32,6 +32,7 @@ type fakeSSHD struct {
 	keyAttempts   int
 	authorizedKey ssh.PublicKey
 	passwordCheck func(string) bool
+	keyCheck      func(ssh.PublicKey) bool // decides instead of authorizedKey
 	exec          provisionSSHExecutor
 }
 
@@ -70,6 +71,12 @@ func newFakeSSHD(t *testing.T, methods loginMethods, exec provisionSSHExecutor) 
 			d.keyAttempts++
 			authorized := d.authorizedKey
 			d.mu.Unlock()
+			if d.keyCheck != nil {
+				if d.keyCheck(key) {
+					return nil, nil
+				}
+				return nil, errors.New("no authorized key")
+			}
 			if authorized != nil && ssh.FingerprintSHA256(authorized) == ssh.FingerprintSHA256(key) {
 				return nil, nil
 			}

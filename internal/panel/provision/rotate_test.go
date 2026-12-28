@@ -1,0 +1,651 @@
+//go:build !js
+
+package provision
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/vault"
+	"golang.org/x/crypto/ssh"
+)
+
+// rotateServer is a node's sshd that lets in the keys of its authorized_keys, which the panel's scripts read and write. Every
+// login by key and every command is an event the test may act on.
+type rotateServer struct {
+	*fakeSSHD
+	mu      sync.Mutex
+	file    []byte
+	down    bool
+	refuse  string                          // a fingerprint that is refused though it is in the file
+	always  string                          // a fingerprint that is let in though it is not in the file
+	logins  []string                        // the fingerprints that were let in
+	before  func(event string) error        // an error drops the event: the panel sees a broken connection
+	after   func(event string)              // the event has happened, the panel does not have the answer yet
+	written func(was, now []byte) (ok bool) // looks at every write
+}
+
+const (
+	eventLogin = "login"
+	eventRead  = "read"
+	eventWrite = "write"
+)
+
+func newRotateServer(t *testing.T, file string) *rotateServer {
+	d := &rotateServer{file: []byte(file)}
+	d.fakeSSHD = newFakeSSHD(t, loginMethods{password: true, key: true}, func(command string, channel ssh.Channel) ([]byte, error) {
+		event := eventRead
+		if strings.Contains(command, "cur=none") {
+			event = eventWrite
+		}
+		if err := d.event(event); err != nil {
+			return nil, err
+		}
+		if d.after != nil {
+			defer d.after(event)
+		}
+		if event == eventRead {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			return append([]byte("sha256:"+authorizedKeysDigest(d.file)+"\n"), d.file...), nil
+		}
+		contents, err := io.ReadAll(channel)
+		if err != nil {
+			return nil, err
+		}
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		words := strings.Fields(command)
+		if strings.Trim(words[len(words)-1], "'") != authorizedKeysDigest(d.file) {
+			return nil, exitError(13)
+		}
+		if d.written != nil && !d.written(d.file, contents) {
+			return nil, errors.New("refused by the test")
+		}
+		d.file = contents
+		return nil, nil
+	})
+	d.passwordCheck = func(string) bool { return false }
+	d.keyCheck = func(key ssh.PublicKey) bool {
+		if d.event(eventLogin) != nil {
+			return false
+		}
+		fingerprint := ssh.FingerprintSHA256(key)
+		d.mu.Lock()
+		ok := fingerprint != d.refuse && (fingerprint == d.always || len(withoutKey(d.file, fingerprint)) != len(d.file))
+		if ok {
+			d.logins = append(d.logins, fingerprint)
+		}
+		d.mu.Unlock()
+		if d.after != nil {
+			d.after(eventLogin)
+		}
+		return ok
+	}
+	return d
+}
+
+type exitError int
+
+func (e exitError) Error() string { return "exit " + strconv.Itoa(int(e)) }
+func (e exitError) ExitCode() int { return int(e) }
+
+func (d *rotateServer) event(name string) error {
+	if d.before == nil {
+		return nil
+	}
+	return d.before(name)
+}
+
+func (d *rotateServer) contents() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return string(d.file)
+}
+
+func (d *rotateServer) entered(fingerprint string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Contains(d.logins, fingerprint)
+}
+
+// rotateFleet is a panel with nodes whose servers hold its key, and a clock the test moves.
+type rotateFleet struct {
+	t       *testing.T
+	st      *store.Store
+	svc     *Service
+	now     time.Time
+	old     store.PanelSSHKey
+	new     store.PanelSSHKey
+	servers map[string]*rotateServer // by node name
+	ports   map[string]*rotateServer
+	mu      sync.Mutex
+	dials   map[string]int
+}
+
+const ownerLine = "# the owner's\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIsomebodyelse not-a-key\n"
+
+func newRotateFleet(t *testing.T, names ...string) *rotateFleet {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "panel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	f := &rotateFleet{t: t, st: st, now: time.Unix(1_800_000_000, 0).UTC(), servers: map[string]*rotateServer{}, ports: map[string]*rotateServer{}, dials: map[string]int{}}
+	f.restart()
+	if f.old, _, err = f.svc.ensurePanelSSHKey(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range names {
+		server := newRotateServer(t, ownerLine+f.old.PublicKey+"\n")
+		port := 2200 + i
+		f.servers[name], f.ports[strconv.Itoa(port)] = server, server
+		if _, err := st.W.ExecContext(ctx, `INSERT INTO node (id, name, address, state, created_at) VALUES (?, ?, 'edge.example.com', 'active', 1)`, "nod_"+name, name); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.InsertNodeServerAccess(ctx, store.NodeServerAccess{NodeID: "nod_" + name, SSHHost: name + ".example.com", SSHPort: uint16(port),
+			SSHUser: "root", HostFingerprint: server.fingerprint(), Password: []byte{}, PanelKeyFingerprint: f.old.Fingerprint, ConfiguredAt: f.now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+// restart is a panel that starts on the same database.
+func (f *rotateFleet) restart() {
+	f.t.Helper()
+	vlt, err := vault.New(make([]byte, vault.KeySize))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	client := NewClient()
+	client.timeout = 2 * time.Second
+	client.resolver = testResolver{netip.MustParseAddr("8.8.8.8")}
+	client.dialer = testDialer(func(ctx context.Context, network, address string) (net.Conn, error) {
+		_, port, _ := net.SplitHostPort(address)
+		f.mu.Lock()
+		f.dials[port]++
+		f.mu.Unlock()
+		server := f.ports[port]
+		if server.down {
+			return nil, errors.New("connection refused")
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, server.listener.Addr().String())
+	})
+	f.svc = &Service{st: f.st, vault: vlt, ssh: client, cfg: Config{
+		Now: func() time.Time { return f.now }, StepUp: func(context.Context) error { return nil }, Log: slog.New(slog.DiscardHandler),
+	}}
+}
+
+func (f *rotateFleet) start() {
+	f.t.Helper()
+	next, err := f.svc.newPanelSSHKey()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.st.StartPanelKeyRotation(context.Background(), f.old.Fingerprint, next, "adm_owner", f.now); err != nil {
+		f.t.Fatal(err)
+	}
+	f.new = next
+}
+
+// run does everything that can be done at this moment of the clock.
+func (f *rotateFleet) run() {
+	f.t.Helper()
+	for range 50 {
+		ran, err := f.svc.rotateNext(context.Background())
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if !ran {
+			return
+		}
+	}
+	f.t.Fatal("the replacement does not come to rest")
+}
+
+func (f *rotateFleet) rotation() store.PanelKeyRotation {
+	f.t.Helper()
+	r, err := f.st.PanelKeyRotation(context.Background())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return r
+}
+
+// states are "state" or "state code" by node name.
+func (f *rotateFleet) states() map[string]string {
+	f.t.Helper()
+	nodes, err := f.st.PanelKeyRotationNodes(context.Background())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, n := range nodes {
+		out[n.NodeName] = strings.TrimSpace(n.State + " " + n.ErrorCode)
+	}
+	return out
+}
+
+func (f *rotateFleet) wantStates(want map[string]string) {
+	f.t.Helper()
+	if got := f.states(); !reflect.DeepEqual(got, want) {
+		f.t.Fatalf("nodes = %v, want %v", got, want)
+	}
+}
+
+func (f *rotateFleet) recorded(name string) string {
+	f.t.Helper()
+	access, err := f.st.NodeServerAccess(context.Background(), "nod_"+name)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return access.PanelKeyFingerprint
+}
+
+func (f *rotateFleet) wantFinished(names ...string) {
+	f.t.Helper()
+	if r := f.rotation(); r.Active() || len(r.OldKey.PrivateKey) != 0 {
+		f.t.Fatalf("the replacement is not finished: %v", f.states())
+	}
+	for _, name := range names {
+		if got, want := f.servers[name].contents(), ownerLine+f.new.PublicKey+"\n"; got != want {
+			f.t.Errorf("%s has the file\n%s\nwant\n%s", name, got, want)
+		}
+		if got := f.recorded(name); got != f.new.Fingerprint {
+			f.t.Errorf("%s is recorded with the key %s, want the new one", name, got)
+		}
+	}
+}
+
+func TestRotateReplacesTheKeyOnEveryNode(t *testing.T) {
+	f := newRotateFleet(t, "de1", "nl1")
+	f.start()
+	f.run()
+	f.wantStates(map[string]string{"de1": "done", "nl1": "done"})
+	f.wantFinished("de1", "nl1")
+	rows, err := f.st.R.QueryContext(context.Background(), `SELECT actor, action, params FROM audit ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var actions []string
+	for rows.Next() {
+		var actor, action, params string
+		if err := rows.Scan(&actor, &action, &params); err != nil {
+			t.Fatal(err)
+		}
+		if actor != "adm_owner" || !strings.Contains(params, f.new.Fingerprint) || strings.Contains(params, "AAAA") {
+			t.Errorf("audit row %s of %s: %s", action, actor, params)
+		}
+		actions = append(actions, action)
+	}
+	if want := []string{"node.ssh_key_replace", "node.ssh_key_replace", "panel.ssh_key_rotate_finish"}; !reflect.DeepEqual(actions, want) {
+		t.Errorf("audit = %v, want %v", actions, want)
+	}
+}
+
+func TestRotateKeepsTheOldKeyWhenTheNewOneIsRefused(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	server := f.servers["de1"]
+	was := server.contents()
+	server.refuse = f.new.Fingerprint
+	f.run()
+	f.wantStates(map[string]string{"de1": "waiting ssh_panel_key_not_accepted"})
+	if got := server.contents(); got != was {
+		t.Fatalf("the file was not put back:\n%s", got)
+	}
+	if f.recorded("de1") != f.old.Fingerprint || len(f.rotation().OldKey.PrivateKey) == 0 {
+		t.Fatal("the old key was given up")
+	}
+}
+
+// The new key opened the server, and stops doing so once the file without the old key is in place: both keys come back.
+func TestRotatePutsTheOldKeyBackWhenTheServerRefusesTheFileWithoutIt(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	server := f.servers["de1"]
+	server.written = func(_, now []byte) bool {
+		// the server's lock is held
+		server.refuse = ""
+		if len(withoutKey(now, f.old.Fingerprint)) == len(now) {
+			server.refuse = f.new.Fingerprint
+		}
+		return true
+	}
+	f.run()
+	f.wantStates(map[string]string{"de1": "cleaning ssh_panel_key_not_accepted"})
+	for _, key := range []store.PanelSSHKey{f.old, f.new} {
+		if !strings.Contains(server.contents(), key.PublicKey) {
+			t.Fatalf("a key is gone:\n%s", server.contents())
+		}
+	}
+	server.written = nil
+	f.now = f.now.Add(time.Hour)
+	f.run()
+	f.wantFinished("de1")
+}
+
+// The panel stops at each moment of the work, before the server did something and after it did but before the panel heard of it. At
+// no moment may the server be left without a key that was proven, and the next start finishes with the same new key.
+func TestRotateSurvivesAStopAtEveryStep(t *testing.T) {
+	stopped := 0
+	for step := 1; ; step++ {
+		reached := false
+		for _, late := range []bool{false, true} {
+			t.Run(fmt.Sprintf("step %d late %t", step, late), func(t *testing.T) {
+				f := newRotateFleet(t, "de1")
+				f.start()
+				server := f.servers["de1"]
+				ctx, stop := context.WithCancel(context.Background())
+				defer stop()
+				events := 0
+				check := func(string) {
+					if f.recorded("de1") == f.new.Fingerprint && !server.entered(f.new.Fingerprint) {
+						t.Error("the new key is recorded before it opened the server")
+					}
+				}
+				server.written = func(_, now []byte) bool {
+					// the server's lock is held
+					oldIn := len(withoutKey(now, f.old.Fingerprint)) != len(now)
+					if !oldIn && !slices.Contains(server.logins, f.new.Fingerprint) {
+						t.Error("the old key is removed before the new one opened the server")
+					}
+					return true
+				}
+				server.before = func(event string) error {
+					check(event)
+					if events++; events == step && !late {
+						reached = true
+						stop()
+						return errors.New("stopped")
+					}
+					return nil
+				}
+				server.after = func(event string) {
+					if events == step && late {
+						reached = true
+						stop()
+					}
+				}
+				if _, err := f.svc.rotateNext(ctx); err != nil && ctx.Err() == nil {
+					t.Fatal(err)
+				}
+				server.before, server.after = func(event string) error { check(event); return nil }, nil
+				if key, err := f.st.PanelSSHKey(context.Background()); err != nil || key.Fingerprint != f.new.Fingerprint {
+					t.Fatalf("the panel's key after the stop = %v, %v", key.Fingerprint, err)
+				}
+				f.restart()
+				f.run()
+				f.wantFinished("de1")
+			})
+		}
+		if !reached {
+			break
+		}
+		stopped++
+	}
+	if stopped < 8 {
+		t.Fatalf("only %d moments were tried", stopped)
+	}
+}
+
+func TestRotateWaitsForAnUnreachableNodeWithoutHoldingTheOthers(t *testing.T) {
+	f := newRotateFleet(t, "de1", "nl1")
+	f.start()
+	f.servers["de1"].down = true
+	f.run()
+	f.wantStates(map[string]string{"de1": "waiting ssh_connection_failed", "nl1": "done"})
+	if r := f.rotation(); !r.Active() || len(r.OldKey.PrivateKey) == 0 {
+		t.Fatal("the old key was erased while a node waits")
+	}
+	// The time between the attempts grows to an hour: 10, 20, ... 60, 60 minutes.
+	var waits []time.Duration
+	for range 7 {
+		nodes, err := f.st.PanelKeyRotationNodes(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		waits = append(waits, nodes[0].NextAt.Sub(f.now))
+		dialled := f.dials["2200"]
+		f.now = nodes[0].NextAt.Add(-time.Second)
+		f.run()
+		if f.dials["2200"] != dialled {
+			t.Fatal("the node was tried too early")
+		}
+		f.now = nodes[0].NextAt
+		f.run()
+		if f.dials["2200"] == dialled {
+			t.Fatal("the node was not tried again")
+		}
+	}
+	m := time.Minute
+	if want := []time.Duration{10 * m, 20 * m, 30 * m, 40 * m, 50 * m, 60 * m, 60 * m}; !reflect.DeepEqual(waits, want) {
+		t.Fatalf("waits = %v, want %v", waits, want)
+	}
+	f.servers["de1"].down = false
+	f.now = f.now.Add(time.Hour)
+	f.run()
+	f.wantFinished("de1", "nl1")
+}
+
+// A connection that breaks while the new key is being proven says nothing about the key: both stay until the next attempt.
+func TestRotateKeepsBothKeysWhenTheProofBreaksOff(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	server := f.servers["de1"]
+	server.after = func(event string) { server.down = event == eventWrite }
+	f.run()
+	f.wantStates(map[string]string{"de1": "waiting ssh_connection_failed"})
+	for _, key := range []store.PanelSSHKey{f.old, f.new} {
+		if !strings.Contains(server.contents(), key.PublicKey) {
+			t.Fatalf("a key is gone:\n%s", server.contents())
+		}
+	}
+	server.after, server.down = nil, false
+	f.now = f.now.Add(time.Hour)
+	f.run()
+	f.wantFinished("de1")
+}
+
+func TestRotateDoesNotOverwriteAnEditOfTheOwner(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	server := f.servers["de1"]
+	const line = "# added meanwhile\n"
+	server.before = func(event string) error {
+		if event == eventWrite {
+			server.before = nil
+			server.mu.Lock()
+			server.file = append(server.file, line...)
+			server.mu.Unlock()
+		}
+		return nil
+	}
+	f.run()
+	f.wantStates(map[string]string{"de1": "waiting authorized_keys_changed"})
+	f.now = f.now.Add(time.Hour)
+	f.run()
+	if got, want := server.contents(), ownerLine+f.new.PublicKey+"\n"+line; got != want {
+		t.Fatalf("file =\n%s\nwant\n%s", got, want)
+	}
+	if f.rotation().Active() {
+		t.Fatal("not finished")
+	}
+}
+
+func TestRotateNeverConnectsToARetiredNode(t *testing.T) {
+	f := newRotateFleet(t, "de1", "nl1")
+	f.start()
+	retire := func(name string) {
+		if _, err := f.st.W.ExecContext(context.Background(), `UPDATE node SET state = 'retired' WHERE name = ?`, name); err != nil {
+			t.Error(err)
+		}
+	}
+	retire("de1")
+	// nl1 is retired while the panel is on it: nothing is recorded, and the old key stays there
+	server := f.servers["nl1"]
+	server.after = func(event string) {
+		if event == eventWrite {
+			retire("nl1")
+		}
+	}
+	f.run()
+	if f.dials["2200"] != 0 {
+		t.Fatalf("%d connections to a retired node", f.dials["2200"])
+	}
+	if f.recorded("nl1") != f.old.Fingerprint || !strings.Contains(server.contents(), f.old.PublicKey) {
+		t.Fatal("the replacement went on on a node that was retired meanwhile")
+	}
+	if r := f.rotation(); r.Active() || len(r.OldKey.PrivateKey) != 0 {
+		t.Fatal("retired nodes hold the old key")
+	}
+}
+
+func TestRotateSaysThatTheOldKeyStillOpensTheServer(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	f.servers["de1"].always = f.old.Fingerprint // another file or an AuthorizedKeysCommand of the server
+	f.run()
+	f.wantStates(map[string]string{"de1": "cleaning panel_ssh_key_old_still_accepted"})
+	if !f.rotation().Active() {
+		t.Fatal("finished with the old key accepted")
+	}
+}
+
+func TestRotateIsHeldAfterARestore(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	if err := f.st.HoldRestoredWork(context.Background(), f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.run()
+	if f.dials["2200"] != 0 {
+		t.Fatal("a held replacement connected to a node")
+	}
+	// The node was finished after the copy was made: it has the new key only.
+	f.servers["de1"].file = []byte(ownerLine + f.new.PublicKey + "\n")
+	if err := f.st.ResumePanelKeyRotation(context.Background(), f.old.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	f.run()
+	f.wantFinished("de1")
+}
+
+func TestDialAccessTriesTheOtherKeyOnlyAfterARefusal(t *testing.T) {
+	f := newRotateFleet(t, "de1")
+	f.start()
+	server := f.servers["de1"]
+	access, err := f.st.NodeServerAccess(context.Background(), "nod_de1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := func() error {
+		conn, _, err := f.svc.dialAccess(context.Background(), access)
+		if err == nil {
+			conn.Close()
+		}
+		return err
+	}
+	if err := dial(); err != nil || server.keyAttemptCount() == 0 || !reflect.DeepEqual(server.logins, []string{f.old.Fingerprint}) {
+		t.Fatalf("login with the recorded old key: %v, let in %v", err, server.logins)
+	}
+	server.file, server.logins = []byte(f.new.PublicKey+"\n"), nil
+	if err := dial(); err != nil || !reflect.DeepEqual(server.logins, []string{f.new.Fingerprint}) {
+		t.Fatalf("login with the other key: %v, let in %v", err, server.logins)
+	}
+	server.down, f.dials["2200"] = true, 0
+	if err := dial(); err == nil || errors.Is(err, ErrAuthRejected) || f.dials["2200"] != 1 {
+		t.Fatalf("an unreachable server: %v after %d connections, want one", err, f.dials["2200"])
+	}
+	server.down = false
+	access.HostFingerprint = "SHA256:" + strings.Repeat("A", 43)
+	attempts := server.keyAttemptCount()
+	if err := dial(); !errors.Is(err, ErrHostKey) || server.keyAttemptCount() != attempts {
+		t.Fatalf("another host key: %v, %d keys offered", err, server.keyAttemptCount()-attempts)
+	}
+}
+
+func TestSuccessorKeepsEveryOtherByte(t *testing.T) {
+	line := func() (string, string) {
+		public, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := ssh.NewPublicKey(public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))), ssh.FingerprintSHA256(key)
+	}
+	old, oldFingerprint := line()
+	next, _ := line()
+	other, _ := line()
+	tab := strings.Replace(old, " ", " \t ", 1)
+	for name, file := range map[string]string{
+		"plain":                 old + " mistgate-panel\n",
+		"no comment":            old + "\n",
+		"no last newline":       other + "\n" + old + " c",
+		"options":               `from="198.51.100.7,2001:db8::/32",no-pty ` + old + " mistgate-panel\n",
+		"blanks in quotes":      `command="echo \"a b\" ssh-ed25519",restrict ` + old + " c\n",
+		"key in the options":    `environment="K=` + old + `" ` + old + " c\n",
+		"key in the comment":    old + " was " + old + "\n",
+		"crlf":                  other + "\r\n" + `no-pty ` + old + " c\r\n",
+		"indent and tabs":       " \t" + `no-pty` + "\t " + tab + "\tc  d \n",
+		"two lines, comments":   "# " + old + "\n" + old + " a\n\n" + `from="198.51.100.7" ` + old + " b\n" + other + "\n",
+		"somebody else's lines": "garbage\n" + other + " x\n\xff\xfe\n" + old + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			both, err := withSuccessor([]byte(file), oldFingerprint, next+" mistgate-panel")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if left := withoutKey(both, oldFingerprint); len(both) <= len(file) || bytes.Contains(left, []byte("\n\n\n")) {
+				t.Fatalf("both = %q", both)
+			}
+			// Without the old lines the file is the same with the new key in the key's place.
+			want := ""
+			for l := range strings.Lines(file) {
+				if _, ok := parseAuthorizedKeyLine([]byte(l)); ok && len(withoutKey([]byte(l), oldFingerprint)) == 0 {
+					was, is := strings.Fields(old)[1], strings.Fields(next)[1]
+					at := strings.Index(l, was)
+					if name == "key in the options" {
+						at = strings.LastIndex(l, was)
+					}
+					l = l[:at] + is + l[at+len(was):]
+				}
+				want += l
+			}
+			if got := string(withoutKey(both, oldFingerprint)); got != want {
+				t.Fatalf("got  %q\nwant %q", got, want)
+			}
+			again, err := withSuccessor(both, oldFingerprint, next)
+			if err != nil || !bytes.Equal(again, both) {
+				t.Fatalf("a second time: %q, %v", again, err)
+			}
+		})
+	}
+	if got, err := withSuccessor([]byte(other), oldFingerprint, next); err != nil || string(got) != other+"\n"+next+"\n" {
+		t.Fatalf("a file without the old key: %q, %v", got, err)
+	}
+}
