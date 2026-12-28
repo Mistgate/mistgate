@@ -19,8 +19,8 @@ import (
 	"connectrpc.com/connect"
 	quipuembed "github.com/limeflash/quipu-embed/go"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
-	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/assistant/memorycore"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -1317,6 +1317,42 @@ func TestAnImportLeftBehindSavesNothing(t *testing.T) {
 	if g, ok := (<-left).Value(memorySaveGate{}).(*saveGate); !ok || !g.closed {
 		t.Fatal("the import left behind may still save")
 	}
+}
+
+// Who leaves an import waits for the save it has begun: that one still counts, and a deletion after it must see the copy.
+func TestLeavingAnImportWaitsForItsSave(t *testing.T) {
+	f := newMemoryFixture(t, nil)
+	gate := &saveGate{}
+	busy, err := f.st.W.BeginTx(t.Context(), nil) // the only writing connection: the save waits for it
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Rollback()
+	saved, left := make(chan error, 1), make(chan struct{})
+	go func() {
+		_, err := memoryStore{st: f.st, vault: f.vault, now: time.Now}.Save(context.WithValue(context.Background(), memorySaveGate{}, gate), f.admin.ID, `{"v":1}`, 0, time.Time{})
+		saved <- err
+	}()
+	for gate.mu.TryLock() { // until the save has it
+		gate.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	go func() {
+		gate.close()
+		close(left)
+	}()
+	select {
+	case <-left:
+		t.Error("left while the save was still under way")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := busy.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-saved; err != nil {
+		t.Fatal(err)
+	}
+	<-left
 }
 
 // hookedStore does something of the test before a record is read.
