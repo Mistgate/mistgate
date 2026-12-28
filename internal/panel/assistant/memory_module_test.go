@@ -1333,8 +1333,11 @@ func TestLeavingAnImportWaitsForItsSave(t *testing.T) {
 		_, err := memoryStore{st: f.st, vault: f.vault, now: time.Now}.Save(context.WithValue(context.Background(), memorySaveGate{}, gate), f.admin.ID, `{"v":1}`, 0, time.Time{})
 		saved <- err
 	}()
-	for gate.mu.TryLock() { // until the save has it
+	for began := time.Now(); gate.mu.TryLock(); { // until the save has it
 		gate.mu.Unlock()
+		if time.Since(began) > 10*time.Second {
+			t.Fatal("a save under way does not hold the gate")
+		}
 		time.Sleep(time.Millisecond)
 	}
 	go func() {
