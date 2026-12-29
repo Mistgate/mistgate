@@ -54,10 +54,11 @@ func text(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 // GateName is the name routers dial the gate of domain with.
 func GateName(domain string) string { return "gate." + domain }
 
-// RouterName is the name of a router's page: it follows the router's key, so a new binding has a new one.
-func (k *Keys) RouterName(deviceID string, publicKey []byte, domain string) string {
-	b := mac(k.name, deviceID, string(publicKey))
-	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))[:nameLen] + "." + domain
+// RouterName is the name of a router's page at g: it follows the router's key and the choice of the gate, so a new binding has a new
+// one, and so has every router after the owner chose another node or asked for the CAA record again.
+func (k *Keys) RouterName(deviceID string, publicKey []byte, g store.RouterGate) string {
+	b := mac(k.name, deviceID, string(publicKey), g.NodeID, strconv.FormatInt(g.SetAt.Unix(), 10))
+	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))[:nameLen] + "." + g.Domain
 }
 
 func (k *Keys) ticketOf(loginID string) string { return text(mac(k.ticket, loginID)) }
@@ -71,7 +72,7 @@ func (k *Keys) PathOf(g store.RouterGate) string {
 
 // URL is the link that signs in to the router of l. A secret.
 func (k *Keys) URL(g store.RouterGate, l store.RouterLogin) string {
-	return "https://" + k.RouterName(l.DeviceID, l.PublicKey, g.Domain) + "/e/" + k.ticketOf(l.ID)
+	return "https://" + k.RouterName(l.DeviceID, l.PublicKey, g) + "/e/" + k.ticketOf(l.ID)
 }
 
 // NodeRole is fleet.Config.RouterGateRole: what the node that is the gate needs, nil for any other, and the sign-ins in it that
@@ -101,11 +102,8 @@ func (k *Keys) NodeRole(ctx context.Context, st *store.Store, nodeID string, now
 func (k *Keys) Role(g store.RouterGate, members []store.RouterGateMember) *agentv1.RouterGateRole {
 	role := &agentv1.RouterGateRole{Name: GateName(g.Domain), Path: k.PathOf(g)}
 	for _, m := range members {
-		name := k.RouterName(m.DeviceID, m.PublicKey, g.Domain)
+		name := k.RouterName(m.DeviceID, m.PublicKey, g)
 		role.Routers = append(role.Routers, name)
-		if m.LoginID == "" {
-			continue
-		}
 		sum := sha256.Sum256([]byte(k.tokenOf(m.LoginID)))
 		role.Logins = append(role.Logins, &agentv1.RouterGateLogin{Name: name, TokenSha256: sum[:],
 			ExpiresUnix: m.CreatedAt.Add(store.RouterLoginTTL).Unix()})
@@ -135,7 +133,7 @@ type openArgs struct {
 // OpenArgs are the args of login.open, made when the command is handed out: the command table holds only the sign-in's id.
 func (k *Keys) OpenArgs(g store.RouterGate, l store.RouterLogin) (json.RawMessage, error) {
 	ticket := sha256.Sum256([]byte(k.ticketOf(l.ID)))
-	return json.Marshal(openArgs{ID: l.ID, Name: k.RouterName(l.DeviceID, l.PublicKey, g.Domain),
+	return json.Marshal(openArgs{ID: l.ID, Name: k.RouterName(l.DeviceID, l.PublicKey, g),
 		Gate:         openGate{Addrs: l.Addrs, Port: gatePort, SNI: GateName(g.Domain), Path: k.PathOf(g), Pin: g.Pin, Token: k.tokenOf(l.ID)},
 		TicketSHA256: hex.EncodeToString(ticket[:]), TicketS: ticketSeconds, IdleS: idleSeconds, MaxS: maxSeconds})
 }

@@ -41,6 +41,9 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		t.Helper()
 		must(st.SetRouterGate(ctx, "nod_g", "r.example.com", true, now))
 		must(st.SetRouterGateStatus(ctx, "nod_g", "gate.r.example.com", "", "pin", 0, 0, now))
+		var err error
+		here, err = st.RouterGate(ctx)
+		must(err)
 	}
 	report := func(last int64, login *routerlink.PollLogin, results ...routerlink.Result) RouterReport {
 		return RouterReport{DeviceID: "dev_g", PublicKey: routerKey, Last: last, Trusted: true, Level: "full", RemoteLogin: true, ACMEAccount: "acct",
@@ -264,7 +267,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	gate()
 	l = open()
 	now = now.Add(RouterLoginPreparingTTL)
-	if m := members(); len(m) != 1 || m[0].LoginID != "" {
+	if m := members(); len(m) != 0 {
 		t.Fatalf("a sign-in the node never confirmed is still in the role: %+v", m)
 	}
 	confirm(l)
@@ -289,7 +292,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	take(nil, "login.open")
 	poll(live(l, "active"))
 	now = now.Add(RouterLoginTTL)
-	if m := members(); m[0].LoginID != "" {
+	if m := members(); len(m) != 0 {
 		t.Fatalf("a sign-in past its term is still in the role: %+v", m)
 	}
 	take(live(l, "active"), "login.close")
@@ -358,6 +361,15 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	}
 	exec(`UPDATE node SET state = 'active' WHERE id = 'nod_g'`)
 
+	// Asking for the record again gives new names even within the second of the choice before.
+	gate()
+	first := here.SetAt
+	must(st.SetRouterGate(ctx, "nod_g", "r.example.com", false, now))
+	gate()
+	if !here.SetAt.After(first) {
+		t.Fatalf("set at %v, and again at %v", first, here.SetAt)
+	}
+
 	// A revoked or blocked device: out of the role and of the hand-out at once, closed when looked at.
 	for _, column := range []string{"revoked_at", "blocked_at"} {
 		now = now.Add(time.Second)
@@ -382,10 +394,12 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		exec(`UPDATE device SET ` + column + ` = NULL WHERE id = 'dev_g'`)
 	}
 
-	// The gate went to another node while the sign-in was made: its addresses would lead to the old one.
-	for _, was := range []RouterGate{{NodeID: "nod_h", Domain: here.Domain}, {NodeID: here.NodeID, Domain: "old.example.com"}} {
+	// The gate went to another node while the sign-in was made: its addresses would lead to the old one. Or it began to ask for the
+	// CAA record, which nobody looked at for this sign-in.
+	for _, was := range []RouterGate{{NodeID: "nod_h", Domain: here.Domain, SetAt: here.SetAt}, {NodeID: here.NodeID, Domain: "old.example.com", SetAt: here.SetAt},
+		{NodeID: here.NodeID, Domain: here.Domain, SetAt: here.SetAt.Add(-time.Second)}} {
 		if err := st.OpenRouterLogin(ctx, RouterLogin{ID: "lgn_y", DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_y"}, was, now); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("a sign-in for the gate as it was, %s %s: %v", was.NodeID, was.Domain, err)
+			t.Fatalf("a sign-in for the gate as it was, %+v: %v", was, err)
 		}
 	}
 
@@ -483,11 +497,17 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	last = 0
 	poll(nil)
 	l = open()
-	_, err = st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now.Add(RouterLoginPreparingTTL))
+	_, closed, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now.Add(RouterLoginPreparingTTL))
 	must(err)
+	if closed != 1 {
+		t.Fatalf("%d sign-ins closed, want 1: the node has to hear of it", closed)
+	}
 	is("closed", LoginGateUnreachable)
-	_, err = st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now.Add(26*time.Hour))
+	_, closed, err = st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now.Add(26*time.Hour))
 	must(err)
+	if closed != 0 {
+		t.Fatalf("%d sign-ins closed, want none", closed)
+	}
 	var left int
 	must(st.R.QueryRowContext(ctx, `SELECT count(*) FROM router_login`).Scan(&left))
 	if left != 0 {

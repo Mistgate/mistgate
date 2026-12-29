@@ -4672,7 +4672,7 @@ export type RouterGateRole = Message<"mistgate.agent.v1.RouterGateRole"> & {
   path: string;
 
   /**
-   * The names of the routers, at most 64.
+   * The names of the routers with an open login, at most 64.
    *
    * @generated from field: repeated string routers = 3;
    */

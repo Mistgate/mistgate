@@ -24,6 +24,8 @@ func TestCAAState(t *testing.T) {
 	for name, c := range map[string]struct {
 		issue, wild []string
 		err         error
+		under       *[]string // the issue values at the names under the domain, nil = no record there
+		underErr    error
 		want        string
 		extra       []string
 	}{
@@ -41,12 +43,23 @@ func TestCAAState(t *testing.T) {
 		"any method":             {issue: []string{"letsencrypt.org; accounturi=" + one}, want: CAAAbsent, extra: []string{`issue "letsencrypt.org; accounturi=` + one + `"`}},
 		"one more parameter":     {issue: []string{line(one) + "; x=y"}, want: CAAAbsent, extra: []string{`issue "` + line(one) + `; x=y"`}},
 		"the DNS did not answer": {err: errors.New("timeout"), want: CAAUnknown},
+		"nor for the names":      {issue: []string{line(one)}, underErr: errors.New("timeout"), want: CAAUnknown},
+		// What an authority finds at the router's name counts, and the domain's records do not.
+		"a wildcard of its own":      {issue: []string{line(one)}, under: &[]string{"ca.example.net"}, want: CAAAbsent, extra: []string{`issue "ca.example.net"`}},
+		"a wildcard open to anybody": {issue: []string{line(one)}, under: &[]string{}, want: CAAAbsent},
+		"ours on the wildcard":       {under: &[]string{line(one)}, want: CAAPresent},
 	} {
-		a := Admin{LookupCAA: func(_ context.Context, name string) ([]string, []string, error) {
-			if name != "r.example.com" {
-				t.Errorf("asked %s: only the domain itself counts", name)
+		a := Admin{LookupCAA: func(_ context.Context, name string) ([]string, []string, bool, error) {
+			if name == "r.example.com" {
+				return c.issue, c.wild, len(c.issue)+len(c.wild) > 0, c.err
 			}
-			return c.issue, c.wild, c.err
+			if label, ok := strings.CutSuffix(name, ".r.example.com"); !ok || strings.Contains(label, ".") {
+				t.Errorf("asked %s: only the domain and a name under it count", name)
+			}
+			if c.under == nil {
+				return nil, nil, false, c.underErr
+			}
+			return *c.under, nil, true, nil
 		}}
 		if got := a.ReadCAA(context.Background(), "r.example.com").State(one); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)

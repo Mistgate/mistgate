@@ -35,8 +35,8 @@ type Admin struct {
 	HostRole func(nodeID string) (plugin.SubHostRole, bool)
 	// Lookup resolves a name to its addresses; an error when it cannot or there is none.
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
-	// LookupCAA returns the issue and issuewild values of the CAA records at exactly name.
-	LookupCAA func(ctx context.Context, name string) (issue, issuewild []string, err error)
+	// LookupCAA returns the issue and issuewild values of the CAA records at exactly name; found = there is a record of any kind.
+	LookupCAA func(ctx context.Context, name string) (issue, issuewild []string, found bool, err error)
 	// Changed tells the nodes.
 	Changed func()
 	Now     func() time.Time
@@ -154,6 +154,13 @@ func (a Admin) Addresses(ctx context.Context, n store.NodeRow) []netip.Addr {
 	return out
 }
 
+// anyName is a name under domain nobody made records for: what the wildcard answers.
+func anyName(domain string) string {
+	var random [6]byte
+	rand.Read(random[:]) // never fails on supported platforms
+	return "mg-" + hex.EncodeToString(random[:]) + "." + domain
+}
+
 // CheckDNS says whether gate.<domain> and any other name under the domain lead to n: at least one A record, every A record
 // one of the node's, and AAAA records the node's IPv6 (none when it has none). A lookup that fails does not match.
 func (a Admin) CheckDNS(ctx context.Context, n store.NodeRow, domain string) (matches bool, found, expected []string, err error) {
@@ -173,10 +180,8 @@ func (a Admin) CheckDNS(ctx context.Context, n store.NodeRow, domain string) (ma
 	for _, ip := range want {
 		expected = append(expected, ip.String())
 	}
-	var random [6]byte
-	rand.Read(random[:]) // never fails on supported platforms
 	matches = true
-	for _, name := range []string{GateName(domain), "mg-" + hex.EncodeToString(random[:]) + "." + domain} {
+	for _, name := range []string{GateName(domain), anyName(domain)} {
 		got, err := a.Lookup(ctx, name)
 		ok, any4 := err == nil, false
 		for _, ip := range got {
@@ -243,10 +248,18 @@ type CAA struct {
 	err              error
 }
 
-// ReadCAA looks the records of domain up: on the domain itself, never above it.
+// ReadCAA looks up the records an authority goes by for a router's name under domain: those of the name itself (a wildcard, or the
+// alias it leads to, may have some), else those of the domain; never above it. A name whose records say nothing of issuing is open
+// to anybody, whatever the domain says. A made-up name stands for the router's, which nobody has to learn before the record is there.
 func (a Admin) ReadCAA(ctx context.Context, domain string) CAA {
 	var c CAA
-	c.issue, c.issuewild, c.err = a.LookupCAA(ctx, domain)
+	if c.issue, c.issuewild, _, c.err = a.LookupCAA(ctx, domain); c.err != nil {
+		return c
+	}
+	issue, _, found, err := a.LookupCAA(ctx, anyName(domain))
+	if c.err = err; found {
+		c.issue = issue
+	}
 	return c
 }
 

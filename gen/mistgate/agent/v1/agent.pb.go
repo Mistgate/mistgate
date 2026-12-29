@@ -8475,7 +8475,7 @@ type RouterGateRole struct {
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// The secret path of the upgrade request, with its leading slash. Never logged.
 	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	// The names of the routers, at most 64.
+	// The names of the routers with an open login, at most 64.
 	Routers []string `protobuf:"bytes,3,rep,name=routers,proto3" json:"routers,omitempty"`
 	// The logins open now, at most one per router.
 	Logins        []*RouterGateLogin `protobuf:"bytes,4,rep,name=logins,proto3" json:"logins,omitempty"`
