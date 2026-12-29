@@ -343,7 +343,7 @@ func noCause(in Input, w Why, r Result, usable []Node, never, noAttempts, seen b
 		trouble = trouble || !slices.Contains(harmless, it.Code)
 	}
 	switch {
-	case never && in.Connection != nil:
+	case never && !slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return g.What == "counters" }): // an attempt may be where nobody counts
 		return "never_connected"
 	case slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return !slices.Contains(lasting, g.Reason) }):
 		return "incomplete"

@@ -263,6 +263,11 @@ func TestWhy(t *testing.T) {
 		{"never came", world("de1").with(noRows).with(func(in *Input) { in.User.Devices, in.User.User.LastSeenUnix = nil, 0 }), "none: never_connected"},
 		{"never came, but the counters cannot be read", world("de1").with(func(in *Input) { in.User.Devices, in.User.User.LastSeenUnix, in.Connection = nil, 0, nil }),
 			"none: incomplete; not checked counters:unavailable"},
+		{"never came, but one node does not count", world("de1", "nl1").with(noRows).with(func(in *Input) {
+			in.User.Devices, in.User.User.LastSeenUnix, in.Connection.NodesWithoutCounters = nil, 0, []string{"nl1"}
+		}), "none: incomplete; not checked counters(nl1):agent_old"},
+		{"never came, and the alerts cannot be read", world("de1").with(noRows).with(func(in *Input) { in.User.Devices, in.User.User.LastSeenUnix, in.Alerts = nil, 0, nil }),
+			"none: never_connected; not checked alerts:unavailable"},
 		{"no attempts", world("de1").with(noRows).user(func(u *user) { u.LastSeenUnix = now - 25*hour }), "none: no_attempts"},
 		{"no attempts, but seen in the window", world("de1").with(noRows), "none: unclear"},
 		{"no attempts, but one node does not count", world("de1", "nl1").with(noRows).with(func(in *Input) {
