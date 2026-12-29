@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -241,8 +242,10 @@ func Diagnose(in Input) Result {
 		add("no_counters", "info", nil, "user:nodes")
 	}
 
-	slices.SortStableFunc(r.Findings, func(a, b Finding) int {
-		return cmp.Or(rank(b.Severity)-rank(a.Severity), slices.Index(Order, a.Code)-slices.Index(Order, b.Code))
+	// sort.SliceStable here and below: slices.SortFunc is compiled anew for every type, about 25 KiB of a Worker each
+	sort.SliceStable(r.Findings, func(i, j int) bool {
+		a, b := r.Findings[i], r.Findings[j]
+		return cmp.Or(rank(b.Severity)-rank(a.Severity), slices.Index(Order, a.Code)-slices.Index(Order, b.Code)) < 0
 	})
 	r.Verdict = "no_issue_found"
 	if len(r.Findings) > 0 && rank(r.Findings[0].Severity) >= 1 {
@@ -324,7 +327,7 @@ func connections(resp *adminv1.GetUserConnectionResponse) []Conn {
 			c.LossPermille = &x
 		}
 	}
-	slices.SortFunc(out, func(a, b Conn) int { return strings.Compare(a.DeviceID+"/"+a.NodeID, b.DeviceID+"/"+b.NodeID) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].DeviceID+"/"+out[i].NodeID < out[j].DeviceID+"/"+out[j].NodeID })
 	return out
 }
 
@@ -418,6 +421,6 @@ func nodes(in Input) []Node {
 			out[i].SinceUnix = cmp.Or(a.GetOpenedUnix(), a.GetFirstSeenUnix())
 		}
 	}
-	slices.SortFunc(out, func(a, b Node) int { return strings.Compare(a.Name+a.ID, b.Name+b.ID) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name+out[i].ID < out[j].Name+out[j].ID })
 	return out
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/backup"
+	"github.com/mistgate/mistgate/internal/panel/cause"
 	"github.com/mistgate/mistgate/internal/panel/clientapi"
 	"github.com/mistgate/mistgate/internal/panel/clientprobe"
 	"github.com/mistgate/mistgate/internal/panel/fleet"
@@ -281,6 +282,8 @@ func (k *core) baseHTTP() httpserver.Config {
 // the person's page.
 func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *backup.Service, forward bool) httpserver.Config {
 	cfg := k.baseHTTP()
+	// What GetUserCause reads beside the person. Here, not in wireCore: the Workers without the admin pages would carry it all.
+	k.acc.SetCauseSources(cause.Sources{Overview: k.fl.Overview, Checks: k.hl.GetChecks, Alerts: k.hl.ListAlerts})
 	subSvc := subs.NewService(k.st, parts.cache, k.reg, parts.brand, parts.dns, k.log)
 	subSvc.NotifyWith(k.fl)                         // a switch to STRICT revokes the shared devices
 	subSvc.RoutingWith(subs.HappRouting(parts.dns)) // the preview of what Happ and INCY receive

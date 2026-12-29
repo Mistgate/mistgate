@@ -3,6 +3,7 @@ package cause
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
@@ -287,8 +288,9 @@ func explain(in Input, r Result) Why {
 	for i := range items { // the order of the sources must not show
 		slices.Sort(items[i].Evidence)
 	}
-	slices.SortFunc(items, func(a, b Item) int {
-		return cmp.Or(place(order, a.Code)-place(order, b.Code), strings.Compare(a.Code, b.Code), strings.Compare(nodeNames(a), nodeNames(b)), strings.Compare(a.Evidence[0], b.Evidence[0]))
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		return cmp.Or(place(order, a.Code)-place(order, b.Code), strings.Compare(a.Code, b.Code), strings.Compare(nodeNames(a), nodeNames(b)), strings.Compare(a.Evidence[0], b.Evidence[0])) < 0
 	})
 	w.Also = items
 
