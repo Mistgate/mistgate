@@ -11,8 +11,7 @@ a fix and a public advisory follow once it is resolved.
 
 ## Supported versions
 
-Mistgate has no stable releases yet. Fixes go to the latest `main` (and to the latest release once there are releases);
-older commits are not patched.
+Fixes go to the latest stable release and to the latest `main`. Older versions are not patched: update to the latest one.
 
 ## What counts
 
