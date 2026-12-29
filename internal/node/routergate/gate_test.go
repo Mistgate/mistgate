@@ -703,7 +703,7 @@ func TestBrowsersOfOneRouterAreLimited(t *testing.T) {
 	for range 3 { // one that ends makes room
 		open[0].Close()
 		open = open[1:]
-		r.wait("one less", func() bool { return r.link(r1).open.Load() < maxBrowsers })
+		r.wait("one less", func() bool { return r.link(r1).open.Load() < maxBrowsers && r.g.Stats().Browsers < maxBrowsers })
 		c, _ := r.hello(r1)
 		open = append(open, c)
 		r.wait("as many again", func() bool { return r.g.Stats().Browsers == maxBrowsers })
@@ -784,6 +784,19 @@ func TestAnAnsweredBrowserHoldsNoPlace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Browsers that never close after their answer do not pile up either: past maxEnding of them one is closed at once.
+func TestAnsweredBrowsersDoNotPileUp(t *testing.T) {
+	r := newRig(t, func(tm *timing) { tm.lastBytes = time.Minute })
+	r.router(r1, tok1, raw(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "bye") }))
+	for i := range maxEnding + 3 {
+		c, _ := r.hello(r1) // stays open to the end of the test
+		if b, err := io.ReadAll(c); i < maxEnding && (err != nil || string(b) != "bye") {
+			t.Fatalf("browser %d: %q %v", i+1, b, err)
+		}
+	}
+	r.wait("the ones past the limit are closed", func() bool { return r.g.Stats().Browsers == maxEnding && r.link(r1).ending.Load() == maxEnding })
 }
 
 // One address that opens and closes without end is stopped too.
