@@ -36,6 +36,22 @@ export const routerQuery = (deviceId: string) =>
     refetchInterval: (q) => (q.state.data?.commands.some((c) => c.closedUnix === 0) ? 10_000 : 30_000),
   });
 
+/**
+ * Why the person cannot connect, as the panel sees it now. Asked when somebody looks and never repeated by itself, so a card that is open
+ * does not change under the reader; nothing is kept once nobody looks. `stopped`: the page's own banner names the cause. It is a question
+ * of its own, so the answer about a person who could connect is not shown for one who was stopped since. Not under "users": a change to
+ * the person would ask anew.
+ */
+export const userCauseQuery = (userId: string, stopped = false) =>
+  queryOptions({
+    queryKey: ["user-cause", userId, stopped],
+    queryFn: async ({ signal }) => plain(await users.getUserCause({ userId }, { signal })),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+    retry: false,
+  });
+
 /** Whether a sign-in is on its way or open. */
 export const loginOpen = (login: { state: string } | undefined) => !!login && login.state !== "closed";
 

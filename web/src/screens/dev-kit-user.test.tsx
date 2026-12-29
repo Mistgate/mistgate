@@ -39,11 +39,11 @@ const sceneOf = (f: (typeof frames)[number]) => {
   const q = new URLSearchParams(f.params ?? "");
   const tab = (userTabs.includes(q.get("tab") as UserTab) ? q.get("tab") : "overview") as UserTab;
   const role = q.get("role") === "helper" ? Role.HELPER : q.get("role") === "readonly" ? Role.READONLY : Role.OWNER;
-  return { state: f.state, tab, role, ui: q.get("ui") ?? "", nt: q.get("nt") ?? "" };
+  return { state: f.state, tab, role, ui: q.get("ui") ?? "", nt: q.get("nt") ?? "", why: q.get("why") ?? "" };
 };
 const marker: Record<UserTab, string> = { overview: ".up-tr", devices: ".up-sum", access: ".up-lim", logs: "#client-logs", notify: ".nt-tab", settings: ".up-dz" };
 
-async function draw(scene: Omit<ReturnType<typeof sceneOf>, "nt"> & { nt?: string }) {
+async function draw(scene: Omit<ReturnType<typeof sceneOf>, "nt" | "why"> & { nt?: string; why?: string }) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

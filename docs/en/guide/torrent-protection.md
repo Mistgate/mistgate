@@ -97,7 +97,7 @@ Only the destination port is kept. No address is kept: neither the client's addr
 
 ## Alert and Telegram
 
-A person who tries torrents gets one **Torrent attempts** alert on the **People** tab of Health and in the **Connection** block of their page, for example "alice is trying to use torrents on EE: 7 attempts in a day, blocked". It names the nodes (at most five, then "+N"), the number of attempts in the last 24 hours, the evidence of the last attempt and the destination ports (at most five). The count is the number of recorded events, which the five-minute limit above caps.
+A person who tries torrents gets one **Torrent attempts** alert on the **People** tab of Health and in the card [Why it doesn’t work](users-and-groups.md#why-it-doesnt-work) on their page, for example "alice is trying to use torrents on EE: 7 attempts in a day, blocked". It names the nodes (at most five, then "+N"), the number of attempts in the last 24 hours, the evidence of the last attempt and the destination ports (at most five). The count is the number of recorded events, which the five-minute limit above caps.
 
 The alert is one per person, whatever the number of nodes. It stays open while attempts continue and closes after a day without any. Telegram tells it once when it opens, so a person gets at most one message a day; a continuing stream of attempts does not repeat it, and the close is silent. A person who is back after a quiet day is a new alert and a new message. The alert does not count in the alert badge. You can mute it like any other.
 

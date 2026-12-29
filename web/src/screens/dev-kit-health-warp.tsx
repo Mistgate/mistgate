@@ -5,7 +5,7 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus, WarpSource, WarpState } from "@/gen/mistgate/admin/v1/common_pb";
 import { AlertKind, AlertSeverity, DoctorStatus } from "@/gen/mistgate/admin/v1/health_pb";
 import { BundleStatus, NodeUpdateState, RolloutStatus, StepState } from "@/gen/mistgate/admin/v1/update_pb";
-import { alertsQuery, doctorQuery, type Alert } from "@/lib/health";
+import { doctorQuery, type Alert } from "@/lib/health";
 import { nodesQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { updatesQuery } from "@/lib/updates";
@@ -13,7 +13,6 @@ import { AlertsTab } from "@/screens/health/alerts";
 import { DoctorTab } from "@/screens/health/doctor";
 import { useFixFlow } from "@/screens/health/fix";
 import { PeopleTab } from "@/screens/health/people";
-import { ConnectionAlerts } from "@/screens/users/user-connection";
 import { NodeDoctorTab } from "@/screens/node/doctor";
 import { ExitTab } from "@/screens/node/exit";
 import { ServerTab } from "@/screens/node/server";
@@ -648,15 +647,6 @@ export function HealthWarpKit() {
       <Shot id="people-empty" title="Health ▸ People: nothing to show">
         <Mock fill={() => {}}>
           <People active={activeAlerts} />
-        </Mock>
-      </Shot>
-
-      <Shot id="user-connection" title="A user's page ▸ Connection: the open alerts of this person (nothing open: no block)">
-        <Mock fill={(c) => c.setQueryData(alertsQuery.queryKey, { nowUnix: NOW, active: [...activeAlerts, ...peopleAlerts], history: [] } as never)}>
-          <div className="flex max-w-xl flex-col gap-3">
-            <ConnectionAlerts userId="usr_masha" />
-            <ConnectionAlerts userId="usr_nobody" />
-          </div>
         </Mock>
       </Shot>
 

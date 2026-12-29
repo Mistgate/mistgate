@@ -190,9 +190,10 @@ A port inside the port-hopping range of another profile, or held by Caddy or ano
 
 The panel's checks connect with the panel's own key, so a green check says nothing about the keys of a person's apps. Each app that fetches the subscription with a device ID gets keys of its own (see [Users and groups](../guide/users-and-groups.md)); the keys of a removed device stop working, and an app over the device limit gets only a placeholder named after the limit.
 
-1. On the person's page, look at their status (disabled, expired, over quota) and **Devices**: how many places are taken out of the limit, and which apps by link.
-2. The **24 h** line under the profile on the node's **Profiles** tab: **unknown keys** that grow while the person tries mean their app comes with a key the node does not know, from a removed device or an old subscription.
-3. Remove the old apps there, then in the app delete the subscription, add the link again and refresh it. One new device appears. Check that the app's list has no entry named after the device limit.
+1. On the person's page, open **Overview** and look at the card [**Why it doesn’t work**](../guide/users-and-groups.md#why-it-doesnt-work): it names the cause if the panel sees one.
+2. Look there at their status (disabled, expired, over quota) and **Devices**: how many places are taken out of the limit, and which apps by link.
+3. The **24 h** line under the profile on the node's **Profiles** tab: **unknown keys** that grow while the person tries mean their app comes with a key the node does not know, from a removed device or an old subscription.
+4. Remove the old apps on the person's page, then in the app delete the subscription, add the link again and refresh it. One new device appears. Check that the app's list has no entry named after the device limit.
 
 *Profiles and traffic*
 

@@ -74,17 +74,17 @@ const tail = (n: number) => MARK + [...n.toString(4)].map((d) => DIGITS[Number(d
 const TAIL = new RegExp(`${MARK}([${DIGITS}]+)`, "g");
 
 const tokens = new Map<string, string>(); // kind + real value -> what is shown
-const reals: { real: string; shown: string }[] = [];
+const reals: { real: string; shown: string; short?: string }[] = []; // short: a node without the word "Node"
 const counts = new Map<string, number>();
 const countryOf = new Map<string, string>(); // a node's name -> its country
 
-function token(space: string, real: string, label: () => string): string {
+function token(space: string, real: string, label: () => string, short?: (shown: string) => string): string {
   const key = `${space}\n${real}`;
   let out = tokens.get(key);
   if (out === undefined) {
     const shown = label();
     out = shown + tail(reals.length);
-    reals.push({ real, shown });
+    reals.push({ real, shown, short: short?.(shown) });
     tokens.set(key, out);
   }
   return out;
@@ -102,10 +102,13 @@ const person = (v: string) => (v === "" ? v : token("person", v, () => word("hid
 const group = (v: string) => (v === "" ? v : token("group", v, () => word("hide.group", { n: next("group") })));
 function node(v: string) {
   if (v === "") return v;
-  return token("node", v, () => {
-    const cc = countryOf.get(v);
-    return cc ? word("hide.nodeIn", { cc, n: next(`node ${cc}`) }) : word("hide.node", { n: next("node") });
-  });
+  const cc = countryOf.get(v);
+  return token(
+    "node",
+    v,
+    () => (cc ? word("hide.nodeIn", { cc, n: next(`node ${cc}`) }) : word("hide.node", { n: next("node") })),
+    (shown) => (cc ? shown.slice(shown.indexOf(cc)) : /\d+/.exec(shown)![0]),
+  );
 }
 function place(v: string, cc: string) {
   if (v === "" || !cc) return text(v);
@@ -305,6 +308,27 @@ export function reveal(v: string): string {
     if (!r || !before.endsWith(r.shown)) out += before + m[0];
     else out += before.slice(0, -r.shown.length) + r.real;
     from = m.index + m[0].length;
+  }
+  return out + v.slice(from);
+}
+
+const nodeBefore = /(?:\bnodes?|(?<!\p{L})нод\p{L}*|节点|نود\p{L}*)[\s\u2066-\u2069]*$/iu; // Persian sets a name apart with invisible marks
+const nodeAfter = /^\s*düğüm/iu;
+/**
+ * A finished sentence with its hidden nodes named shortly: "Node DE 1" as "DE 1", so that "Node {node}" does not say the word twice. A node
+ * of no known country is a bare number then: it loses the word only next to the sentence's own. For reading alone: the real name is not
+ * behind a short one.
+ */
+export function shortNodes(v: string): string {
+  let out = "";
+  let from = 0;
+  for (const m of v.matchAll(TAIL)) {
+    const r = reals[parseInt([...m[1]!].map((d) => DIGITS.indexOf(d)).join(""), 4)];
+    const before = v.slice(from, m.index);
+    const end = m.index + m[0].length;
+    const lead = r?.short && before.endsWith(r.shown) ? before.slice(0, -r.shown.length) : undefined;
+    out += lead !== undefined && (/\D/.test(r!.short!) || nodeBefore.test(lead) || nodeAfter.test(v.slice(end))) ? lead + r!.short! : before + m[0];
+    from = end;
   }
   return out + v.slice(from);
 }

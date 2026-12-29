@@ -11,9 +11,9 @@ import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { Avatar } from "@/components/ui/bits";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
-import { isDate, sameYear } from "@/lib/format";
+import { sameYear } from "@/lib/format";
 import { settingsQuery } from "@/screens/subscriptions/queries";
-import { GB, agoText, avatarIndex, daysLeft, nowSec, reachOf, shownStatus } from "./format";
+import { GB, agoText, avatarIndex, dayDate, daysLeft, nowSec, reachOf, shownStatus } from "./format";
 import { GroupEditModal } from "./groups";
 import { LinkModal, linkTargetOf } from "./link-modal";
 import type { DetailN } from "./model";
@@ -28,6 +28,8 @@ import { LogsTab } from "./user-logs";
 import { UserNotifyTab, type UserNotifyDemo } from "./user-notify";
 import { OverviewTab } from "./user-overview";
 import { DeleteModal, ResetTrafficModal, SettingsTab } from "./user-settings";
+import { WhyBanner } from "./user-why";
+import { stopWords } from "./user-why-words";
 import "./user.css";
 
 export const userTabs = ["overview", "devices", "access", "logs", "notify", "settings"] as const;
@@ -97,8 +99,6 @@ export function GoneCard({ name }: { name: string }) {
   );
 }
 
-const dayDate = (t: Tx, unix: number, withYear: boolean) => !isDate(unix) ? "—" : new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "long", ...(withYear && { year: "numeric" }) }).format(new Date(unix * 1000));
-
 /** What stops the person, as the board's banner says it: a title, a line, and what puts it right. */
 function bannerOf(data: DetailN, t: Tx, now: number, tracked: boolean, a: { actions: Actions; askReset: () => void; openLink: () => void; readonly: boolean }) {
   const user = data.user!;
@@ -106,25 +106,22 @@ function bannerOf(data: DetailN, t: Tx, now: number, tracked: boolean, a: { acti
   type Act = { label: string; run: () => void; primary?: boolean };
   const w = (act: Act[]) => (a.readonly ? [] : act);
   if (user.status === UserStatus.DISABLED)
-    return { tone: "crit", title: t("up.ban.off"), body: t("up.ban.offBody"), acts: w([{ label: t("users.enable"), run: () => void a.actions.setEnabled(true) }]) };
-  if (user.status === UserStatus.EXPIRED) {
-    const days = Math.floor((now - user.expiresUnix) / 86400);
-    return { tone: "crit", title: days < 1 ? t("users.alert.expiredToday") : t.n("up.ban.expired", days), body: t("up.ban.expiredBody"), acts: w([{ label: t("users.extend30"), run: () => void a.actions.extend(), primary: true }]) };
-  }
+    return { tone: "crit", ...stopWords("disabled", user, t, now), acts: w([{ label: t("users.enable"), run: () => void a.actions.setEnabled(true) }]) };
+  if (user.status === UserStatus.EXPIRED)
+    return { tone: "crit", ...stopWords("expired", user, t, now), acts: w([{ label: t("users.extend30"), run: () => void a.actions.extend(), primary: true }]) };
   if (user.status === UserStatus.LIMITED) {
     return {
       tone: "crit",
-      title: t("up.ban.quota"),
-      body: t("up.ban.quotaBody", { used: String(Math.round((user.usedBytes / GB) * 10) / 10), q: Math.round(user.quotaBytes / GB), date: user.nextResetUnix > 0 ? dayDate(t, user.nextResetUnix, false) : "—" }),
+      ...stopWords("over_quota", user, t, now),
       acts: w([
         { label: t("users.resetTraffic"), run: a.askReset, primary: true },
         { label: t("users.alert.quotaBtn"), run: () => void a.actions.update({ quotaBytes: user.quotaBytes + 50 * GB }).catch(() => {}) },
       ]),
     };
   }
-  if (never) return { tone: "", title: t("up.ban.never"), body: t("up.ban.neverBody"), acts: a.readonly ? [] : [{ label: t("users.linkQr"), run: a.openLink, primary: true }] };
+  if (never) return { tone: "", title: t("up.ban.never"), line: t("up.ban.neverBody"), acts: a.readonly ? [] : [{ label: t("users.linkQr"), run: a.openLink, primary: true }] };
   if (shownStatus(user) === "devices" && !tracked)
-    return { tone: "warn", title: t("up.ban.full", { n: user.deviceLimit }), body: t("up.ban.fullBody"), acts: w([{ label: t("up.raiseLimit", { n: user.deviceLimit + 1 }), run: () => void a.actions.update({ deviceLimit: user.deviceLimit + 1 }).catch(() => {}), primary: true }]) };
+    return { tone: "warn", title: t("up.ban.full", { n: user.deviceLimit }), line: t("up.ban.fullBody"), acts: w([{ label: t("up.raiseLimit", { n: user.deviceLimit + 1 }), run: () => void a.actions.update({ deviceLimit: user.deviceLimit + 1 }).catch(() => {}), primary: true }]) };
   return null;
 }
 
@@ -175,14 +172,15 @@ export function UserDetail({ data, scene, onDeleted }: { data: DetailN; scene?: 
   const onlineText = user.online ? `${t("up.onlineNow")}${user.currentNodeName ? ` · ${user.currentNodeName}` : ""}` : user.lastSeenUnix > 0 ? agoText(user.lastSeenUnix, t, now) : t("up.neverBeen");
 
   const ban = bannerOf(data, t, now, mode === LinkDeviceLimit.TRACK, { actions, askReset: () => setResetOpen(true), openLink: () => setLinkOpen(true), readonly });
-  const banner = ban && (
+  // `under`: what the banner goes on with on the Overview
+  const banner = (under?: ReactNode) => ban && (
     <div className={cx("up-ban", ban.tone)} role="status">
       <span className="g" aria-hidden>
         <G d={P.warn} size={20} />
       </span>
       <div>
         <b>{ban.title}</b>
-        <span>{ban.body}</span>
+        <span>{ban.line}</span>
       </div>
       {ban.acts.length > 0 && (
         <div className="up-acts">
@@ -193,16 +191,17 @@ export function UserDetail({ data, scene, onDeleted }: { data: DetailN; scene?: 
           ))}
         </div>
       )}
+      {under}
     </div>
   );
-  const body = (c: ReactNode) => (
+  const body = (c: ReactNode, under?: ReactNode) => (
     <div className="flex flex-col gap-8">
-      {banner}
+      {banner(under)}
       {c}
     </div>
   );
   const items: TabItem[] = [
-    { value: "overview", label: t("up.tab.overview"), content: body(<OverviewTab data={data} onTab={(x) => open(x)} onQr={() => setLinkOpen(true)} />) },
+    { value: "overview", label: t("up.tab.overview"), content: body(<OverviewTab data={data} full={ban?.tone === "warn"} onTab={(x) => open(x)} onQr={() => setLinkOpen(true)} />, ban?.tone === "crit" && <WhyBanner data={data} />) },
     {
       value: "devices",
       label: (

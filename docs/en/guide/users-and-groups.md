@@ -167,6 +167,20 @@ Above the tab, a strip says why access is stopped (or what is missing) and offer
 
 A read-only admin sees the strip without the buttons. In the **Only count** mode nothing is refused, so the device-limit strip is not shown. A person over the limit gets a quiet line under the heading of **Devices** instead: "The limit only counts for now: apps over it still connect.", with a link to **Limit mode**.
 
+### Why it doesn’t work
+
+A card on **Overview** for when a person writes that the VPN doesn’t work. The panel puts together what it already knows for the last 24 hours: the person’s access, their nodes and the checks of those, the connection counters, the checks from the country and the open alerts. Rules decide, no AI takes part.
+
+While the panel sees no cause there is a line instead of the card, “Says it doesn’t work?”, with the button **Check**. When a cause is found, or an alert about the person is open, the card opens by itself. Disabled, an ended term and a used-up quota are already named by the strip on top, so there is no second card: the strip itself goes on downwards with “Because of this” and the open alerts. “All places are taken” is said by the strip too and doesn’t open the card.
+
+- **Cause**: the panel knows for sure that the person can’t connect. For example, they have no profile at all.
+- **This looks like the cause**: the signs point to it, but the panel isn’t certain. It is always so when a node is offline: the panel can’t check the VPN on it then.
+- **Because of this**: what follows from the cause.
+- **Also noticed**: whatever else the panel saw, and the open alerts about the person.
+- **Not checked**: what the panel didn’t find out, and why. A check that was skipped doesn’t count as passed.
+
+The button in the card opens an ordinary section of the panel; the card itself changes nothing. A read-only admin sees it without the action buttons. The card doesn’t show which sites the person opened or the address they connected from. An AI agent gets the same diagnosis in [`user_diagnose`](../reference/mcp/read.md).
+
 ### Traffic
 
 The used traffic of the current period against the quota, the reset period ("resets every week") and when the next reset comes, in your time, a chart of the last 14 days, and the traffic per node and protocol: the five biggest rows, **Show all** for the rest.

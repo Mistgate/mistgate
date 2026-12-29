@@ -7,11 +7,9 @@ import { cx } from "@/lib/cx";
 import { clampPage } from "@/lib/paging";
 import { useFmt } from "@/lib/format";
 import { useT } from "@/i18n";
-import { alertIsAbout, alertTitle, alertWhy, alertsQuery, severityWord } from "@/lib/health";
-import { platformLabel } from "./awg-devices";
-import { nowSec } from "./format";
+import { deviceName } from "./link-devices";
 import type { DeviceN as Device } from "./model";
-import { useTx } from "./t";
+import { useTx, type Tx } from "./t";
 import { CardHead } from "./user-bits";
 
 /**
@@ -36,40 +34,10 @@ export function PartsLine({ parts }: { parts: Part[] }) {
   );
 }
 
-/**
- * "Connection": the open ACCESS_ENDED and USER_CONNECTION alerts of this person, from the same query as Health (no new call): what the
- * panel sees, why, and since when. Nothing open, nothing shown (also while the alerts load or fail). The Overview draws it.
- */
-export function ConnectionAlerts({ userId }: { userId: string }) {
-  const t = useT();
-  const fmt = useFmt();
-  const q = useQuery(alertsQuery);
-  const rows = (q.data?.active ?? []).filter((a) => alertIsAbout(a, userId)).sort((a, b) => b.severity - a.severity);
-  if (rows.length === 0) return null;
-  const now = q.data?.nowUnix ?? nowSec();
-  return (
-    <section className="up-card" data-testid="conn-alerts">
-      <CardHead title={t("users.connection")} count={rows.length} />
-      <div className="up-alerts">
-        {rows.map((a) => {
-          const why = alertWhy(t, fmt, a);
-          return (
-            <div key={a.id}>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
-                <span className={cx("up-gs", a.severity >= 2 ? "crit" : "warn")}>
-                  <i aria-hidden />
-                  {t(severityWord(a.severity))}
-                </span>
-                <b className="min-w-40 flex-1 font-medium">{alertTitle(t, a)}</b>
-                <span className="font-mono text-[11px] text-muted">{t("hl.alerts.since", { duration: fmt.duration(Math.max(0, now - (a.openedUnix || a.firstSeenUnix))) })}</span>
-              </div>
-              {why && <p>{why}</p>}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+/** A device of the person as a list names it: the shared place and the Telegram key by what they are, the rest by their own name. */
+export function deviceLabel(d: Pick<Device, "model" | "platform"> & Partial<Pick<Device, "kind" | "enrolled" | "osVersion">>, t: Tx): string {
+  if (d.kind === DeviceKind.LINK_SHARED) return t("users.dev.shared");
+  return d.kind === DeviceKind.TELEGRAM_KEY ? t("tgproxy.key") : deviceName(d, t);
 }
 
 const connPageSize = 6;
@@ -92,10 +60,7 @@ export function ConnectionCounts({ userId, devices = [], nodeName = (id) => id }
   const page = clampPage(wanted, conn.rows.length, connPageSize);
   const name = (id: string) => {
     const d = devices.find((x) => x.id === id);
-    if (!d) return t("conn.deviceGone");
-    if (d.kind === DeviceKind.LINK_SHARED) return tx("users.dev.shared");
-    if (d.kind === DeviceKind.TELEGRAM_KEY) return tx("tgproxy.key");
-    return d.model || platformLabel(d.platform || "other", tx);
+    return d ? deviceLabel(d, tx) : t("conn.deviceGone");
   };
   const missing = conn.nodesWithoutCounters.map(nodeName);
   const rows = conn.rows.slice((page - 1) * connPageSize, page * connPageSize);
