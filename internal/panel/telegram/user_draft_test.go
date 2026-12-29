@@ -712,6 +712,9 @@ func TestDraftsOnTheVPSLoops(t *testing.T) {
 	e.run()
 	waitFor(t, "the card", func() bool { return len(e.cards()) == 1 })
 	c := e.cards()[0]
+	// The fake shows the card before its id is on record, and its press has no date: one made in between is of a card nobody knows.
+	// A dated one is heard again (TestDraftPressIsKeptUntilItCanBeHeard).
+	waitFor(t, "the card's id on record", func() bool { return parseDraftMsgs(e.draftRow(draftID(c.Buttons[0])).Msgs)[e.owner.ID] == c.ID })
 	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
 	// the press and a pass of the loop may both edit the card (Telegram answers the second "not modified"): at least one does
 	waitFor(t, "the edit", func() bool { return len(e.edits()) >= 1 })
