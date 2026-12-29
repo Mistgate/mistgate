@@ -3,7 +3,6 @@
 package mcp
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -13,9 +12,11 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/cause"
 )
 
 // The composite read views: timeline, fleet_digest and user_diagnose. They are composed in process from the same admin
@@ -31,10 +32,6 @@ const (
 	maxOutagesPerNode  = 10  // listed per node; the reason carries the full count
 	maxAlertsPerNode   = 10  // listed per node
 	maxDigestSeriesLen = 168 // hourly points
-	lossHighPermille   = 50  // 5% of packets declared lost
-	lossMinPackets     = 200
-	rttHighMs          = 400
-	rttMinSamples      = 3
 )
 
 func insightTools() []toolDef {
@@ -57,6 +54,7 @@ func insightTools() []toolDef {
 		"the alerts and events about the person in the window, the state of the nodes they use (status, country verdict, check failures), and findings: a short machine-readable list " +
 		"(device_limit_reached, expired, disabled, over_quota, never_connected, no_attempts_in_window, rejects_auth, handshake_unanswered (AmneziaWG: the node does not answer: our side), handshake_answers_lost (the node answers and the answers do not arrive: the way back is cut), stalls, tcp_freeze_16k (VLESS: connections stop after the first 8 to 32 KiB: TCP throttling), freezes, high_loss, high_rtt, node_down, node_blocked_in_country, no_node_access, no_profiles, device_blocked, no_counters), " +
 		"each with severity, evidence refs (user:..., conn:<device>:<node>, alert:<id>, event:<id>, check:<node>) and detail. verdict is the first finding, or no_issue_found: the most severe, and of equals the one that cuts the person off everywhere (disabled, expired, over_quota, no_profiles, no_node_access). " +
+		"why puts it in one piece: cause (with certain: true only when the panel itself knows that nothing can connect; false means it only looks like it, say so), because (what follows from it), also (what else was found, a second reason among it), not_checked (what was not looked at and why; never read it as fine: name it also with no_sign) and no_cause when there is none (never_connected, no_attempts, incomplete, no_sign: they connect and nothing the panel can check is wrong, unclear). " +
 		"Counts only: never a key, a link, a page password or a client address. Counters mean what user_connection says they mean."
 	return []toolDef{
 		readTool("timeline", ProfileReadonly,
@@ -1263,23 +1261,113 @@ type findingV struct {
 	Detail   map[string]string `json:"detail,omitempty"`
 }
 
-// diagnoseOrder is the order of findings of equal severity in user_diagnose; the first of them is the verdict. It ranks and
-// nothing more: it does not say that one finding causes another, and none is dropped.
-var diagnoseOrder = []string{
-	// The person cannot connect at all, on any node, whatever the nodes and the paths do.
-	"disabled", "expired", "over_quota", "no_profiles", "no_node_access",
-	// What the counters of the person's own devices say.
-	"rejects_auth", "handshake_unanswered", "handshake_answers_lost", "stalls", "tcp_freeze_16k", "freezes", "high_loss", "high_rtt",
-	// One of the person's nodes, maybe not the one they use.
-	"node_down", "node_problem", "node_blocked_in_country",
-	// Some devices, or no sign at all.
-	"device_blocked", "device_limit_reached", "never_connected", "no_attempts_in_window", "no_counters",
+// whyV is cause.Why: the cause in one piece.
+type whyV struct {
+	Cause      *whyItemV  `json:"cause,omitempty"`
+	Certain    bool       `json:"certain"`
+	Because    []string   `json:"because,omitempty"`
+	Also       []whyItemV `json:"also,omitempty"`
+	NoCause    string     `json:"no_cause,omitempty"`
+	NotChecked []whyGapV  `json:"not_checked,omitempty"`
 }
 
-func sortFindings(fs []findingV) {
-	slices.SortStableFunc(fs, func(a, b findingV) int {
-		return cmp.Or(sevRank(b.Severity)-sevRank(a.Severity), slices.Index(diagnoseOrder, a.Code)-slices.Index(diagnoseOrder, b.Code))
-	})
+type whyItemV struct {
+	Code       string     `json:"code"`
+	Nodes      []whyNodeV `json:"nodes,omitempty"`
+	NodesTotal int        `json:"nodes_total,omitempty"`
+	Devices    []string   `json:"device_ids,omitempty"`
+	Count      uint32     `json:"count,omitempty"`
+	Value      uint32     `json:"value,omitempty"`
+	Evidence   []string   `json:"evidence"`
+}
+
+type whyNodeV struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	SinceUnix int64  `json:"since_unix,omitempty"`
+	Country   string `json:"country,omitempty"`
+}
+
+type whyGapV struct {
+	What   string `json:"what"`
+	NodeID string `json:"node_id,omitempty"`
+	Node   string `json:"node,omitempty"`
+	Reason string `json:"reason"`
+}
+
+func whyView(w cause.Why) whyV {
+	item := func(it cause.Item) whyItemV {
+		v := whyItemV{Code: it.Code, Devices: it.Devices, Count: it.Count, Value: it.Value, Evidence: it.Evidence}
+		for _, n := range it.Nodes {
+			nv := whyNodeV{ID: n.ID, Name: n.Name}
+			switch it.Code {
+			case "node_down":
+				nv.SinceUnix = n.SinceUnix
+			case "node_blocked_in_country", "node_partly_in_country":
+				nv.Country = n.Country
+			}
+			v.Nodes = append(v.Nodes, nv)
+		}
+		if len(v.Nodes) > 0 {
+			v.NodesTotal = it.NodesTotal
+		}
+		return v
+	}
+	v := whyV{Certain: w.Certain, Because: w.Because, NoCause: w.NoCause}
+	if w.Cause != nil {
+		c := item(*w.Cause)
+		v.Cause = &c
+	}
+	for _, it := range w.Also {
+		v.Also = append(v.Also, item(it))
+	}
+	for _, g := range w.NotChecked {
+		v.NotChecked = append(v.NotChecked, whyGapV{What: g.What, NodeID: g.NodeID, Node: g.NodeName, Reason: g.Reason})
+	}
+	return v
+}
+
+// cleanFacts cleans every text of the facts that the answer shows. It works on copies.
+func cleanFacts(in *cause.Input) {
+	in.User, in.Connection = proto.CloneOf(in.User), proto.CloneOf(in.Connection)
+	in.Overview, in.Checks, in.Alerts = proto.CloneOf(in.Overview), proto.CloneOf(in.Checks), proto.CloneOf(in.Alerts)
+	for _, a := range in.User.GetNodeAccess() {
+		a.NodeName, a.Protocols = nm(a.NodeName), cleanAll(a.Protocols, 40, len(a.Protocols))
+	}
+	for _, b := range in.User.GetBlockedDevices() {
+		b.Platform, b.Model = clean(b.Platform, 40), nm(b.Model)
+	}
+	for _, r := range in.Connection.GetRows() {
+		r.DeviceId, r.NodeId, r.NodeName = clean(r.DeviceId, 80), clean(r.NodeId, 80), nm(r.NodeName)
+		r.Platform, r.Client, r.Protocol = clean(r.Platform, 40), clean(r.Client, 80), clean(r.Protocol, 40)
+	}
+	for _, n := range in.Overview.GetNodes() {
+		n.Name = nm(n.Name)
+		if n.Reason != nil {
+			n.Reason.Code = clean(n.Reason.Code, 60)
+		}
+	}
+	for _, c := range in.Checks.GetCountryChecks() {
+		c.Country, c.Confidence = clean(c.Country, 8), clean(c.Confidence, 20)
+	}
+	for _, row := range in.Checks.GetRows() {
+		for _, cell := range row.GetCells() {
+			if cell.Last != nil {
+				cell.Last.ErrorCode = clean(cell.Last.ErrorCode, 60)
+			}
+		}
+	}
+	for _, a := range slices.Concat(in.Alerts.GetActive(), in.Alerts.GetHistory()) {
+		a.Id = clean(a.Id, 60)
+	}
+}
+
+// findingWhy explains the codes a counter's name does not explain by itself.
+var findingWhy = map[string]string{
+	"rejects_auth":           "a known key was refused because its term ended",
+	"handshake_unanswered":   "the device's initiations reach the node and it does not answer them: replays, a flood limit or an engine failure on the node",
+	"handshake_answers_lost": "the node answered the device's handshakes and the answers never arrived: the way back to the device is cut, or the device cannot read them",
+	"tcp_freeze_16k":         "the device's VLESS connections stop after the first 8 to 32 KiB: the TSPU's freeze of a TCP stream; a UDP protocol or XHTTP behind a CDN avoids it",
 }
 
 // DiagnoseV is the user_diagnose result.
@@ -1300,11 +1388,13 @@ type DiagnoseV struct {
 	EventsCapped   bool             `json:"events_capped,omitempty"`
 	Unavailable    []string         `json:"unavailable,omitempty"`
 	Truncated      bool             `json:"truncated,omitempty"`
+	Why            whyV             `json:"why"`
 }
 
 func (v *DiagnoseV) shrink() bool {
 	v.Truncated = true
-	return cut(&v.Events) || cut(&v.Alerts) || cut(&v.Connections) || cut(&v.Devices)
+	// Also first: the findings hold the same, so the new part pushes none of the old out while it can shrink itself
+	return cut(&v.Why.Also) || cut(&v.Why.NotChecked) || cut(&v.Events) || cut(&v.Alerts) || cut(&v.Connections) || cut(&v.Devices)
 }
 
 func (c *call) userDiagnose(in diagnoseArg) (any, error) {
@@ -1327,23 +1417,21 @@ func (c *call) userDiagnose(in diagnoseArg) (any, error) {
 	uid := clean(u.GetId(), 80)
 	status := enumName("USER_STATUS_", u.GetStatus().String())
 	v.User = diagUserV{ID: uid, Name: nm(u.GetName()), Status: status, Enabled: u.GetStatus() != adminv1.UserStatus_USER_STATUS_DISABLED,
-		Expired:     u.GetStatus() == adminv1.UserStatus_USER_STATUS_EXPIRED || u.GetExpiresUnix() > 0 && u.GetExpiresUnix() <= now,
+		Expired:     cause.Expired(u, now),
 		ExpiresUnix: u.GetExpiresUnix(), QuotaBytes: u.GetQuotaBytes(), UsedBytes: u.GetUsedBytes(), QuotaReset: enumName("QUOTA_RESET_", u.GetQuotaReset().String()),
 		DeviceLimit: u.GetDeviceLimit(), DevicesUsed: u.GetDevicesUsed(), DevicesIdle: u.GetDevicesIdle(), LastSeen: u.GetLastSeenUnix(), Online: u.GetOnline(), CreatedUnix: u.GetCreatedUnix()}
-	add := func(code, sev string, detail map[string]string, evidence ...string) {
-		v.Findings = append(v.Findings, findingV{Code: code, Severity: sev, Evidence: evidence, Detail: detail})
+	facts := cause.Read(c.ctx, cause.Sources{Connection: c.cl.User.GetUserConnection, Overview: c.cl.Fleet.Overview, Checks: c.cl.Health.GetChecks, Alerts: c.cl.Health.ListAlerts}, ur, hours, now)
+	evs, capped, err := c.windowEvents(&adminv1.ListEventsRequest{UserId: in.UserID}, since, now)
+	facts.Events, facts.EventsFailed = evs, err != nil
+	devConnects := map[string]uint32{}
+	for _, r := range facts.Connection.GetRows() {
+		devConnects[r.GetDeviceId()] += r.GetConnects()
 	}
+	cleanFacts(&facts) // before the rules: they group, sort and compare what they are given
+	d := cause.Diagnose(facts)
+	v.Verdict, v.Unavailable, v.EventsCapped, v.Why = d.Verdict, facts.Unavailable(), capped, whyView(d.Why)
 
 	// access: which nodes and profiles the subscription gives, as subscription_preview does
-	names := nodeNames(ur)
-	selected := map[string]*diagNodeV{}
-	for _, na := range nodeAccessViews(ur.GetNodeAccess()) {
-		if !na.Selected {
-			continue
-		}
-		dn := &diagNodeV{NodeID: na.NodeID, Name: na.Name, Protocols: na.Protocols, Status: "unknown"}
-		selected[na.NodeID] = dn
-	}
 	for _, p := range profileRefs(ur.GetProfiles()) {
 		dp := diagProfileV{ID: p.ID, Name: p.Name, Protocol: p.Protocol}
 		for _, f := range p.Formats {
@@ -1353,294 +1441,57 @@ func (c *call) userDiagnose(in diagnoseArg) (any, error) {
 		}
 		v.Profiles = append(v.Profiles, dp)
 	}
+	for _, n := range d.Nodes {
+		v.Nodes = append(v.Nodes, diagNodeV{NodeID: n.ID, Name: n.Name, Protocols: n.Protocols, Status: n.Status, Reason: n.Reason,
+			Country: n.Verdict, Confident: n.Confidence, CheckFail: n.CheckFail, Streak: n.Streak, NoCounter: n.NoCounters})
+	}
 
 	// the counters
-	ncr, cerr := c.cl.User.GetUserConnection(c.ctx, connect.NewRequest(&adminv1.GetUserConnectionRequest{UserId: in.UserID, Hours: uint32(hours)}))
-	countersOK := cerr == nil
-	if !countersOK {
-		v.Unavailable = append(v.Unavailable, "connection_counters")
+	for _, g := range d.Connections {
+		v.Connections = append(v.Connections, diagConnV{DeviceID: g.DeviceID, Platform: g.Platform, Client: g.Client, NodeID: g.NodeID, NodeName: g.NodeName,
+			Protocols: g.Protocols, Verdict: g.Verdict, Signals: g.Signals, Connects: g.Connects, Rejects: g.Rejects, Drops: g.Drops, Stalls: g.Stalls, Freezes: g.Freezes,
+			Quiet: g.Quiet, ClientCloses: g.ClientCloses, RttMs: g.RttMs, LossPermille: g.LossPermille, OnlineS: g.OnlineS, LastHour: g.LastHour, TCPStalls: g.TCPStalls, TCPStalls16K: g.TCPStalls16K,
+			Initiations: g.Initiations, Responses: g.Responses, ResponsesUnmatched: g.ResponsesUnmatched, NotKnown: g.NotKnown})
 	}
-	withoutCounters := map[string]bool{}
-	type connKey struct{ dev, node string }
-	groups := map[connKey]*diagConnV{}
-	var keys []connKey
-	devConnects := map[string]uint32{}
-	var rttSum, rttN, lossNum, lossDen = map[connKey]uint64{}, map[connKey]uint64{}, map[connKey]uint64{}, map[connKey]uint64{}
-	if countersOK {
-		for _, id := range ncr.Msg.GetNodesWithoutCounters() {
-			withoutCounters[id] = true
+	for _, f := range d.Findings {
+		fv := findingV{Code: f.Code, Severity: f.Severity, Evidence: f.Evidence, Detail: f.Detail}
+		if why := findingWhy[f.Code]; why != "" {
+			fv.Detail["why"] = why
 		}
-		for _, r := range ncr.Msg.GetRows() {
-			k := connKey{r.GetDeviceId(), r.GetNodeId()}
-			g := groups[k]
-			if g == nil {
-				g = &diagConnV{DeviceID: clean(r.GetDeviceId(), 80), Platform: clean(r.GetPlatform(), 40), Client: clean(r.GetClient(), 80), NodeID: clean(r.GetNodeId(), 80), NodeName: nm(r.GetNodeName())}
-				groups[k] = g
-				keys = append(keys, k)
-			}
-			if p := clean(r.GetProtocol(), 40); p != "" && !slices.Contains(g.Protocols, p) {
-				g.Protocols = append(g.Protocols, p)
-			}
-			g.Connects += r.GetConnects()
-			g.Rejects += r.GetRejects()
-			g.Drops += r.GetDrops()
-			g.Stalls += r.GetStalls()
-			g.Freezes += r.GetFreezes()
-			g.Quiet += r.GetQuiet()
-			g.ClientCloses += r.GetClientCloses()
-			g.OnlineS += r.GetOnlineS()
-			g.TCPStalls += r.GetTcpStalls()
-			g.TCPStalls16K += r.GetTcpStalls_16K()
-			g.Initiations += r.GetInitiations()
-			g.Responses += r.GetResponses()
-			g.ResponsesUnmatched += r.GetResponsesUnmatched()
-			for _, f := range keyReasonFields(r.GetProtocol()) {
-				if slices.Contains(r.GetUnsupported(), f) && !slices.Contains(g.NotKnown, f) {
-					g.NotKnown = append(g.NotKnown, f)
-				}
-			}
-			g.LastHour = max(g.LastHour, r.GetLastHourUnix())
-			devConnects[r.GetDeviceId()] += r.GetConnects()
-			if n := uint64(r.GetRttSamples()); n > 0 {
-				rttSum[k] += uint64(r.GetRttMs()) * n
-				rttN[k] += n
-			}
-			if n := r.GetPktsSent(); n > 0 {
-				lossNum[k] += uint64(r.GetLossPermille()) * n
-				lossDen[k] += n
-			}
+		if f.Code == "stalls" && f.Blind() {
+			fv.Detail["why"] = "not known: the node's agent or its kernel AmneziaWG backend cannot tell an unanswered initiation from a lost answer"
 		}
-	}
-	slices.SortFunc(keys, func(a, b connKey) int { return strings.Compare(a.dev+"/"+a.node, b.dev+"/"+b.node) })
-	for _, k := range keys {
-		g := groups[k]
-		var rtt, loss *uint32
-		if rttN[k] > 0 {
-			x := uint32(rttSum[k] / rttN[k])
-			rtt = &x
-		}
-		if lossDen[k] > 0 {
-			x := uint32(lossNum[k] / lossDen[k])
-			loss = &x
-		}
-		g.RttMs, g.LossPermille = rtt, loss
-		ref := "conn:" + g.DeviceID + ":" + g.NodeID
-		if g.Rejects > 0 {
-			g.Signals = append(g.Signals, "rejects")
-			add("rejects_auth", "error", map[string]string{"rejects": strconv.FormatUint(uint64(g.Rejects), 10), "why": "a known key was refused because its term ended", "node": g.NodeName}, ref)
-		}
-		awgKnown := !slices.Contains(g.NotKnown, "responses_unmatched") && slices.Contains(g.Protocols, "awg")
-		if awgKnown && g.Initiations >= minReasonCount && g.Responses*5 < g.Initiations {
-			// the node does not answer: our side, whatever the path does
-			g.Signals = append(g.Signals, "unanswered")
-			add("handshake_unanswered", "error", map[string]string{"initiations": u32(g.Initiations), "responses": u32(g.Responses), "node": g.NodeName,
-				"why": "the device's initiations reach the node and it does not answer them: replays, a flood limit or an engine failure on the node"}, ref)
-		}
-		if awgKnown && g.Responses >= minReasonCount && g.ResponsesUnmatched*100 >= g.Responses*answerLostPct {
-			g.Signals = append(g.Signals, "answers_lost")
-			add("handshake_answers_lost", "warning", map[string]string{"responses": u32(g.Responses), "responses_unmatched": u32(g.ResponsesUnmatched), "node": g.NodeName,
-				"why": "the node answered the device's handshakes and the answers never arrived: the way back to the device is cut, or the device cannot read them"}, ref)
-		}
-		if g.Stalls > 0 && (g.Connects == 0 || g.Stalls >= 3) {
-			g.Signals = append(g.Signals, "stalls")
-			d := map[string]string{"stalls": strconv.FormatUint(uint64(g.Stalls), 10), "connects": strconv.FormatUint(uint64(g.Connects), 10), "node": g.NodeName}
-			if slices.Contains(g.NotKnown, "responses_unmatched") {
-				d["why"] = "not known: the node's agent or its kernel AmneziaWG backend cannot tell an unanswered initiation from a lost answer"
-			}
-			add("stalls", "warning", d, ref)
-		}
-		if g.TCPStalls16K >= 2 && g.TCPStalls16K*2 >= g.TCPStalls {
-			g.Signals = append(g.Signals, "tcp_freeze_16k")
-			add("tcp_freeze_16k", "warning", map[string]string{"tcp_stalls": u32(g.TCPStalls), "tcp_stalls_16k": u32(g.TCPStalls16K), "connects": u32(g.Connects), "node": g.NodeName,
-				"why": "the device's VLESS connections stop after the first 8 to 32 KiB: the TSPU's freeze of a TCP stream; a UDP protocol or XHTTP behind a CDN avoids it"}, ref)
-		}
-		if g.Freezes >= 2 {
-			g.Signals = append(g.Signals, "freezes")
-			add("freezes", "warning", map[string]string{"freezes": strconv.FormatUint(uint64(g.Freezes), 10), "node": g.NodeName}, ref)
-		}
-		if loss != nil && *loss >= lossHighPermille && lossDen[k] >= lossMinPackets {
-			g.Signals = append(g.Signals, "high_loss")
-			add("high_loss", "warning", map[string]string{"loss_permille": strconv.FormatUint(uint64(*loss), 10), "node": g.NodeName}, ref)
-		}
-		if rtt != nil && *rtt >= rttHighMs && rttN[k] >= rttMinSamples {
-			g.Signals = append(g.Signals, "high_rtt")
-			add("high_rtt", "info", map[string]string{"rtt_ms": strconv.FormatUint(uint64(*rtt), 10), "node": g.NodeName}, ref)
-		}
-		switch {
-		case slices.Contains(g.Signals, "rejects"):
-			g.Verdict = "rejected"
-		case slices.Contains(g.Signals, "unanswered"):
-			g.Verdict = "unanswered"
-		case slices.Contains(g.Signals, "answers_lost"):
-			g.Verdict = "answers_lost"
-		case slices.Contains(g.Signals, "stalls"):
-			g.Verdict = "stalled"
-		case slices.Contains(g.Signals, "tcp_freeze_16k"):
-			g.Verdict = "throttled"
-		case slices.Contains(g.Signals, "freezes"):
-			g.Verdict = "frozen"
-		case slices.Contains(g.Signals, "high_loss"):
-			g.Verdict = "lossy"
-		case slices.Contains(g.Signals, "high_rtt"):
-			g.Verdict = "slow"
-		case g.Connects+g.Rejects+g.Stalls+g.Drops == 0:
-			g.Verdict = "no_attempts"
-		default:
-			g.Verdict = "ok"
-		}
-		v.Connections = append(v.Connections, *g)
-	}
-
-	// the nodes they use: status, checks and the country verdict
-	if ov, err := c.cl.Fleet.Overview(c.ctx, connect.NewRequest(&adminv1.OverviewRequest{Range: adminv1.OverviewRange_OVERVIEW_RANGE_24H, EventLimit: 1})); err != nil {
-		v.Unavailable = append(v.Unavailable, "node_status")
-	} else {
-		for _, n := range ov.Msg.GetNodes() {
-			if dn := selected[n.GetId()]; dn != nil {
-				dn.Status, dn.Reason = nodeStatus(n.GetStatus()), clean(n.GetReason().GetCode(), 60)
-				if dn.Name == "" {
-					dn.Name = nm(n.GetName())
-				}
-			}
-		}
-	}
-	if cr, err := c.cl.Health.GetChecks(c.ctx, connect.NewRequest(&adminv1.GetChecksRequest{})); err != nil {
-		v.Unavailable = append(v.Unavailable, "checks")
-	} else {
-		for _, cc := range cr.Msg.GetCountryChecks() {
-			if dn := selected[cc.GetNodeId()]; dn != nil {
-				dn.Country, dn.Confident = enumName("COUNTRY_VERDICT_", cc.GetVerdict().String()), clean(cc.GetConfidence(), 20)
-			}
-		}
-		for _, row := range cr.Msg.GetRows() {
-			if dn := selected[row.GetNodeId()]; dn != nil {
-				for _, cell := range row.GetCells() {
-					if cell.GetDeployed() && cell.GetFailStreak() > 0 {
-						dn.CheckFail, dn.Streak = true, max(dn.Streak, cell.GetFailStreak())
-					}
-				}
-			}
-		}
-	}
-	selIDs := make([]string, 0, len(selected))
-	for id := range selected {
-		selIDs = append(selIDs, id)
-	}
-	slices.SortFunc(selIDs, func(a, b string) int { return strings.Compare(selected[a].Name+a, selected[b].Name+b) })
-	for _, id := range selIDs {
-		dn := selected[id]
-		dn.NoCounter = withoutCounters[id]
-		v.Nodes = append(v.Nodes, *dn)
-		switch {
-		case dn.Status == "down":
-			add("node_down", "error", map[string]string{"node": dn.Name, "reason": dn.Reason}, "node:"+id)
-		case dn.Status != "online" && dn.Status != "unknown":
-			add("node_problem", "warning", map[string]string{"node": dn.Name, "status": dn.Status, "reason": dn.Reason}, "node:"+id)
-		}
-		switch dn.Country {
-		case "blocked", "tcp_blocked", "partial":
-			sev := "warning"
-			if dn.Country != "partial" {
-				sev = "error"
-			}
-			add("node_blocked_in_country", sev, map[string]string{"node": dn.Name, "verdict": dn.Country, "confidence": dn.Confident}, "check:"+id)
-		}
+		v.Findings = append(v.Findings, fv)
 	}
 
 	// devices
-	for _, d := range deviceViews(ur.GetDevices(), names) {
+	for _, d := range deviceViews(ur.GetDevices(), nodeNames(ur)) {
 		dd := diagDeviceV{ID: d.ID, Kind: d.Kind, Platform: d.Platform, Model: d.Model, Client: d.Client, Fingerprint: d.Fingerprint, Online: d.Online,
 			OnlineNodes: d.OnlineNodes, FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, Idle: d.Idle, IdleSince: d.IdleSince, Stale: d.Stale, Protocols: d.Protocols, Connects: devConnects[d.ID]}
 		_, dd.SeenInWindow = devConnects[d.ID]
 		v.Devices = append(v.Devices, dd)
 	}
 	v.BlockedDevices = blockedDeviceViews(ur.GetBlockedDevices())
-	for _, b := range v.BlockedDevices {
-		add("device_blocked", "info", map[string]string{"platform": b.Platform, "model": b.Model}, "blocked:"+b.ID)
-	}
 
 	// alerts and events about the person
-	device := ""
-	if al, err := c.cl.Health.ListAlerts(c.ctx, connect.NewRequest(&adminv1.ListAlertsRequest{HistoryWindowS: uint32(hours) * 3600})); err != nil {
-		v.Unavailable = append(v.Unavailable, "alerts")
-	} else {
-		for _, a := range slices.Concat(al.Msg.GetActive(), al.Msg.GetHistory()) {
-			if a.GetSubject() != in.UserID {
-				continue
-			}
-			state := "open"
-			if a.GetResolvedAtUnix() > 0 {
-				state = "resolved"
-			}
-			opened := a.GetOpenedUnix()
-			if opened == 0 {
-				opened = a.GetFirstSeenUnix()
-			}
-			ref := "alert:" + clean(a.GetId(), 60)
-			v.Alerts = append(v.Alerts, diagAlertV{Kind: enumName("ALERT_KIND_", a.GetKind().String()), Severity: enumName("ALERT_SEVERITY_", a.GetSeverity().String()), State: state,
-				TitleKey: clean(a.GetTitleKey(), 80), OpenedUnix: opened, ResolvedUnix: a.GetResolvedAtUnix(), Ref: ref})
-			if state == "open" && a.GetKind() == adminv1.AlertKind_ALERT_KIND_DEVICE_LIMIT {
-				device = ref
-			}
+	for _, a := range slices.Concat(facts.Alerts.GetActive(), facts.Alerts.GetHistory()) {
+		if a.GetSubject() != in.UserID {
+			continue
 		}
-	}
-	evs, capped, err := c.windowEvents(&adminv1.ListEventsRequest{UserId: in.UserID}, since, now)
-	if err != nil {
-		v.Unavailable = append(v.Unavailable, "events")
-	}
-	v.EventsCapped = capped
-	for i, e := range evs {
-		ref := "event:" + strconv.FormatInt(e.GetId(), 10)
-		if e.GetCode() == "device_limit" && device == "" {
-			device = ref
+		state := "open"
+		if a.GetResolvedAtUnix() > 0 {
+			state = "resolved"
 		}
-		if i < 30 {
-			v.Events = append(v.Events, diagEventV{At: e.GetTimeUnix(), Severity: eventSev(e.GetSeverity()), Code: clean(e.GetCode(), 80), Node: nm(e.GetNodeName()),
-				Params: insMap(e.GetParams(), maxParamValue), Ref: ref})
+		opened := a.GetOpenedUnix()
+		if opened == 0 {
+			opened = a.GetFirstSeenUnix()
 		}
+		v.Alerts = append(v.Alerts, diagAlertV{Kind: enumName("ALERT_KIND_", a.GetKind().String()), Severity: enumName("ALERT_SEVERITY_", a.GetSeverity().String()), State: state,
+			TitleKey: clean(a.GetTitleKey(), 80), OpenedUnix: opened, ResolvedUnix: a.GetResolvedAtUnix(), Ref: "alert:" + clean(a.GetId(), 60)})
 	}
-
-	// the account itself
-	switch {
-	case !v.User.Enabled:
-		add("disabled", "error", nil, "user:status")
-	case v.User.Expired:
-		add("expired", "error", map[string]string{"expires_unix": strconv.FormatInt(u.GetExpiresUnix(), 10)}, "user:expires")
-	}
-	if status == "limited" || u.GetQuotaBytes() > 0 && u.GetUsedBytes() >= u.GetQuotaBytes() {
-		add("over_quota", "error", map[string]string{"used_bytes": strconv.FormatUint(u.GetUsedBytes(), 10), "quota_bytes": strconv.FormatUint(u.GetQuotaBytes(), 10)}, "user:quota")
-	}
-	if u.GetDeviceLimit() > 0 && u.GetDevicesUsed() >= u.GetDeviceLimit() || device != "" {
-		ev := []string{"user:devices"}
-		if device != "" {
-			ev = append(ev, device)
-		}
-		add("device_limit_reached", "warning", map[string]string{"devices": strconv.FormatUint(uint64(u.GetDevicesUsed()), 10), "limit": strconv.FormatUint(uint64(u.GetDeviceLimit()), 10)}, ev...)
-	}
-	if len(v.Profiles) == 0 {
-		add("no_profiles", "error", nil, "user:profiles")
-	}
-	if len(selected) == 0 {
-		add("no_node_access", "error", nil, "user:nodes")
-	}
-	total := uint32(0)
-	for _, g := range v.Connections {
-		total += g.Connects + g.Rejects + g.Stalls + g.Drops + g.Initiations
-	}
-	switch {
-	case u.GetLastSeenUnix() == 0 && len(v.Devices) == 0 && total == 0:
-		add("never_connected", "warning", nil, "user:last_seen")
-	case countersOK && total == 0 && len(withoutCounters) < len(selected):
-		add("no_attempts_in_window", "info", map[string]string{"hours": strconv.Itoa(hours)}, "user:last_seen")
-	}
-	if len(selected) > 0 && len(withoutCounters) >= len(selected) {
-		add("no_counters", "info", nil, "user:nodes")
-	}
-
-	sortFindings(v.Findings)
-	v.Verdict = "no_issue_found"
-	if len(v.Findings) > 0 && sevRank(v.Findings[0].Severity) >= 2 {
-		v.Verdict = v.Findings[0].Code
+	for _, e := range evs[:min(len(evs), 30)] {
+		v.Events = append(v.Events, diagEventV{At: e.GetTimeUnix(), Severity: eventSev(e.GetSeverity()), Code: clean(e.GetCode(), 80), Node: nm(e.GetNodeName()),
+			Params: insMap(e.GetParams(), maxParamValue), Ref: "event:" + strconv.FormatInt(e.GetId(), 10)})
 	}
 	return v, nil
 }

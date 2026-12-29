@@ -35,6 +35,12 @@ var (
 	hysteria2WithoutLinks2 = []string{"client_closes", "freezes", "quiet", "accepted", "hellos_foreign", "rtt_ms", "loss_permille", "rtt_samples", "pkts_sent"}
 )
 
+// How the reasons of links/3 are read wherever they are read.
+const (
+	MinReasonCount = 3  // events of one kind before a reason is read at all
+	AnswerLostPct  = 80 // AWG: the share of responses never confirmed that says the answers do not come back
+)
+
 // Variant is what decides, beyond the protocol and the agent, which counters an inbound can have: the AmneziaWG backend the
 // node last reported ("" = no report yet), and the VLESS security ("reality" or "tls"), transport ("tcp", "xhttp", "ws") and
 // whether it is reached through a CDN. "" means not known, and a counter that depends on it is then not known either.
