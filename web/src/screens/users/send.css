@@ -446,13 +446,13 @@
   gap: 6px;
 }
 /* the icon buttons of a row (the named ones; the others have words) */
-.snd-r > .a > button[aria-label] {
+.snd-r > .a button[aria-label] {
   width: 36px;
   height: 36px;
   padding: 0;
   border-radius: 8px;
 }
-.snd-r > .a > button[aria-label]:not([data-copied]) {
+.snd-r > .a button[aria-label]:not([data-copied]) {
   color: var(--text);
 }
 .snd-dots {
@@ -732,7 +732,7 @@
   .snd-h .bk {
     margin-inline: -12px -8px;
   }
-  .snd-r > .a > button[aria-label] {
+  .snd-r > .a button[aria-label] {
     width: 40px;
     height: 40px;
   }

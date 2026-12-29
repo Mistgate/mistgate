@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { HiddenNote } from "@/components/hide";
 import { cx } from "@/lib/cx";
-import { hidden } from "@/lib/private";
+import { hidden, setHidden } from "@/lib/private";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/health";
 import { useLang } from "@/i18n";
@@ -446,8 +446,8 @@ function PhonePreview({ picked, onPick }: { picked: string; onPick: (id: string)
       </div>
       <div className="sb-phone">
         {src && hidden ? (
-          <div className="grid size-full place-items-center">
-            <HiddenNote />
+          <div className="grid size-full place-items-center p-3">
+            <HiddenNote onShow={() => setHidden(false)} />
           </div>
         ) : src ? (
           // remounted when the user or the reload button change, and with the whole form when the saved settings do.

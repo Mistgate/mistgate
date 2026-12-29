@@ -207,7 +207,7 @@ describe("a refusal in words", () => {
   });
 
   test("a hidden text edited past recognition says what to do", () => {
-    expect(errorText(new ConnectError("hidden_value", Code.InvalidArgument), t)).toBe("Сначала покажи персональную информацию");
+    expect(errorText(new ConnectError("hidden_value", Code.InvalidArgument), t)).toBe("Персональная информация скрыта. Нажми «Показать» вверху");
   });
 });
 

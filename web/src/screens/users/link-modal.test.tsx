@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { create } from "@bufbuild/protobuf";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
-import { PagePasswordAction, PagePasswordState } from "@/gen/mistgate/admin/v1/user_pb";
+import { GetSubscriptionLinkResponseSchema, PagePasswordAction, PagePasswordState } from "@/gen/mistgate/admin/v1/user_pb";
 import { ToastProvider } from "@/components/ui/toast";
+import { hideForTest, hideMessage, reveal, veilText } from "@/lib/private";
 import { demoQr } from "@/lib/qr-demo";
 import { LinkModal, type LinkTarget } from "./link-modal";
 import { PagePasswordBlock, usePagePassword } from "./page-password";
@@ -950,5 +952,109 @@ describe("where a failure is said", () => {
     await settle();
     expect(toasts()).toContain(words);
     expect(inWindow()).toBeNull();
+  });
+});
+
+describe("while personal info is hidden", () => {
+  const password = "k3m9-x7pq";
+  /** An answer of the panel as the screens get it: hidden by the transport. */
+  const answer = (pagePassword: string) => {
+    const m = create(GetSubscriptionLinkResponseSchema, { url, pagePassword });
+    hideMessage(GetSubscriptionLinkResponseSchema, m as never);
+    return m;
+  };
+  beforeEach(() => {
+    hideForTest(true);
+    getSubscriptionLink.mockImplementation(async () => answer(password));
+    encodeQr.mockResolvedValue({ qr: demoQr });
+  });
+  afterEach(() => hideForTest(false));
+  const eye = () => document.querySelector<HTMLElement>("[data-act=show]")!;
+  const hint = () => document.querySelector("[role=tooltip]")?.textContent;
+  const code = () => document.querySelector("svg[role=img]");
+  const open = () => mount({ target: { name: veilText("carol") } });
+
+  it("the eye shows the real password and hides it again; the focus stays on it, and the hint is there only while it is hidden", async () => {
+    await open();
+    expect(text()).not.toContain(password);
+    expect(byLabel("Password hidden")).not.toBeNull();
+    expect(eye().getAttribute("aria-label")).toBe("Show");
+    expect(hint()).toBe("Personal info hidden");
+    eye().focus();
+    await click(eye());
+    expect(document.querySelector(".snd-pw code")?.textContent).toBe(password);
+    expect(eye().getAttribute("aria-label")).toBe("Hide");
+    expect(hint()).toBeUndefined();
+    expect(eye().hasAttribute("aria-describedby")).toBe(false);
+    expect(document.activeElement).toBe(eye());
+    await click(eye());
+    expect(text()).not.toContain(password);
+    expect(hint()).toBe("Personal info hidden");
+    expect(document.activeElement).toBe(eye());
+  });
+
+  it("each opens itself alone: the name, the link and the other one stay hidden", async () => {
+    await open();
+    await click(eye());
+    expect(text()).toContain(password);
+    expect(code()).toBeNull();
+    for (const s of [url, "TOKEN", "carol"]) expect(document.body.innerHTML).not.toContain(s);
+    await click(eye());
+    await click(button("Show"));
+    await settle();
+    expect(code()).not.toBeNull();
+    for (const s of [url, "TOKEN", "carol", password]) expect(document.body.innerHTML).not.toContain(s);
+  });
+
+  it("the window opened again hides both again", async () => {
+    const render = await open();
+    await click(eye());
+    await click(button("Show"));
+    await settle();
+    expect(code()).not.toBeNull();
+    expect(text()).toContain(password);
+    await render(null);
+    await render();
+    expect(byLabel("Password hidden")).not.toBeNull();
+    expect(code()).toBeNull();
+    expect(text()).not.toContain(password);
+  });
+
+  it("a password that was changed here is hidden, also when the old one was open", async () => {
+    await open();
+    await click(eye());
+    getSubscriptionLink.mockImplementation(async () => answer("new1-new2"));
+    updateUser.mockResolvedValue({});
+    await pwMenu("Change password");
+    await click(inQuestion("Change"));
+    await settle();
+    expect(updateUser).toHaveBeenCalledTimes(1);
+    expect(byLabel("Password hidden")).not.toBeNull();
+    expect(text()).not.toContain("new1-new2");
+    await click(eye());
+    expect(text()).toContain("new1-new2");
+  });
+
+  it("Copy gives the clipboard the same thing whether the password is open or not", async () => {
+    await open();
+    await click(byLabel("Copy the page password"));
+    await click(eye());
+    await click(byLabel("Copied"));
+    expect(written).toHaveLength(2);
+    expect(written[1]).toBe(written[0]);
+    expect(written[0]).not.toContain(password); // the clipboard of the page turns it back (lib/private.ts)
+    expect(reveal(written[0]!)).toBe(password);
+  });
+
+  it("on the person's page too, and leaving the page hides it", async () => {
+    const page = () => mount({ target: { name: veilText("carol") }, card: true });
+    const inCard = (sel: string) => document.querySelector<HTMLElement>(`[data-card] ${sel}`);
+    await page();
+    await click(inCard("[data-act=show]"));
+    expect(inCard("code")?.textContent).toBe("old1-old2");
+    act(() => root!.unmount());
+    host!.remove();
+    await page();
+    expect(inCard("code")).toBeNull();
   });
 });

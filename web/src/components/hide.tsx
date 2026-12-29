@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { hidden, setHidden } from "@/lib/private";
@@ -47,12 +49,20 @@ export function HideBar({ className }: { className?: string }) {
   );
 }
 
-export function HiddenNote() {
+/** In the place of a picture that is hidden whole: the icon, the line and "Show". `short` keeps the line for screen readers only, where there is no room for it. */
+export function HiddenNote({ short, onShow }: { short?: boolean; onShow: () => void }) {
   const t = useT();
+  const id = useId();
   return (
-    <span className="flex flex-col items-center justify-center gap-2 p-3 text-center text-sec">
+    <div className="relative flex flex-col items-center text-center text-sec">
       <HideGlyph size={20} />
-      <b className="text-[13px] leading-5 font-medium">{t("hide.first")}</b>
-    </span>
+      <span id={id} className={short ? "sr-only" : "mt-1.5 text-[13px] leading-[18px] font-medium"}>
+        {t("hide.on")}
+      </span>
+      {/* 32px to the eye, 44px to a finger */}
+      <Button aria-describedby={id} onClick={onShow} className="relative mt-2 after:absolute after:-inset-1.75">
+        {t("hide.show")}
+      </Button>
+    </div>
   );
 }

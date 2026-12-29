@@ -51,7 +51,7 @@ export function QrKit() {
   const bad = { n: 22, bits: new Uint8Array(3), window: 0 };
   return (
     <section data-shot="qr-cards" className="flex flex-wrap items-start gap-6 p-4">
-      <Tile title="136 · TOTP card of the sign-in">
+      <Tile title="152 · TOTP card of the sign-in">
         <TotpEnroll qr={demoQr} secret="JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" caption="Scan it with an authenticator app" />
       </Tile>
       <Tile title="232 · subscription link">
@@ -63,7 +63,16 @@ export function QrKit() {
       <Tile title="252 · AmneziaWG config">
         <QrCode value="[Interface]" label="Device config" size={252} />
       </Tile>
-      <Tile title="no hole (the code cannot spare it)">
+      <Tile title="264 · the same config in its window">
+        <QrCode value="[Interface]" label="Device config" size={264} />
+      </Tile>
+      <Tile title="224 · the link window">
+        <QrCode value="https://vpn.example.com/y4pt5Qm8ZrLw3VcXnB7d2Ke9HsAf" label="Subscription link" size={224} />
+      </Tile>
+      <Tile title="176 · the bot's link">
+        <QrCode value="https://t.me/example_bot?start=abc" label="Bot link" size={176} />
+      </Tile>
+      <Tile title="136 · no hole (the code cannot spare it)">
         <QrCard code={{ ...demoQr, window: 0 }} label="No logo" />
       </Tile>
       <Tile title="not a code: the error line, the same box">

@@ -8,7 +8,7 @@ import { useBrand } from "@/lib/brand";
 import { useT } from "@/i18n";
 import { hidden } from "@/lib/private";
 import { monoBadgeSrc } from "@/lib/qr-mark";
-import { qrDrawing, type QrBits } from "@/lib/qr-path";
+import { qrDrawing, roundedPath, type QrBits } from "@/lib/qr-path";
 import { cx } from "@/lib/cx";
 
 // The board's QR card (.u-qr of the person's page): a white square, the code in rounded modules with the three eyes as rounded
@@ -26,15 +26,73 @@ function Box({ size, className, children, ...rest }: { size: number; className?:
   );
 }
 
+// A drawing in the likeness of a code, the same for every text and of no meaning: three eyes and a frame of scattered modules around
+// a clear window, which holds the note as the window of a real code holds the logo. The window is as wide as three short lines, or, on
+// a card too small for the line, as wide as the button.
+const FAKE = 33;
+function fakeCode(short: boolean) {
+  const [w, h] = short ? [14, 9] : [10, 11]; // half of the window, in modules from the middle one
+  const nearEye = (x: number, y: number) => (y < 8 && (x < 8 || x > FAKE - 9)) || (x < 8 && y > FAKE - 9);
+  // any scatter would do: this one has neither large blots nor long stripes
+  const on = (x: number, y: number) => {
+    let v = ((x + 307) * 374761393 + y * 668265263) | 0;
+    v = Math.imul(v ^ (v >>> 13), 1274126177);
+    return ((v ^ (v >>> 16)) & 1) === 1;
+  };
+  return roundedPath(FAKE, (x, y) => !nearEye(x, y) && (Math.abs(x - 16) > w || Math.abs(y - 16) > h) && on(x, y), { eyes: true, fillet: true });
+}
+
+function QrHidden({ size, onShow }: { size: number; onShow: () => void }) {
+  const short = size < 216;
+  const d = useMemo(() => fakeCode(short), [short]);
+  return (
+    <Box size={size} className="bg-surface-2 *:col-start-1 *:row-start-1">
+      <svg aria-hidden viewBox={`0 0 ${FAKE} ${FAKE}`} className="block size-full fill-fg opacity-15">
+        <path fillRule="evenodd" d={d} />
+      </svg>
+      <div className={short ? undefined : "w-[56%]"}>
+        <HiddenNote short={short} onShow={onShow} />
+      </div>
+    </Box>
+  );
+}
+
+const takeFocus = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
+
+/**
+ * What stands before any code while personal data is hidden: a camera reads a code off a screenshot. "Show" opens this one code in
+ * place, the mode stays on; until then the code is not even asked for. Another code (`of`) is hidden again, and so is this one when
+ * its window is opened anew. The button is gone with the click, so the focus goes to the card.
+ */
+function Behind({ of, size, label, children }: { of: unknown; size: number; label: string; children: ReactNode }) {
+  const [shown, setShown] = useState<{ of: unknown } | null>(null);
+  if (shown && shown.of !== of) setShown(null);
+  if (!hidden) return children;
+  if (!shown) return <QrHidden size={size} onShow={() => setShown({ of })} />;
+  return (
+    <div ref={takeFocus} tabIndex={-1} role="group" aria-label={label} className="flex-none" style={{ width: size, borderRadius: radiusOf(size) }}>
+      {children}
+    </div>
+  );
+}
+
 /**
  * A code the server sent, drawn. A code that is not one (a wrong side or byte count) shows the error line instead of a
  * half-drawn picture; a window the code could not spare for the logo (0) leaves the middle to the modules.
  */
-export function QrCard({ code, label, size = 136 }: { code: QrBits | undefined | null; label: string; size?: number }) {
+export function QrCard({ code, label, size = 136 }: CardProps) {
+  return (
+    <Behind of={code} size={size} label={label}>
+      <Card code={code} label={label} size={size} />
+    </Behind>
+  );
+}
+type CardProps = { code: QrBits | undefined | null; label: string; size?: number };
+
+function Card({ code, label, size = 136 }: CardProps) {
   const t = useT();
   const { logo } = useBrand();
   const drawing = useMemo(() => (code ? qrDrawing(code) : null), [code]);
-  if (hidden) return <QrHidden size={size} />;
   if (!drawing) {
     return (
       <Box size={size} className="bg-surface-2 text-center text-xs leading-snug text-muted">
@@ -58,20 +116,13 @@ export function QrCard({ code, label, size = 136 }: { code: QrBits | undefined |
   );
 }
 
-/** In the place of any code while personal data is hidden: a camera reads a code off a screenshot. */
-const QrHidden = ({ size }: { size: number }) => (
-  <Box size={size} className="bg-step">
-    <HiddenNote />
-  </Box>
-);
-
 /** The card's place while the code is on its way: a skeleton of the card's size, so the layout does not jump. */
 export function QrPending({ size = 136 }: { size?: number }) {
   const t = useT();
   return <Box size={size} role="img" aria-busy="true" aria-label={t("common.loading")} className="animate-[mg-skp_1.4s_ease-in-out_infinite] bg-step" />;
 }
 
-type Encoded = { state: "loading" } | { state: "ready"; code: QrMessage } | { state: "none" } | { state: "error" };
+type Answer = { state: "loading" } | { state: "ready"; code: QrMessage } | { state: "none" } | { state: "error" };
 
 /**
  * The QR code of a text (a subscription link, a device's config, a proxy link): the server encodes it (InstanceService.EncodeQr)
@@ -79,16 +130,24 @@ type Encoded = { state: "loading" } | { state: "ready"; code: QrMessage } | { st
  * jump. A text too long for any QR code calls `onFail` and shows the error line, so the caller can offer the file instead; a
  * failed request shows the line and "Try again". What came back for another text is never drawn: a replaced link must not show the old code.
  */
-export function QrCode({ value, label, size = 136, onFail }: { value: string; label: string; size?: number; onFail?: () => void }) {
+export function QrCode({ value, label, size = 136, onFail }: CodeProps) {
+  return (
+    <Behind of={value} size={size} label={label}>
+      <Encoded value={value} label={label} size={size} onFail={onFail} />
+    </Behind>
+  );
+}
+type CodeProps = { value: string; label: string; size?: number; onFail?: () => void };
+
+function Encoded({ value, label, size = 136, onFail }: CodeProps) {
   const t = useT();
-  const [got, setGot] = useState<{ of: string; res: Encoded }>({ of: value, res: { state: "loading" } });
-  const res: Encoded = got.of === value ? got.res : { state: "loading" };
+  const [got, setGot] = useState<{ of: string; res: Answer }>({ of: value, res: { state: "loading" } });
+  const res: Answer = got.of === value ? got.res : { state: "loading" };
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (hidden) return;
     const ctl = new AbortController();
-    const setRes = (r: Encoded) => setGot({ of: value, res: r });
+    const setRes = (r: Answer) => setGot({ of: value, res: r });
     setRes({ state: "loading" });
     instance
       .encodeQr({ text: value }, { signal: ctl.signal })
@@ -109,8 +168,7 @@ export function QrCode({ value, label, size = 136, onFail }: { value: string; la
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [value, attempt]);
 
-  if (hidden) return <QrHidden size={size} />;
-  if (res.state === "ready") return <QrCard code={res.code} label={label} size={size} />;
+  if (res.state === "ready") return <Card code={res.code} label={label} size={size} />;
   if (res.state === "loading") return <QrPending size={size} />;
   return (
     <Box size={size} className="bg-surface-2 text-center text-xs leading-snug text-muted">
