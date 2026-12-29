@@ -830,6 +830,40 @@ func TestAnUnreadBrowserHoldsNoPlace(t *testing.T) {
 	}
 }
 
+// What waits for browsers that stopped reading does not stay on the router's connection once their streams are over: there may be
+// more of them than places, and the next browser needs the connection's window.
+func TestUnreadLastBytesDoNotBlockTheNext(t *testing.T) {
+	r := newRig(t, nil)
+	var asked atomic.Int32
+	var stop atomic.Pointer[<-chan struct{}]
+	r.router(r1, tok1, func(w http.ResponseWriter, q *http.Request) {
+		if c := stop.Load(); c != nil {
+			flood(&asked, *c)(w, q)
+			return
+		}
+		raw(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "through") })(w, q)
+	})
+	k := r.link(r1)
+	for round := range 3 {
+		end := make(chan struct{})
+		var c <-chan struct{} = end
+		stop.Store(&c)
+		for range maxBrowsers {
+			r.hello(r1) // stays open and reads nothing
+		}
+		r.wait("all are with the router", func() bool { return asked.Load() == int32(maxBrowsers*(round+1)) })
+		time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
+		close(end)
+		r.wait("the places are free", func() bool { return k.open.Load() == 0 })
+	}
+	stop.Store(nil)
+	c, _ := r.hello(r1)
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if b, err := io.ReadAll(c); err != nil || string(b) != "through" {
+		t.Fatalf("the next browser: %q %v", b, err)
+	}
+}
+
 // With a crowd of such browsers the next one gets less time.
 func TestAnUnreadBrowserOfACrowdIsClosedSoon(t *testing.T) {
 	r := newRig(t, func(tm *timing) { tm.lastBytes = 500 * time.Millisecond })
@@ -844,28 +878,38 @@ func TestAnUnreadBrowserOfACrowdIsClosedSoon(t *testing.T) {
 	r.wait("it is closed", func() bool { return r.g.Stats().Browsers == 0 })
 }
 
-// One that sent its end and reads keeps its place for as long as the router sends.
+// One that sent its end and reads keeps its place for as long as the router sends, and gets each piece when it is sent.
 func TestABrowserThatEndedStillReads(t *testing.T) {
 	r := newRig(t, func(tm *timing) { tm.lastBytes, tm.write = 500*time.Millisecond, 500*time.Millisecond })
+	got := make(chan struct{})
 	r.router(r1, tok1, raw(func(w http.ResponseWriter, q *http.Request) {
 		_, _ = io.Copy(io.Discard, q.Body)
 		for range 8 {
-			time.Sleep(200 * time.Millisecond)
 			fmt.Fprint(w, "word ")
 			w.(http.Flusher).Flush()
+			select {
+			case <-got:
+			case <-q.Context().Done():
+				return
+			}
 		}
 	}))
 	c, _ := r.hello(r1)
 	_ = c.CloseWrite()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	word := make([]byte, 5)
-	if _, err := io.ReadFull(c, word); err != nil {
-		t.Fatal(err)
+	for i := range 8 {
+		if _, err := io.ReadFull(c, word); err != nil {
+			t.Fatalf("word %d: %v", i+1, err)
+		}
+		if k := r.link(r1); k.open.Load() != 1 || k.ending.Load() != 0 {
+			t.Errorf("%d places, %d ending", k.open.Load(), k.ending.Load())
+		}
+		time.Sleep(200 * time.Millisecond)
+		got <- struct{}{}
 	}
-	if k := r.link(r1); k.open.Load() != 1 || k.ending.Load() != 0 {
-		t.Errorf("%d places, %d ending", k.open.Load(), k.ending.Load())
-	}
-	if b, err := io.ReadAll(c); err != nil || len(b) != 7*5 {
-		t.Errorf("the rest: %q %v", b, err)
+	if b, err := io.ReadAll(c); err != nil || len(b) != 0 {
+		t.Errorf("after the end: %q %v", b, err)
 	}
 }
 

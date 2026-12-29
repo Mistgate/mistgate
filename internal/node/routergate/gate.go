@@ -5,6 +5,7 @@
 package routergate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -437,12 +438,14 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 		free()
 		return k.ending.Add(1) <= maxEnding
 	})
+	down := &download{body: resp.Body}
 	// The copy to a browser that does not read never comes to the end of the router's stream, so the end is watched for too.
 	returned, watched := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(watched)
 		select {
 		case <-up.over:
+			down.drain() // before another browser has the place: what waits for this one takes of the window they share
 			rest := g.timing.write
 			if !finish() {
 				rest = g.timing.lastBytes
@@ -461,10 +464,10 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 		}
 	}()
 
-	var bytes atomic.Int64
+	var total atomic.Int64
 	count := func(n int) error {
 		idle.Reset(g.timing.idle)
-		if bytes.Add(int64(n)) > g.maxBytes {
+		if total.Add(int64(n)) > g.maxBytes {
 			return errTooMuch
 		}
 		return nil
@@ -478,7 +481,7 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 		}
 		_ = body.Close() // the router may still send
 	}()
-	if err := pipe(conn, resp.Body, count); err != nil {
+	if err := pipe(conn, down, count); err != nil {
 		abort(err)
 		<-sent
 		return true
@@ -521,6 +524,34 @@ func (u *upload) Close() error {
 	u.once.Do(func() { close(u.over) })
 	return u.PipeReader.Close()
 }
+
+// download is what the router sends to a browser.
+type download struct {
+	mu   sync.Mutex
+	body io.Reader
+}
+
+func (d *download) Read(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.body.Read(p)
+}
+
+// drain takes the rest of a stream that is over, at most a streamWindow, off the router's connection.
+func (d *download) drain() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rest, err := io.ReadAll(d.body)
+	if err == nil {
+		err = io.EOF
+	}
+	d.body = io.MultiReader(bytes.NewReader(rest), failed{err})
+}
+
+// failed is a reader at its end, with the reason.
+type failed struct{ error }
+
+func (f failed) Read([]byte) (int, error) { return 0, f.error }
 
 // pipe copies until src ends; count sees every chunk and can stop it.
 func pipe(dst io.Writer, src io.Reader, count func(int) error) error {
