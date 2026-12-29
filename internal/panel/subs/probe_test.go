@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"gopkg.in/yaml.v3"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
@@ -197,6 +199,53 @@ func TestProbeReportAccepted(t *testing.T) {
 	}
 	if n, _, err := r.st.ClientProbeTotals(r.ctx, time.Time{}); err != nil || n != 0 {
 		t.Errorf("%d reports stored after Disconnect (%v)", n, err)
+	}
+}
+
+// The servers only the Mistgate app gets are in no link format; its reports about them count all the same, also while no device of
+// the person holds a credential for them, and nothing is issued for a report.
+func TestProbeReportOfFirstPartyServers(t *testing.T) {
+	r := newProbeRig(t)
+	ids := []string{r.profile, r.awg}
+	for protocol, settings := range map[string]string{
+		"mist":        `{"port":9443,"sni":"de1.example.com"}`,
+		"trusttunnel": `{"port":8444,"h3":false,"sni":"de1.example.com","tls_mode":"acme_domain","egress":"direct"}`,
+	} {
+		p := must(r.svc.CreateProfile(r.ctx, connect.NewRequest(&adminv1.CreateProfileRequest{Protocol: protocol, Name: protocol, SettingsJson: settings}))).Msg.Profile
+		must(r.svc.CreateInbound(r.ctx, connect.NewRequest(&adminv1.CreateInboundRequest{ProfileId: p.Id, NodeId: "nod_1"})))
+		ids = append(ids, p.Id)
+	}
+	r.group2 = must(r.svc.CreateGroup(r.ctx, connect.NewRequest(&adminv1.CreateGroupRequest{Name: "all", ProfileIds: ids}))).Msg.Group.Id
+	id, tok := r.newUser("alice", nil)
+	r.switchProbe(true)
+	count := func(table string) (n int) {
+		t.Helper()
+		if err := r.st.R.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	devices, creds := count("device"), count("device_credential")
+	sent := []probeServer{{Type: "mist", Server: "de1.example.com", Port: 9443}, {Type: "trusttunnel", Server: "de1.example.com", Port: 8444},
+		{Type: "mist", Server: "de1.example.com", Port: 9444}}
+	if rec := r.post(tok, "application/json", report(sent, "freeze", "ok")); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"accepted":2}` {
+		t.Fatalf("report: %d %q", rec.Code, rec.Body.String())
+	}
+	var got string
+	if err := r.st.R.QueryRow(`SELECT group_concat(kind || ' ' || node_id || ' ' || port || ' ' || verdict, '; ')
+		FROM (SELECT * FROM client_probe_report ORDER BY kind)`).Scan(&got); err != nil || got != "mist nod_1 9443 freeze; trusttunnel nod_1 8444 ok" {
+		t.Errorf("stored %q (%v)", got, err)
+	}
+	if count("device") != devices || count("device_credential") != creds {
+		t.Error("a report made a device or a credential")
+	}
+
+	// With the Mistgate app switched off for the person these are not their servers.
+	if _, err := r.st.W.Exec(`UPDATE user SET app_mistgate_off = 1 WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := r.post(tok, "application/json", report(sent, "ok")); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"accepted":0}` {
+		t.Errorf("the app switched off: %d %q", rec.Code, rec.Body.String())
 	}
 }
 

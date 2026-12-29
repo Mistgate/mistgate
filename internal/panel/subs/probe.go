@@ -2,11 +2,13 @@ package subs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,8 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/clientprobe"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
+	"github.com/mistgate/mistgate/internal/panel/protocols/trusttunnel"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
@@ -95,7 +99,20 @@ func (h *handler) serveProbe(w http.ResponseWriter, r *http.Request, token, clie
 		jsonError(w, http.StatusConflict, "user_inactive", v.Status)
 		return
 	}
-	rows := clientprobe.Results(rep, serversOf(v))
+	match := serversOf(v)
+	if h.fsrc != nil && slices.ContainsFunc(rep.Servers, func(s clientprobe.Server) bool { _, ok := match(s.Host, s.Port); return !ok }) {
+		// Mist and TrustTunnel are in no link format: only the Mistgate app gets them. It has them under its own key, which a report
+		// does not carry, so they are listed without a secret.
+		own, err := h.fsrc.SubscriptionWith(ctx, token, access.SubOptions{Format: plugin.FormatMistgate, NoTouch: true, NoPageData: true,
+			MaskSecrets: true, Capabilities: []string{protocols.MistID + "=1", trusttunnel.ID + "=1"}})
+		if err != nil && !errors.Is(err, access.ErrUnknownToken) { // the access module logged the cause
+			jsonError(w, http.StatusInternalServerError, "internal", "")
+			return
+		}
+		v.Servers = append(v.Servers, own.Servers...)
+		match = serversOf(v)
+	}
+	rows := clientprobe.Results(rep, match)
 	stored, err := h.cfg.ProbeReports.InsertClientProbeReport(ctx, clientprobe.NewID(), now, clientprobe.NetworkOf(rep), rows)
 	if err != nil {
 		h.cfg.Log.Error("store a kl!ck report", "err", err) // no token, no address
@@ -132,12 +149,27 @@ func serversOf(v access.SubView) clientprobe.Match {
 	}
 }
 
-// serverAddress is the server host (lower case, no brackets) and port of a line: a share link (scheme://…@host:port…) or a Mihomo
-// proxy (a YAML list of one entry with server and port).
+// serverAddress is the server host (lower case, no brackets) and port of a line: a share link (scheme://…@host:port…), a Mihomo
+// proxy (a YAML list of one entry with server and port), or the settings of a server of the Mistgate app (JSON: server and port, or
+// the urls of Mist, the server's own first).
 func serverAddress(line string) (string, uint16, bool) {
 	if u, err := url.Parse(line); err == nil && u.Scheme != "" && u.Host != "" {
 		p, err := strconv.ParseUint(u.Port(), 10, 16)
 		return strings.ToLower(u.Hostname()), uint16(p), err == nil && p > 0
+	}
+	if strings.HasPrefix(line, "{") {
+		var s struct {
+			Server string
+			Port   uint16
+			URLs   []string
+		}
+		if json.Unmarshal([]byte(line), &s) != nil {
+			return "", 0, false
+		}
+		if len(s.URLs) > 0 {
+			return serverAddress(s.URLs[0])
+		}
+		return strings.ToLower(s.Server), s.Port, s.Server != "" && s.Port != 0
 	}
 	var proxy []struct {
 		Server string `yaml:"server"`

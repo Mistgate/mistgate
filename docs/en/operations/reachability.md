@@ -367,7 +367,7 @@ While the source is on, every subscription answer to an app carries `Probe-Repor
 
 #### What comes in
 
-`POST <the subscription link>/probe`, JSON. The app sends one at most every 10 minutes; the panel takes two at once and then one every 10 minutes per subscription (sooner gets `429` with `Retry-After`). The token in the link is the only authentication: an unknown link gets the decoy, like an unknown subscription link. The panel checks every field (version, ranges, the known words) and refuses anything else with `400`. It matches each server by host and port against the person's own subscription; a server that is not in it is dropped. It answers `200 {"accepted":N}`, or `403 probe_off` while the source is off.
+`POST <the subscription link>/probe`, JSON. The app sends one at most every 10 minutes; the panel takes two at once and then one every 10 minutes per subscription (sooner gets `429` with `Retry-After`). The token in the link is the only authentication: an unknown link gets the decoy, like an unknown subscription link. The panel checks every field (version, ranges, the known words) and refuses anything else with `400`. It matches each server by host and port against the person's own subscription, with the servers only the Mistgate app gets (TrustTunnel, Mist); a server that is not in it is dropped. It answers `200 {"accepted":N}`, or `403 probe_off` while the source is off.
 
 #### What is stored
 
