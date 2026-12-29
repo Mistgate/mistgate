@@ -452,6 +452,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.UserServiceListUsersProcedure:           levelRead,
 	adminv1connect.UserServiceGetUserProcedure:             levelRead,
 	adminv1connect.UserServiceGetUserConnectionProcedure:   levelRead, // counts only, no address
+	adminv1connect.UserServiceGetUserCauseProcedure:        levelRead, // codes and counts, no address
 	adminv1connect.UserServiceCreateUserProcedure:          levelWrite,
 	adminv1connect.UserServiceUpdateUserProcedure:          levelWrite,
 	adminv1connect.UserServiceSetUsersEnabledProcedure:     levelWrite,

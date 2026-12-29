@@ -18,6 +18,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 const (
@@ -577,6 +578,19 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			}
 		}
 	}
+	var relayed map[string]bool // the nodes a relay of the person leads to, by the rule of their subscription; nil = not known
+	if auth.SeesRelays(ctx) {
+		if relays, err := s.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true}); err != nil {
+			s.log.Error("access: relays of a person", "code", "person_relays_unread", "err", err)
+		} else {
+			relayed = map[string]bool{}
+			for _, format := range []plugin.ClientFormat{plugin.FormatMistgate, plugin.FormatTTLink} {
+				for _, links := range s.subRelays(relays, full, gs, u, format) {
+					relayed[links[0].ExitNodeID] = true
+				}
+			}
+		}
+	}
 	for _, n := range nodes {
 		na := &adminv1.NodeAccess{
 			NodeId: n.ID, NodeName: n.Name, CountryCode: n.CountryCode, Location: n.Location, Provider: n.Provider,
@@ -590,9 +604,16 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			if !slices.Contains(na.NodeProtocols, shown) {
 				na.NodeProtocols = append(na.NodeProtocols, shown)
 			}
-			if gs.Gives(f.Profile.ID, n.ID) && (s.allowed(f.Profile.Protocol, u.AppHapp, u.AppAmnezia, u.AppTelegram, u.AppTrustTunnel) || !u.AppMistgateOff && s.mistgateConsumes(f.Profile.Protocol)) && !slices.Contains(na.Protocols, shown) {
-				na.Protocols = append(na.Protocols, shown)
+			if gs.Gives(f.Profile.ID, n.ID) && (s.allowed(f.Profile.Protocol, u.AppHapp, u.AppAmnezia, u.AppTelegram, u.AppTrustTunnel) || !u.AppMistgateOff && s.mistgateConsumes(f.Profile.Protocol)) {
+				if !slices.Contains(na.Protocols, shown) {
+					na.Protocols = append(na.Protocols, shown)
+				}
+				na.ProfileIds = append(na.ProfileIds, f.Profile.ID)
 			}
+		}
+		if relayed != nil {
+			given := relayed[n.ID]
+			na.Relayed = &given
 		}
 		resp.NodeAccess = append(resp.NodeAccess, na)
 	}

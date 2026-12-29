@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -196,6 +197,16 @@ func planningAllows(ctx context.Context) bool {
 func procedureFrom(ctx context.Context) string {
 	p, _ := ctx.Value(procedureKey{}).(string)
 	return p
+}
+
+// SeesRelays says whether the caller can learn that a person is given a relay from what is open to them anyway: a signed-in admin who
+// may open the person's subscription, which lists the relays given to them, or an agent, whose tool relays_list names every relay.
+func SeesRelays(ctx context.Context) bool {
+	if p := PrincipalFrom(ctx); p.Token {
+		return p.Channel == ChannelMCP || p.Channel == ChannelAssistant
+	}
+	a, ok := AdminFrom(ctx)
+	return ok && roleAllows(a.Role, levelOf(adminv1connect.UserServiceGetSubscriptionLinkProcedure))
 }
 
 // SignedInSession is the admin signed in with a cookie session. An API or MCP token is refused here whatever its profile

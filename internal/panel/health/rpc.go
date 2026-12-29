@@ -26,6 +26,15 @@ import (
 // rpc is the admin HealthService (health.proto).
 type rpc struct{ s *Service }
 
+// GetChecks and ListAlerts are the procedures of HealthService for the other modules of the panel.
+func (s *Service) GetChecks(ctx context.Context, req *connect.Request[adminv1.GetChecksRequest]) (*connect.Response[adminv1.GetChecksResponse], error) {
+	return rpc{s}.GetChecks(ctx, req)
+}
+
+func (s *Service) ListAlerts(ctx context.Context, req *connect.Request[adminv1.ListAlertsRequest]) (*connect.Response[adminv1.ListAlertsResponse], error) {
+	return rpc{s}.ListAlerts(ctx, req)
+}
+
 func badRequest(msg string) error {
 	return connect.NewError(connect.CodeInvalidArgument, errors.New(msg))
 }

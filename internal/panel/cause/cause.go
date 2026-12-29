@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -48,19 +49,23 @@ type Input struct {
 // Read asks every source once. What fails stays nil.
 func Read(ctx context.Context, src Sources, user *adminv1.GetUserResponse, hours int, now int64) Input {
 	in := Input{User: user, Now: now, Hours: hours}
-	if r, err := src.Connection(ctx, connect.NewRequest(&adminv1.GetUserConnectionRequest{UserId: user.GetUser().GetId(), Hours: uint32(hours)})); err == nil {
-		in.Connection = r.Msg
-	}
-	if r, err := src.Overview(ctx, connect.NewRequest(&adminv1.OverviewRequest{Range: adminv1.OverviewRange_OVERVIEW_RANGE_24H, EventLimit: 1})); err == nil {
-		in.Overview = r.Msg
-	}
-	if r, err := src.Checks(ctx, connect.NewRequest(&adminv1.GetChecksRequest{})); err == nil {
-		in.Checks = r.Msg
-	}
-	if r, err := src.Alerts(ctx, connect.NewRequest(&adminv1.ListAlertsRequest{HistoryWindowS: uint32(hours) * 3600})); err == nil {
-		in.Alerts = r.Msg
-	}
+	in.Connection = ask(ctx, src.Connection, &adminv1.GetUserConnectionRequest{UserId: user.GetUser().GetId(), Hours: uint32(hours)})
+	in.Overview = ask(ctx, src.Overview, &adminv1.OverviewRequest{Range: adminv1.OverviewRange_OVERVIEW_RANGE_24H, EventLimit: 1})
+	in.Checks = ask(ctx, src.Checks, &adminv1.GetChecksRequest{})
+	in.Alerts = ask(ctx, src.Alerts, &adminv1.ListAlertsRequest{HistoryWindowS: uint32(hours) * 3600})
 	return in
+}
+
+// ask is nil when the source is not there or fails.
+func ask[Q, A any](ctx context.Context, source func(context.Context, *connect.Request[Q]) (*connect.Response[A], error), q *Q) *A {
+	if source == nil {
+		return nil
+	}
+	r, err := source(ctx, connect.NewRequest(q))
+	if err != nil {
+		return nil
+	}
+	return r.Msg
 }
 
 // Unavailable names the sources that could not be read.
@@ -92,6 +97,8 @@ type Node struct {
 	checks                       checkState
 	checksUnknown                []string // why some of them are not known, sorted
 	countryStale                 bool     // the country check had a verdict, too old to be told now
+	profiles                     []string // the profiles they get there; empty beside Protocols = the answer does not say
+	relayed                      bool     // a relay leads there too, or nobody says that none does: the panel checks the direct way only
 }
 
 // Conn is what the nodes counted of one device on one node over the window.
@@ -235,8 +242,10 @@ func Diagnose(in Input) Result {
 		add("no_counters", "info", nil, "user:nodes")
 	}
 
-	slices.SortStableFunc(r.Findings, func(a, b Finding) int {
-		return cmp.Or(rank(b.Severity)-rank(a.Severity), slices.Index(Order, a.Code)-slices.Index(Order, b.Code))
+	// sort.SliceStable here and below: slices.SortFunc is compiled anew for every type, about 25 KiB of a Worker each
+	sort.SliceStable(r.Findings, func(i, j int) bool {
+		a, b := r.Findings[i], r.Findings[j]
+		return cmp.Or(rank(b.Severity)-rank(a.Severity), slices.Index(Order, a.Code)-slices.Index(Order, b.Code)) < 0
 	})
 	r.Verdict = "no_issue_found"
 	if len(r.Findings) > 0 && rank(r.Findings[0].Severity) >= 1 {
@@ -318,7 +327,7 @@ func connections(resp *adminv1.GetUserConnectionResponse) []Conn {
 			c.LossPermille = &x
 		}
 	}
-	slices.SortFunc(out, func(a, b Conn) int { return strings.Compare(a.DeviceID+"/"+a.NodeID, b.DeviceID+"/"+b.NodeID) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].DeviceID+"/"+out[i].NodeID < out[j].DeviceID+"/"+out[j].NodeID })
 	return out
 }
 
@@ -375,7 +384,7 @@ func nodes(in Input) []Node {
 	for _, a := range in.User.GetNodeAccess() {
 		if a.GetSelected() {
 			at[a.GetNodeId()] = len(out)
-			out = append(out, Node{ID: a.GetNodeId(), Name: a.GetNodeName(), Protocols: a.GetProtocols(), Status: "unknown",
+			out = append(out, Node{ID: a.GetNodeId(), Name: a.GetNodeName(), Protocols: a.GetProtocols(), Status: "unknown", profiles: a.GetProfileIds(), relayed: a.Relayed == nil || a.GetRelayed(),
 				NoCounters: slices.Contains(in.Connection.GetNodesWithoutCounters(), a.GetNodeId())})
 		}
 	}
@@ -402,11 +411,16 @@ func nodes(in Input) []Node {
 			out[i].checks, out[i].checksUnknown = readChecks(in, out[i], row)
 		}
 	}
+	for _, r := range in.Connection.GetRows() { // a relay they went through counts also when it is switched off by now
+		if i, ok := at[r.GetNodeId()]; ok && r.GetViaNodeId() != "" {
+			out[i].relayed = true
+		}
+	}
 	for _, a := range in.Alerts.GetActive() {
 		if i, ok := at[a.GetNodeId()]; ok && a.GetKind() == adminv1.AlertKind_ALERT_KIND_NODE_DOWN {
 			out[i].SinceUnix = cmp.Or(a.GetOpenedUnix(), a.GetFirstSeenUnix())
 		}
 	}
-	slices.SortFunc(out, func(a, b Node) int { return strings.Compare(a.Name+a.ID, b.Name+b.ID) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name+out[i].ID < out[j].Name+out[j].ID })
 	return out
 }
