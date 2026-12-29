@@ -1754,26 +1754,272 @@ a.up-gtag:hover {
 .up-q-via {
   margin-inline-start: 6px;
 }
-.up-alerts {
-  display: flex;
-  flex-direction: column;
-  padding: 0 24px 8px;
+/* ---- why it does not work (user-why.tsx, the board's .wy) ---- */
+.wy {
+  overflow: hidden;
 }
-.up-alerts > div {
+.wy-q,
+.wy-h {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 64px;
+  padding-block: 12px;
+  padding-inline: 24px 16px;
+}
+.wy-q > .g {
+  color: var(--muted);
+}
+.wy-q > span:not(.g) {
+  flex: 1;
+  min-width: 0;
+  color: var(--sec);
+}
+.wy-h h3 {
+  margin-inline-end: auto;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+/* the focus lands here once "Check" is gone: it is a place to read on from, not a control */
+.wy-h h3:focus,
+.wy-l li:focus {
+  outline: none;
+}
+.wy-h > span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wy-h > span:last-child {
+  padding-inline-end: 8px;
+}
+.wy-c {
+  --c: var(--sec);
+  --cb: var(--step);
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 0 16px 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--cb);
+  overflow: hidden;
+}
+.wy-c.crit {
+  --c: var(--danger-text);
+  --cb: color-mix(in srgb, var(--danger) 7%, var(--surface));
+}
+.wy-c.warn {
+  --c: var(--warning-text);
+  --cb: color-mix(in srgb, var(--warning) 6%, var(--surface));
+}
+.wy-c > * {
+  position: relative;
+}
+.wy-c > .wy-d {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 128px;
+  background: radial-gradient(circle, var(--c) 1px, transparent 1.4px) 0 0 / 8px 8px;
+  opacity: 0.5;
+  mask: radial-gradient(circle 68px at 36px 36px, #000 16px, transparent);
+  pointer-events: none;
+}
+[dir="rtl"] .wy-c > .wy-d {
+  transform: scaleX(-1);
+}
+.wy-c.none > .wy-d {
+  opacity: 0.2;
+}
+.wy-c > .g {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 16%, var(--surface));
+  color: var(--c);
+}
+.wy-c .l {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--c);
+}
+.wy-c b {
+  display: block;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.wy-c p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.wy-c p.n {
+  color: var(--text);
+}
+/* on its tinted ground the button is the card's own white, as on the board */
+[data-theme="light"] .wy-c > .wy-b:not(:hover) {
+  background: var(--surface);
+}
+.wy-l {
+  padding: 0 24px 16px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.wy-l > span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.wy-l ul {
+  display: grid;
   gap: 4px;
-  padding: 12px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sec);
+}
+.wy-l li {
+  position: relative;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+.wy-l li > p {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.wy-l li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.wy-l li.crit::before {
+  background: var(--danger);
+}
+.wy-l.so li::before {
+  inset-inline-start: 2px;
+  top: 3px;
+  width: 8px;
+  height: 7px;
+  border: solid color-mix(in srgb, var(--text) 32%, transparent);
+  border-width: 0 0 1px;
+  border-inline-start-width: 1px;
+  border-radius: 0;
+  border-end-start-radius: 4px;
+  background: none;
+}
+.wy-l.al li {
+  color: var(--text);
+}
+.wy-l.ms li::before {
+  inset-inline-start: 3px;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--muted);
+  background: none;
+}
+.wy-more {
+  display: block;
+  min-height: 24px;
+  margin-block-start: 4px;
+  margin-inline-start: 20px;
+  color: var(--sec);
+}
+.wy-more:hover {
+  color: var(--text);
+}
+.wy-f {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 0 24px;
+  padding: 12px 0 16px;
   border-top: 1px solid var(--up-hair);
 }
-.up-alerts > div:first-child {
-  border-top: 0;
+.wy-f > .wy-l {
+  padding: 0;
 }
-.up-alerts p {
+.wy-f > .wy-l:only-child {
+  grid-column: 1 / -1;
+}
+.wy-e {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 16px 16px;
+  padding-block: 12px;
+  padding-inline: 16px 12px;
+  border-radius: 12px;
+  background: var(--step);
+}
+.wy-e b {
+  font-weight: 500;
+}
+.wy-c.load i {
+  display: block;
+  width: var(--w, 40px);
+  height: 12px;
+  margin: 12px 0 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  animation: mg-skp 1.4s ease-in-out infinite;
+}
+.wy-c.load > i {
+  align-self: start;
+  height: 40px;
   margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--muted);
+  border-radius: 10px;
+}
+.wy-c.load div > i:first-child {
+  margin: 4px 0;
+}
+.wy-c.load div > i:nth-child(2) {
+  height: 16px;
+  margin: 8px 0 4px;
+}
+.up-fx .wy-c:not(.load),
+.up-fx .wy-l,
+.up-fx .wy-e {
+  animation: mg-up 0.25s var(--e) both;
+}
+/* the banner that names the cause itself goes on with what follows from it */
+.up-ban > .wy-bn {
+  display: grid;
+  gap: 12px;
+  grid-column: 2 / -1;
+  margin-top: 4px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--up-hair);
+}
+.up-ban > .wy-bn > .wy-l {
+  padding: 0;
+}
+.up-ban > .wy-bn > .wy-l > span {
+  margin: 0 0 4px;
+  line-height: 20px;
+}
+.up-ban > .wy-bn li > p {
+  color: var(--sec);
 }
 
 /* ---- TrustTunnel ---- */
@@ -2900,8 +3146,62 @@ a.up-gtag:hover {
   .up-sv-row {
     padding-inline: 16px;
   }
-  .up-alerts {
+  .wy-q,
+  .wy-h {
+    padding-inline: 16px 12px;
+  }
+  .wy-q > .g {
+    display: none;
+  }
+  .wy-q > button,
+  .wy-e > button {
+    height: 44px;
     padding-inline: 16px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .wy-h {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline-end: 8px;
+  }
+  .wy-h > span {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .wy-h > button {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    width: 44px;
+    height: 44px;
+  }
+  .wy-c {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+    margin: 0 8px 12px;
+    padding: 12px;
+  }
+  .wy-c > .wy-b {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 44px;
+  }
+  .wy-l {
+    padding: 0 16px 12px;
+  }
+  .wy-more {
+    min-height: 44px;
+    margin-block: 0 -8px;
+  }
+  .wy-f {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 16px;
+  }
+  .wy-e {
+    margin: 0 8px 8px;
+  }
+  .up-ban > .wy-bn {
+    grid-column: 1 / -1;
   }
   .up-save {
     padding-inline: 16px;

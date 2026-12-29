@@ -2,7 +2,7 @@ import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
 import { DeviceKind, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import type { Tone } from "@/components/ui/icons";
-import { agoOf, scaleBytes, type Fmt } from "@/lib/format";
+import { agoOf, isDate, scaleBytes, type Fmt } from "@/lib/format";
 import type { DeviceN, UserN as User } from "./model";
 import type { Key, Tx } from "./t";
 
@@ -11,6 +11,10 @@ export { avatarIndex } from "@/components/ui/bits";
 // Traffic is decimal across the panel (lib/format.ts), so a quota of "100 GB" is 100e9 bytes.
 export const GB = 1e9;
 export const DAY = 86400;
+
+/** "14 March", with the year when asked; a dash for what is not a date. */
+export const dayDate = (t: Tx, unix: number, withYear: boolean) =>
+  !isDate(unix) ? "—" : new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "long", ...(withYear && { year: "numeric" }) }).format(new Date(unix * 1000));
 
 export const nowSec = () => Math.floor(Date.now() / 1000);
 

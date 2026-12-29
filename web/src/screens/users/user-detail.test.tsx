@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
-import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { LinkDeviceLimit, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { DeviceKind, PagePasswordAction, PagePasswordState, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
@@ -59,6 +58,7 @@ vi.mock("@/lib/api", async (orig) => ({
     revokeDevice: (...a: unknown[]) => revokeDevice(...a),
     unblockDevice: (...a: unknown[]) => unblockDevice(...a),
     getUserConnection: (...a: unknown[]) => getUserConnection(...a),
+    getUserCause: () => Promise.resolve({ because: [], also: [], notChecked: [], noCause: "no_sign", certain: false, nowUnix: 0n }), // user-why.test.tsx
     deleteUsers: (...a: unknown[]) => deleteUsers(...a),
     getSubscriptionLink: (...a: unknown[]) => getSubscriptionLink(...a),
     extendUsers: (...a: unknown[]) => extendUsers(...a),
@@ -180,11 +180,6 @@ const detail = {
 };
 
 const NOW = 1_800_000_000;
-const alert = (over: object) => ({
-  id: "alt_1", severity: AlertSeverity.WARNING, kind: AlertKind.ACCESS_ENDED, nodeId: "", nodeName: "", subject: "usr_1", titleKey: "health.alert.access_ended.title",
-  params: { user_name: "alice", user_id: "usr_1", since: String(NOW - 86_400) }, whyKey: "health.alert.access_ended.why.expired",
-  firstSeenUnix: NOW - 7200, openedUnix: NOW - 3600, lastSeenUnix: NOW, resolvedAtUnix: 0, resolution: "", mutedUntilUnix: 0, actions: ["open_user", "mute"], ...over,
-});
 const choice = (nodeName: string, presetName: string, over: object = {}) => ({
   nodeId: `nod_${nodeName}`, nodeName, presetId: `dns_${presetName}`, presetName, offered: true, effectivePresetId: `dns_${presetName}`, effectivePresetName: presetName, updatedUnix: 0n, ...over,
 });
@@ -220,43 +215,6 @@ const click = (b: Element | undefined | null) => act(async () => void b?.dispatc
 const anchor = (label: string) => [...document.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === label);
 
 describe("the user card", () => {
-  it("shows the open alerts about this person in a Connection block: title, explanation, since when", async () => {
-    await mount(
-      1,
-      [],
-      [
-        alert({}),
-        alert({ id: "alt_2", severity: AlertSeverity.INFO, kind: AlertKind.USER_CONNECTION, subject: "dev_k", titleKey: "health.alert.user_connection.title", whyKey: "health.alert.user_connection.why.stale_key", params: { user_name: "alice", user_id: "usr_1" } }),
-        alert({ id: "alt_3", subject: "usr_2", params: { user_name: "Other", user_id: "usr_2" } }), // somebody else
-        alert({ id: "alt_4", kind: AlertKind.USERS_IMPACTED, nodeId: "nod_1", nodeName: "de1", subject: "hysteria2", params: {}, titleKey: "health.alert.users_impacted.title", whyKey: "" }), // a node
-      ],
-    );
-    const list = document.querySelector("[data-testid=conn-alerts]");
-    expect(list).toBeTruthy();
-    expect(list!.querySelectorAll(".up-alerts > div")).toHaveLength(2);
-    expect(list!.textContent).toContain("Access ended, but the person keeps trying");
-    expect(list!.textContent).toContain("alice’s subscription ended on");
-    expect(list!.textContent).toContain("for 1 h"); // from the start of the episode
-    expect(list!.textContent).toContain("Someone may not be able to connect");
-    expect(list!.textContent).toContain("AmneziaWG key is older than the last profile change");
-    expect(text()).toContain("Connection");
-    expect(text()).not.toContain("Other");
-    expect(text()).not.toContain("Connections dropped");
-  });
-
-  it("lists a torrent alert of this person in the Connection block", async () => {
-    await mount(1, [], [alert({ id: "alt_t", kind: AlertKind.TORRENT, subject: "usr_1", titleKey: "health.alert.torrent.title", whyKey: "health.alert.torrent.why",
-      params: { user_name: "alice", user_id: "usr_1", nodes: "EE", count: "3", evidence: "dht_query", ports: "6881" } })]);
-    expect(text()).toContain("Torrent attempts");
-    expect(text()).toContain("alice is trying to use torrents on EE: 3 attempts in a day, blocked. Evidence: DHT query, port 6881.");
-  });
-
-  it("shows no Connection block when this person has no such alert", async () => {
-    await mount(1, [], [alert({ id: "alt_3", subject: "usr_2", params: { user_name: "Other", user_id: "usr_2" } })]);
-    expect(text()).not.toContain("Connection");
-    expect(text()).not.toContain("Access ended, but the person keeps trying");
-  });
-
   it("a row through a relay says 'via RU' beside its node, apart from the direct row of the same key; the direct row is unchanged", async () => {
     const row = (over: object) => ({ deviceId: "dev_k", nodeId: "nod_1", nodeName: "de1", inboundId: "inb_awg", profileName: "AWG 3.1", protocol: "awg", connects: 4, rejects: 0, drops: 0, stalls: 0, onlineS: 0n, lastHourUnix: NOW - 3600, viaCountry: "", viaNodeId: "", ...over });
     getUserConnection.mockResolvedValue({

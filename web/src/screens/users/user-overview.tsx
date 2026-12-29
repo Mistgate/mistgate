@@ -17,7 +17,6 @@ import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { useLinkAppNames } from "@/screens/subscriptions/queries";
 import { useDnsLabel } from "./dns-select";
 import { DAY, daysLeft, nowSec } from "./format";
-import { ConnectionAlerts } from "./user-connection";
 import { CopyBtn, CardHead, G, GroupTags, P } from "./user-bits";
 import type { DetailN, UserN as User } from "./model";
 import { PagePasswordBlock, usePagePassword } from "./page-password";
@@ -25,6 +24,7 @@ import { usePersonLink } from "./sub-link";
 import { protocolsQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { useReadonly } from "./user-actions";
+import { WhyCard } from "./user-why";
 import { reveal, veilText } from "@/lib/private";
 
 const dayFmt = (t: Tx, unix: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(t.locale, { timeZone: "UTC", ...o }).format(new Date(unix * 1000));
@@ -290,7 +290,7 @@ function FactsCard({ data, onEditNodes }: { data: DetailN; onEditNodes: () => vo
 }
 
 /** The Overview tab: the traffic and who is online on the left; the link, its password and the facts on the right (a column of 400 px; one column under 1040). */
-export function OverviewTab({ data, onTab, onQr }: { data: DetailN; onTab: (tab: "devices" | "access") => void; onQr: () => void }) {
+export function OverviewTab({ data, full, onTab, onQr }: { data: DetailN; full?: boolean; onTab: (tab: "devices" | "access" | "logs") => void; onQr: () => void }) {
   const fmt = useFmt();
   const user = data.user!;
   const nodeName = (id: string) => data.nodeAccess.find((n) => n.nodeId === id)?.nodeName ?? id;
@@ -298,7 +298,7 @@ export function OverviewTab({ data, onTab, onQr }: { data: DetailN; onTab: (tab:
   return (
     <div className="up-g">
       <div className="col">
-        <ConnectionAlerts userId={user.id} />
+        {!blocked && <WhyCard data={data} full={full} onTab={onTab} />}
         <TrafficPanel data={data} fmt={fmt} />
         <NowCard data={data} nodeName={nodeName} onDevices={() => onTab("devices")} blocked={blocked} />
       </div>

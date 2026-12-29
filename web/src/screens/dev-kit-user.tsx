@@ -25,22 +25,23 @@ import { dnsPresetsQuery, settingsQuery } from "@/screens/subscriptions/queries"
 import { runningMirrors } from "./dev-kit-mirrors";
 import { seeded } from "./dev-kit-nodes";
 import { notifyDemoOf, seedNotify, withAppStates } from "./dev-kit-user-notify";
+import { stopAnswer, whyAnswer, whyScenes } from "./dev-kit-why-scenes";
 import { fakeWgCalls, wgAct, wgKeysOf, withWgNodes, withWgProfiles } from "./dev-kit-user-wg";
 import { Shot } from "./dev-kit-redesign";
 import { ShellLayout } from "./shell";
 import type { DetailN } from "./users/model";
-import { groupsQuery, protocolsQuery } from "./users/rpc";
+import { groupsQuery, protocolsQuery, userCauseQuery } from "./users/rpc";
 import { GoneCard, UserDetail, userTabs, type UserTab } from "./users/user-detail";
 
 // Development only. /dev-kit?only=pn-user: the person's page of the redesign in every state of the board, each in a frame of its own width (an
 // iframe, so the window's breakpoints answer to the frame); each frame is a page of its own, for the screenshot script and for the side-by-side:
-//   /dev-kit?only=user-page&state=<state>[&tab=overview|devices|access|logs|notify|settings][&nt=<the scene of Notifications, dev-kit-user-notify.ts>][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1][&ui=<what is open>]
+//   /dev-kit?only=user-page&state=<state>[&tab=overview|devices|access|logs|notify|settings][&nt=<the scene of Notifications, dev-kit-user-notify.ts>][&why=<what the panel says of alice's connection, dev-kit-why-scenes.ts>][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1][&ui=<what is open>]
 // state: ok (alice: active, 38 GB of 100) | over (the quota is used up) | exp (the term ended) | off (disabled) | new (never connected) | full (every place
 //   is taken) | groups (ten groups) | tt-off | tt-none | tt-nol (a key and no link) | tt-paused (a key on hold) | track (over the limit, only counted) |
 //   pw-removed (alice's page password was removed) | pw-off (the instance asks for no page password) | alert (an open alert about alice) | logs (devices of the Mistgate app and what came of their logs) |
 //   router (a Keenetic router at home beside the apps and a key) | routers (its other states: offline, not renamed, on two nodes, the link changed, inactive) | gone (the person was just deleted) |
 //   wg… (the plain WireGuard keys and everything that can happen to them: dev-kit-user-wg.ts, with its own ui=wg-…)
-// ui: dirty (a limit changed: the save bar) | group | newgroup | dns | menu | qr (the TrustTunnel QR) | link-qr | pw (the page password shown) | pw-change | pw-remove (the question in the block) | pw-changed (a change made: the new password) | pw-restored (brought back) |
+// ui: why ("Check" pressed) | dirty (a limit changed: the save bar) | group | newgroup | dns | menu | qr (the TrustTunnel QR) | link-qr | pw (the page password shown) | pw-change | pw-remove (the question in the block) | pw-changed (a change made: the new password) | pw-restored (brought back) |
 //   reset | delete | add (add a key) | hover (a day of the chart) | tgqr | extra-add (the list of groups to add) | extra-menu (the menu of a chip) |
 //   extra-confirm-add | extra-confirm-remove | extra-confirm-main | extra-confirm-none (the window of a change of groups, on made-up impact)
 // state extra: alice is in family as the main group and in colleagues and friends as extra groups.
@@ -133,7 +134,7 @@ const row = (over: object) => ({
   unsupported: [], viaCountry: "", viaNodeId: "", viaNodeName: "", ...over,
 });
 
-export type Scene = { state: string; tab: UserTab; role: Role; ui: string; nt?: string };
+export type Scene = { state: string; tab: UserTab; role: Role; ui: string; nt?: string; why?: string };
 
 /** The detail a scene draws: on the tab Notifications (`nt`) alice's devices carry the app's states of the board. */
 export const sceneDetail = (state: string, nt = "") => (nt ? withAppStates(detailOf(state)) : detailOf(state));
@@ -279,6 +280,20 @@ function fakePasswordCalls(s: Scene) {
   api.getSubscriptionLink = async () => ({ url: "https://sub.example.com/s/alice-7f3k9q", pagePassword: open || s.state === "pw-off" ? "" : words[n % words.length], pagePasswordState: s.state === "pw-off" ? PagePasswordState.OFF : open ? PagePasswordState.REMOVED : PagePasswordState.SET });
 }
 
+/** What the panel says of alice's connection: at once when the page opens, and a second later when "Check" asks. */
+function seedCause(c: ReturnType<typeof seeded>, s: Scene) {
+  const scene = s.why ? whyScenes[s.why] : undefined;
+  const answer = scene ? whyAnswer(scene) : stopAnswer(s.state);
+  for (const stopped of [false, true]) if (answer) c.setQueryData(userCauseQuery("usr_alice", stopped).queryKey, answer);
+  const api = usersApi as unknown as Record<string, unknown> | undefined;
+  if (!api) return;
+  api.getUserCause = async () => {
+    await new Promise((r) => window.setTimeout(r, 1000));
+    if (!answer) throw new Error("the scene's check fails");
+    return { ...answer, nowUnix: Math.floor(Date.now() / 1000) };
+  };
+}
+
 /** The private query cache of a scene: the shell of the Nodes scene (the same fleet) and everything the person's page reads. */
 export function cacheOf(s: Scene) {
   const edge = s.state === "edge";
@@ -296,6 +311,7 @@ export function cacheOf(s: Scene) {
   // the second link through a mirror: one that runs, or a choice of two
   c.setQueryData(mirrorsQuery.queryKey, runningMirrors(s.state === "mirrors" ? 2 : s.state === "mirror" ? 1 : 0));
   fakePasswordCalls(s);
+  seedCause(c, s);
   fakeWgCalls(s.state);
   c.setQueryData(["users", "dns-choices", "usr_alice"], {
     choices: [{ nodeId: id("de1"), nodeName: "de1", presetId: "dns_builtin_standard", presetName: "Cloudflare + Google", offered: true, effectivePresetId: "dns_builtin_standard", effectivePresetName: "Cloudflare + Google", updatedUnix: 0 }],
@@ -307,7 +323,7 @@ export function cacheOf(s: Scene) {
     active:
       s.state === "alert"
         ? [{ id: "alt_1", severity: AlertSeverity.WARNING, kind: AlertKind.USER_CONNECTION, nodeId: "", nodeName: "", subject: "dev_ph", titleKey: "health.alert.user_connection.title", whyKey: "health.alert.user_connection.why.stale_key", params: { user_name: "alice", user_id: "usr_alice" }, firstSeenUnix: NOW - 7200, openedUnix: NOW - 3600, lastSeenUnix: NOW, resolvedAtUnix: 0, resolution: "", mutedUntilUnix: 0, actions: ["open_user", "mute"] }]
-        : [],
+        : ((s.why && whyScenes[s.why]?.alerts) || []),
   } as never);
   c.setQueryData(userConnectionQuery("usr_alice").queryKey, {
     sinceUnix: NOW - D, nowUnix: NOW, nodesWithoutCounters: [],
@@ -359,6 +375,7 @@ function useUi(ui: string) {
       window.setTimeout(() => press(q(`[role=menuitem][data-act=${name}]`)), 250);
     };
     const act: Record<string, () => void> = {
+      why: () => press(q("[data-testid=why] button")),
       dirty: () => press([...document.querySelectorAll<HTMLElement>(".up-lim [role=radio]")][2]),
       group: () => press(q(".up-gsel")),
       newgroup: () => {
@@ -398,6 +415,7 @@ export function UserPage() {
   const tab = (userTabs.includes(params.get("tab") as UserTab) ? params.get("tab") : "overview") as UserTab;
   const ui = params.get("ui") ?? "";
   const nt = params.get("nt") ?? "";
+  const why = params.get("why") ?? "";
   const role = params.get("role") === "helper" ? Role.HELPER : params.get("role") === "readonly" ? Role.READONLY : Role.OWNER;
   const [qc] = useState(() => {
     const lang = params.get("lang");
@@ -406,7 +424,7 @@ export function UserPage() {
     if (theme === "light" || theme === "dark") setTheme(theme);
     setEffectsEnabled(params.get("fx") === "1", false);
     changeDemo.current = changeDemoOf(ui);
-    return cacheOf({ state, tab, role, ui, nt });
+    return cacheOf({ state, tab, role, ui, nt, why });
   });
   useUi(ui);
   return (
@@ -435,6 +453,12 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "user-ov-off", state: "off", title: "Disabled by the owner", w: 1440, h: 900 },
   { id: "user-ov-new", state: "new", title: "Never connected: no traffic, nobody online", w: 1440, h: 900 },
   { id: "user-ov-alert", state: "alert", title: "An open alert about alice above the traffic", w: 1440, h: 900 },
+  { id: "user-ov-why", state: "ok", title: "Why it doesn't work: a node is silent", w: 1440, h: 900, params: "&why=down-one" },
+  { id: "user-ov-why-light", state: "ok", title: "Why it doesn't work, light theme", w: 1440, h: 900, params: "&why=down-one&theme=light" },
+  { id: "user-ov-why-phone", state: "ok", title: "Why it doesn't work, a phone", w: 390, h: 1400, params: "&why=down-one" },
+  { id: "user-ov-why-fa", state: "ok", title: "Why it doesn't work, right to left (fa)", w: 1440, h: 900, params: "&why=down-one&lang=fa" },
+  { id: "user-ov-why-asked", state: "ok", title: "\"Check\" pressed: nothing seen", w: 1440, h: 900, params: "&ui=why" },
+  { id: "user-ov-why-new", state: "new", title: "Never connected, \"Check\" pressed", w: 1440, h: 900, params: "&ui=why" },
   { id: "user-gone", state: "gone", title: "Deleted: what the page says and the way back", w: 1440, h: 600 },
   { id: "user-gone-phone", state: "gone", title: "Deleted, a phone", w: 400, h: 600 },
   { id: "user-ov-qr", state: "ok", title: "The link and its QR window", w: 1440, h: 900, params: "&ui=link-qr" },
