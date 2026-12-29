@@ -390,11 +390,13 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 	if err != nil || !k.enter(from) {
 		return false
 	}
-	defer k.leave(from)
+	leave := sync.OnceFunc(func() { k.leave(from) })
+	defer leave()
 	if ok, _ := g.rate.Allow(from); !ok {
 		return false
 	}
-	defer k.open.Add(-1)
+	free := sync.OnceFunc(func() { k.open.Add(-1) })
+	defer free()
 	if k.open.Add(1) > maxBrowsers || !k.cc.ReserveNewRequest() {
 		return false
 	}
@@ -446,8 +448,10 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 		return true
 	}
 	// The router ended the stream, which ends both ways. Closing with the browser's bytes unread would reset the connection
-	// and could take the router's last bytes with it.
+	// and could take the router's last bytes with it. The router is done with this browser, so its place is free while it reads them.
 	_ = resp.Body.Close()
+	leave()
+	free()
 	if c, ok := conn.(interface{ CloseWrite() error }); ok {
 		_ = c.CloseWrite()
 	}

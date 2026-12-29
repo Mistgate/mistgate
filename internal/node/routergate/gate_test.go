@@ -760,6 +760,32 @@ func TestOneAddressGetsItsShare(t *testing.T) {
 	}
 }
 
+// A browser the router is done with has a few seconds to take the last bytes. It holds no place meanwhile, neither its address's nor
+// the router's: else a few strangers who never close would keep the owner out.
+func TestAnAnsweredBrowserHoldsNoPlace(t *testing.T) {
+	for what, c := range map[string]struct {
+		visitor string // "" = each browser has its own address
+		places  int
+	}{"of one address": {"a visitor", browsersEach}, "of the router": {"", maxBrowsers}} {
+		t.Run(what, func(t *testing.T) {
+			r := newRig(t, func(tm *timing) { tm.lastBytes = time.Minute })
+			if c.visitor != "" {
+				r.visitor.Store(&c.visitor)
+			}
+			r.router(r1, tok1, raw(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "bye") }))
+			for i := range c.places + 1 {
+				c, _ := r.hello(r1) // stays open to the end of the test
+				if b, err := io.ReadAll(c); err != nil || string(b) != "bye" {
+					t.Fatalf("browser %d: %q %v", i+1, b, err)
+				}
+			}
+			if n := r.link(r1).open.Load(); n != 0 {
+				t.Errorf("%d places are taken", n)
+			}
+		})
+	}
+}
+
 // One address that opens and closes without end is stopped too.
 func TestOneAddressOpensOnlySoOften(t *testing.T) {
 	r := newRig(t, nil)
