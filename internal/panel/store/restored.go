@@ -23,6 +23,7 @@ const PauseRestored = "restored"
 //   - an SSH install is cancelled the way the owner's cancel does it, the panel ends it at start (RequeueNodeProvisionJobs): one
 //     that only waited in the queue did not touch the server, of the others it is not known;
 //   - a replacement of the panel's SSH key is held: which nodes have which key by now is not known;
+//   - the number a router's next poll has to bring is forgotten: a poll of then must not pass as the next one;
 //   - a proposal being applied ends as interrupted, and a plan of an agent that waited for a yes, or had it, expires.
 func (s *Store) HoldRestoredWork(ctx context.Context, now time.Time) error {
 	at := unix(now)
@@ -59,6 +60,7 @@ func (s *Store) HoldRestoredWork(ctx context.Context, now time.Time) error {
 		Stmt{Query: `UPDATE proposal SET status = 'failed', outcome_code = 'interrupted', outcome_params = '{}', applied_at = ? WHERE status = 'applying'`,
 			Args: []any{at}},
 		Stmt{Query: `UPDATE panel_ssh_key_rotation SET held = 1 WHERE finished_at = 0`},
+		Stmt{Query: `UPDATE router SET turn = '' WHERE turn <> ''`},
 		Stmt{Query: `UPDATE mcp_plan SET status = 'expired' WHERE status IN ` + openStatuses},
 	)
 	return err

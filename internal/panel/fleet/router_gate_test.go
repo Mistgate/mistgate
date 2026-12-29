@@ -54,6 +54,9 @@ type gateRig struct {
 	own       []string // the names the panel's nodes and services have
 	noSite    bool     // the node has no site of its own on 443
 	changed   int
+	turn      string // the number of the panel's last answer
+	sent      []byte // its last poll
+	old       bool   // the router's version does not know the number
 	stepUp    error  // of a session without a fresh step-up
 	rev       uint64 // of the last DesiredState
 	hash      string
@@ -196,6 +199,9 @@ func (g *gateRig) poll(login map[string]string, results ...routerlink.Result) ro
 	g.now = g.now.Add(time.Second)
 	m := map[string]any{"v": 1, "device_id": g.dev.ID, "panel_key": routerlink.Text(g.panel), "n": routerlink.Text(bytes.Repeat([]byte{7}, 16)),
 		"last": g.last, "level": "full", "remote_login": !g.switchOff, "acme_account": gateAccount}
+	if !g.old {
+		m["turn"] = g.turn
+	}
 	if login != nil {
 		m["login"] = login
 	}
@@ -213,6 +219,10 @@ func (g *gateRig) poll(login map[string]string, results ...routerlink.Result) ro
 	var a routerlink.Answer
 	if !ed25519.Verify(g.panel, append([]byte(routerlink.LabelAnswer+"\n"), answer[64:]...), answer[:64]) || json.Unmarshal(answer[64:], &a) != nil {
 		g.t.Fatal("not the panel's answer")
+	}
+	g.turn, g.sent = a.Turn, body
+	if a.Stale && !g.old {
+		return g.poll(login, results...)
 	}
 	return a
 }
@@ -803,5 +813,67 @@ func TestRouterGateCAAOfAnotherRouter(t *testing.T) {
 	}
 	if l, err := g.openLogin(); err != nil || l.CaaPresent {
 		t.Fatalf("not required: open = %v, %v", l, err)
+	}
+}
+
+// Somebody who kept the polls of a router sends them again: a sign-in is neither ended nor opened by them, and its command is not
+// handed out.
+func TestOldPollDoesNotTouchTheSignIn(t *testing.T) {
+	g := newGateRig(t)
+	g.ready()
+	g.switchOff = true
+	g.poll(nil)
+	off := g.sent
+	g.switchOff = false
+	g.poll(nil)
+	idle := g.sent
+	l, err := g.openLogin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := func(when string, body []byte) {
+		t.Helper()
+		before, changed := g.get().Login, g.changed
+		answer, err := g.routers.Poll(g.e.ctx, g.dev, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a routerlink.Answer
+		if err := json.Unmarshal(answer[64:], &a); err != nil || !a.Stale || a.Cmd != nil {
+			t.Fatalf("%s: %+v, %v", when, a, err)
+		}
+		if after := g.get().Login; after.State != before.State || after.Code != before.Code || g.changed != changed {
+			t.Fatalf("%s: the sign-in is %v, was %v", when, after, before)
+		}
+	}
+	again("preparing, the switch was off", off)
+	g.poke()
+	g.applied(g.rev)
+	again("asking, a poll without a command", idle)
+	a := g.poll(nil)
+	if a.Cmd == nil || a.Cmd.Act != routerlink.ActLoginOpen {
+		t.Fatalf("the router's own poll got %+v", a)
+	}
+	g.last = a.Cmd.Seq
+	done := routerlink.Result{Seq: g.last, Act: routerlink.ActLoginOpen, State: "done"}
+	g.poll(map[string]string{"id": l.Id, "state": "connecting"}, done)
+	connecting := g.sent
+	g.poll(map[string]string{"id": l.Id, "state": "ready"})
+	again("ready, the switch was off", off)
+	again("ready, a poll of an earlier state", connecting)
+	g.poll(map[string]string{"id": l.Id, "state": "closed", "code": "ended_home"})
+	again("closed, a poll of an earlier state", connecting)
+}
+
+// A version whose polls anybody could send again gets no sign-in.
+func TestOldRouterVersionGetsNoSignIn(t *testing.T) {
+	g := newGateRig(t)
+	g.old = true
+	g.ready()
+	if got := g.get().Blocked; !slices.Equal(got, []string{"unsupported"}) {
+		t.Fatalf("blocked = %v", got)
+	}
+	if _, err := g.openLogin(); err == nil || !strings.HasSuffix(err.Error(), "router_login_unsupported") {
+		t.Fatalf("opened: %v", err)
 	}
 }
