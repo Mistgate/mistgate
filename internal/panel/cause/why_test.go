@@ -165,6 +165,8 @@ func TestWhy(t *testing.T) {
 		{"every node fails, seen an hour ago", world("de1").cells(0, failed()).user(func(u *user) { u.LastSeenUnix = now - hour }), "certain: node_unreachable(de1 of 1)"},
 		{"every node fails, a connection in this hour", world("de1").cells(0, failed()).row(func(r *row) { r.LastHourUnix = now - hour }), "likely: node_unreachable(de1 of 1)"},
 		{"every node fails, no counters to tell", world("de1").cells(0, failed()).with(func(in *Input) { in.Connection = nil }), "likely: node_unreachable(de1 of 1); not checked counters:unavailable"},
+		{"every node fails, one does not count", world("de1", "nl1").cells(0, failed()).cells(1, failed()).with(func(in *Input) { in.Connection.NodesWithoutCounters = []string{"nl1"} }),
+			"likely: node_unreachable(de1+nl1 of 2); not checked counters(nl1):agent_old"},
 		{"one of two fails", world("de1", "nl1").status(0, noTraffic).cells(0, failed()), "likely: node_unreachable(de1 of 2)"},
 		{"another person's profile fails", world("de1").status(0, noTraffic).cells(0, passed(), failed()), "none: unclear; also node_problem(de1 of 1)"},
 		{"another person's profile passes", world("de1").cells(0, failed(), passed()), "certain: node_unreachable(de1 of 1)"},
