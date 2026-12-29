@@ -28,6 +28,7 @@ import {
   type LogFilter,
   type LogLevel,
 } from "@/lib/ops";
+import { useUnsaved } from "@/lib/unsaved";
 import { useIsOwner } from "@/lib/updates";
 import { G } from "@/screens/users/user-bits";
 import { BusyButton, CmdRow, Foot, ICONS, Mono, Pb, Sec, slots, SxRoot, Swr } from "./sx-bits";
@@ -115,7 +116,7 @@ function LogsCard({ level, defaultLevel }: { level: string; defaultLevel: string
       <div className="sx-lc">
         <div className="sx-lf">
           <Segmented aria-label={t("obs.logs.show")} value={filter.minLevel} onValueChange={(v) => patch({ minLevel: v })} options={levels} className="w-full [&>*]:flex-1" />
-          <input className="an-i sx-q" type="search" placeholder={t("obs.logs.search")} aria-label={t("obs.logs.search")} autoComplete="off" maxLength={100} value={filter.query} onChange={(e) => patch({ query: e.target.value })} />
+          <input className="an-i sx-q" type="search" data-find placeholder={t("obs.logs.search")} aria-label={t("obs.logs.search")} autoComplete="off" maxLength={100} value={filter.query} onChange={(e) => patch({ query: e.target.value })} />
           <button type="button" className="an-lk sx-more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
             {t("sx.sys.logs.more")}
           </button>
@@ -221,6 +222,7 @@ function RetentionCard() {
   // a shorter time than the stored one deletes rows at the next sweep, for good
   const shorter = items.some((i) => i.key in changes && changes[i.key]! < i.value);
   const dirty = Object.keys(changes).length > 0;
+  useUnsaved(dirty); // the button of the defaults changes the fields with nothing entered
   const save = () => actions.saveRetention.mutate(changes, { onSuccess: () => setDraft({}) });
 
   return (

@@ -9,6 +9,7 @@ import { accessQuery, conversationsQuery, looksSecret, providerName, recentQuest
 import { cx } from "@/lib/cx";
 import { prefersReducedMotion, useEffectsEnabled } from "@/lib/effects";
 import { readPref, writePref } from "@/lib/storage";
+import { useUnsaved } from "@/lib/unsaved";
 import { useIsOwner } from "@/lib/updates";
 import { usePick } from "./agent-picker";
 import { I } from "./as-icons";
@@ -100,6 +101,7 @@ export function ChatPanel({ chat, readOnly, providerLabel, provider, onClose, in
   const [askSecret, setAskSecret] = useState(false);
   // opened with an answer that came while the admin was away and no conversation in front: the list, where it is marked
   const [history, setHistory] = useState(() => scene.has("hist") || (!chat.conversationId && (access.data?.unread ?? 0) > 0));
+  useUnsaved(history && text.trim() !== ""); // the list takes the place of the box, the question stays
   const [hq, setHq] = useState(scene.has("hq") ? "zz" : "");
   // the big window: in the middle of the page over a dimmed page; not on a phone, where the window is a card already
   const inScene = scene.size > 0;

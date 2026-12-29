@@ -11,6 +11,7 @@ import { useTx, type Tx } from "@/screens/users/t";
 import { ConfirmModal } from "@/screens/users/ui";
 import { path, Svg } from "./parts";
 import { inputCls, SaveBar } from "./ui";
+import { useUnsaved } from "@/lib/unsaved";
 
 // The columns of the table once the card is wide enough; narrower, a row stacks into a small form.
 const cols = "@min-[720px]:grid-cols-[minmax(0,1fr)_72px_120px_120px_80px_96px]";
@@ -44,6 +45,7 @@ export function MinimumsCard({ initialOpen = false }: { initialOpen?: boolean })
   const defaults = q.data?.defaults ?? [];
   const rules = draft ?? base ?? [];
   const dirty = !!draft && !!base && !rulesEqual(draft, base);
+  useUnsaved(dirty);
   const owner = useIsOwner();
 
   const edit = (fn: (cur: CompatRule[]) => CompatRule[]) => setDraft((d) => fn(d ?? base ?? []));

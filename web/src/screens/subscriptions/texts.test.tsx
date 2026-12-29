@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { HappPing } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { setLang } from "@/i18n";
 import { subscriptions } from "@/lib/api";
+import { setHidden } from "@/lib/private";
 import type { Settings } from "./model";
 import { TextsTab } from "./texts";
 
@@ -120,4 +121,12 @@ describe("how Happ pings the servers", () => {
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector(".sb-save")!.classList.contains("on")).toBe(false); // nothing changed yet
   });
+});
+
+it("a name that is typed and not saved: the browser asks before the mode of hidden info loads the page again", async () => {
+  const asks = () => (setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  await mount({ settings: settings({ title: "Mist" }), effectiveTitle: "Mist" });
+  expect(asks()).toBe(false);
+  await type(document.querySelector<HTMLInputElement>("#subs-title")!, "Mist 2");
+  expect(asks()).toBe(true);
 });

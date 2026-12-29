@@ -16,6 +16,7 @@ import type { Plain } from "@/lib/plain";
 import { useTx } from "@/screens/users/t";
 import { kernelReadiness, prepDetailCodes, prepMinutes, prepReasonText } from "./awg-kernel";
 import { SvCard, SvCode, SvHead, SvOpt, SvRow } from "./server-parts";
+import { useUnsaved } from "@/lib/unsaved";
 
 const modes = ["auto", "kernel", "userspace"] as const;
 export type AwgMode = (typeof modes)[number];
@@ -138,6 +139,7 @@ export function AwgBackendCard({ data }: { data: Plain<GetNodeResponse> }) {
   const [noAuto, setNoAuto] = useState<{ code: string; reason: string } | null>(null);
   const running = awgRunning(data.inbounds);
   const dirty = mode !== saved;
+  useUnsaved(dirty);
   const now = useNow(building);
 
   // the panel switched the node by itself (the module got ready): the choice follows what is saved

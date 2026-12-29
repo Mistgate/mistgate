@@ -11,6 +11,7 @@ import { errorCode, errorVars } from "@/lib/errors";
 import { nodesQuery } from "@/lib/queries";
 import { useTx } from "./t";
 import type { ChangeDemo } from "./group-membership";
+import { useUnsaved } from "@/lib/unsaved";
 import "./group.css";
 
 // The pieces the group page's tabs share: the card with a title and a line under it, the save bar that slides out of its foot,
@@ -78,6 +79,7 @@ export function SaveBar({
 }) {
   const t = useTx();
   const open = state !== "idle";
+  useUnsaved(state === "dirty");
   return (
     <div
       inert={!open || state === "ok"}

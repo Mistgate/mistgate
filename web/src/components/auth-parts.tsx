@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
-import { HideBar } from "@/components/hide";
+import { HideBar, useHidden } from "@/components/hide";
 import { AnimatedMark } from "@/components/brand";
 import { LangToggle, ThemeToggle } from "@/components/prefs";
 import { QrCard } from "@/components/qr-code";
@@ -10,6 +10,8 @@ import { Glyph, glyphs, Halo, Spinner, WaveField } from "@/components/windows";
 import { useT } from "@/i18n";
 import { useBrand } from "@/lib/brand";
 import { cx } from "@/lib/cx";
+import { showSignIn } from "@/lib/instance";
+import { reveal } from "@/lib/private";
 
 /**
  * The sign-in page of the board (pn.css .lg): a centred column 380 wide (brand, then the content, 20 apart) on a page that
@@ -37,7 +39,7 @@ export function AuthFrame({
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-6 pt-12 pb-24">
       <Halo className="left-1/2 top-1/2 h-[640px] w-[900px] -translate-x-1/2 -translate-y-[56%] opacity-30" />
       {wave && <WaveField />}
-      <HideBar className="absolute inset-x-0 bottom-0 z-10 border-t border-b-0" />
+      <HideBar onShow={showSignIn} className="absolute inset-x-0 bottom-0 z-10 border-t border-b-0" />
       <div className="absolute top-3 inset-e-3 z-10 flex items-center gap-2 md:top-4 md:inset-e-5">
         <LangToggle />
         <ThemeToggle />
@@ -323,12 +325,13 @@ export function PasswordField({
 
 /** QR + the secret to type by hand, for adding the account to an authenticator app. */
 export function TotpEnroll({ qr, secret, caption }: { qr: QrBits | undefined; secret: string; caption: string }) {
+  const real = useHidden() ? secret : reveal(secret);
   return (
     <div className="flex items-center gap-3.5 rounded-card border border-line bg-surface p-3.5">
       <QrCard code={qr} label={caption} size={152} />
       <div className="flex min-w-0 flex-col gap-1.5">
         <span className="text-[13px] leading-snug font-medium">{caption}</span>
-        <span className="font-mono text-[11px] leading-snug break-all text-muted">{secret.replace(/(.{4})/g, "$1 ").trim()}</span>
+        <span className="font-mono text-[11px] leading-snug break-all text-muted">{real.replace(/(.{4})/g, "$1 ").trim()}</span>
       </div>
     </div>
   );

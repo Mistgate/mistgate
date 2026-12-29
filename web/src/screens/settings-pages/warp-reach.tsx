@@ -12,6 +12,7 @@ import { G } from "@/screens/users/user-bits";
 import { BusyButton, Foot, ICONS, Otg, Sec } from "./sx-bits";
 import "./settings-sys.css";
 import { reveal } from "@/lib/private";
+import { useUnsaved } from "@/lib/unsaved";
 
 // Settings -> System: the sites every node's WARP is checked against (WarpReachService, owner only). The names are chips in a list with
 // a field to add more; what the browser checks is a hint (the panel judges), and a refusal of the panel shows by its code. An empty list
@@ -81,6 +82,7 @@ function ReachEditor({ state, demo }: { state: ReachState; demo?: ReachDemo }) {
   const hint = listProblem(draft);
   const problem = refused ?? (again ? "reach_domain_duplicate" : undefined) ?? hint;
   const dirty = draft.join(",") !== state.domains.join(",");
+  useUnsaved(dirty);
   const tag = !state.domains.length ? "off" : state.customised ? "custom" : "default";
   // the built-in list is already what is in force: nothing to go back to
   const builtIn = !state.customised;

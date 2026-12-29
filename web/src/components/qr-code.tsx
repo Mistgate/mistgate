@@ -1,12 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useEffect, useMemo, useState, type HTMLAttributes, type ReactNode } from "react";
 import { Logo } from "@/components/brand";
-import { HiddenNote } from "@/components/hide";
+import { HiddenNote, useHidden } from "@/components/hide";
 import type { QrCode as QrMessage } from "@/gen/mistgate/admin/v1/common_pb";
 import { instance } from "@/lib/api";
 import { useBrand } from "@/lib/brand";
 import { useT } from "@/i18n";
-import { hidden } from "@/lib/private";
 import { monoBadgeSrc } from "@/lib/qr-mark";
 import { qrDrawing, roundedPath, type QrBits } from "@/lib/qr-path";
 import { cx } from "@/lib/cx";
@@ -65,6 +64,7 @@ const takeFocus = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
  * its window is opened anew. The button is gone with the click, so the focus goes to the card.
  */
 function Behind({ of, size, label, children }: { of: unknown; size: number; label: string; children: ReactNode }) {
+  const hidden = useHidden();
   const [shown, setShown] = useState<{ of: unknown } | null>(null);
   if (shown && shown.of !== of) setShown(null);
   if (!hidden) return children;

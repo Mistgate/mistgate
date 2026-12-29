@@ -16,6 +16,7 @@ import { formatKey, headerFormats, headerLimit, headerNameProblem, headerShadowe
 import { headerPreviewQuery, pickerUsersQuery, useSaveSettings } from "./queries";
 import { samples } from "./rules";
 import { reveal } from "@/lib/private";
+import { useUnsaved } from "@/lib/unsaved";
 
 type Data = { settings: Settings; reservedHeaderNames: string[] };
 type Row = ResponseHeader & { k: number }; // k: the row's own key, so that a move keeps what is typed where it was
@@ -104,6 +105,7 @@ function HeadersForm({ settings, reserved, carry, onCarry }: { settings: Setting
   const invalid = messages.some((m) => m.some((x) => x.bad));
   const bad = invalid || over;
   const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(saved);
+  useUnsaved(dirty);
   const busy = save.isPending || !!hxDemo.busy;
 
   const edit = (f: (rs: Row[]) => Row[]) => {

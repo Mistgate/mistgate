@@ -2,6 +2,7 @@ import { Code, ConnectError, type Interceptor } from "@connectrpc/connect";
 import type { DescField, DescMessage } from "@bufbuild/protobuf";
 import { currentLang, dictionaries, fill, intlLocaleOf, setVeil } from "@/i18n";
 import { kindOf, paramKinds, type Kind } from "./private-fields";
+import { reloadPage } from "./unsaved";
 
 // "Hide personal info": the admin without people and addresses, for a screenshot. Everything the admin shows comes through the one
 // transport of lib/api.ts, so this is where names, addresses and free text are replaced, before any screen has them: a screen
@@ -11,6 +12,7 @@ import { kindOf, paramKinds, type Kind } from "./private-fields";
 // it, a request sends it. Nothing is changed on the server and nothing hidden can be saved in place of the real text.
 //
 // The mode belongs to this tab and ends with it. Turning it on or off loads the page again: no screen keeps what it had read before.
+// The pages before the sign-in have read nothing of the panel, and hold what a reload would lose: there it ends in place (endHere).
 
 const KEY = "mg-hide-personal";
 const read = () => {
@@ -21,17 +23,35 @@ const read = () => {
   }
 };
 
-/** Is personal data hidden in this tab? Fixed for the life of the page. */
+/** Is personal data hidden in this tab? Fixed for the life of the page, but for endHere. */
 export let hidden = read();
 
 export function setHidden(on: boolean) {
   try {
-    if (on) sessionStorage.setItem(KEY, "1");
-    else sessionStorage.removeItem(KEY);
+    sessionStorage.getItem(KEY);
   } catch {
     return; // no storage: the page would come back as it was
   }
-  window.location.reload();
+  // written only when the page is left: with "Stay" to the browser's question the next loading of it, of any cause, finds the mode as it is
+  reloadPage(() => (on ? sessionStorage.setItem(KEY, "1") : sessionStorage.removeItem(KEY)));
+}
+
+const watchers = new Set<() => void>();
+export const onHidden = (f: () => void) => {
+  watchers.add(f);
+  return () => void watchers.delete(f);
+};
+
+/** The mode ends with no loading. Only for a page that keeps no answers of the panel, or drops them: see showSignIn. */
+export function endHere() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // no storage: it ends on this page alone
+  }
+  hidden = false;
+  delete document.documentElement.dataset.hide;
+  watchers.forEach((f) => f());
 }
 
 /** Tests and the dev kit only. */
@@ -342,7 +362,8 @@ function warmed() {
 
 /** The one place names pass on their way to the screens: the first interceptor of the transport (the outermost). */
 export const privateInterceptor: Interceptor = (call) => async (req) => {
-  if (!hidden) return call(req);
+  // the mode has ended in place: what the page was given before that still goes out as the real text
+  if (!hidden) return call(reals.length && !req.stream ? { ...req, message: revealDeep(req.message) } : req);
   if (req.service.typeName !== "mistgate.admin.v1.AuthService") await warmed();
   try {
     if (req.stream) {
@@ -372,10 +393,10 @@ export const privateInterceptor: Interceptor = (call) => async (req) => {
       };
     }
     const res = await call({ ...req, message: revealDeep(req.message) });
-    if (!res.stream) hideMessage(req.method.output, res.message as unknown as Obj);
+    if (!res.stream && hidden) hideMessage(req.method.output, res.message as unknown as Obj);
     return res;
   } catch (e) {
-    throw hideError(e);
+    throw hidden ? hideError(e) : e;
   }
 };
 

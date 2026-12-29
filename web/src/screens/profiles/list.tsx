@@ -175,6 +175,7 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
                 <G d={D.search} size={16} stroke={1.5} />
                 <input
                   type="search"
+                  data-find
                   aria-label={t("pf.search")}
                   placeholder={t("pf.search")}
                   value={q}

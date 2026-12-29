@@ -2,8 +2,11 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
+import { loginInfoQuery } from "@/lib/instance";
+import { hideForTest, veilText } from "@/lib/private";
 import { demoQr } from "@/lib/qr-demo";
-import { CodeField, GoButton, OtherWay, PasskeyBlock, TotpEnroll } from "./auth-parts";
+import { queryClient } from "@/lib/session";
+import { AuthFrame, CodeField, GoButton, OtherWay, PasskeyBlock, TotpEnroll } from "./auth-parts";
 
 // The six boxes of a code: what the person types, pastes and deletes ends in one string of digits, and the phone's
 // one-time-code autofill (a whole code into the first box) fills all six.
@@ -151,5 +154,44 @@ describe("TotpEnroll: the QR code of the secret comes from the server, drawn her
     expect(document.querySelector("svg[role=img]")).toBeNull();
     expect(host!.textContent).toContain("Could not draw the QR code.");
     expect(host!.textContent).toContain("JBSW Y3DP EHPK 3PXP");
+  });
+});
+
+describe("“Show” on the bar of a page before the sign-in", () => {
+  it("ends the mode in place: what was typed and issued stays, the code and its secret open, the brand is the real one", async () => {
+    hideForTest(true);
+    sessionStorage.setItem("mg-hide-personal", "1");
+    try {
+      const info = { brandHead: veilText("alice"), brandTail: veilText("net") };
+      queryClient.setQueryData(loginInfoQuery.queryKey, info as never);
+      queryClient.setQueryData(["me"], { name: veilText("alice") });
+      const Step = () => {
+        const [code, setCode] = useState("123");
+        return (
+          <AuthFrame>
+            <CodeField label="Code" value={code} onChange={setCode} />
+            <TotpEnroll qr={demoQr} secret={veilText("JBSWY3DPEHPK3PXP")} caption="Scan it" />
+          </AuthFrame>
+        );
+      };
+      await mount(<Step />);
+      const field = document.querySelector("input")!;
+      expect(host!.textContent).not.toContain("JBSW");
+      expect(document.querySelector("svg[role=img][aria-label='Scan it']")).toBeNull();
+      await act(async () => document.querySelector<HTMLButtonElement>("[data-hide-bar] button")!.click());
+      expect(document.querySelector("[data-hide-bar]")).toBeNull();
+      expect(document.querySelector("input")).toBe(field); // the same page, not a new one
+      expect([...document.querySelectorAll("input")].map((i) => i.value).join("")).toBe("123");
+      expect(host!.textContent).toContain("JBSW Y3DP EHPK 3PXP");
+      expect(document.querySelector("svg[role=img][aria-label='Scan it']")).not.toBeNull();
+      expect(sessionStorage.getItem("mg-hide-personal")).toBeNull();
+      expect(document.title).toBe("Alicenet");
+      expect(queryClient.getQueryData(loginInfoQuery.queryKey)).toEqual({ brandHead: "alice", brandTail: "net" });
+      expect(queryClient.getQueryData(["me"])).toBeUndefined(); // an answer with dots in it is asked anew
+    } finally {
+      hideForTest(false);
+      queryClient.clear();
+      sessionStorage.clear();
+    }
   });
 });

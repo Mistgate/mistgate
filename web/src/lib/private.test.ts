@@ -15,7 +15,7 @@ import { LatencyPointSchema } from "@/gen/mistgate/nodecheck/v1/nodecheck_pb";
 import { TaskRunSchema } from "@/gen/mistgate/tasks/v1/tasks_pb";
 import { dictionaries, fill, setLang, setVeil, type T } from "@/i18n";
 import { errorText } from "./errors";
-import { DOTS, hideForTest, hideMessage, installPrivate, privateInterceptor, reveal, revealDeep, veil, veilText, warmWith } from "./private";
+import { DOTS, endHere, hideForTest, hideMessage, installPrivate, privateInterceptor, reveal, revealDeep, setHidden, veil, veilText, warmWith } from "./private";
 
 const seen = (s: string) => s.replace(/[\u2060-\u2064]/g, "").replaceAll("\u00a0", " ");
 const hide = <D extends DescMessage>(d: D, init: MessageInitShape<D>) => {
@@ -187,6 +187,31 @@ describe("what leaves the page", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  test("ended in place: what the page was given before still goes out as the real text, and an answer on its way comes as it is", async () => {
+    let answer!: () => void;
+    const got: string[] = [];
+    const users = createClient(
+      UserService,
+      panel(({ service }) =>
+        void service(UserService, {
+          updateUser: async (req) => {
+            got.push(req.name ?? "");
+            if (got.length === 1) await new Promise<void>((r) => (answer = r));
+            return { user: { name: "alice" } };
+          },
+        }),
+      ),
+    );
+    const name = veilText("alice");
+    const first = users.updateUser({ userId: "usr_1", name });
+    await vi.waitFor(() => expect(got).toHaveLength(1));
+    endHere();
+    answer();
+    expect((await first).user?.name).toBe("alice");
+    expect((await users.updateUser({ userId: "usr_1", name })).user?.name).toBe("alice");
+    expect(got).toEqual(["alice", "alice"]);
+  });
+
   test("the caller's own request object is left alone", () => {
     const req = { list: [{ name: veilText("alice") }] };
     const sent = revealDeep(req);
@@ -212,6 +237,28 @@ describe("a refusal in words", () => {
 });
 
 describe("the page around it", () => {
+  test.each([true, false])("the mode is kept for the tab only when the page is left: turned to %s and stayed, it is as it was", (on) => {
+    const KEY = "mg-hide-personal";
+    const was = on ? null : "1";
+    const ask = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const leave = () => window.dispatchEvent(new Event("pagehide"));
+    if (was) sessionStorage.setItem(KEY, was);
+    try {
+      setHidden(on);
+      ask();
+      expect(sessionStorage.getItem(KEY)).toBe(was);
+      ask(); // stayed, and later loads the page for another cause
+      leave();
+      expect(sessionStorage.getItem(KEY)).toBe(was);
+      setHidden(on);
+      ask();
+      leave();
+      expect(sessionStorage.getItem(KEY)).toBe(on ? "1" : null);
+    } finally {
+      sessionStorage.removeItem(KEY);
+    }
+  });
+
   test("a field holds the real text, Copy copies it, a link leads where it led", async () => {
     const input = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
     const area = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;

@@ -3,6 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { setLang } from "@/i18n";
+import { hideForTest } from "@/lib/private";
+import { demoQr } from "@/lib/qr-demo";
 import { RecoverScreen } from "./recover";
 
 // The page behind the link of `mistgate edge reset-login`, rendered as the app renders it (StrictMode doubles renders and
@@ -196,4 +198,24 @@ describe("edge sign-in recovery", () => {
     expect(text()).toContain(en["auth.err.login"]);
     expect(recoverLogin).not.toHaveBeenCalled();
   });
+});
+
+it("“Show” on the bar opens the code and keeps the one-time password: nothing is loaded again", async () => {
+  hideForTest(true);
+  try {
+    recoverLogin.mockResolvedValue({ ...details, totpQr: demoQr });
+    await renderScreen();
+    await submit();
+    const code = () => document.querySelector(`svg[role=img][aria-label="${en["auth.setup.totpScan"]}"]`);
+    const password = [...document.querySelectorAll("code")].find((c) => c.textContent === details.password);
+    expect(password).toBeDefined();
+    expect(code()).toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-hide-bar] button")!.click());
+    expect(code()).not.toBeNull();
+    expect(password!.isConnected).toBe(true);
+    expect(password!.textContent).toBe(details.password);
+    expect(document.querySelector("[data-hide-bar]")).toBeNull();
+  } finally {
+    hideForTest(false);
+  }
 });

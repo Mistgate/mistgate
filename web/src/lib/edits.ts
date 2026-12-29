@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useUnsaved } from "./unsaved";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const where = <T extends object>(o: Partial<T>, keep: (k: keyof T, v: unknown) => boolean) => Object.fromEntries(Object.entries(o).filter(([k, v]) => keep(k as keyof T, v))) as Partial<T>;
@@ -12,11 +13,13 @@ export function useEdits<T extends object>(server: T, initial: Partial<T> = {}) 
   // what is on its way to the server: until it answers, that is what a field typed back has to differ from
   const sending = useRef<Partial<T>>({});
   const value: T = { ...server, ...edits };
+  const dirty = !same(value, server);
+  useUnsaved(dirty);
   return {
     value,
     edits,
     /** Is anything here different from what the server holds? */
-    dirty: !same(value, server),
+    dirty,
     set: (patch: Partial<T>) => setEdits((old) => where<T>({ ...old, ...patch }, (k, v) => !same(v, k in sending.current ? sending.current[k] : server[k]))),
     reset: () => setEdits({}),
     /** A save of `values`: once it has gone through they are the server's; what was typed while it was on the way stays. */

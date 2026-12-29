@@ -297,6 +297,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
                   <input
                     value={find}
                     onChange={(e) => setFind(e.target.value)}
+                    data-find
                     placeholder={t("nv.search")}
                     aria-label={t("nv.searchLabel")}
                     autoComplete="off"

@@ -163,7 +163,7 @@ function Search({ value, onChange, placeholder, label }: { value: string; onChan
   return (
     <label data-has={value ? "" : undefined} className="fz-q flex h-9 items-center gap-2 rounded-field border border-line bg-surface px-3 text-muted focus-within:border-accent-line">
       <Icon name="search" size={16} />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} autoComplete="off" className="min-w-0 flex-1 border-0 bg-transparent text-fg outline-none placeholder:text-muted" />
+      <input data-find value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} autoComplete="off" className="min-w-0 flex-1 border-0 bg-transparent text-fg outline-none placeholder:text-muted" />
     </label>
   );
 }

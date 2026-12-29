@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { recoverLogin, type RecoveryLoginResult } from "@/lib/api";
 import { loginPattern } from "@/lib/credentials";
 import { cx } from "@/lib/cx";
+import { useHidden } from "@/components/hide";
 
 const newLinkCommand = "mistgate edge reset-login --file KEYFILE";
 
@@ -41,6 +42,7 @@ const eyebrow = "text-[13px] text-sec";
  */
 export function RecoverScreen() {
   const t = useT();
+  useHidden(); // the words are drawn anew when "Show" ends the mode in place
   // read during render (both StrictMode passes see it), cleared from the address bar in the effect below
   const [link] = useState(readFragment);
   const [token, setToken] = useState(link.token);

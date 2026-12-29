@@ -302,7 +302,7 @@ function Mine({ sites, nodes, limit, demo, onWay }: { sites: readonly Site[]; no
             </div>
             <label className="dz-q">
               <Icon name="search" size={16} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("dz.q")} aria-label={t("dz.qLabel")} autoComplete="off" />
+              <input data-find value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("dz.q")} aria-label={t("dz.qLabel")} autoComplete="off" />
             </label>
           </div>
           {shown.length === 0 && (

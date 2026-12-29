@@ -303,7 +303,7 @@ function Tester({ settings }: { settings: Settings }) {
     <Section tone="sky" icon={path.search} title={t("sx.test.title")} shot="subs-tester">
       <div className="sb-pad">
         <p className="pp-q1">{t("sx.test.lead")}</p>
-        <input className="an-i mono sb-uain" type="text" aria-label={t("subs.test.ph")} placeholder={t("subs.test.ph")} value={ua} onChange={(e) => setUa(e.target.value)} autoComplete="off" spellCheck={false} />
+        <input data-find className="an-i mono sb-uain" type="text" aria-label={t("subs.test.ph")} placeholder={t("subs.test.ph")} value={ua} onChange={(e) => setUa(e.target.value)} autoComplete="off" spellCheck={false} />
         <div className="sb-ex" role="group" aria-label={t("subs.test.samples")}>
           {samples.map(([label, sample]) => (
             <button key={label} type="button" aria-pressed={ua === sample} onClick={() => setUa(sample)}>

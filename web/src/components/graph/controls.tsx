@@ -31,6 +31,7 @@ export function GraphSlider({
         <GraphValue>{format(value)}</GraphValue>
       </div>
       <input
+        data-find
         type="range"
         className="mg-range"
         min={min}

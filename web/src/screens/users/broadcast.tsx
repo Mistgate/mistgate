@@ -36,6 +36,7 @@ import { groupsQuery } from "./rpc";
 import { useTx, type Tx } from "./t";
 import { Check, useDebounced } from "./ui";
 import { G, P } from "./user-bits";
+import { useUnsaved } from "@/lib/unsaved";
 import "@/screens/settings-pages/people-notify.css";
 import "./user.css";
 import "./broadcast.css";
@@ -71,6 +72,7 @@ export function BroadcastScreen({ demo = {} }: { demo?: BroadcastDemo }) {
   const [sent, setSent] = useState<Sent | null>(demo.sent ?? null);
   // the server found a link the screen did not: said under the text until the text changes
   const [serverLink, setServerLink] = useState(false);
+  useUnsaved(!sent && (audience !== "all" || groupId !== "" || picked.size > 0 || channels !== (TG | APP) || loud));
 
   const group = groups.find((g) => g.id === groupId) ?? groups[0];
   const ids = audience === "group" ? (group ? [group.id] : []) : audience === "users" ? [...picked.keys()] : [];
@@ -404,7 +406,7 @@ function PickDialog({ initial, onClose, onDone }: { initial: Map<string, string>
         </>
       }
     >
-      <input className="an-i bc-find" type="search" aria-label={t("bc.pick.find")} placeholder={t("bc.pick.ph")} autoComplete="off" value={find} onChange={(e) => setFind(e.target.value)} />
+      <input className="an-i bc-find" type="search" data-find aria-label={t("bc.pick.find")} placeholder={t("bc.pick.ph")} autoComplete="off" value={find} onChange={(e) => setFind(e.target.value)} />
       <div className="bc-list" role="group" aria-label={t("bc.pick.title")}>
         {people.length === 0 && !list.isPending && <p className="nt-hint">{t("bc.pick.none")}</p>}
         {people.map((u) => (

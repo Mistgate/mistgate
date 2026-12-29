@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
 import { ClientCompatActual, ClientCompatState, helloLine, mismatchText, needText, rulesEqual, stateKind, windowDays, type CompatRule } from "@/lib/clientcompat";
+import { setHidden } from "@/lib/private";
 import { meQuery } from "@/lib/session";
 import { dictionaries } from "@/i18n";
 import { ClientsTab } from "./clients";
@@ -416,6 +417,16 @@ describe("minimum versions", () => {
     expect(button("Add an app")).toBeUndefined();
     expect(text()).not.toContain("Reset everything");
     expect(button("Revert")).toBeUndefined();
+  });
+
+  it("hidden info shown again loads the page: a switch that is not saved is asked about first", async () => {
+    const asks = () => (setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    await mount();
+    await click(button("Minimum versions"));
+    expect(asks()).toBe(false);
+    await click(document.querySelector("[role=switch]"));
+    expect(text()).toContain("Unsaved changes");
+    expect(asks()).toBe(true);
   });
 
   it("is edited by the owner: a changed row gets Revert, Save sends the whole table once", async () => {

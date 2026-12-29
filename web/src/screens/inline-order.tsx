@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { move } from "./subscriptions/model";
+import { useUnsaved } from "@/lib/unsaved";
 
 type RowPosition = { element: HTMLElement; top: number; height: number };
 type Drag = { pointer: number; from: number; to: number; startY: number; list: HTMLElement; rows: RowPosition[] };
@@ -118,6 +119,7 @@ export function useInlineOrder<Row extends OrderRow>({ phone, onClose, persist, 
   const conflict = save.error !== null && ConnectError.from(save.error).code === Code.Aborted;
   const busy = save.isPending || reload.isPending;
   const locked = busy || conflict;
+  useUnsaved(!!draft && (draft.reset || draft.rows.some((row, i) => draft.initialPositions.get(row.id) !== i + 1)));
   useLayoutEffect(() => {
     if (open) hint.current?.focus();
   }, [open]);

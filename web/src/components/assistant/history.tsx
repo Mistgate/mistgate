@@ -67,7 +67,7 @@ export function History({ list, loaded, failed, query, onQuery, current, tz, onP
       <div className="as-ht2">
         <label className="as-hq">
           <I g="search" />
-          <input placeholder={t("as.hist.search")} aria-label={t("as.hist.search")} autoComplete="off" value={query} onChange={(e) => onQuery(e.target.value)} />
+          <input data-find placeholder={t("as.hist.search")} aria-label={t("as.hist.search")} autoComplete="off" value={query} onChange={(e) => onQuery(e.target.value)} />
         </label>
       </div>
       <div className="as-b as-hl">

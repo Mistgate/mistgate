@@ -137,7 +137,7 @@ export function AssignDialog({
       <div className="dz-asb">
         <label className="dz-q">
           <Icon name="search" size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("dz.as.q")} aria-label={t("dz.as.qLabel")} autoComplete="off" />
+          <input data-find value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("dz.as.q")} aria-label={t("dz.as.qLabel")} autoComplete="off" />
         </label>
         <Button
           variant="secondary"
