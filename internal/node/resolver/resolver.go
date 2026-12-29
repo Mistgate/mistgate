@@ -65,7 +65,7 @@ type Resolver struct {
 	seq        atomic.Uint64
 	mu         sync.Mutex
 	key        string
-	public     []string // public4 or public6; nil until the server has a route to either
+	v4, v6     bool // the server had a route to the public servers over it
 	r          *core.Resolver
 	counted    time.Time // when the counters of r were last logged
 	// What Take returns next, how much of r's own counters is in it, and whether r is a standby core (health.go).
@@ -115,20 +115,19 @@ func HostResolvers() []string {
 }
 
 // fallback is the public servers this node can reach. One list and not both: the servers share the time of a query, so four
-// that cannot answer would halve the time of the others.
+// that cannot answer would halve the time of the others. IPv4 is kept once it was there. Until then every query looks again:
+// a node may start before its network, and IPv6 may come up first.
 func (h *Resolver) fallback() []string {
-	if h.public == nil { // a node may start before its network: ask again until there is a route
-		switch {
-		case routed("9.9.9.9"):
-			h.public = public4
-		case routed("2620:fe::fe"):
-			h.public = public6
-		default:
-			return public4
-		}
+	if !h.v4 {
+		h.v4 = routed("9.9.9.9")
+		h.v6 = h.v6 || !h.v4 && routed("2620:fe::fe")
 	}
-	return h.public
+	if h.v6 && !h.v4 {
+		return public6
+	}
+	return public4
 }
+
 func options(servers, public, host []string, size int) core.Options {
 	o := core.Options{CacheBytes: size}
 	if len(servers) > 0 {
@@ -153,7 +152,7 @@ func (h *Resolver) coreFor(on bool) *core.Resolver {
 	var public []string
 	if len(servers) == 0 {
 		public = h.fallback()
-		key = public[0]
+		key = "recursion " + public[0] // the owner's list may be that one server
 	}
 	if standby {
 		key = "standby " + key

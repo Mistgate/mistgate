@@ -258,8 +258,11 @@ func TestSwitchedOnAsksTheHostLast(t *testing.T) {
 	}
 }
 
-// Without a route over IPv4 the node asks the same two servers over IPv6. Until it has a route it looks again, and then
-// it keeps what it found: a changed list drops the cache.
+// The tests do not depend on the routes of the machine.
+func init() { routed = func(addr string) bool { return addr == "9.9.9.9" } }
+
+// Without a route over IPv4 the node asks the same two servers over IPv6, until IPv4 comes up. A route that goes away
+// changes nothing: a changed list drops the cache.
 func TestFallbackFollowsTheRoute(t *testing.T) {
 	oldConf, oldRouted := resolvConf, routed
 	resolvConf = filepath.Join(t.TempDir(), "none")
@@ -278,8 +281,9 @@ func TestFallbackFollowsTheRoute(t *testing.T) {
 		"IPv6 only":             {[]string{quad96}, []string{quad96}, v6, nil},
 		"IPv6 comes up later":   {nil, []string{quad96}, v4, v6},
 		"IPv4 comes up later":   {nil, []string{quad9}, v4, nil},
-		"IPv4 comes after IPv6": {[]string{quad96}, []string{quad9, quad96}, v6, nil},
+		"IPv4 comes after IPv6": {[]string{quad96}, []string{quad9, quad96}, v6, v4},
 		"IPv4 goes away":        {[]string{quad9}, []string{quad96}, v4, nil},
+		"IPv6 goes away":        {[]string{quad96}, nil, v6, nil},
 	} {
 		h, on := switched(newFakeNet())
 		on.Store(false)
@@ -304,6 +308,17 @@ func TestFallbackFollowsTheRoute(t *testing.T) {
 				t.Errorf("%s: step %d asked %v, want %v", name, i, asked, step.want)
 			}
 		}
+	}
+}
+
+// The owner's list may be one of the public servers: that is another core, without recursion.
+func TestOwnersPublicServerIsAnotherCore(t *testing.T) {
+	var servers []string
+	h := New(func() []string { return servers }, func() bool { return true }, nil, slog.New(slog.DiscardHandler))
+	r := h.current()
+	servers = public4[:1]
+	if h.current() == r {
+		t.Error("the core of recursion stayed")
 	}
 }
 
