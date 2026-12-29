@@ -26,6 +26,7 @@ export type WhyScene = { title: string; state: WhyState; alerts?: Alert[]; base?
 export const whyScenes: Record<string, WhyScene> = {
   quiet: { title: "Nothing to say: the quiet line", state: "quiet" },
   busy: { title: "The check asked by hand is on its way", state: "busy" },
+  "busy-alert": { title: "The check is on its way, and there is an open alert", state: "busy", alerts: [alert({})] },
   failed: { title: "The check failed", state: "failed" },
   "failed-alert": { title: "The check failed, and there is an open alert", state: "failed", alerts: [alert({})] },
   down: { title: "node_down, the person's only node", state: likely("node_down", [at("de1", since)], { nodesTotal: 1 }) },

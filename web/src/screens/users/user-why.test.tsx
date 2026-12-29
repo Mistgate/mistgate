@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
+import { LinkDeviceLimit } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { GetUserCauseResponseSchema, GetUserResponseSchema } from "@/gen/mistgate/admin/v1/user_pb";
 import { setLang, type Lang } from "@/i18n";
 import { hideForTest, hideMessage } from "@/lib/private";
@@ -21,6 +22,7 @@ import { causeWords, type Cause, type Gap, type Item } from "./user-why-words";
 
 const getUserCause = vi.fn();
 const listAlerts = vi.fn();
+const settings = vi.fn();
 const me = vi.fn();
 const navigate = vi.fn();
 vi.mock("@/lib/api", () => ({
@@ -28,7 +30,7 @@ vi.mock("@/lib/api", () => ({
   auth: { me: () => me() },
   users: { getUserCause: (...a: unknown[]) => getUserCause(...a) },
   health: { listAlerts: () => listAlerts(), getChecks: () => Promise.resolve({ countryChecks: [] }) },
-  userNotify: {}, devices: {}, instance: {}, groups: {}, profiles: {}, dns: {}, subscriptions: {}, subMirror: {}, clientApi: {}, nodes: {}, ops: {},
+  userNotify: {}, devices: {}, instance: {}, groups: {}, profiles: {}, dns: {}, subscriptions: { getSubscriptionSettings: () => settings() }, subMirror: {}, clientApi: {}, nodes: {}, ops: {},
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, params, search, className }: { children?: ReactNode; to: string; params?: object; search?: object; className?: string }) => (
@@ -61,6 +63,7 @@ let host: HTMLDivElement;
 beforeEach(() => {
   setLang("en");
   listAlerts.mockResolvedValue({ nowUnix: NOW, active: [], history: [] });
+  settings.mockResolvedValue({ settings: { linkDeviceLimit: LinkDeviceLimit.ENFORCE }, serverNames: [] });
 });
 const clear = () => {
   act(() => root?.unmount());
@@ -70,7 +73,7 @@ const clear = () => {
 afterEach(() => {
   clear();
   hideForTest(false);
-  for (const m of [getUserCause, listAlerts, me, navigate]) m.mockReset();
+  for (const m of [getUserCause, listAlerts, settings, me, navigate]) m.mockReset();
   setLang("en");
 });
 const settle = async () => {
@@ -157,6 +160,34 @@ describe("why it does not work: when the card opens", () => {
     await settle();
     expect(text()).toContain("Node de1 isn’t responding");
     expect(lines("al")).toEqual([alertTitle]);
+  });
+
+  it("shows an open alert before the answer, and while a check runs", async () => {
+    listAlerts.mockResolvedValue({ nowUnix: NOW, history: [], active: [alert()] });
+    let done: (c: Cause) => void = () => {};
+    getUserCause.mockReturnValue(new Promise<Cause>((r) => (done = r)));
+    await page();
+    expect(why()!.getAttribute("aria-busy")).toBe("true");
+    expect(lines("al")).toEqual([alertTitle]);
+    expect(text()).not.toContain("Couldn’t check");
+    await act(async () => done(answer()));
+    await settle();
+    expect(why()!.getAttribute("aria-busy")).toBe("false");
+    getUserCause.mockReturnValue(new Promise(() => {}));
+    await press("Check again");
+    expect(lines("al")).toEqual([alertTitle]);
+  });
+
+  it("says that an idle device may not connect only where the limit refuses", async () => {
+    const idle = () => lines("al").filter((x) => x!.includes("hasn’t connected for a long time"));
+    getUserCause.mockResolvedValue(answer({ cause: item("node_down", [node("de1")]), also: [item("device_idle", [], { deviceIds: ["dev_px"] }), item("node_problem", [node("fi1")])] }));
+    for (const [limit, n] of [[LinkDeviceLimit.ENFORCE, 1], [LinkDeviceLimit.STRICT, 1], [LinkDeviceLimit.TRACK, 0], [LinkDeviceLimit.UNSPECIFIED, 0]] as const) {
+      settings.mockResolvedValue({ settings: { linkDeviceLimit: limit }, serverNames: [] });
+      await page();
+      expect(idle(), LinkDeviceLimit[limit]).toHaveLength(n);
+      expect(lines("al")).toContain("Node fi1 has a problem");
+      clear();
+    }
   });
 
   it("shows no older answer while a new one is on its way, nor when that fails", async () => {

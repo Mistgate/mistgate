@@ -171,7 +171,7 @@ A read-only admin sees the strip without the buttons. In the **Only count** mode
 
 A card on **Overview** for when a person writes that the VPN doesn’t work. The panel puts together what it already knows for the last 24 hours: the person’s access, their nodes and the checks of those, the connection counters, the checks from the country and the open alerts. Rules decide, no AI takes part.
 
-While all is well there is a line instead of the card, “Says it doesn’t work?”, with the button **Check**. When a cause is found, or an alert about the person is open, the card opens by itself. Disabled, an ended term and a used-up quota are already named by the strip on top, so there is no second card: the strip itself goes on downwards with “Because of this” and the open alerts.
+While the panel sees no cause there is a line instead of the card, “Says it doesn’t work?”, with the button **Check**. When a cause is found, or an alert about the person is open, the card opens by itself. Disabled, an ended term and a used-up quota are already named by the strip on top, so there is no second card: the strip itself goes on downwards with “Because of this” and the open alerts. “All places are taken” is said by the strip too and doesn’t open the card.
 
 - **Cause**: the panel knows for sure that the person can’t connect. For example, they have no profile at all.
 - **This looks like the cause**: the signs point to it, but the panel isn’t certain. It is always so when a node is offline: the panel can’t check the VPN on it then.

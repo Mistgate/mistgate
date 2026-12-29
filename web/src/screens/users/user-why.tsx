@@ -3,10 +3,12 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { Button, buttonClass } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
+import { LinkDeviceLimit } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
 import { useFmt } from "@/lib/format";
 import { alertIsAbout, alertTitle, alertWhy, alertsQuery, checksQuery, countryColumn, useCan, type Alert } from "@/lib/health";
+import { settingsQuery } from "@/screens/subscriptions/queries";
 import { nowSec } from "./format";
 import { hearsLogs } from "./link-devices";
 import type { DetailN } from "./model";
@@ -203,7 +205,7 @@ export function WhyView({ state, alerts, data, onTab, onCheck, countryOf = () =>
         </div>
       )}
       {because.length > 0 && <Because lines={because} />}
-      {state !== "busy" && alerts.length + also.length + gaps.length > 0 && (
+      {alerts.length + also.length + gaps.length > 0 && (
         <div className="wy-f">
           <Also alerts={alerts} lines={also} />
           {gaps.length > 0 && (
@@ -223,7 +225,8 @@ export function WhyView({ state, alerts, data, onTab, onCheck, countryOf = () =>
 
 /**
  * "Why it doesn't work" (the board's PnWhy), in the left column of the Overview. It asks the panel once by itself; until the answer, and when
- * there is nothing to say, it is one quiet line with "Check". A cause or an open alert about the person opens it, and it stays open. A
+ * there is nothing to say, it is one quiet line with "Check". A cause or an open alert about the person opens it, and it stays open; the
+ * alerts do not wait for the answer. A
  * check asked by hand never shows the answer before it. `full`: the banner above says that every place is taken.
  */
 export function WhyCard({ data, full, onTab }: { data: DetailN; full?: boolean; onTab: (tab: Tab) => void }) {
@@ -234,9 +237,12 @@ export function WhyCard({ data, full, onTab }: { data: DetailN; full?: boolean; 
   const [height, setHeight] = useState(0);
   const box = useRef<HTMLElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
-  const answer = q.isError ? undefined : q.data; // a check that failed leaves the older answer in the query
-  const said = full && answer?.cause?.code === "device_limit_reached"; // by the banner, together with its alert
-  const opens = q.isError ? alerts.length > 0 : !!answer && ((!!answer.cause && !said) || alerts.some((a) => !(said && a.kind === AlertKind.DEVICE_LIMIT)));
+  const limit = useQuery(settingsQuery).data?.settings.linkDeviceLimit;
+  const refuses = limit === LinkDeviceLimit.ENFORCE || limit === LinkDeviceLimit.STRICT; // else the places are only counted, and an idle device loses nothing
+  const got = q.isError ? undefined : q.data; // a check that failed leaves the older answer in the query
+  const answer = got && !refuses ? { ...got, also: got.also.filter((x) => x.code !== "device_idle") } : got;
+  // what the banner says: that every place is taken, together with its alert
+  const opens = (!!answer?.cause && !(full && answer.cause.code === "device_limit_reached")) || alerts.some((a) => !(full && a.kind === AlertKind.DEVICE_LIMIT));
   if (opens && !open) setOpen(true);
 
   // the answer does not name the country of a check that is out of date: the checks do
@@ -253,7 +259,7 @@ export function WhyCard({ data, full, onTab }: { data: DetailN; full?: boolean; 
     await q.refetch();
     setBusy(false);
   }
-  return <WhyView state={!open ? "quiet" : busy ? "busy" : (answer ?? "failed")} alerts={alerts} data={data} onTab={onTab} onCheck={() => void check()} countryOf={countryOf} height={height} box={box} head={head} />;
+  return <WhyView state={!open ? "quiet" : busy || q.isPending ? "busy" : (answer ?? "failed")} alerts={alerts} data={data} onTab={onTab} onCheck={() => void check()} countryOf={countryOf} height={height} box={box} head={head} />;
 }
 
 /**
