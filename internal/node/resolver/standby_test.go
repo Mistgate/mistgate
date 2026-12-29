@@ -258,6 +258,70 @@ func TestSwitchedOnAsksTheHostLast(t *testing.T) {
 	}
 }
 
+// The tests do not depend on the routes of the machine.
+func init() { routed = func(addr string) bool { return addr == "9.9.9.9" } }
+
+// Without a route over IPv4 the node asks the same two servers over IPv6, until IPv4 comes up. A route that goes away
+// changes nothing: a changed list drops the cache.
+func TestFallbackFollowsTheRoute(t *testing.T) {
+	oldConf, oldRouted := resolvConf, routed
+	resolvConf = filepath.Join(t.TempDir(), "none")
+	t.Cleanup(func() { resolvConf, routed = oldConf, oldRouted })
+	have := map[string]bool{}
+	routed = func(addr string) bool { return have[addr] }
+	v4 := []string{"9.9.9.9:443", "1.1.1.1:443", "9.9.9.9:53"}
+	v6 := []string{"[2620:fe::fe]:443", "[2606:4700:4700::1111]:443", "[2620:fe::fe]:53"}
+	const quad9, quad96 = "9.9.9.9", "2620:fe::fe"
+	for name, tc := range map[string]struct {
+		first, later []string // the servers with a route when the node starts, and after its first query
+		want, then   []string // what the first core asks, and the one after it; nil = the first stays
+	}{
+		"IPv4 only":             {[]string{quad9}, []string{quad9}, v4, nil},
+		"both":                  {[]string{quad9, quad96}, []string{quad9, quad96}, v4, nil},
+		"IPv6 only":             {[]string{quad96}, []string{quad96}, v6, nil},
+		"IPv6 comes up later":   {nil, []string{quad96}, v4, v6},
+		"IPv4 comes up later":   {nil, []string{quad9}, v4, nil},
+		"IPv4 comes after IPv6": {[]string{quad96}, []string{quad9, quad96}, v6, v4},
+		"IPv4 goes away":        {[]string{quad9}, []string{quad96}, v4, nil},
+		"IPv6 goes away":        {[]string{quad96}, nil, v6, nil},
+	} {
+		h, on := switched(newFakeNet())
+		on.Store(false)
+		u := flowUDP(t, h.Wrap(new(fakeEgress)), magicAddr)
+		for i, step := range []struct{ have, want []string }{{tc.first, tc.want}, {tc.later, tc.then}} {
+			clear(have)
+			for _, a := range step.have {
+				have[a] = true
+			}
+			n := newFakeNet()
+			h.dial = n.dial // a core keeps the network it was built with
+			if !answered(u(ask([]string{"one.example.", "two.example."}[i]))) {
+				t.Fatalf("%s: no answer", name)
+			}
+			var asked []string
+			for _, a := range n.addrs() {
+				if !slices.Contains(asked, a) {
+					asked = append(asked, a)
+				}
+			}
+			if !slices.Equal(asked, step.want) {
+				t.Errorf("%s: step %d asked %v, want %v", name, i, asked, step.want)
+			}
+		}
+	}
+}
+
+// The owner's list may be one of the public servers: that is another core, without recursion.
+func TestOwnersPublicServerIsAnotherCore(t *testing.T) {
+	var servers []string
+	h := New(func() []string { return servers }, func() bool { return true }, nil, slog.New(slog.DiscardHandler))
+	r := h.current()
+	servers = public4[:1]
+	if h.current() == r {
+		t.Error("the core of recursion stayed")
+	}
+}
+
 // A query that was let in before a switch-off asks for the core after it: on a node that is not marked that is the same
 // core, not one for standby.
 func TestNoStandbyCoreWithoutTheMark(t *testing.T) {

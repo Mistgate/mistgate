@@ -170,7 +170,7 @@ The five country presets are not tested from inside the countries: the panel che
 
 ## Mistgate resolver
 
-With this preset an app learns the addresses of sites not from Cloudflare or Google but from the node the traffic goes through. The node finds the address itself, starting from the DNS root servers. When that fails, it asks Quad9, then Cloudflare, then the DNS configured on the server itself. If **DNS resolvers for this node** are set on the node, it asks only those.
+With this preset an app learns the addresses of sites not from Cloudflare or Google but from the node the traffic goes through. The node finds the address itself, starting from the DNS root servers. When that fails, it asks Quad9, then Cloudflare, then the DNS configured on the server itself. A server without IPv4 asks the first two over IPv6. If **DNS resolvers for this node** are set on the node, it asks only those.
 
 Nobody has the preset until you give it out, and the resolver is off on every node by default.
 

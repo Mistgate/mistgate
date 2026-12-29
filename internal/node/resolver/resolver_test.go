@@ -232,11 +232,11 @@ func TestOptionsAndCache(t *testing.T) {
 			t.Fatal(got, tc.want)
 		}
 	}
-	o := options(nil, []string{"127.0.0.53"}, 8)
+	o := options(nil, public4, []string{"127.0.0.53"}, 8)
 	if len(o.Upstreams) != 0 || len(o.Fallback) != 5 || o.IPv6 {
 		t.Fatal(o)
 	}
-	o = options([]string{"192.0.2.1"}, nil, 8)
+	o = options([]string{"192.0.2.1"}, nil, nil, 8)
 	if len(o.Upstreams) != 1 || len(o.Fallback) != 0 {
 		t.Fatal(o)
 	}
@@ -923,15 +923,14 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 }
 
 func TestOptionsExactAndCacheBounds(t *testing.T) {
-	public := []string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query", "9.9.9.9", "1.1.1.1"}
-	if o := options(nil, []string{"127.0.0.53"}, 8); !reflect.DeepEqual(o.Fallback, append(public[:4:4], "127.0.0.53")) || o.CacheBytes != 8 || o.Upstreams != nil {
+	if o := options(nil, public4, []string{"127.0.0.53"}, 8); !reflect.DeepEqual(o.Fallback, append(public4[:4:4], "127.0.0.53")) || o.CacheBytes != 8 || o.Upstreams != nil {
 		t.Fatal(o)
 	}
-	if o := options(nil, nil, 8); !reflect.DeepEqual(o.Fallback, public) {
+	if o := options(nil, public4, nil, 8); !reflect.DeepEqual(o.Fallback, public4) {
 		t.Fatal(o.Fallback)
 	}
 	servers := []string{"192.0.2.1"}
-	o := options(servers, []string{"127.0.0.53"}, 8)
+	o := options(servers, nil, []string{"127.0.0.53"}, 8)
 	servers[0] = "changed"
 	if !reflect.DeepEqual(o.Upstreams, []string{"192.0.2.1"}) || o.CacheBytes != 8 || o.Fallback != nil {
 		t.Fatal(o)
