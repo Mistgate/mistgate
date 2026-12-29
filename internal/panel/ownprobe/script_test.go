@@ -830,7 +830,7 @@ func (l *lab) stopAndWait() (string, int) {
 	out, code := l.run("stop")
 	waitGone(pids)
 	if !l.waitGroupGone() {
-		l.t.Fatal("processes of the lab outlived stop")
+		l.t.Fatalf("processes of the lab outlived stop: %q", l.leftovers())
 	}
 	return out, code
 }
@@ -941,7 +941,7 @@ func TestInstallRunUpgradeUninstall(t *testing.T) {
 		}
 		waitFor(t, "the processes to end", 5*time.Second, func() bool { return !procAlive(sup) && !procAlive(work) })
 		if !l.waitGroupGone() {
-			t.Fatal("processes of the lab outlived uninstall")
+			t.Fatalf("processes of the lab outlived uninstall: %q", l.leftovers())
 		}
 		for _, rel := range []string{"opt/sbin/mistgate-probe", "opt/etc/mistgate-probe", "opt/etc/init.d/S99mistgate-probe", "tmp/mistgate-probe"} {
 			if l.exists(rel) {

@@ -128,10 +128,14 @@ rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RAND
 }
 NAPPID=''
 nap() { # a sleep a signal can interrupt
+	NAPPID=${!:-0} # the $! before this sleep
 	sleep "$1" &
-	NAPPID=$!
-	wait "${NAPPID}"
+	wait "$!"
 	NAPPID=''
+}
+wake() { # KILL: a child that is not sleep yet loses a TERM
+	[ "${NAPPID:-${!:-0}}" = "${!:-0}" ] || kill -9 "$!" 2>/dev/null
+	NAPPID='' # once
 }
 getn() { # file, default
 	gn_v=$2
@@ -524,7 +528,7 @@ prepare() {
 # Worker and supervisor
 
 worker_term() {
-	[ -z "${NAPPID}" ] || kill "${NAPPID}" 2>/dev/null
+	wake
 	unlock
 	[ ! -f "${S}/worker.pid" ] || { read -r wt_p <"${S}/worker.pid" && [ "${wt_p}" = "$$" ] && rm -f "${S}/worker.pid"; }
 	exit 0
@@ -549,7 +553,7 @@ cmd_worker() {
 SUP_CHILD=''
 sup_term() {
 	[ -z "${SUP_CHILD}" ] || kill -TERM "${SUP_CHILD}" 2>/dev/null
-	[ -z "${NAPPID}" ] || kill "${NAPPID}" 2>/dev/null
+	wake
 	[ ! -f "${S}/supervisor.pid" ] || { read -r st_p <"${S}/supervisor.pid" && [ "${st_p}" = "$$" ] && rm -f "${S}/supervisor.pid"; }
 	exit 0
 }

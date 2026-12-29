@@ -265,6 +265,43 @@ func TestWorkerDoesNotSpinWhenSleepFails(t *testing.T) {
 	})
 }
 
+// A stop that comes while the worker, or the supervisor, is about to sleep leaves no process behind: a sleep of up to an hour
+// would stay on the router after every such stop. The signal is sent by the script itself at the moment under test.
+func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
+	t.Parallel()
+	const nap = "\tsleep \"$1\" &\n"
+	if strings.Count(string(probeScript), nap) != 1 {
+		t.Fatal("the sleep of the script is not the one this test expects")
+	}
+	// the sleep is longer than the test waits for the processes to go
+	const term, long = "\tkill -TERM $$\n", "\tsleep 300 &\n"
+	// a child that is known not to hear a TERM before the script gets its own
+	const deaf = "\trm -f \"${S}/deaf\"\n\t{ trap '' TERM; : >\"${S}/deaf\"; exec sleep 300; } &\n\twhile [ ! -e \"${S}/deaf\" ]; do :; done\n"
+	for _, tc := range []struct{ name, nap string }{
+		{"before the sleep", term + long},
+		{"after the sleep whose pid was not looked at yet", long + term},
+		{"a child that is not sleep yet and loses the TERM", deaf + term},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			forShells(t, func(t *testing.T, sh shellSpec) {
+				t.Parallel()
+				script := []byte(strings.Replace(string(probeScript), nap, tc.nap, 1))
+				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: script})
+				for _, part := range []string{"worker", "supervise"} { // the supervisor sleeps when its worker ended
+					// no output is taken: a sleep left behind would hold its pipe
+					if err := runCmd(l.cmd(nil, part)); err != nil {
+						t.Errorf("%s: %v", part, err)
+					}
+					if !l.waitGroupGone() {
+						t.Fatalf("%s left %q", part, l.leftovers())
+					}
+				}
+			})
+		})
+	}
+}
+
 func readStat(pid int) (fields []string, ok bool) {
 	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
