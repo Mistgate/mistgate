@@ -48,19 +48,23 @@ type Input struct {
 // Read asks every source once. What fails stays nil.
 func Read(ctx context.Context, src Sources, user *adminv1.GetUserResponse, hours int, now int64) Input {
 	in := Input{User: user, Now: now, Hours: hours}
-	if r, err := src.Connection(ctx, connect.NewRequest(&adminv1.GetUserConnectionRequest{UserId: user.GetUser().GetId(), Hours: uint32(hours)})); err == nil {
-		in.Connection = r.Msg
-	}
-	if r, err := src.Overview(ctx, connect.NewRequest(&adminv1.OverviewRequest{Range: adminv1.OverviewRange_OVERVIEW_RANGE_24H, EventLimit: 1})); err == nil {
-		in.Overview = r.Msg
-	}
-	if r, err := src.Checks(ctx, connect.NewRequest(&adminv1.GetChecksRequest{})); err == nil {
-		in.Checks = r.Msg
-	}
-	if r, err := src.Alerts(ctx, connect.NewRequest(&adminv1.ListAlertsRequest{HistoryWindowS: uint32(hours) * 3600})); err == nil {
-		in.Alerts = r.Msg
-	}
+	in.Connection = ask(ctx, src.Connection, &adminv1.GetUserConnectionRequest{UserId: user.GetUser().GetId(), Hours: uint32(hours)})
+	in.Overview = ask(ctx, src.Overview, &adminv1.OverviewRequest{Range: adminv1.OverviewRange_OVERVIEW_RANGE_24H, EventLimit: 1})
+	in.Checks = ask(ctx, src.Checks, &adminv1.GetChecksRequest{})
+	in.Alerts = ask(ctx, src.Alerts, &adminv1.ListAlertsRequest{HistoryWindowS: uint32(hours) * 3600})
 	return in
+}
+
+// ask is nil when the source is not there or fails.
+func ask[Q, A any](ctx context.Context, source func(context.Context, *connect.Request[Q]) (*connect.Response[A], error), q *Q) *A {
+	if source == nil {
+		return nil
+	}
+	r, err := source(ctx, connect.NewRequest(q))
+	if err != nil {
+		return nil
+	}
+	return r.Msg
 }
 
 // Unavailable names the sources that could not be read.

@@ -29,6 +29,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/cause"
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
@@ -128,6 +129,8 @@ type Service struct {
 
 	secretPtrs   map[string][]string // protocol id -> x-secret pointers
 	criticalPtrs map[string][]string // protocol id -> x-critical pointers
+
+	causeSources cause.Sources // the other sources of GetUserCause (SetCauseSources)
 
 	dnsTunnelState // the DNS tunnel's records check (dnstunnel_state.go); empty in the Cloudflare edition
 }

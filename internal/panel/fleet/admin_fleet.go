@@ -82,6 +82,11 @@ func series(start int64, n int, vals map[int64]map[string]uint64) []*adminv1.Ser
 	return out
 }
 
+// Overview is FleetService.Overview for the other modules of the panel.
+func (f *Fleet) Overview(ctx context.Context, req *connect.Request[adminv1.OverviewRequest]) (*connect.Response[adminv1.OverviewResponse], error) {
+	return fleetService{f}.Overview(ctx, req)
+}
+
 func (s fleetService) Overview(ctx context.Context, req *connect.Request[adminv1.OverviewRequest]) (*connect.Response[adminv1.OverviewResponse], error) {
 	f := s.f
 	now := f.now().UTC()

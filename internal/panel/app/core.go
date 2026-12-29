@@ -20,6 +20,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/blocklist"
 	"github.com/mistgate/mistgate/internal/panel/bsbord"
+	"github.com/mistgate/mistgate/internal/panel/cause"
 	"github.com/mistgate/mistgate/internal/panel/cheburcheck"
 	"github.com/mistgate/mistgate/internal/panel/countryprobe"
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
@@ -447,6 +448,8 @@ func wireCore(c Config) (*core, error) {
 	hl = health.New(st, vlt, b.reg, fl, hcfg)
 	k.hl = hl
 	acc.SetRelayHints(hl.RelayHints) // the candidates of a relay carry what the country check and the TSPU probe know
+	// what GetUserCause reads beside the person
+	acc.SetCauseSources(cause.Sources{Overview: fl.Overview, Checks: hl.GetChecks, Alerts: hl.ListAlerts})
 	fl.SetHealth(hl)
 
 	// Node-agent updates: the signed bundle in <data-dir>/dist, its distribution through the agent endpoint and

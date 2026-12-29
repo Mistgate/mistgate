@@ -74,6 +74,69 @@ service UserService {
   // LinkCounters): connects, refusals, early drops, handshakes that do not complete, time online. Counts only, no
   // address. A read like GetUser: every role and API tokens (the MCP tool user_connection).
   rpc GetUserConnection(GetUserConnectionRequest) returns (GetUserConnectionResponse);
+  // Why this person cannot connect, over the last 24 hours: one cause, what else was seen, and what was not checked. The
+  // rules are the ones of the MCP tool user_diagnose (its field "why"). A read like GetUser, for every role; it changes nothing.
+  // Codes only: no address, no site, no key. API tokens do not call it, they have the tool.
+  rpc GetUserCause(GetUserCauseRequest) returns (GetUserCauseResponse);
+}
+
+message GetUserCauseRequest {
+  string user_id = 1;
+}
+
+message GetUserCauseResponse {
+  // Unset: no cause was found, no_cause says why.
+  CauseItem cause = 1;
+  // true: the panel itself knows that the person cannot connect. false: it only looks like the cause.
+  bool certain = 2;
+  // What follows from the cause: "keys_paused", "counters_stale" (a silent node sends no counters).
+  repeated string because = 3;
+  // What else was found, the most telling first.
+  repeated CauseItem also = 4;
+  repeated CauseGap not_checked = 5;
+  // "never_connected", "no_attempts", "incomplete" (nothing found, but not everything was checked), "no_sign" (the person
+  // connects, and nothing the panel can check is wrong) or "unclear". Empty with a cause.
+  string no_cause = 6;
+  int64 now_unix = 7 [jstype = JS_NUMBER];
+}
+
+// One thing seen. code is one of
+//   "disabled", "expired", "over_quota", "no_profiles", "no_node_access", "nothing_deployed": always certain as the cause;
+//   "node_unreachable" (connected, but fresh checks fail): certain only when it is so on every node of the person;
+//   "node_down", "handshake_unanswered", "node_blocked_in_country", "handshake_answers_lost", "stalls", "tcp_freeze_16k",
+//   "freezes", "high_loss", "node_partly_in_country", "high_rtt", "device_limit_reached": never certain;
+//   "rejects_auth", "node_problem", "device_blocked", "device_idle": never the cause.
+message CauseItem {
+  string code = 1;
+  repeated CauseNode nodes = 2;
+  // How many nodes the person has with something of theirs on them. 0 when the item is about no node.
+  uint32 nodes_total = 3;
+  repeated string device_ids = 4;
+  // How many times in the window, of all device_ids together.
+  uint32 count = 5;
+  // The worst of the devices: permille for high_loss, milliseconds for high_rtt.
+  uint32 value = 6;
+}
+
+message CauseNode {
+  string node_id = 1;
+  string node_name = 2;
+  // node_down: since when the node is silent; 0 = not known.
+  int64 since_unix = 3 [jstype = JS_NUMBER];
+  // node_blocked_in_country, node_partly_in_country: ISO 3166-1 alpha-2 of the probes.
+  string country = 4;
+}
+
+// Something that was not looked at.
+message CauseGap {
+  // "counters", "checks", "country", "node_status" or "alerts".
+  string what = 1;
+  // Empty: the whole source.
+  string node_id = 2;
+  string node_name = 3;
+  // "unavailable" (the source did not answer), "node_offline", "agent_old", "stale", "confirming" (one failed round, the next
+  // one tells), "not_yet", or why the check was skipped ("client_unsupported", "inbound_disabled", "inbound_pending", ...).
+  string reason = 4;
 }
 
 message GetUserConnectionRequest {

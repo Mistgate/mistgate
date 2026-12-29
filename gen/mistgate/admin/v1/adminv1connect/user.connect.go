@@ -78,6 +78,9 @@ const (
 	// UserServiceGetUserConnectionProcedure is the fully-qualified name of the UserService's
 	// GetUserConnection RPC.
 	UserServiceGetUserConnectionProcedure = "/mistgate.admin.v1.UserService/GetUserConnection"
+	// UserServiceGetUserCauseProcedure is the fully-qualified name of the UserService's GetUserCause
+	// RPC.
+	UserServiceGetUserCauseProcedure = "/mistgate.admin.v1.UserService/GetUserCause"
 )
 
 // UserServiceClient is a client for the mistgate.admin.v1.UserService service.
@@ -126,6 +129,10 @@ type UserServiceClient interface {
 	// LinkCounters): connects, refusals, early drops, handshakes that do not complete, time online. Counts only, no
 	// address. A read like GetUser: every role and API tokens (the MCP tool user_connection).
 	GetUserConnection(context.Context, *connect.Request[v1.GetUserConnectionRequest]) (*connect.Response[v1.GetUserConnectionResponse], error)
+	// Why this person cannot connect, over the last 24 hours: one cause, what else was seen, and what was not checked. The
+	// rules are the ones of the MCP tool user_diagnose (its field "why"). A read like GetUser, for every role; it changes nothing.
+	// Codes only: no address, no site, no key. API tokens do not call it, they have the tool.
+	GetUserCause(context.Context, *connect.Request[v1.GetUserCauseRequest]) (*connect.Response[v1.GetUserCauseResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the mistgate.admin.v1.UserService service. By
@@ -241,6 +248,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("GetUserConnection")),
 			connect.WithClientOptions(opts...),
 		),
+		getUserCause: connect.NewClient[v1.GetUserCauseRequest, v1.GetUserCauseResponse](
+			httpClient,
+			baseURL+UserServiceGetUserCauseProcedure,
+			connect.WithSchema(userServiceMethods.ByName("GetUserCause")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -263,6 +276,7 @@ type userServiceClient struct {
 	rotateTelegramKey   *connect.Client[v1.RotateTelegramKeyRequest, v1.RotateTelegramKeyResponse]
 	revokeTelegramKey   *connect.Client[v1.RevokeTelegramKeyRequest, v1.RevokeTelegramKeyResponse]
 	getUserConnection   *connect.Client[v1.GetUserConnectionRequest, v1.GetUserConnectionResponse]
+	getUserCause        *connect.Client[v1.GetUserCauseRequest, v1.GetUserCauseResponse]
 }
 
 // ListUsers calls mistgate.admin.v1.UserService.ListUsers.
@@ -350,6 +364,11 @@ func (c *userServiceClient) GetUserConnection(ctx context.Context, req *connect.
 	return c.getUserConnection.CallUnary(ctx, req)
 }
 
+// GetUserCause calls mistgate.admin.v1.UserService.GetUserCause.
+func (c *userServiceClient) GetUserCause(ctx context.Context, req *connect.Request[v1.GetUserCauseRequest]) (*connect.Response[v1.GetUserCauseResponse], error) {
+	return c.getUserCause.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the mistgate.admin.v1.UserService service.
 type UserServiceHandler interface {
 	ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error)
@@ -396,6 +415,10 @@ type UserServiceHandler interface {
 	// LinkCounters): connects, refusals, early drops, handshakes that do not complete, time online. Counts only, no
 	// address. A read like GetUser: every role and API tokens (the MCP tool user_connection).
 	GetUserConnection(context.Context, *connect.Request[v1.GetUserConnectionRequest]) (*connect.Response[v1.GetUserConnectionResponse], error)
+	// Why this person cannot connect, over the last 24 hours: one cause, what else was seen, and what was not checked. The
+	// rules are the ones of the MCP tool user_diagnose (its field "why"). A read like GetUser, for every role; it changes nothing.
+	// Codes only: no address, no site, no key. API tokens do not call it, they have the tool.
+	GetUserCause(context.Context, *connect.Request[v1.GetUserCauseRequest]) (*connect.Response[v1.GetUserCauseResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -507,6 +530,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("GetUserConnection")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceGetUserCauseHandler := connect.NewUnaryHandler(
+		UserServiceGetUserCauseProcedure,
+		svc.GetUserCause,
+		connect.WithSchema(userServiceMethods.ByName("GetUserCause")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceListUsersProcedure:
@@ -543,6 +572,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceRevokeTelegramKeyHandler.ServeHTTP(w, r)
 		case UserServiceGetUserConnectionProcedure:
 			userServiceGetUserConnectionHandler.ServeHTTP(w, r)
+		case UserServiceGetUserCauseProcedure:
+			userServiceGetUserCauseHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -618,4 +649,8 @@ func (UnimplementedUserServiceHandler) RevokeTelegramKey(context.Context, *conne
 
 func (UnimplementedUserServiceHandler) GetUserConnection(context.Context, *connect.Request[v1.GetUserConnectionRequest]) (*connect.Response[v1.GetUserConnectionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.UserService.GetUserConnection is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) GetUserCause(context.Context, *connect.Request[v1.GetUserCauseRequest]) (*connect.Response[v1.GetUserCauseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.UserService.GetUserCause is not implemented"))
 }
