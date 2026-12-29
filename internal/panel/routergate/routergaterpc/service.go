@@ -319,7 +319,7 @@ func (r rpc) ready(ctx context.Context, deviceID string, opening bool) (readines
 			block("untrusted")
 		}
 		// Without a number in its polls somebody could send an old one again. A router that is away may only not have polled since the
-		// panel came out of a backup: "offline" says enough.
+		// panel came out of a backup: "offline" says enough. One seen minutes before an update or a restore shows this until its next poll.
 		noTurn := router.Turn == "" && now.Sub(router.SeenAt) < routerOnline
 		if noTurn || len(state.Acts) > 0 && !slices.Contains(state.Acts, routerlink.ActLoginOpen) {
 			block("unsupported")

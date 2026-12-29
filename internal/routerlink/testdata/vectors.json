@@ -106,6 +106,42 @@
    "valid": true
   },
   {
+   "name": "poll, no number yet",
+   "label": "mistgate-router-poll/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"n\":\"EREREREREREREREREREREQ\",\"turn\":\"\",\"last\":41,\"level\":\"full\",\"remote_login\":true}",
+   "body": "IP6qnMzZvucrZQPSxdG8AO6eHoURMFZ_ruEMwBrha3-lMxCfMfsUqH70ubUrEExTSFPi2RxDkaCYDoa9SicuDHsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJ0dXJuIjoiIiwibGFzdCI6NDEsImxldmVsIjoiZnVsbCIsInJlbW90ZV9sb2dpbiI6dHJ1ZX0",
+   "valid": true
+  },
+  {
+   "name": "poll with the number of the last answer",
+   "label": "mistgate-router-poll/1",
+   "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "json": "{\"v\":1,\"device_id\":\"dev_example\",\"panel_key\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\",\"n\":\"EREREREREREREREREREREQ\",\"turn\":\"RERERERERERERERERERERA\",\"last\":41,\"level\":\"full\",\"remote_login\":true}",
+   "body": "t_GOiNXrt--ClIWXZ_k2RL8cFy1PdyxCxCoQUm13yF8XxNxwIZiNv2bWd_JN9FBf9ASDDkRaSIBvC9mdH897AHsidiI6MSwiZGV2aWNlX2lkIjoiZGV2X2V4YW1wbGUiLCJwYW5lbF9rZXkiOiI3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWV9rMk5zRkdGS3lITjlFIiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJ0dXJuIjoiUkVSRVJFUkVSRVJFUkVSRVJFUkVSQSIsImxhc3QiOjQxLCJsZXZlbCI6ImZ1bGwiLCJyZW1vdGVfbG9naW4iOnRydWV9",
+   "valid": true
+  },
+  {
+   "name": "answer with a number",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":180,\"ack\":41,\"watch\":false,\"turn\":\"RERERERERERERERERERERA\"}",
+   "body": "Ffaf9VvbXFvfHeEfWtzPpExJWIoOwPJXtZbPvPcPyF3jNazpZcSNtJRiwJN9qqLO_Z6tETFAafqv26gFAfM9AXsidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjoxODAsImFjayI6NDEsIndhdGNoIjpmYWxzZSwidHVybiI6IlJFUkVSRVJFUkVSRVJFUkVSRVJFUkEifQ",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
+   "name": "answer: the poll was stale",
+   "label": "mistgate-router-answer/1",
+   "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+   "json": "{\"v\":1,\"to\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"n\":\"EREREREREREREREREREREQ\",\"every_s\":5,\"ack\":0,\"watch\":false,\"turn\":\"RERERERERERERERERERERA\",\"stale\":true}",
+   "body": "Und85HGvIQmfuApycTE6WM3t6jUBMCdcC4vOUmhjevGAQes_5gVz9MlJPBpGrB-ZDa-5D3wtVFSub5-S489bA3sidiI6MSwidG8iOiJpb2pqM1hRSjhaWDlVdHN0UExwZGNzcG5DYjhkbEJJYjgzU0lBYlFQYjF3IiwibiI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJldmVyeV9zIjo1LCJhY2siOjAsIndhdGNoIjpmYWxzZSwidHVybiI6IlJFUkVSRVJFUkVSRVJFUkVSRVJFUkEiLCJzdGFsZSI6dHJ1ZX0",
+   "expect_n": "EREREREREREREREREREREQ",
+   "expect_to": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+   "valid": true
+  },
+  {
    "name": "answer signed as a hello answer",
    "label": "mistgate-router-answer/1",
    "public_key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
