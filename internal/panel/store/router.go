@@ -133,7 +133,7 @@ type RouterTurn struct {
 	NoState    bool
 	WatchUntil time.Time
 	Login      string // the state of the open sign-in, "" = none
-	GateMoved  bool   // the gate's role changed with this poll: the switch, or a sign-in that ended
+	GateMoved  bool   // the gate's role changed with this poll: a sign-in ended
 }
 
 // TakeRouterPoll stores what a poll said and takes the command to answer with. A command that was given and not confirmed (its number
@@ -146,7 +146,7 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	told := make([]int64, 0, len(p.Results))
 	stmts := []Stmt{
 		guard(`EXISTS (SELECT 1 FROM router WHERE device_id = ? AND public_key = ?)`, p.DeviceID, p.PublicKey),
-		{Query: `SELECT remote_login, coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login
+		{Query: `SELECT coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login
 			FROM router WHERE device_id = ?1`, Args: []any{p.DeviceID}, Returning: true},
 		{Query: `UPDATE router SET seen_at = ?1, last_seq = MAX(last_seq, ?2), trusted = ?3, level = ?4, remote_login = ?5, acme_account = ?6,
 			state_json = CASE ?7 WHEN '' THEN state_json ELSE ?7 END, state_at = CASE ?7 WHEN '' THEN state_at ELSE ?1 END WHERE device_id = ?8`,
@@ -201,7 +201,7 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 			AND seq > ?3 AND ` + ready("?4") + ` ORDER BY seq LIMIT 1`, Args: []any{p.DeviceID, boolInt(p.Trusted), p.Last, at}, Returning: true},
 		Stmt{Query: `SELECT watch_until, state_json = '' AS no_state, (EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at = 0
 			AND state IN ('queued', 'given', 'started')) OR EXISTS (SELECT 1 FROM router_command WHERE device_id = ?1 AND closed_at > ?2)) AS moving,
-			remote_login, coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login,
+			coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login,
 			coalesce((SELECT state FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login_state FROM router WHERE device_id = ?1`,
 			Args: []any{p.DeviceID, unix(now.Add(-2 * time.Minute))}, Returning: true})
 	results, err := s.batch(ctx, stmts...)
@@ -223,15 +223,15 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	if len(rows) == 0 {
 		return RouterTurn{}, ErrNotFound
 	}
-	var watch, noState, moving, remote, remoteBefore int64
+	var watch, noState, moving int64
 	var login, loginBefore string
-	if err := batchRow(rows[0]).Scan(&watch, &noState, &moving, &remote, &login, &turn.Login); err != nil {
+	if err := batchRow(rows[0]).Scan(&watch, &noState, &moving, &login, &turn.Login); err != nil {
 		return RouterTurn{}, err
 	}
-	if err := batchRow(results[1].Rows[0]).Scan(&remoteBefore, &loginBefore); err != nil {
+	if err := batchRow(results[1].Rows[0]).Scan(&loginBefore); err != nil {
 		return RouterTurn{}, err
 	}
-	turn.GateMoved = remote != remoteBefore || login != loginBefore
+	turn.GateMoved = login != loginBefore
 	turn.WatchUntil, turn.NoState, turn.Moving = unixTime(watch), noState != 0, moving != 0
 	return turn, nil
 }

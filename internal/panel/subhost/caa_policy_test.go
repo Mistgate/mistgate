@@ -185,3 +185,23 @@ func TestLookupCAATransport(t *testing.T) {
 		})
 	}
 }
+
+// What the routers' gate asks: a name whose records say nothing of issuing is not a name without records.
+func TestCAARecords(t *testing.T) {
+	for _, tt := range []struct {
+		tag   string // "" = no record
+		found bool
+	}{{"issue", true}, {"issuewild", true}, {"iodef", true}, {"", false}} {
+		issue, wild, found, err := caaRecords("a.example.com", func(owner string) (*dns.Msg, error) {
+			m := new(dns.Msg)
+			m.SetQuestion(owner, dns.TypeCAA)
+			if tt.tag != "" {
+				m.Answer = []dns.RR{&dns.CAA{Hdr: dns.RR_Header{Name: owner, Rrtype: dns.TypeCAA, Class: dns.ClassINET}, Tag: tt.tag, Value: "v"}}
+			}
+			return m, nil
+		})
+		if err != nil || found != tt.found || (len(issue) == 1) != (tt.tag == "issue") || (len(wild) == 1) != (tt.tag == "issuewild") {
+			t.Errorf("%q: %q %q %v %v", tt.tag, issue, wild, found, err)
+		}
+	}
+}

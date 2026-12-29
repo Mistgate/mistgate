@@ -2412,7 +2412,7 @@ message RouterGateRole {
   string name = 1;
   // The secret path of the upgrade request, with its leading slash. Never logged.
   string path = 2;
-  // The names of the routers, at most 64.
+  // The names of the routers with an open login, at most 64.
   repeated string routers = 3;
   // The logins open now, at most one per router.
   repeated RouterGateLogin logins = 4;

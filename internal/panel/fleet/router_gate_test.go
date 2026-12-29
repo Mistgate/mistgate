@@ -41,25 +41,26 @@ const (
 // gateRig is a panel with a node on the link (the gate to be), the owner's RouterGateService and one router of alice's.
 type gateRig struct {
 	*linkRig
-	keys    *routergate.Keys
-	api     routergatev1connect.RouterGateServiceClient
-	routers *routers.Service
-	key     ed25519.PrivateKey // the router's
-	panel   ed25519.PublicKey
-	dev     store.AccessDevice
-	logs    bytes.Buffer
-	caa     []string // the issue values the DNS has
-	caaErr  error
-	lookup  func(host string) ([]netip.Addr, error)
-	own     []string // the names the panel's nodes and services have
-	noSite  bool     // the node has no site of its own on 443
-	changed int
-	stepUp  error  // of a session without a fresh step-up
-	rev     uint64 // of the last DesiredState
-	hash    string
-	role    *agentv1.RouterGateRole // of the last DesiredState
-	seq     uint64                  // of the stats batches
-	last    int64                   // the router's last command
+	keys      *routergate.Keys
+	api       routergatev1connect.RouterGateServiceClient
+	routers   *routers.Service
+	key       ed25519.PrivateKey // the router's
+	panel     ed25519.PublicKey
+	dev       store.AccessDevice
+	logs      bytes.Buffer
+	caa       []string // the issue values the DNS has
+	caaErr    error
+	lookup    func(host string) ([]netip.Addr, error)
+	own       []string // the names the panel's nodes and services have
+	noSite    bool     // the node has no site of its own on 443
+	changed   int
+	stepUp    error  // of a session without a fresh step-up
+	rev       uint64 // of the last DesiredState
+	hash      string
+	role      *agentv1.RouterGateRole // of the last DesiredState
+	seq       uint64                  // of the stats batches
+	last      int64                   // the router's last command
+	switchOff bool                    // "remote sign-in" of the router
 }
 
 func newGateRig(t *testing.T) *gateRig {
@@ -96,9 +97,14 @@ func newGateRig(t *testing.T) *gateRig {
 		HostRole: func(id string) (plugin.SubHostRole, bool) {
 			return plugin.SubHostRole{Names: []string{"sub.example.net"}, Path: "/x", SiteName: "site.example.net"}, id == g.nodeID && !g.noSite
 		},
-		Lookup:    func(_ context.Context, host string) ([]netip.Addr, error) { return g.lookup(host) },
-		LookupCAA: func(context.Context, string) ([]string, []string, error) { return g.caa, nil, g.caaErr },
-		Changed:   func() { g.changed++ }, Now: now, Log: log}
+		Lookup: func(_ context.Context, host string) ([]netip.Addr, error) { return g.lookup(host) },
+		LookupCAA: func(_ context.Context, name string) ([]string, []string, bool, error) {
+			if name != gateDomain { // a name under it has no records of its own
+				return nil, nil, false, nil
+			}
+			return g.caa, nil, len(g.caa) > 0, g.caaErr
+		},
+		Changed: func() { g.changed++ }, Now: now, Log: log}
 	mux := http.NewServeMux()
 	mux.Handle(routergaterpc.Handler(admin))
 	srv := httptest.NewServer(mux)
@@ -166,6 +172,14 @@ func (g *gateRig) ready() {
 	}
 	g.applied(g.rev)
 	g.report(&agentv1.RouterGateStatus{Name: "gate." + gateDomain, PinSha256: gatePin})
+	g.hi()
+	g.poll(nil)
+	g.caa = []string{"letsencrypt.org; validationmethods=tls-alpn-01; accounturi=" + gateAccount}
+}
+
+// hi is the hello of the router.
+func (g *gateRig) hi() {
+	g.t.Helper()
 	seal, err := routerlink.Seal(g.key, routerlink.LabelHello, map[string]any{"v": 1, "device_id": g.dev.ID,
 		"key": routerlink.Text(g.key.Public().(ed25519.PublicKey)), "n": routerlink.Text(bytes.Repeat([]byte{7}, 16))})
 	if err != nil {
@@ -174,8 +188,6 @@ func (g *gateRig) ready() {
 	if _, err := g.routers.Hello(g.e.ctx, g.dev, seal); err != nil {
 		g.t.Fatal(err)
 	}
-	g.poll(nil)
-	g.caa = []string{"letsencrypt.org; validationmethods=tls-alpn-01; accounturi=" + gateAccount}
 }
 
 // poll is one request of the router; login is the field of that name, nil = none.
@@ -183,7 +195,7 @@ func (g *gateRig) poll(login map[string]string, results ...routerlink.Result) ro
 	g.t.Helper()
 	g.now = g.now.Add(time.Second)
 	m := map[string]any{"v": 1, "device_id": g.dev.ID, "panel_key": routerlink.Text(g.panel), "n": routerlink.Text(bytes.Repeat([]byte{7}, 16)),
-		"last": g.last, "level": "full", "remote_login": true, "acme_account": gateAccount}
+		"last": g.last, "level": "full", "remote_login": !g.switchOff, "acme_account": gateAccount}
 	if login != nil {
 		m["login"] = login
 	}
@@ -377,7 +389,7 @@ func TestRouterLoginFromOpenToClose(t *testing.T) {
 		t.Fatalf("the nodes were told %d times", g.changed-changed)
 	}
 	// The node cuts it at once, whether the router hears of it or not.
-	if ds := g.poke(); ds == nil || len(g.role.Logins) != 0 || len(g.role.Routers) != 1 {
+	if ds := g.poke(); ds == nil || len(g.role.Logins) != 0 || len(g.role.Routers) != 0 {
 		t.Fatalf("the role after the end = %v", g.role)
 	}
 	a = g.poll(map[string]string{"id": l.Id, "state": "active"})
@@ -403,12 +415,84 @@ func TestRouterLoginFromOpenToClose(t *testing.T) {
 
 	// A new binding is a new name.
 	g.e.exec(`UPDATE device SET key_hash = ? WHERE id = 'dev_g'`, bytes.Repeat([]byte{2}, 32))
-	old := g.keys.RouterName(g.dev.ID, g.key.Public().(ed25519.PublicKey), gateDomain)
-	if old != args.Name || old == g.keys.RouterName(g.dev.ID, bytes.Repeat([]byte{9}, 32), gateDomain) {
+	gate, err := g.e.st.RouterGate(g.e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := g.keys.RouterName(g.dev.ID, g.key.Public().(ed25519.PublicKey), gate)
+	if old != args.Name || old == g.keys.RouterName(g.dev.ID, bytes.Repeat([]byte{9}, 32), gate) {
 		t.Fatal("the name does not follow the router's key")
 	}
-	if ds := g.poke(); ds == nil || len(g.role.Routers) != 0 {
+	g.poke()
+	if len(g.role.Routers) != 0 {
 		t.Fatalf("the name of a binding that is over stays: %v", g.role)
+	}
+}
+
+// A node that knows a router's name while no CAA record stands in its way can get a certificate for it. So it learns the name with
+// a sign-in only, and names it learned while the owner asked for no record are not used once they ask for it.
+func TestRouterNameIsToldWithASignInOnly(t *testing.T) {
+	g := newGateRig(t)
+	g.ready()
+	g.poke()
+	if len(g.role.Routers) != 0 {
+		t.Fatalf("told without a sign-in: %v", g.role.Routers)
+	}
+	set := func(caa bool) {
+		t.Helper()
+		g.now = g.now.Add(time.Second)
+		if _, err := g.api.SetRouterGate(g.e.ctx, connect.NewRequest(&routergatev1.SetRouterGateRequest{NodeId: g.nodeID, Domain: gateDomain, CaaRequired: &caa})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := func() string {
+		t.Helper()
+		if _, err := g.openLogin(); err != nil {
+			t.Fatal(err)
+		}
+		if g.poke(); len(g.role.Routers) != 1 {
+			t.Fatalf("the role with a sign-in = %v", g.role)
+		}
+		return g.role.Routers[0]
+	}
+	set(false)
+	first := name()
+	set(false)
+	if l := g.get().Login; l.State == "closed" {
+		t.Fatal("saving the same again ended the sign-in")
+	}
+	set(true)
+	if l := g.get().Login; l.State != "closed" || l.Code != "ended_panel" {
+		t.Fatalf("the sign-in opened without the record goes on: %v", l)
+	}
+	if g.poke(); len(g.role.Routers) != 0 {
+		t.Fatalf("the role after the end = %v", g.role)
+	}
+	if second := name(); second == first {
+		t.Fatal("the name the node learned without the record is used again")
+	}
+}
+
+// Whoever holds a subscription can say hello and poll: neither makes the panel look at every node while no sign-in is touched.
+func TestRouterTalkDoesNotWakeTheNodes(t *testing.T) {
+	g := newGateRig(t)
+	g.ready()
+	before := g.changed
+	g.hi()
+	g.poll(nil)
+	g.switchOff = true
+	g.poll(nil)
+	g.switchOff = false
+	g.poll(nil)
+	if g.changed != before {
+		t.Fatalf("the nodes were looked at %d times", g.changed-before)
+	}
+	if _, err := g.openLogin(); err != nil {
+		t.Fatal(err)
+	}
+	before, g.switchOff = g.changed, true
+	if g.poll(nil); g.changed != before+1 {
+		t.Fatalf("a sign-in ended, the nodes were looked at %d times", g.changed-before)
 	}
 }
 

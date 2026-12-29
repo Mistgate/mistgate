@@ -13,7 +13,8 @@ import (
 
 func TestRouterGateStore(t *testing.T) { routerGateStoreProof(t, openTemp(t)) }
 
-// The role names the routers with an open sign-in first, then the live ones with the switch on, never more than it holds.
+// The role names the routers with an open sign-in and no others: a node that knows a name before the CAA record is there could get a
+// certificate for it. Never more than it holds.
 func TestRouterGateMembers(t *testing.T) {
 	ctx, st, now := t.Context(), openTemp(t), time.Unix(1_800_000_000, 0)
 	exec := func(q string, args ...any) {
@@ -33,18 +34,25 @@ func TestRouterGateMembers(t *testing.T) {
 		}
 		exec(`UPDATE router SET remote_login = 1 WHERE device_id = ?`, id)
 	}
-	// The last one, the switch off, has a sign-in that goes on; one that is over does not count.
-	last := fmt.Sprintf("dev_%03d", MaxRouterGateMembers+5)
-	exec(`UPDATE router SET remote_login = 0 WHERE device_id IN (?, 'dev_000')`, last)
-	exec(`INSERT INTO router_login (id, device_id, public_key, command_id, addrs_json, actor, state, created_at)
-		SELECT 'lgn_a', device_id, public_key, 'rcm_a', '[]', 'adm', 'preparing', ? FROM router WHERE device_id = ?`, now.Unix(), last)
-	got, err := st.RouterGateMembers(ctx, now)
-	if err != nil || len(got) != MaxRouterGateMembers || got[0].DeviceID != last || got[0].LoginID != "lgn_a" || got[1].DeviceID != "dev_001" || got[1].LoginID != "" {
-		t.Fatalf("members = %d %+v, %v", len(got), got[:min(len(got), 2)], err)
+	if got, err := st.RouterGateMembers(ctx, now); err != nil || len(got) != 0 {
+		t.Fatalf("only switched on: %d, %v", len(got), err)
 	}
-	got, err = st.RouterGateMembers(ctx, now.Add(RouterLoginPreparingTTL))
-	if err != nil || got[0].DeviceID != "dev_001" || got[0].LoginID != "" {
-		t.Fatalf("a sign-in that is over = %+v, %v", got[:min(len(got), 1)], err)
+	login := func(where string, args ...any) {
+		t.Helper()
+		exec(`INSERT INTO router_login (id, device_id, public_key, command_id, addrs_json, actor, state, created_at)
+			SELECT 'lgn_' || device_id, device_id, public_key, 'rcm_' || device_id, '[]', 'adm', 'preparing', ? FROM router WHERE `+where, append([]any{now.Unix()}, args...)...)
+	}
+	last := fmt.Sprintf("dev_%03d", MaxRouterGateMembers+5)
+	login(`device_id = ?`, last)
+	if got, err := st.RouterGateMembers(ctx, now); err != nil || len(got) != 1 || got[0].DeviceID != last || got[0].LoginID != "lgn_"+last {
+		t.Fatalf("members = %+v, %v", got, err)
+	}
+	if got, err := st.RouterGateMembers(ctx, now.Add(RouterLoginPreparingTTL)); err != nil || len(got) != 0 {
+		t.Fatalf("a sign-in that is over = %+v, %v", got, err)
+	}
+	login(`device_id <> ?`, last)
+	if got, err := st.RouterGateMembers(ctx, now); err != nil || len(got) != MaxRouterGateMembers {
+		t.Fatalf("all of them = %d, %v", len(got), err)
 	}
 }
 

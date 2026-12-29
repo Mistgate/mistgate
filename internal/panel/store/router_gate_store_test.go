@@ -264,7 +264,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	gate()
 	l = open()
 	now = now.Add(RouterLoginPreparingTTL)
-	if m := members(); len(m) != 1 || m[0].LoginID != "" {
+	if m := members(); len(m) != 0 {
 		t.Fatalf("a sign-in the node never confirmed is still in the role: %+v", m)
 	}
 	confirm(l)
@@ -289,7 +289,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	take(nil, "login.open")
 	poll(live(l, "active"))
 	now = now.Add(RouterLoginTTL)
-	if m := members(); m[0].LoginID != "" {
+	if m := members(); len(m) != 0 {
 		t.Fatalf("a sign-in past its term is still in the role: %+v", m)
 	}
 	take(live(l, "active"), "login.close")

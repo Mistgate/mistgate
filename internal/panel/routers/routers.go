@@ -3,6 +3,7 @@
 package routers
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -90,6 +91,9 @@ func (s *Service) Hello(ctx context.Context, dev store.AccessDevice, body []byte
 	if h.DeviceID != dev.ID {
 		return nil, errForm
 	}
+	// The same hello again changes nothing: a person could make the panel look at every node with it.
+	before, err := s.st.Router(ctx, dev.ID)
+	known := err == nil && bytes.Equal(before.DeviceKeyHash, dev.KeyHash) && bytes.Equal(before.PublicKey, h.Key)
 	switch err := s.st.BindRouter(ctx, dev.ID, dev.KeyHash, h.Key, s.now()); {
 	case errors.Is(err, store.ErrRouterBound):
 		return nil, errBound
@@ -98,7 +102,9 @@ func (s *Service) Hello(ctx context.Context, dev store.AccessDevice, body []byte
 	case err != nil:
 		return nil, err
 	}
-	s.changed() // a new key is a new name of the router, and ends its sign-in
+	if !known {
+		s.changed() // a new key ends the sign-in of the router
+	}
 	return routerlink.Seal(s.key, routerlink.LabelHelloAnswer,
 		routerlink.HelloAnswer{V: routerlink.Version, To: h.KeyText, N: h.N, PanelKey: s.pub, EveryS: s.pace.Moving})
 }

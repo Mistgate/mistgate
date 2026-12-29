@@ -120,16 +120,17 @@ func (s *Store) RouterGate(ctx context.Context) (RouterGate, error) {
 	return g, err
 }
 
-// SetRouterGate stores the gate. Another node or domain ends the open sign-ins and forgets the status. ErrNotFound: no such node,
-// or a retired one.
+// SetRouterGate stores the gate. Another node or domain ends the open sign-ins and forgets the status. Asking for the CAA record again
+// ends them too: the node may hold certificates for the names it saw without one, and a new set_at gives the routers new names.
+// ErrNotFound: no such node, or a retired one.
 func (s *Store) SetRouterGate(ctx context.Context, nodeID, domain string, caaRequired bool, now time.Time) error {
 	const same = `router_gate.node_id = excluded.node_id AND router_gate.domain = excluded.domain`
 	stmts := []Stmt{guard(`EXISTS (SELECT 1 FROM node WHERE id = ? AND state <> 'retired')`, nodeID)}
-	stmts = append(stmts, endRouterLogins(`EXISTS (SELECT 1 FROM router_gate g WHERE g.node_id <> ? OR g.domain <> ?)`,
-		[]any{nodeID, domain}, `'`+LoginEndedPanel+`'`, now)...)
+	stmts = append(stmts, endRouterLogins(`EXISTS (SELECT 1 FROM router_gate g WHERE g.node_id <> ? OR g.domain <> ? OR g.caa_required < ?)`,
+		[]any{nodeID, domain, boolInt(caaRequired)}, `'`+LoginEndedPanel+`'`, now)...)
 	stmts = append(stmts, Stmt{Query: `INSERT INTO router_gate (one, node_id, domain, caa_required, set_at) VALUES (1, ?, ?, ?, ?)
 		ON CONFLICT (one) DO UPDATE SET node_id = excluded.node_id, domain = excluded.domain, caa_required = excluded.caa_required,
-		set_at = CASE WHEN ` + same + ` THEN router_gate.set_at ELSE excluded.set_at END,
+		set_at = CASE WHEN ` + same + ` AND router_gate.caa_required >= excluded.caa_required THEN router_gate.set_at ELSE excluded.set_at END,
 		status_error = CASE WHEN ` + same + ` THEN router_gate.status_error ELSE '' END,
 		pin_sha256 = CASE WHEN ` + same + ` THEN router_gate.pin_sha256 ELSE '' END,
 		status_at = CASE WHEN ` + same + ` THEN router_gate.status_at ELSE 0 END`,
@@ -158,21 +159,22 @@ func (s *Store) SetRouterGateStatus(ctx context.Context, nodeID, name, code, pin
 	return err
 }
 
-// RouterGateMember is a router the gate's role names: one with an open sign-in, or with "remote sign-in" switched on.
+// RouterGateMember is a router the gate's role names: one with an open sign-in.
 type RouterGateMember struct {
 	DeviceID  string
 	PublicKey []byte
-	LoginID   string // "" = no open sign-in
+	LoginID   string
 	State     string
 	CreatedAt time.Time
 }
 
-// RouterGateMembers returns the live routers of the role, those with a sign-in first, at most MaxRouterGateMembers.
+// RouterGateMembers returns the live routers of the role, at most MaxRouterGateMembers. A router without an open sign-in is not one:
+// the node could get a certificate for a name it knows before the CAA record is there, and a sign-in opens only with the record.
 func (s *Store) RouterGateMembers(ctx context.Context, now time.Time) ([]RouterGateMember, error) {
-	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.public_key, coalesce(l.id, ''), coalesce(l.state, ''), coalesce(l.created_at, 0)
+	rows, err := s.R.QueryContext(ctx, `SELECT r.device_id, r.public_key, l.id, l.state, l.created_at
 		FROM router r JOIN device d ON d.id = r.device_id AND d.key_hash = r.device_key_hash AND d.revoked_at IS NULL AND d.blocked_at IS NULL
-		LEFT JOIN router_login l ON l.device_id = r.device_id AND l.closed_at = 0 AND l.public_key = r.public_key AND NOT `+routerLoginDue("?")+`
-		WHERE r.remote_login = 1 OR l.id IS NOT NULL ORDER BY l.id IS NULL, r.device_id LIMIT ?`, unix(now), MaxRouterGateMembers)
+		JOIN router_login l ON l.device_id = r.device_id AND l.closed_at = 0 AND l.public_key = r.public_key AND NOT `+routerLoginDue("?")+`
+		ORDER BY r.device_id LIMIT ?`, unix(now), MaxRouterGateMembers)
 	if err != nil {
 		return nil, err
 	}
