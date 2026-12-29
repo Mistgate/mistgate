@@ -831,38 +831,60 @@ func TestAnUnreadBrowserHoldsNoPlace(t *testing.T) {
 }
 
 // What waits for browsers that stopped reading does not stay on the router's connection once their streams are over: there may be
-// more of them than places, and the next browser needs the connection's window.
-func TestUnreadLastBytesDoNotBlockTheNext(t *testing.T) {
+// more of them than places, and the others need the connection's window, a page that is open already as well as the next one.
+func TestUnreadLastBytesDoNotBlockTheOthers(t *testing.T) {
 	r := newRig(t, nil)
+	const size = 256 << 10 // several windows of a stream
+	page := bytes.Repeat([]byte("p"), size)
 	var asked atomic.Int32
-	var stop atomic.Pointer[<-chan struct{}]
-	r.router(r1, tok1, func(w http.ResponseWriter, q *http.Request) {
-		if c := stop.Load(); c != nil {
-			flood(&asked, *c)(w, q)
-			return
-		}
-		raw(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "through") })(w, q)
-	})
+	var mode atomic.Pointer[http.HandlerFunc]
+	set := func(h http.HandlerFunc) { mode.Store(&h) }
+	r.router(r1, tok1, func(w http.ResponseWriter, q *http.Request) { (*mode.Load())(w, q) })
 	k := r.link(r1)
+
+	more := make(chan struct{})
+	set(raw(func(w http.ResponseWriter, q *http.Request) {
+		fmt.Fprint(w, "open")
+		w.(http.Flusher).Flush()
+		select {
+		case <-more:
+			_, _ = w.Write(page)
+		case <-q.Context().Done():
+		}
+	}))
+	open, _ := r.hello(r1)
+	_ = open.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if b := make([]byte, 4); !readsFull(open, b) || string(b) != "open" {
+		t.Fatalf("the open page: %q", b)
+	}
+
+	const others = maxBrowsers - 1
 	for round := range 3 {
 		end := make(chan struct{})
-		var c <-chan struct{} = end
-		stop.Store(&c)
-		for range maxBrowsers {
+		set(flood(&asked, end))
+		for range others {
 			r.hello(r1) // stays open and reads nothing
 		}
-		r.wait("all are with the router", func() bool { return asked.Load() == int32(maxBrowsers*(round+1)) })
+		r.wait("all are with the router", func() bool { return asked.Load() == int32(others*(round+1)) })
 		time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
 		close(end)
-		r.wait("the places are free", func() bool { return k.open.Load() == 0 })
+		r.wait("their places are free", func() bool { return k.open.Load() == 1 })
 	}
-	stop.Store(nil)
-	c, _ := r.hello(r1)
-	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
-	if b, err := io.ReadAll(c); err != nil || string(b) != "through" {
-		t.Fatalf("the next browser: %q %v", b, err)
+
+	set(raw(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(page) }))
+	next, _ := r.hello(r1)
+	_ = next.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if b, err := io.ReadAll(next); err != nil || !bytes.Equal(b, page) {
+		t.Errorf("the next browser: %d bytes of %d, %v", len(b), size, err)
+	}
+	close(more)
+	_ = open.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if b, err := io.ReadAll(open); err != nil || !bytes.Equal(b, page) {
+		t.Errorf("the page that was open: %d bytes of %d, %v", len(b), size, err)
 	}
 }
+
+func readsFull(r io.Reader, b []byte) bool { _, err := io.ReadFull(r, b); return err == nil }
 
 // With a crowd of such browsers the next one gets less time.
 func TestAnUnreadBrowserOfACrowdIsClosedSoon(t *testing.T) {
@@ -881,7 +903,7 @@ func TestAnUnreadBrowserOfACrowdIsClosedSoon(t *testing.T) {
 // One that sent its end and reads keeps its place for as long as the router sends, and gets each piece when it is sent.
 func TestABrowserThatEndedStillReads(t *testing.T) {
 	r := newRig(t, func(tm *timing) { tm.lastBytes, tm.write = 500*time.Millisecond, 500*time.Millisecond })
-	got := make(chan struct{})
+	got := make(chan struct{}, 8) // a stream that is cut short must not hold the test
 	r.router(r1, tok1, raw(func(w http.ResponseWriter, q *http.Request) {
 		_, _ = io.Copy(io.Discard, q.Body)
 		for range 8 {
