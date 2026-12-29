@@ -122,7 +122,7 @@ export function PagePasswordBlock({
   // while personal data is hidden, the password opened here by its eye: it starts hidden everywhere, and another one is hidden again
   const [opened, setOpened] = useState("");
   if (opened && opened !== password) setOpened("");
-  const shown = hidden ? opened !== "" : pw.shown;
+  const shown = hidden ? opened !== "" && !lite : pw.shown; // `lite` has no eye to hide it with
   const hint = useId();
   const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
   const hinted = hidden && !shown;

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import { Platform } from "@/gen/mistgate/admin/v1/subscription_pb";
+import { hideForTest } from "@/lib/private";
 import { appOf, knownApps } from "./known-apps";
 import { validDownload, type Settings } from "./model";
 import { PageTab } from "./page";
@@ -348,5 +349,22 @@ describe("the DNS offer for the apps on the link", () => {
     await click(button("Save"));
     expect(saved().linkDns).toEqual({ presetIds: ["dns_a"], defaultPresetId: "" });
     expect(saved().apps).toHaveLength(4);
+  });
+});
+
+describe("while personal info is hidden", () => {
+  it("“Show” of the preview loads the page again, so the browser asks while there are changes that are not saved", async () => {
+    const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    hideForTest(true);
+    try {
+      await mount(settingsOf());
+      expect(asks()).toBe(false);
+      await click(switchOf("Password on the page"));
+      expect(asks()).toBe(true);
+      await click(button("Discard"));
+      expect(asks()).toBe(false);
+    } finally {
+      hideForTest(false);
+    }
   });
 });
