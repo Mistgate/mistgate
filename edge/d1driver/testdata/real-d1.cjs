@@ -5,7 +5,7 @@
 const path = require("node:path");
 const { Miniflare, convertV4MiniflareOptions } = require(path.join(__dirname, "../../worker/node_modules/miniflare"));
 
-const names = Array.from({ length: 8 }, (_, i) => "DB" + i);
+const names = Array.from({ length: 9 }, (_, i) => "DB" + i);
 const mf = new Miniflare(convertV4MiniflareOptions({
   modules: true,
   script: "export default { fetch: () => new Response('ok') }",
