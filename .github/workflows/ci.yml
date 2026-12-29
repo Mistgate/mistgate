@@ -69,13 +69,14 @@ jobs:
       # The restore: the maintenance pass, the root helper and the page meet at the same locks and files. The two packages whole
       # made the job three and a half minutes longer, so it is every test whose code says "restore", under any name; a package
       # without one fails the step. The order check plays one event after each start here, two in the job `go`.
+      # With them go the tests that run the whole worker of the updates (runWorker).
       - shell: bash # pipefail
         env:
           MISTGATE_ORDER_DEPTH: "1"
         run: |
           tests=
           for package in backup update; do
-            found=$(awk '/^func / { name = "" } /^func Test/ { name = $2; sub(/\(.*/, "", name) } name && tolower($0) ~ /restor/ { print name }' \
+            found=$(awk '/^func / { name = "" } /^func Test/ { name = $2; sub(/\(.*/, "", name) } name && tolower($0) ~ /restor|runworker\(/ { print name }' \
               internal/panel/$package/*_test.go | sort -u | paste -sd '|')
             if [ -z "$found" ]; then echo "::error::no test of the restore in internal/panel/$package"; exit 1; fi
             tests="$tests${tests:+|}$found"

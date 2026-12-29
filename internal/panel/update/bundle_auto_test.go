@@ -1,9 +1,11 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -11,6 +13,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 type blockingNodeBundleSource struct {
@@ -118,5 +122,176 @@ func waitForBundleSync(t *testing.T, s *Service, want bool) {
 		case <-deadline.C:
 			t.Fatalf("bundleSyncing did not become %v", want)
 		}
+	}
+}
+
+// syncCounter is a bundle source that has nothing newer; each call is counted and, when set, looks at what is going on.
+type syncCounter struct {
+	calls atomic.Int32
+	look  func()
+}
+
+func (s *syncCounter) Sync(context.Context, int64) (bool, error) {
+	if s.look != nil {
+		s.look()
+	}
+	s.calls.Add(1)
+	return false, nil
+}
+
+func (s *syncCounter) BundleStatus() (bool, string) { return false, "" }
+
+// runWorker runs the service with a fast tick and polls that never come; stop ends it and fails the test when it hangs.
+func (e *env) runWorker() (stop func()) {
+	e.t.Helper()
+	e.s.cfg.Tick = 5 * time.Millisecond
+	e.s.cfg.BundlePoll, e.s.cfg.Rescan, e.s.cfg.Prune = time.Hour, time.Hour, time.Hour
+	ctx, cancel := context.WithCancel(e.ctx)
+	done := make(chan struct{})
+	go func() {
+		e.s.Run(ctx)
+		close(done)
+	}()
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				e.t.Error("the update loop did not stop")
+			}
+		})
+	}
+	e.t.Cleanup(stop)
+	return stop
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal(what)
+		}
+	}
+}
+
+func TestNodeBundleWaitingForThePanelUpdateDoesNotHoldTheStop(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	helper, source := &fakePanelUpdater{}, &syncCounter{}
+	helper.installing.Store(true)
+	e.s.cfg.PanelUpdater, e.s.cfg.NodeBundleSource = helper, source
+	stop := e.runWorker()
+	time.Sleep(30 * time.Millisecond)
+	stop()
+	if n := source.calls.Load(); n != 0 {
+		t.Fatalf("%d syncs during the panel update", n)
+	}
+}
+
+// An update that failed without replacing the panel ends in the same process: a poll that fell into it is made up for.
+func TestNodeBundleIsFetchedAfterAFailedPanelUpdate(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	helper, source := &fakePanelUpdater{}, &syncCounter{}
+	e.s.cfg.PanelUpdater, e.s.cfg.NodeBundleSource = helper, source
+	e.runWorker()
+	eventually(t, "no sync at the start", func() bool { return source.calls.Load() == 1 })
+	waitForBundleSync(t, e.s, false)
+	helper.installing.Store(true)
+	e.s.startNodeBundleSync(e.ctx) // the poll
+	time.Sleep(30 * time.Millisecond)
+	if n := source.calls.Load(); n != 1 {
+		t.Fatalf("%d syncs, want none during the panel update", n-1)
+	}
+	helper.installing.Store(false)
+	eventually(t, "the bundle was not fetched after the failed panel update", func() bool { return source.calls.Load() == 2 })
+}
+
+// A schedule was made for the bundle that is in the folder: when both waited for the panel, the schedule goes first.
+func TestDueScheduleGoesBeforeTheWaitingNodeBundle(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	id := e.addNode("de1", nodeOpts{})
+	b := e.s.current()
+	if err := e.st.SetNodeUpdateSchedule(e.ctx, store.NodeUpdateScheduleRow{NodeID: id, ToVersion: b.manifest.Version, ToBuilt: b.manifest.Built,
+		ScheduledAt: e.clk.Now().Unix(), CreatedBy: "adm_test", CreatedAt: e.clk.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	helper, source := &fakePanelUpdater{}, &syncCounter{}
+	helper.installing.Store(true)
+	e.s.cfg.PanelUpdater, e.s.cfg.NodeBundleSource = helper, source
+	e.runWorker()
+	time.Sleep(30 * time.Millisecond)
+	helper.installing.Store(false)
+	eventually(t, "the due schedule did not start", func() bool { _, err := e.st.ActiveRollout(e.ctx); return err == nil })
+	if n := source.calls.Load(); n != 0 {
+		t.Fatal("the bundle was fetched before the due schedule")
+	}
+}
+
+// What stops a sync still does, one after the other, and each is said once. The rollout is closed by the worker: a step went back to
+// the queue after the cancel.
+func TestWaitingNodeBundleKeepsTheRulesAndSaysTheReasonOnce(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	var logs bytes.Buffer
+	e.s.log = slog.New(slog.NewTextHandler(&logs, nil))
+	helper, source := &fakePanelUpdater{}, &syncCounter{}
+	e.s.cfg.PanelUpdater, e.s.cfg.NodeBundleSource = helper, source
+	look := func() {
+		for range 3 {
+			e.s.startNodeBundleSync(e.ctx)
+			e.s.startWaitingNodeBundleSync(e.ctx)
+		}
+		e.s.wg.Wait()
+	}
+	ro := e.startRollout(e.addNode("de1", nodeOpts{}))
+	helper.installing.Store(true)
+	look()
+	helper.installing.Store(false)
+	look()
+	if ok, err := e.st.PauseRollout(e.ctx, ro.ID, store.RolloutRunning, "", pauseCancelWait, nil); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	look()
+	if n := source.calls.Load(); n != 0 {
+		t.Fatalf("%d syncs during the panel update and the rollout", n)
+	}
+	for _, why := range []string{syncBlockPanel, syncBlockRollout} {
+		if n := strings.Count(logs.String(), "reason="+why+"\n"); n != 1 {
+			t.Errorf("reason %s is in the log %d times, want once\n%s", why, n, logs.String())
+		}
+	}
+	e.s.tick(e.ctx)
+	e.wantRollout(store.RolloutCancelled, "")
+	e.s.startWaitingNodeBundleSync(e.ctx)
+	e.s.wg.Wait()
+	e.s.startWaitingNodeBundleSync(e.ctx) // nothing waits any more
+	e.s.wg.Wait()
+	if n := source.calls.Load(); n != 1 {
+		t.Fatalf("%d syncs after the rollout, want one", n)
+	}
+}
+
+func TestNodeBundleIsFetchedOnceTheDatabaseAnswersAgain(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	var logs bytes.Buffer
+	e.s.log = slog.New(slog.NewTextHandler(&logs, nil))
+	source := &syncCounter{}
+	e.s.cfg.NodeBundleSource = source
+	silent, cancel := context.WithCancel(e.ctx)
+	cancel()
+	e.s.startNodeBundleSync(silent)
+	e.s.startWaitingNodeBundleSync(silent)
+	if n := strings.Count(logs.String(), "node_bundle_rollouts_unreadable"); n != 1 {
+		t.Errorf("the failure is in the log %d times, want once\n%s", n, logs.String())
+	}
+	e.s.startWaitingNodeBundleSync(e.ctx)
+	e.s.wg.Wait()
+	if n := source.calls.Load(); n != 1 {
+		t.Fatalf("%d syncs, want one", n)
 	}
 }
