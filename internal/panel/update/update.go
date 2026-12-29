@@ -201,6 +201,7 @@ type Service struct {
 	mu              sync.Mutex // serialises every change of a rollout: the worker pass and the admin calls
 	panelInstalling bool       // an InstallPanelUpdate call is running (afterwards PanelUpdater.Status().Installing holds)
 	bundleSyncing   bool
+	bundleWaits     string // why the last sync could not start (syncBlock...), "" when none waits
 	runCtx          context.Context
 	wg              sync.WaitGroup
 	osInflight      map[string]bool      // node id -> an UpdateOs goroutine owns its step
@@ -360,10 +361,12 @@ func (s *Service) Run(ctx context.Context) {
 			s.tick(ctx)
 			s.tickOs(ctx)
 			s.processScheduledNodeUpdates(ctx)
+			s.startWaitingNodeBundleSync(ctx) // after the schedules: a due one goes with the bundle it was made for
 		case <-s.wake:
 			s.tick(ctx)
 			s.tickOs(ctx)
 			s.processScheduledNodeUpdates(ctx)
+			s.startWaitingNodeBundleSync(ctx)
 		case <-poll.C:
 			s.rescanIfChanged()
 			s.processScheduledNodeUpdates(ctx)
