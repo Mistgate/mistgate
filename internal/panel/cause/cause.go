@@ -90,7 +90,8 @@ type Node struct {
 	Streak                       uint32
 	NoCounters                   bool
 	checks                       checkState
-	checksWhy                    string
+	checksUnknown                []string // why some of them are not known, sorted
+	countryStale                 bool     // the country check had a verdict, too old to be told now
 }
 
 // Conn is what the nodes counted of one device on one node over the window.
@@ -388,6 +389,7 @@ func nodes(in Input) []Node {
 	for _, c := range in.Checks.GetCountryChecks() {
 		if i, ok := at[c.GetNodeId()]; ok {
 			out[i].Country, out[i].Verdict, out[i].Confidence = c.GetCountry(), enumName("COUNTRY_VERDICT_", c.GetVerdict().String()), c.GetConfidence()
+			out[i].countryStale = countryStale(c)
 		}
 	}
 	for _, row := range in.Checks.GetRows() {
@@ -397,7 +399,7 @@ func nodes(in Input) []Node {
 					out[i].CheckFail, out[i].Streak = true, max(out[i].Streak, cell.GetFailStreak())
 				}
 			}
-			out[i].checks, out[i].checksWhy = readChecks(in, row)
+			out[i].checks, out[i].checksUnknown = readChecks(in, out[i], row)
 		}
 	}
 	for _, a := range in.Alerts.GetActive() {

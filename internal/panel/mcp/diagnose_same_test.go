@@ -119,6 +119,25 @@ func diagnoseWorld(iw *insightWorld, seed uint64) {
 	if chance(50) {
 		iw.active = iw.active[:1] // no open device limit alert
 	}
+	// texts that only look alike before they are cleaned, and ids longer than a view shows
+	for _, c := range iw.conn.Rows {
+		if chance(20) {
+			c.Protocol = []string{" ", "\t"}[rnd.IntN(2)] + c.Protocol + " "
+		}
+		if chance(15) {
+			c.DeviceId = strings.Repeat("d", 100)
+		}
+	}
+	for _, na := range r.NodeAccess {
+		if chance(20) {
+			na.NodeName = "  " + na.NodeName + "\t"
+		}
+	}
+	for _, b := range r.BlockedDevices {
+		if chance(40) {
+			b.Id = strings.Repeat("b", 250)
+		}
+	}
 	iw.down = map[string]bool{}
 	for _, s := range []string{"overview", "checks", "alerts", "events", "counters"} {
 		iw.down[s] = chance(6)
@@ -176,5 +195,35 @@ func TestUserDiagnoseKeepsItsOldAnswer(t *testing.T) {
 	}
 	if strings.Contains(string(want), canaryTK) {
 		t.Error("the file holds a secret")
+	}
+}
+
+// An answer over the limit loses the new part first: the findings repeat what Also says, and the old lists have no other place.
+func TestUserDiagnoseShrinksTheCauseFirst(t *testing.T) {
+	v := &DiagnoseV{Events: make([]diagEventV, 4), Connections: make([]diagConnV, 4), Why: whyV{Also: make([]whyItemV, 4), NotChecked: make([]whyGapV, 2)}}
+	for range 3 {
+		if !v.shrink() {
+			t.Fatal("nothing to cut")
+		}
+	}
+	if len(v.Why.Also) != 1 || len(v.Why.NotChecked) != 1 || len(v.Events) != 4 || len(v.Connections) != 4 || !v.Truncated {
+		t.Errorf("cut to %d also, %d not checked, %d events, %d connections", len(v.Why.Also), len(v.Why.NotChecked), len(v.Events), len(v.Connections))
+	}
+	if v.shrink(); len(v.Events) != 2 {
+		t.Errorf("then the events: %d", len(v.Events))
+	}
+}
+
+// events_capped says that the feed ran on past the pages that were read.
+func TestUserDiagnoseSaysThatEventsWereCapped(t *testing.T) {
+	for _, n := range []int{10, 200*insightEventPages + 1} {
+		e, iw := newInsightEnv(t)
+		iw.events = nil
+		for i := range n {
+			iw.events = append(iw.events, &adminv1.Event{Id: int64(n - i), TimeUnix: insNow - 60, Severity: sWarn, Code: "state_applied", UserId: "usr_alice"})
+		}
+		if d, _ := diagnose(t, e, "usr_alice"); d.EventsCapped != (n > 10) {
+			t.Errorf("%d events: events_capped = %v", n, d.EventsCapped)
+		}
 	}
 }

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -36,7 +38,7 @@ func world(ids ...string) *Input {
 		},
 		Connection: &adminv1.GetUserConnectionResponse{},
 		Overview:   &adminv1.OverviewResponse{},
-		Checks:     &adminv1.GetChecksResponse{IntervalS: 300, Columns: []*adminv1.CheckColumn{{ProfileId: "main"}, {ProfileId: "other"}}},
+		Checks:     &adminv1.GetChecksResponse{IntervalS: 300, Columns: []*adminv1.CheckColumn{{ProfileId: "main", Protocol: "hysteria2"}, {ProfileId: "other", Protocol: "hysteria2"}}},
 		Alerts:     &adminv1.ListAlertsResponse{},
 	}
 	for _, id := range ids {
@@ -165,7 +167,7 @@ func TestWhy(t *testing.T) {
 		{"one of two fails", world("de1", "nl1").status(0, noTraffic).cells(0, failed()), "likely: node_unreachable(de1 of 2)"},
 		{"another person's profile fails", world("de1").status(0, noTraffic).cells(0, passed(), failed()), "none: unclear; also node_problem(de1 of 1)"},
 		{"another person's profile passes", world("de1").cells(0, failed(), passed()), "certain: node_unreachable(de1 of 1)"},
-		{"one of their two profiles fails", world("de1").with(func(in *Input) { in.Checks.Columns[1].ProfileId = "main" }).status(0, noTraffic).cells(0, failed(), passed()),
+		{"one of their two profiles fails", world("de1").with(func(in *Input) { in.Checks.Columns[1].ProfileId = "main" }).cells(0, failed(), passed()),
 			"none: unclear; also node_problem(de1 of 1)"},
 		{"one fails, one is not known", world("de1").with(func(in *Input) { in.Checks.Columns[1].ProfileId = "main" }).cells(0, failed(), skipped("client_unsupported")),
 			"likely: node_unreachable(de1 of 1); not checked checks(de1):client_unsupported"},
@@ -173,11 +175,31 @@ func TestWhy(t *testing.T) {
 		{"the last failure is three intervals old", world("de1").cells(0, cell(adminv1.CheckStatus_CHECK_STATUS_FAILED, 900, 9, "timeout")), "certain: node_unreachable(de1 of 1)"},
 		{"older than that", world("de1").cells(0, cell(adminv1.CheckStatus_CHECK_STATUS_FAILED, 901, 9, "timeout")), "none: incomplete; not checked checks(de1):stale"},
 		{"a pass that is too old", world("de1").cells(0, cell(adminv1.CheckStatus_CHECK_STATUS_OK, 901, 0, "")), "none: incomplete; not checked checks(de1):stale"},
-		{"the node's status is not known", world("de1").cells(0, failed()).with(func(in *Input) { in.Overview = nil }), "none: incomplete; not checked node_status:unavailable"},
+		{"the node's status is not known", world("de1").cells(0, failed()).with(func(in *Input) { in.Overview = nil }), "likely: node_unreachable(de1 of 1); not checked node_status:unavailable"},
+		{"the node is updating", world("de1").cells(0, failed()).status(0, adminv1.NodeStatus_NODE_STATUS_UPDATING), "likely: node_unreachable(de1 of 1)"},
+		{"what passes is not given to them", world("de1").with(func(in *Input) { in.Checks.Columns[1] = &adminv1.CheckColumn{ProfileId: "main", Protocol: "awg"} }).cells(0, failed(), passed()),
+			"certain: node_unreachable(de1 of 1)"},
+		{"plain WireGuard is theirs under its own name", world("de1").with(func(in *Input) {
+			in.Checks.Columns[1], in.User.NodeAccess[0].Protocols = &adminv1.CheckColumn{ProfileId: "main", Protocol: "awg", AwgVersion: "wg"}, []string{"hysteria2", "wg"}
+		}).cells(0, failed(), passed()), "none: unclear; also node_problem(de1 of 1)"},
+		{"the panel's way out is suspected", world("de1").cells(0, failed()).with(checkAlert("panel_egress", "", "")), "likely: node_unreachable(de1 of 1)"},
+		{"the path of the checks is suspected", world("de1").cells(0, failed()).with(checkAlert("probe_path", "", "")), "likely: node_unreachable(de1 of 1)"},
+		{"the panel's UDP path to the node is suspected", world("de1").cells(0, failed()).with(checkAlert("inb", "de1", "health.alert.check_failed.why.panel_udp_path")), "likely: node_unreachable(de1 of 1)"},
+		{"an alert about the node itself", world("de1").cells(0, failed()).with(checkAlert("inb", "de1", "health.alert.check_failed.why.timeout")), "certain: node_unreachable(de1 of 1)"},
+		{"the alerts cannot be read", world("de1").cells(0, failed()).with(func(in *Input) { in.Alerts = nil }), "likely: node_unreachable(de1 of 1); not checked alerts:unavailable"},
 
 		// a check that did not run is not a failed one
-		{"no client for the profile", world("de1").cells(0, skipped("client_unsupported")), "none: incomplete; not checked checks(de1):client_unsupported"},
-		{"the profile is off", world("de1").cells(0, skipped("inbound_disabled")), "none: incomplete; not checked checks(de1):inbound_disabled"},
+		{"no client for the profile, and they connect", world("de1").cells(0, skipped("client_unsupported")), "none: no_sign; not checked checks(de1):client_unsupported"},
+		{"the profile is off, and they connect", world("de1").cells(0, skipped("inbound_disabled")), "none: no_sign; not checked checks(de1):inbound_disabled"},
+		{"no client for the profile, no connections", world("de1").cells(0, skipped("client_unsupported")).with(noRows).user(func(u *user) { u.LastSeenUnix = now - 25*hour }),
+			"none: incomplete; not checked checks(de1):client_unsupported"},
+		{"no client for the profile, and a sign", world("de1").cells(0, skipped("client_unsupported")).row(func(r *row) { r.Rejects = 2 }),
+			"none: incomplete; also rejects_auth(de1 of 1)=2; not checked checks(de1):client_unsupported"},
+		{"no client for one profile, the other is late", world("de1").with(func(in *Input) { in.Checks.Columns[1].ProfileId = "main" }).cells(0, skipped("client_unsupported"), skipped("inbound_pending")),
+			"none: incomplete; not checked checks(de1):client_unsupported, checks(de1):inbound_pending"},
+		{"the profile failed to start", world("de1").cells(0, skipped("inbound_failed")), "none: incomplete; not checked checks(de1):inbound_failed"},
+		{"a row shorter than the header", world("de1").with(func(in *Input) { in.Checks.Columns[1].ProfileId = "main" }).cells(0, failed()),
+			"likely: node_unreachable(de1 of 1); not checked checks(de1):not_yet"},
 		{"still being set up", world("de1").cells(0, skipped("inbound_pending")), "none: incomplete; not checked checks(de1):inbound_pending"},
 		{"no round yet", world("de1").cells(0, &adminv1.CheckCell{Deployed: true}), "none: incomplete; not checked checks(de1):not_yet"},
 		{"no row for the node", world("de1").with(func(in *Input) { in.Checks.Rows = nil }), "none: incomplete; not checked checks(de1):not_yet"},
@@ -203,8 +225,24 @@ func TestWhy(t *testing.T) {
 		}), "likely: stalls(de1 of 1)=7"},
 		{"delay alone", world("de1").row(func(r *row) { r.RttMs, r.RttSamples = 450, 5 }), "likely: high_rtt(de1 of 1)=450"},
 		{"a node they no longer have", world("de1").row(func(r *row) { r.NodeId, r.NodeName, r.Stalls = "old", "old", 5 }), "none: unclear; also stalls(old of 1)=5"},
+		{"they connect only to a node they no longer have", world("de1").row(func(r *row) { r.NodeId = "old" }), "none: unclear"},
+		{"they connected days ago", world("de1").with(func(in *Input) { in.Hours = 168 }).row(func(r *row) { r.LastHourUnix = now - 30*hour }), "none: unclear"},
 		{"blocked in the country", world("de1").with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED)), "likely: node_blocked_in_country(de1 of 1)"},
 		{"partly blocked", world("de1").with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_PARTIAL)).row(func(r *row) { r.Freezes = 2 }), "likely: freezes(de1 of 1)=2; also node_partly_in_country(de1 of 1)"},
+		{"silent, and blocked in the country before", world("de1", "nl1").silent(0).with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED)),
+			"likely: node_down(de1 of 2); because counters_stale; not checked counters(de1):node_offline, checks(de1):node_offline"},
+		{"silent, and partly blocked before", world("de1", "nl1").silent(0).with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_PARTIAL)),
+			"likely: node_down(de1 of 2); because counters_stale; not checked counters(de1):node_offline, checks(de1):node_offline"},
+		{"the country check is too old", world("de1").with(func(in *Input) {
+			in.Checks.CountryChecks = []*adminv1.CountryCheck{{NodeId: "de1", Country: "RU", Verdict: adminv1.CountryVerdict_COUNTRY_VERDICT_UNKNOWN, GlobalpingVerdict: adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED}}
+		}), "none: incomplete; not checked country(de1):stale"},
+		{"too old, but another source is fresh", world("de1").with(func(in *Input) {
+			in.Checks.CountryChecks = []*adminv1.CountryCheck{{NodeId: "de1", Country: "RU", Verdict: adminv1.CountryVerdict_COUNTRY_VERDICT_OK, GlobalpingVerdict: adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED}}
+		}), "none: no_sign"},
+		{"the country check is fresh", world("de1").with(func(in *Input) {
+			in.Checks.CountryChecks = []*adminv1.CountryCheck{{NodeId: "de1", Country: "RU", Verdict: adminv1.CountryVerdict_COUNTRY_VERDICT_OK, GlobalpingVerdict: adminv1.CountryVerdict_COUNTRY_VERDICT_OK,
+				SourceVerdicts: []*adminv1.SourceVerdict{{Source: "globalping", Verdict: adminv1.CountryVerdict_COUNTRY_VERDICT_OK}}}}
+		}), "none: no_sign"},
 		{"only on a list", world("de1").with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_LISTED)), "none: no_sign"},
 
 		// devices
@@ -213,6 +251,9 @@ func TestWhy(t *testing.T) {
 		{"every place is taken and a device was refused", world("de1").user(func(u *user) { u.DevicesUsed = 5 }).with(func(in *Input) {
 			in.Alerts.Active = []*adminv1.Alert{{Id: "l", Kind: adminv1.AlertKind_ALERT_KIND_DEVICE_LIMIT, Subject: "alice"}}
 		}), "likely: device_limit_reached"},
+		{"a device was refused, now there is room", world("de1").with(func(in *Input) {
+			in.Alerts.Active = []*adminv1.Alert{{Id: "l", Kind: adminv1.AlertKind_ALERT_KIND_DEVICE_LIMIT, Subject: "alice"}}
+		}), "none: no_sign"},
 		{"idle with places free", world("de1").with(func(in *Input) { in.User.Devices[0].Idle = true }), "none: no_sign"},
 
 		// nothing seen
@@ -243,6 +284,25 @@ func TestWhy(t *testing.T) {
 func country(v adminv1.CountryVerdict) func(*Input) {
 	return func(in *Input) {
 		in.Checks.CountryChecks = []*adminv1.CountryCheck{{NodeId: "de1", Country: "RU", Verdict: v}}
+	}
+}
+
+func checkAlert(subject, node, why string) func(*Input) {
+	return func(in *Input) {
+		in.Alerts.Active = []*adminv1.Alert{{Id: "c", Kind: adminv1.AlertKind_ALERT_KIND_CHECK_FAILED, Subject: subject, NodeId: node, WhyKey: why}}
+	}
+}
+
+// The words by which the health checks blame the panel's own path are theirs; a renamed one must be renamed here too.
+func TestPanelSuspectedKnowsTheWords(t *testing.T) {
+	src, err := os.ReadFile("../health/eval.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, re := range []string{`panelEgressSubject\s*= "panel_egress"`, `panelProbeSubject\s*= "probe_path"`, `panelUDPPathVariant\s*= "panel_udp_path"`} {
+		if !regexp.MustCompile(re).Match(src) {
+			t.Errorf("health/eval.go has no %s", re)
+		}
 	}
 }
 
@@ -304,7 +364,7 @@ func TestWhyHolds(t *testing.T) {
 		if w.Certain && !slices.Contains(append(slices.Clone(certainCodes), "node_unreachable"), w.Cause.Code) {
 			t.Fatalf("seed %d: certain of %s", seed, w.Cause.Code)
 		}
-		if len(w.NotChecked) > 0 && (w.NoCause == "no_sign" || w.NoCause == "no_attempts") {
+		if w.NoCause == "no_attempts" && len(w.NotChecked) > 0 || w.NoCause == "no_sign" && slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return !slices.Contains(lasting, g.Reason) }) {
 			t.Fatalf("seed %d: %s", seed, say(w))
 		}
 		seen := map[string]bool{}

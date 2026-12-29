@@ -3,15 +3,17 @@ package cause
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/countryreach"
 )
 
 // Why is the answer in one piece: the cause, what follows from it, what else was seen and what could not be looked at.
 //
 // The rules, in short. Certain is said only of a state the panel knows itself and that cuts the person off from every node: the
 // access is off, over or empty, or every node of theirs is connected and fresh checks of the panel fail on all of them while the
-// person has not been on for an hour. A node that is silent is never certain, not even when all are: the panel does not check a
+// person has not been on for an hour, and nothing says that it is the panel's own way out that fails. A node that is silent is never certain, not even when all are: the panel does not check a
 // silent node, so whether its VPN works is not known. What the counters and the country checks show is "looks like". The order of
 // candidates makes no consequence of the rest: Because holds only what follows by definition, everything else is in Also. What
 // could not be read, or is too old, is in NotChecked and never passes for "fine".
@@ -22,7 +24,7 @@ type Why struct {
 	Because []string
 	Also    []Item
 	// NoCause says why Cause is nil: "never_connected", "no_attempts" (every node counts and none saw one), "incomplete" (nothing
-	// found, but not everything was checked), "no_sign" (all was checked, the person connects) or "unclear" (Also holds signs that
+	// found, but not everything was checked), "no_sign" (the person connects, and all was checked that the panel can check) or "unclear" (Also holds signs that
 	// name no cause, or nothing shows that a connection works).
 	NoCause    string
 	NotChecked []Gap
@@ -44,7 +46,7 @@ type Item struct {
 	Evidence []string
 }
 
-// Gap is something that was not looked at: What is "counters", "checks", "node_status", "alerts" or "events"; NodeID and NodeName
+// Gap is something that was not looked at: What is "counters", "checks", "country", "node_status", "alerts" or "events"; NodeID and NodeName
 // are empty for the whole source. Reason is "unavailable" (the source did not answer), "node_offline", "agent_old", "stale" (no
 // result within checkRounds rounds), "confirming" (one failed round, the next one tells), "not_yet", or the reason the round was
 // skipped for ("client_unsupported", "inbound_disabled", "inbound_pending", ...).
@@ -70,17 +72,39 @@ const (
 	checksUnknown                   // no failure, but not every one is known
 )
 
-// readChecks sums up the checks of the person's own profiles on one node; why is the first reason something there is not known.
-func readChecks(in Input, row *adminv1.CheckRow) (state checkState, why string) {
+// lasting are the reasons that no later round changes: the panel has no client for the profile, or the owner switched it off there.
+var lasting = []string{"client_unsupported", "inbound_disabled"}
+
+// countryStale: the panel itself leaves a round out of the verdict once it is too old, and still sends what that round said. With a
+// fresh verdict of another source nothing is missing.
+func countryStale(c *adminv1.CountryCheck) bool {
+	v := c.GetVerdict()
+	known := v != adminv1.CountryVerdict_COUNTRY_VERDICT_UNSPECIFIED && v != adminv1.CountryVerdict_COUNTRY_VERDICT_UNKNOWN && v != adminv1.CountryVerdict_COUNTRY_VERDICT_LISTED
+	return !known && c.GetGlobalpingVerdict() != adminv1.CountryVerdict_COUNTRY_VERDICT_UNSPECIFIED &&
+		!slices.ContainsFunc(c.GetSourceVerdicts(), func(v *adminv1.SourceVerdict) bool { return v.GetSource() == countryreach.SourceGlobalping })
+}
+
+// readChecks sums up the checks of what the person gets on node n (a group's profile their apps leave out is not theirs); unknowns are the reasons why some are not known.
+func readChecks(in Input, n Node, row *adminv1.CheckRow) (state checkState, unknowns []string) {
 	theirs := map[string]bool{}
 	for _, p := range in.User.GetProfiles() {
 		theirs[p.GetId()] = true
 	}
 	fresh := int64(cmp.Or(in.Checks.GetIntervalS(), defaultCheckInterval)) * checkRounds
 	passed, failed := 0, 0
-	for i, cell := range row.GetCells() {
-		if !cell.GetDeployed() || i < len(in.Checks.GetColumns()) && !theirs[in.Checks.GetColumns()[i].GetProfileId()] {
+	for i, col := range in.Checks.GetColumns() {
+		shown := col.GetProtocol()
+		if col.GetAwgVersion() == "wg" {
+			shown = "wg" // NodeAccess.protocols: protocols.ShownAs
+		}
+		if !theirs[col.GetProfileId()] || !slices.Contains(n.Protocols, shown) {
 			continue
+		}
+		var cell *adminv1.CheckCell // nil when the row is shorter than the header: not known
+		if i < len(row.GetCells()) {
+			if cell = row.GetCells()[i]; !cell.GetDeployed() {
+				continue
+			}
 		}
 		last, unknown := cell.GetLast(), ""
 		switch {
@@ -97,21 +121,24 @@ func readChecks(in Input, row *adminv1.CheckRow) (state checkState, why string) 
 		default:
 			failed++
 		}
-		why = cmp.Or(why, unknown)
+		if unknown != "" && !slices.Contains(unknowns, unknown) {
+			unknowns = append(unknowns, unknown)
+		}
 	}
+	slices.Sort(unknowns)
 	switch {
 	case failed > 0 && passed > 0:
-		return checksMixed, why
-	case failed > 0 && why != "":
-		return checksFailing, why
+		return checksMixed, unknowns
+	case failed > 0 && len(unknowns) > 0:
+		return checksFailing, unknowns
 	case failed > 0:
-		return checksFail, ""
-	case why != "":
-		return checksUnknown, why
+		return checksFail, nil
+	case len(unknowns) > 0:
+		return checksUnknown, unknowns
 	case passed > 0:
-		return checksPass, ""
+		return checksPass, nil
 	}
-	return checksNone, ""
+	return checksNone, nil
 }
 
 var (
@@ -161,6 +188,10 @@ func explain(in Input, r Result) Why {
 			continue
 		case "no_counters": // said node by node in NotChecked
 			continue
+		case "device_limit_reached":
+			if u.GetDeviceLimit() == 0 || u.GetDevicesUsed() < u.GetDeviceLimit() {
+				continue // a device was refused before, there is room now
+			}
 		case "node_down":
 			if node(f.NodeID) < 0 {
 				continue // nothing of the person's runs there
@@ -171,7 +202,7 @@ func explain(in Input, r Result) Why {
 				continue // node_unreachable says it better
 			}
 		case "node_blocked_in_country":
-			if node(f.NodeID) < 0 {
+			if i := node(f.NodeID); i < 0 || usable[i].Status == "down" { // a silent node is not checked from the country either
 				continue
 			}
 			if f.Detail["verdict"] == "partial" {
@@ -199,10 +230,13 @@ func explain(in Input, r Result) Why {
 	}
 	allFail := len(usable) > 0
 	for _, n := range usable {
-		connected := n.Status != "down" && n.Status != "pending" && n.Status != "retired" && n.Status != "unknown"
-		allFail = allFail && connected && n.checks == checksFail
-		if connected && (n.checks == checksFail || n.checks == checksFailing) {
+		allFail = allFail && (n.Status == "online" || n.Status == "no_traffic") && n.checks == checksFail
+		switch {
+		case n.Status == "down":
+		case n.checks == checksFail || n.checks == checksFailing: // also when the status is not known: only a connected node is checked
 			addNode(put("node_unreachable", "", "check:"+n.ID), n)
+		case n.checks == checksMixed: // one way in is broken, another works
+			addNode(put("node_problem", n.ID, "check:"+n.ID), n)
 		}
 	}
 	if len(r.Nodes) > 0 && len(usable) == 0 && len(in.User.GetProfiles()) > 0 {
@@ -229,7 +263,7 @@ func explain(in Input, r Result) Why {
 		}
 	}
 	pick(certainCodes, func(Item) bool { return true })
-	if w.Cause == nil && allFail && in.Connection != nil && !recentlyOn(in, r) {
+	if w.Cause == nil && allFail && in.Connection != nil && in.Alerts != nil && !recentlyOn(in, r) && !panelSuspected(in, usable) {
 		pick([]string{"node_unreachable"}, func(Item) bool { return true })
 	}
 	w.Certain = w.Cause != nil
@@ -245,7 +279,7 @@ func explain(in Input, r Result) Why {
 
 	switch {
 	case w.Cause == nil:
-		w.NoCause = noCause(w, r, never, noAttempts, u.GetOnline() || u.GetLastSeenUnix() >= in.Now-int64(in.Hours)*3600)
+		w.NoCause = noCause(in, w, r, usable, never, noAttempts, u.GetOnline() || u.GetLastSeenUnix() >= in.Now-int64(in.Hours)*3600)
 	case slices.Contains([]string{"disabled", "expired", "over_quota"}, w.Cause.Code):
 		w.Because = []string{"keys_paused"}
 	case w.Cause.Code == "node_down":
@@ -278,10 +312,18 @@ func recentlyOn(in Input, r Result) bool {
 	})
 }
 
-func noCause(w Why, r Result, never, noAttempts, seen bool) string {
+// panelSuspected says whether an open alert blames the panel's own way to the nodes for failing checks (health/eval.go).
+func panelSuspected(in Input, usable []Node) bool {
+	return slices.ContainsFunc(in.Alerts.GetActive(), func(a *adminv1.Alert) bool {
+		return a.GetKind() == adminv1.AlertKind_ALERT_KIND_CHECK_FAILED && (a.GetSubject() == "panel_egress" || a.GetSubject() == "probe_path" ||
+			strings.HasSuffix(a.GetWhyKey(), ".panel_udp_path") && slices.ContainsFunc(usable, func(n Node) bool { return n.ID == a.GetNodeId() }))
+	})
+}
+
+func noCause(in Input, w Why, r Result, usable []Node, never, noAttempts, seen bool) string {
 	works, trouble := false, false
-	for _, c := range r.Connections {
-		works = works || c.Connects > 0 || c.OnlineS > 0
+	for _, c := range r.Connections { // to a node they still have, within the last day
+		works = works || (c.Connects > 0 || c.OnlineS > 0) && c.LastHour+3600 > in.Now-24*3600 && slices.ContainsFunc(usable, func(n Node) bool { return n.ID == c.NodeID })
 	}
 	for _, it := range w.Also {
 		trouble = trouble || !slices.Contains(harmless, it.Code)
@@ -289,12 +331,14 @@ func noCause(w Why, r Result, never, noAttempts, seen bool) string {
 	switch {
 	case never:
 		return "never_connected"
+	case slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return !slices.Contains(lasting, g.Reason) }):
+		return "incomplete"
+	case works && !trouble: // also with a lasting gap, or the answer would be "incomplete" for ever; the gap stays in the list
+		return "no_sign"
 	case len(w.NotChecked) > 0:
 		return "incomplete"
 	case noAttempts && !works && !seen:
 		return "no_attempts"
-	case works && !trouble:
-		return "no_sign"
 	}
 	return "unclear"
 }
@@ -330,10 +374,15 @@ func gaps(in Input, usable []Node) []Gap {
 			switch {
 			case offline:
 				add("checks", "node_offline")
-			case n.checksWhy != "":
-				add("checks", n.checksWhy)
+			case len(n.checksUnknown) > 0:
+				for _, why := range n.checksUnknown {
+					add("checks", why)
+				}
 			case n.checks == checksNone:
 				add("checks", "not_yet")
+			}
+			if n.countryStale && !offline {
+				add("country", "stale")
 			}
 		}
 	}

@@ -3,7 +3,6 @@
 package mcp
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -13,6 +12,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
@@ -54,7 +54,7 @@ func insightTools() []toolDef {
 		"the alerts and events about the person in the window, the state of the nodes they use (status, country verdict, check failures), and findings: a short machine-readable list " +
 		"(device_limit_reached, expired, disabled, over_quota, never_connected, no_attempts_in_window, rejects_auth, handshake_unanswered (AmneziaWG: the node does not answer: our side), handshake_answers_lost (the node answers and the answers do not arrive: the way back is cut), stalls, tcp_freeze_16k (VLESS: connections stop after the first 8 to 32 KiB: TCP throttling), freezes, high_loss, high_rtt, node_down, node_blocked_in_country, no_node_access, no_profiles, device_blocked, no_counters), " +
 		"each with severity, evidence refs (user:..., conn:<device>:<node>, alert:<id>, event:<id>, check:<node>) and detail. verdict is the first finding, or no_issue_found: the most severe, and of equals the one that cuts the person off everywhere (disabled, expired, over_quota, no_profiles, no_node_access). " +
-		"why puts it in one piece: cause (with certain: true only when the panel itself knows that nothing can connect; false means it only looks like it, say so), because (what follows from it), also (other signs, no causes), not_checked (what was not looked at and why; never read it as fine) and no_cause when there is none (never_connected, no_attempts, incomplete, no_sign, unclear). " +
+		"why puts it in one piece: cause (with certain: true only when the panel itself knows that nothing can connect; false means it only looks like it, say so), because (what follows from it), also (what else was found, a second reason among it), not_checked (what was not looked at and why; never read it as fine: name it also with no_sign) and no_cause when there is none (never_connected, no_attempts, incomplete, no_sign: they connect and nothing the panel can check is wrong, unclear). " +
 		"Counts only: never a key, a link, a page password or a client address. Counters mean what user_connection says they mean."
 	return []toolDef{
 		readTool("timeline", ProfileReadonly,
@@ -1297,14 +1297,14 @@ type whyGapV struct {
 
 func whyView(w cause.Why) whyV {
 	item := func(it cause.Item) whyItemV {
-		v := whyItemV{Code: it.Code, Devices: cleanAll(it.Devices, 80, len(it.Devices)), Count: it.Count, Value: it.Value, Evidence: cleanAll(it.Evidence, 200, len(it.Evidence))}
+		v := whyItemV{Code: it.Code, Devices: it.Devices, Count: it.Count, Value: it.Value, Evidence: it.Evidence}
 		for _, n := range it.Nodes {
-			nv := whyNodeV{ID: clean(n.ID, 80), Name: nm(n.Name)}
+			nv := whyNodeV{ID: n.ID, Name: n.Name}
 			switch it.Code {
 			case "node_down":
 				nv.SinceUnix = n.SinceUnix
 			case "node_blocked_in_country", "node_partly_in_country":
-				nv.Country = clean(n.Country, 8)
+				nv.Country = n.Country
 			}
 			v.Nodes = append(v.Nodes, nv)
 		}
@@ -1322,13 +1322,45 @@ func whyView(w cause.Why) whyV {
 		v.Also = append(v.Also, item(it))
 	}
 	for _, g := range w.NotChecked {
-		v.NotChecked = append(v.NotChecked, whyGapV{What: g.What, NodeID: clean(g.NodeID, 80), Node: nm(g.NodeName), Reason: clean(g.Reason, 60)})
+		v.NotChecked = append(v.NotChecked, whyGapV{What: g.What, NodeID: g.NodeID, Node: g.NodeName, Reason: g.Reason})
 	}
 	return v
 }
 
-// detailMax are the lengths of a finding's details that came from data; the rest are names and numbers.
-var detailMax = map[string]int{"reason": 60, "platform": 40, "confidence": 20}
+// cleanFacts cleans every text of the facts that the answer shows. It works on copies.
+func cleanFacts(in *cause.Input) {
+	in.User, in.Connection = proto.CloneOf(in.User), proto.CloneOf(in.Connection)
+	in.Overview, in.Checks, in.Alerts = proto.CloneOf(in.Overview), proto.CloneOf(in.Checks), proto.CloneOf(in.Alerts)
+	for _, a := range in.User.GetNodeAccess() {
+		a.NodeName, a.Protocols = nm(a.NodeName), cleanAll(a.Protocols, 40, len(a.Protocols))
+	}
+	for _, b := range in.User.GetBlockedDevices() {
+		b.Platform, b.Model = clean(b.Platform, 40), nm(b.Model)
+	}
+	for _, r := range in.Connection.GetRows() {
+		r.DeviceId, r.NodeId, r.NodeName = clean(r.DeviceId, 80), clean(r.NodeId, 80), nm(r.NodeName)
+		r.Platform, r.Client, r.Protocol = clean(r.Platform, 40), clean(r.Client, 80), clean(r.Protocol, 40)
+	}
+	for _, n := range in.Overview.GetNodes() {
+		n.Name = nm(n.Name)
+		if n.Reason != nil {
+			n.Reason.Code = clean(n.Reason.Code, 60)
+		}
+	}
+	for _, c := range in.Checks.GetCountryChecks() {
+		c.Country, c.Confidence = clean(c.Country, 8), clean(c.Confidence, 20)
+	}
+	for _, row := range in.Checks.GetRows() {
+		for _, cell := range row.GetCells() {
+			if cell.Last != nil {
+				cell.Last.ErrorCode = clean(cell.Last.ErrorCode, 60)
+			}
+		}
+	}
+	for _, a := range slices.Concat(in.Alerts.GetActive(), in.Alerts.GetHistory()) {
+		a.Id = clean(a.Id, 60)
+	}
+}
 
 // findingWhy explains the codes a counter's name does not explain by itself.
 var findingWhy = map[string]string{
@@ -1361,7 +1393,8 @@ type DiagnoseV struct {
 
 func (v *DiagnoseV) shrink() bool {
 	v.Truncated = true
-	return cut(&v.Events) || cut(&v.Alerts) || cut(&v.Connections) || cut(&v.Devices) || cut(&v.Why.Also)
+	// Also first: the findings hold the same, so the new part pushes none of the old out while it can shrink itself
+	return cut(&v.Why.Also) || cut(&v.Why.NotChecked) || cut(&v.Events) || cut(&v.Alerts) || cut(&v.Connections) || cut(&v.Devices)
 }
 
 func (c *call) userDiagnose(in diagnoseArg) (any, error) {
@@ -1390,6 +1423,11 @@ func (c *call) userDiagnose(in diagnoseArg) (any, error) {
 	facts := cause.Read(c.ctx, cause.Sources{Connection: c.cl.User.GetUserConnection, Overview: c.cl.Fleet.Overview, Checks: c.cl.Health.GetChecks, Alerts: c.cl.Health.ListAlerts}, ur, hours, now)
 	evs, capped, err := c.windowEvents(&adminv1.ListEventsRequest{UserId: in.UserID}, since, now)
 	facts.Events, facts.EventsFailed = evs, err != nil
+	devConnects := map[string]uint32{}
+	for _, r := range facts.Connection.GetRows() {
+		devConnects[r.GetDeviceId()] += r.GetConnects()
+	}
+	cleanFacts(&facts) // before the rules: they group, sort and compare what they are given
 	d := cause.Diagnose(facts)
 	v.Verdict, v.Unavailable, v.EventsCapped, v.Why = d.Verdict, facts.Unavailable(), capped, whyView(d.Why)
 
@@ -1404,27 +1442,19 @@ func (c *call) userDiagnose(in diagnoseArg) (any, error) {
 		v.Profiles = append(v.Profiles, dp)
 	}
 	for _, n := range d.Nodes {
-		v.Nodes = append(v.Nodes, diagNodeV{NodeID: n.ID, Name: nm(n.Name), Protocols: cleanAll(n.Protocols, 40, len(n.Protocols)), Status: n.Status, Reason: clean(n.Reason, 60),
-			Country: n.Verdict, Confident: clean(n.Confidence, 20), CheckFail: n.CheckFail, Streak: n.Streak, NoCounter: n.NoCounters})
+		v.Nodes = append(v.Nodes, diagNodeV{NodeID: n.ID, Name: n.Name, Protocols: n.Protocols, Status: n.Status, Reason: n.Reason,
+			Country: n.Verdict, Confident: n.Confidence, CheckFail: n.CheckFail, Streak: n.Streak, NoCounter: n.NoCounters})
 	}
 
 	// the counters
-	devConnects := map[string]uint32{}
 	for _, g := range d.Connections {
-		devConnects[g.DeviceID] += g.Connects
-		v.Connections = append(v.Connections, diagConnV{DeviceID: clean(g.DeviceID, 80), Platform: clean(g.Platform, 40), Client: clean(g.Client, 80), NodeID: clean(g.NodeID, 80), NodeName: nm(g.NodeName),
-			Protocols: cleanAll(g.Protocols, 40, len(g.Protocols)), Verdict: g.Verdict, Signals: g.Signals, Connects: g.Connects, Rejects: g.Rejects, Drops: g.Drops, Stalls: g.Stalls, Freezes: g.Freezes,
+		v.Connections = append(v.Connections, diagConnV{DeviceID: g.DeviceID, Platform: g.Platform, Client: g.Client, NodeID: g.NodeID, NodeName: g.NodeName,
+			Protocols: g.Protocols, Verdict: g.Verdict, Signals: g.Signals, Connects: g.Connects, Rejects: g.Rejects, Drops: g.Drops, Stalls: g.Stalls, Freezes: g.Freezes,
 			Quiet: g.Quiet, ClientCloses: g.ClientCloses, RttMs: g.RttMs, LossPermille: g.LossPermille, OnlineS: g.OnlineS, LastHour: g.LastHour, TCPStalls: g.TCPStalls, TCPStalls16K: g.TCPStalls16K,
 			Initiations: g.Initiations, Responses: g.Responses, ResponsesUnmatched: g.ResponsesUnmatched, NotKnown: g.NotKnown})
 	}
 	for _, f := range d.Findings {
-		fv := findingV{Code: f.Code, Severity: f.Severity, Evidence: cleanAll(f.Evidence, 200, len(f.Evidence))}
-		for k, s := range f.Detail {
-			if fv.Detail == nil {
-				fv.Detail = map[string]string{}
-			}
-			fv.Detail[k] = clean(s, cmp.Or(detailMax[k], maxName))
-		}
+		fv := findingV{Code: f.Code, Severity: f.Severity, Evidence: f.Evidence, Detail: f.Detail}
 		if why := findingWhy[f.Code]; why != "" {
 			fv.Detail["why"] = why
 		}
