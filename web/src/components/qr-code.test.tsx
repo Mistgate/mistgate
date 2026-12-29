@@ -1,11 +1,13 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code, ConnectError, createClient, createRouterTransport } from "@connectrpc/connect";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, useLayoutEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { InstanceService } from "@/gen/mistgate/admin/v1/instance_pb";
 import { setBrand } from "@/lib/brand";
+import { hideForTest, privateInterceptor, veilText, warmWith } from "@/lib/private";
 import { demoQr } from "@/lib/qr-demo";
 import { QrCard, QrCode } from "./qr-code";
 
@@ -206,5 +208,77 @@ describe("QrCode: the server encodes the text", () => {
     await mount(<QrCode value="https://example.com/s3cr3t/token-xyz" label="QR" />);
     expect(host!.innerHTML).not.toContain("s3cr3t");
     expect(JSON.stringify(Object.keys(localStorage)) + JSON.stringify(Object.keys(sessionStorage))).not.toContain("s3cr3t");
+  });
+});
+
+describe("while personal info is hidden", () => {
+  // the panel behind the admin's own interceptor: what it hears is what leaves the page
+  const heard: string[] = [];
+  beforeEach(() => {
+    heard.length = 0;
+    hideForTest(true);
+    sessionStorage.setItem("mg-hide-personal", "1");
+    warmWith(async () => ({ nodes: [] }));
+    const panel = createRouterTransport(({ service }) => void service(InstanceService, { encodeQr: (r) => (heard.push(r.text), { qr: demoQr }) }), { transport: { interceptors: [privateInterceptor] } });
+    encodeQr.mockImplementation((r: { text: string }) => createClient(InstanceService, panel).encodeQr(r));
+  });
+  afterEach(() => {
+    hideForTest(false);
+    sessionStorage.clear();
+  });
+  const show = (within: ParentNode = host!) => [...within.querySelectorAll("button")].find((b) => b.textContent === "Show");
+  const press = async (b = show()) => {
+    await act(async () => b!.click());
+    await settle();
+  };
+  const drawn = () => host!.querySelectorAll("svg[role=img]").length;
+
+  it("QrCode asks for nothing until Show, then sends the real text and draws the code in place, with the mode still on", async () => {
+    await mount(<QrCode value={veilText("https://example.com/s/abc")} label="QR" size={224} />);
+    await settle();
+    expect(card().textContent).toBe("Personal info hiddenShow");
+    expect(card().style.width).toBe("224px");
+    expect(encodeQr).not.toHaveBeenCalled();
+    await press();
+    expect(heard).toEqual(["https://example.com/s/abc"]);
+    expect(drawn()).toBe(1);
+    expect(show()).toBeUndefined();
+    expect(document.activeElement?.contains(card()) && document.activeElement !== document.body).toBe(true); // the button is gone, the focus is not
+    expect(sessionStorage.getItem("mg-hide-personal")).toBe("1");
+  });
+
+  it("hides another text again, and the first one when it comes back", async () => {
+    const [a, b] = [veilText("a"), veilText("b")];
+    await mount(<QrCode value={a} label="QR" />);
+    await press();
+    for (const value of [b, a]) {
+      await act(async () => root!.render(<QrCode value={value} label="QR" />));
+      await settle();
+      expect(drawn()).toBe(0);
+      expect(show()).toBeDefined();
+    }
+    expect(heard).toEqual(["a"]);
+  });
+
+  it("QrCard opens in place what it was given; the code beside it stays hidden", async () => {
+    await mount(<><QrCard code={demoQr} label="one" size={152} /><QrCard code={demoQr} label="two" /></>); // prettier-ignore
+    expect(drawn()).toBe(0);
+    expect([...host!.querySelectorAll(".qr-card")].map((c) => c.textContent)).toEqual(["Personal info hiddenShow", "Personal info hiddenShow"]); // no room for the line, but it is there to be read out
+    await press();
+    expect([...host!.querySelectorAll("svg[role=img]")].map((s) => s.getAttribute("aria-label"))).toEqual(["one"]);
+    expect(show()).toBeDefined();
+    expect(encodeQr).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("mg-hide-personal")).toBe("1");
+  });
+
+  it("is hidden again when the page or the window is opened anew", async () => {
+    const ui = <><QrCode value={veilText("a")} label="QR" /><QrCard code={demoQr} label="QR" /></>; // prettier-ignore
+    await mount(ui);
+    await press();
+    await press();
+    expect(drawn()).toBe(2);
+    await remount(ui);
+    await settle();
+    expect(drawn()).toBe(0);
   });
 });

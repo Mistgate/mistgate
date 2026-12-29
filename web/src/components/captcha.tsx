@@ -6,7 +6,7 @@ import { loginInfoQuery } from "@/lib/instance";
 import { Turnstile, type TurnstileHandle } from "./turnstile";
 import { reveal } from "@/lib/private";
 
-/** "captcha required" is a sentence, so "hide personal data" hides it whole; lib/api reads it, hence the real words for it. */
+/** "captcha required" is a sentence, so "hide personal info" hides it whole; lib/api reads it, hence the real words for it. */
 export function revealed(e: unknown): unknown {
   if (!(e instanceof ConnectError)) return e;
   const said = reveal(e.rawMessage);

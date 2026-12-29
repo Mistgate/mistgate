@@ -1,11 +1,11 @@
-// "Hide personal data": the menu row, the strip, what stands in the place of names (lib/private.ts, components/hide.tsx).
+// "Hide personal info": the menu row, the strip, what stands in the place of names (lib/private.ts, components/hide.tsx).
 export const en = {
-  "hide.title": "Hide personal data",
-  "hide.showAll": "Show personal data",
+  "hide.title": "Hide personal info",
+  "hide.showAll": "Show personal info",
   "hide.hint": "Hides on screen only. Logs and exports stay as they are",
-  "hide.on": "Personal data hidden",
+  "hide.on": "Personal info hidden",
   "hide.show": "Show",
-  "hide.first": "Show personal data first",
+  "hide.first": "Personal info is hidden. Press “Show” at the top",
   "hide.person": "Person {n}",
   "hide.group": "Group {n}",
   "hide.node": "Node {n}",
@@ -13,12 +13,12 @@ export const en = {
 };
 
 export const ru: typeof en = {
-  "hide.title": "Скрыть личное",
-  "hide.showAll": "Показать личное",
+  "hide.title": "Скрыть персональную информацию",
+  "hide.showAll": "Показать персональную информацию",
   "hide.hint": "Прячет только на экране. В журналы и выгрузки не вмешивается",
-  "hide.on": "Личное скрыто",
+  "hide.on": "Персональная информация скрыта",
   "hide.show": "Показать",
-  "hide.first": "Сначала покажи личное",
+  "hide.first": "Персональная информация скрыта. Нажми «Показать» вверху",
   "hide.person": "Человек {n}",
   "hide.group": "Группа {n}",
   "hide.node": "Нода {n}",
@@ -31,7 +31,7 @@ export const zh: typeof en = {
   "hide.hint": "仅在屏幕上隐藏，不影响日志和导出",
   "hide.on": "个人信息已隐藏",
   "hide.show": "显示",
-  "hide.first": "请先显示个人信息",
+  "hide.first": "个人信息已隐藏。请点击顶部的“显示”",
   "hide.person": "用户 {n}",
   "hide.group": "分组 {n}",
   "hide.node": "节点 {n}",
@@ -44,7 +44,7 @@ export const fa: typeof en = {
   "hide.hint": "فقط روی صفحه پنهان می‌کند. به لاگ‌ها و خروجی‌ها کاری ندارد",
   "hide.on": "اطلاعات شخصی پنهان است",
   "hide.show": "نمایش",
-  "hide.first": "اول اطلاعات شخصی را نمایش بده",
+  "hide.first": "اطلاعات شخصی پنهان است. «نمایش» را در بالا بزن",
   "hide.person": "کاربر {n}",
   "hide.group": "گروه {n}",
   "hide.node": "نود {n}",
@@ -52,12 +52,12 @@ export const fa: typeof en = {
 };
 
 export const tr: typeof en = {
-  "hide.title": "Kişisel verileri gizle",
-  "hide.showAll": "Kişisel verileri göster",
+  "hide.title": "Kişisel bilgileri gizle",
+  "hide.showAll": "Kişisel bilgileri göster",
   "hide.hint": "Yalnızca ekranda gizler. Günlüklere ve dışa aktarımlara dokunmaz",
-  "hide.on": "Kişisel veriler gizli",
+  "hide.on": "Kişisel bilgiler gizli",
   "hide.show": "Göster",
-  "hide.first": "Önce kişisel verileri göster",
+  "hide.first": "Kişisel bilgiler gizli. Üstteki “Göster” düğmesine bas",
   "hide.person": "Kişi {n}",
   "hide.group": "Grup {n}",
   "hide.node": "Düğüm {n}",

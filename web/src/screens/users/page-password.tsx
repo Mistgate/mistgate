@@ -10,7 +10,7 @@ import { PagePasswordAction } from "@/gen/mistgate/admin/v1/user_pb";
 import { users } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
-import { hidden } from "@/lib/private";
+import { hidden, reveal } from "@/lib/private";
 import { useTx } from "./t";
 import { hadPassword, linkChange, linkOf, linkScope, putLink, secretGc, type SubLink } from "./sub-link";
 import { G, P } from "./user-bits";
@@ -119,9 +119,20 @@ export function PagePasswordBlock({
 }) {
   const t = useTx();
   const { block, menu, ask, fresh } = pw;
-  const shown = pw.shown && !hidden;
+  // while personal data is hidden, the password opened here by its eye: it starts hidden everywhere, and is hidden again when
+  // it changes and in the view that has no eye (`lite`)
+  const [opened, setOpened] = useState("");
+  if (opened && (lite || opened !== password)) setOpened("");
+  const shown = hidden ? opened !== "" : pw.shown;
   const hint = useId();
   const state = password ? "set" : open ? "removed" : "off"; // `open` may come later than the password: the row of the person is read on its own
+  const hinted = hidden && !shown;
+  const does = t(shown ? "up.pwHide" : "up.pwShow");
+  const eye = (
+    <IconButton variant="field" aria-label={does} title={hinted ? undefined : does} aria-describedby={hinted ? hint : undefined} data-act="show" disabled={!!ask} onClick={() => (hidden ? setOpened(shown ? "" : password) : pw.setShown(!shown))}>
+      <G d={shown ? D.hide : D.show} size={16} stroke={1.5} />
+    </IconButton>
+  );
 
   return (
     <div ref={block} tabIndex={-1} className={cx("snd-pw", !row && "box", className)} data-pw={ready ? state : "loading"}>
@@ -136,7 +147,7 @@ export function PagePasswordBlock({
             <span className="n">{t("ppw.off")}</span>
           ) : shown ? (
             <code dir="ltr" className="select-all">
-              {password}
+              {reveal(password)}
             </code>
           ) : (
             <span role="img" aria-label={t("ppw.hidden")} className="snd-dots">
@@ -188,17 +199,15 @@ export function PagePasswordBlock({
                     </Menu>
                     {hidden ? (
                       <span className="hid-tp">
-                        <IconButton variant="field" aria-label={t("up.pwShow")} aria-describedby={hint} aria-disabled="true" data-act="show">
-                          <G d={D.show} size={16} stroke={1.5} />
-                        </IconButton>
-                        <span role="tooltip" id={hint}>
-                          {t("hide.first")}
-                        </span>
+                        {eye}
+                        {!shown && (
+                          <span role="tooltip" id={hint}>
+                            {t("hide.on")}
+                          </span>
+                        )}
                       </span>
                     ) : (
-                      <IconButton variant="field" aria-label={t(shown ? "up.pwHide" : "up.pwShow")} title={t(shown ? "up.pwHide" : "up.pwShow")} data-act="show" disabled={!!ask} onClick={() => pw.setShown(!shown)}>
-                        <G d={shown ? D.hide : D.show} size={16} stroke={1.5} />
-                      </IconButton>
+                      eye
                     )}
                   </>
                 )}

@@ -3,7 +3,7 @@ import type { DescField, DescMessage } from "@bufbuild/protobuf";
 import { currentLang, dictionaries, fill, intlLocaleOf, setVeil } from "@/i18n";
 import { kindOf, paramKinds, type Kind } from "./private-fields";
 
-// "Hide personal data": the admin without people and addresses, for a screenshot. Everything the admin shows comes through the one
+// "Hide personal info": the admin without people and addresses, for a screenshot. Everything the admin shows comes through the one
 // transport of lib/api.ts, so this is where names, addresses and free text are replaced, before any screen has them: a screen
 // cannot show a name past it. What to do with which field is lib/private-fields.ts.
 //

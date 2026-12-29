@@ -1,4 +1,4 @@
-/* "Hide personal data" (lib/private.ts). A text field shows what it holds only while the person is in it (data-own); out of it,
+/* "Hide personal info" (lib/private.ts). A text field shows what it holds only while the person is in it (data-own); out of it,
    always eight dots. Every text field there is, so that a new form needs nothing; numbers, search boxes that are empty and pickers stay. */
 :root[data-hide] :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea):not(:focus[data-own], :placeholder-shown, [inputmode="numeric"], [inputmode="decimal"], [data-hide-ok]) {
   color: transparent !important;
@@ -24,17 +24,11 @@
   inset-inline-start: 8px;
 }
 
-/* the inactive "Show" of a password and the words that say why; the focus of a tap shows them too */
+/* the "Show" of a password and the words that say why it is hidden; the focus shows them too */
 .hid-tp {
   position: relative;
   display: inline-flex;
   flex: none;
-}
-.hid-tp > button[aria-disabled="true"] {
-  color: var(--muted);
-  background: none;
-  cursor: default;
-  transform: none;
 }
 .hid-tp > span {
   position: absolute;
@@ -59,9 +53,16 @@
   opacity: 1;
 }
 @media (max-width: 767px) {
-  .hid-tp > button {
-    width: 44px;
-    height: 44px;
+  /* as large as its neighbours to the eye, 44px to a finger */
+  .hid-tp > button::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+  .hid-tp > span {
+    width: max-content;
+    max-width: 200px;
+    white-space: normal;
   }
 }
 

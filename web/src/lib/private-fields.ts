@@ -1,4 +1,4 @@
-// What "Hide personal data" does with each text of an API answer (lib/private.ts). Every string field of every answer is here,
+// What "Hide personal info" does with each text of an API answer (lib/private.ts). Every string field of every answer is here,
 // by its name or, where one name means different things, as "Message.field"; private-fields.test.ts reads the contract and fails
 // for a field that is not. A field nobody listed is hidden as text, so a new screen shows dots, never a name.
 

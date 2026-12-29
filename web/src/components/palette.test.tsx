@@ -158,6 +158,14 @@ describe("the palette", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
+  it("finds “Hide personal info” by its old name too, in either language", async () => {
+    await mount();
+    for (const q of ["скрыть личное", "показать личное", "personal data", "скрыть персональную информацию", "personal info"]) {
+      await type(q);
+      expect(text(), q).toContain(en["hide.title"]);
+    }
+  });
+
   it("does not offer a new API token where the edition cannot create one", async () => {
     await mount({ edition: "edge", unavailable: ["mcp"] });
     await type("токен");

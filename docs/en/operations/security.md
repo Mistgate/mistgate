@@ -116,14 +116,15 @@ The panel does not prune the audit log.
 
 *Screenshots*
 
-## Hide personal data on screen
+## Hide personal info on screen
 
-Before you take a screenshot or share your screen, turn on "Hide personal data" in your account menu or in the search (`Ctrl+K`). A bar at the top says "Personal data hidden" and has a "Show" button.
+Before you take a screenshot or share your screen, turn on "Hide personal info" in your account menu or in the search (`Ctrl+K`). A bar at the top says "Personal info hidden" and has a "Show" button.
 
 - Names become numbers: "Person 1", "Node DE 1", "Group 1". One person has the same number on every screen until the page is loaded again.
 - Notes, email, Telegram, addresses, domains, keys, subscription links, the assistant's messages and other free text become eight dots. QR codes and the preview of a person's page are not shown.
 - Countries, protocols, numbers, charts, states and profile names stay. Do not name a profile after a person.
 - A field shows the real text while you are in it. Search, "Copy" and saving work with the real values.
+- One secret can be opened in place: "Show" on a hidden QR code opens that code, the eye next to a page password opens that password. Everything else stays hidden, and so does the secret once you close the window or leave the page. "Show" on the preview of a person's page turns the mode off.
 
 The mode works only in this browser tab and ends when you close it. It hides on screen only: the panel's logs, exports and backups do not change, and the address of the admin itself stays in the address bar.
 
