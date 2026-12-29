@@ -222,10 +222,12 @@ func commandBase(publicURL, prefix, scriptHash string) (string, error) {
 func shellQuote(v string) string { return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'" }
 
 // routerCommand downloads the script to /tmp of a Keenetic's Entware, checks its sha256 and runs it with verb (arguments already
-// quoted): the one line of the install and of the update, so the hash of what runs is checked the same way in both.
+// quoted): one command for the install and for the update, so the hash of what runs is checked the same way in both.
+// The shell of Entware (busybox ash) takes at most 512 bytes of a line typed or pasted at its prompt and drops the rest without a word
+// (issue 410), so the command is broken into lines. A line ends in &&: the shell runs nothing until it has read the last one.
 func routerCommand(base, scriptHash, verb string) string {
-	return "cd /tmp && " + curlFetch + " -o mgp.sh " + shellQuote(base+"/probe.sh") +
-		" && echo " + shellQuote(scriptHash+"  mgp.sh") + " | sha256sum -c - && sh mgp.sh " + verb
+	return "cd /tmp &&\n" + curlFetch + " -o mgp.sh " + shellQuote(base+"/probe.sh") +
+		" && echo " + shellQuote(scriptHash+"  mgp.sh") + " | sha256sum -c - &&\nsh mgp.sh " + verb
 }
 
 // serverCommand is the same for a server (systemd): the script goes to a file of mktemp, readable by nobody else, so nobody can
