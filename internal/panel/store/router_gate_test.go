@@ -81,7 +81,7 @@ func TestRouterStatementTextsDoNotChangeWithTheClock(t *testing.T) {
 		_, err := st.TakeRouterPoll(ctx, RouterReport{DeviceID: "dev_g", PublicKey: key, Trusted: true, Level: "full", RemoteLogin: true}, now)
 		errs := []error{err}
 		l := RouterLogin{ID: fmt.Sprint("lgn_t", n), DeviceID: "dev_g", PublicKey: key, CommandID: fmt.Sprint("rcm_t", n), Addrs: []string{"192.0.2.10"}}
-		errs = append(errs, st.OpenRouterLogin(ctx, l, RouterGate{NodeID: "nod_g", Domain: "r.example.com"}, now), st.ConfirmRouterLogins(ctx, "nod_g", []string{l.ID}, now))
+		errs = append(errs, st.OpenRouterLogin(ctx, l, RouterGate{NodeID: "nod_g", Domain: "r.example.com", SetAt: time.Unix(1, 0)}, now), st.ConfirmRouterLogins(ctx, "nod_g", []string{l.ID}, now))
 		_, err = st.RouterGateMembers(ctx, now)
 		errs = append(errs, err)
 		_, err = st.RouterLoginByID(ctx, l.ID, now)

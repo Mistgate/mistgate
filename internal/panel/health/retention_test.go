@@ -91,3 +91,22 @@ func TestSweepPrunesAudit(t *testing.T) {
 		t.Fatalf("audit rows left: %d %v", n, err)
 	}
 }
+
+// A sign-in on a router that is over is closed by the sweep, and the gate's node hears of it: nobody else may be there to tell it.
+func TestRetentionTellsOfAnEndedRouterSignIn(t *testing.T) {
+	e := newEnv(t)
+	e.s.sweep(e.ctx)
+	before := e.fl.stateChanged.Load()
+	e.s.sweep(e.ctx)
+	if n := e.fl.stateChanged.Load(); n != before {
+		t.Fatalf("a sweep with nothing to close: %d calls", n-before)
+	}
+	e.exec(`INSERT INTO router_login (id, device_id, public_key, command_id, addrs_json, actor, caa_present, created_at)
+		VALUES ('lgn_a', 'dev_a', randomblob(32), 'rcm_a', '[]', 'adm_a', 1, ?)`, e.clock.Now().Add(-time.Hour).Unix())
+	for i := range 2 {
+		e.s.sweep(e.ctx)
+		if n := e.fl.stateChanged.Load(); n != before+1 {
+			t.Fatalf("sweep %d: %d calls, want one for the closed sign-in", i, n-before)
+		}
+	}
+}

@@ -225,7 +225,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	}
 	exec(`INSERT INTO router_command (id, device_id, act, state, created_at, closed_at) VALUES ('ancient', 'dev_two', 'x', 'done', 5, 5), ('fresh', 'dev_two', 'x', 'done', ?, 5), ('orphan', 'dev_gone', 'x', 'done', ?, 5)`, now.Unix(), now.Unix())
 	device("dev_two", bytes.Repeat([]byte{9}, 32))
-	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now); err != nil {
+	if _, _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := st.RouterCommands(ctx, "dev_r", 300, now); err != nil || len(list) != 200 || list[0].State != RouterGiven {
@@ -238,7 +238,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	}
 	exec(`UPDATE device SET revoked_at = 5 WHERE id = 'dev_r'`)
 	is("bind to a removed device", st.BindRouter(ctx, "dev_r", k2, r2, now), ErrNotFound)
-	if _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now); err != nil {
+	if _, _, err := st.PruneRouters(ctx, now.Add(-30*24*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
 	_, err = st.Router(ctx, "dev_r")

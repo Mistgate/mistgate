@@ -311,8 +311,8 @@ func (s *Store) WatchRouter(ctx context.Context, deviceID string, until time.Tim
 }
 
 // PruneRouters drops the routers of devices that are gone or removed, and commands older than before or beyond the newest 200 of a
-// router. In the same batch it closes the sign-ins that are over and drops those closed a day ago.
-func (s *Store) PruneRouters(ctx context.Context, before, now time.Time) (int64, error) {
+// router. In the same batch it closes the sign-ins that are over, closed of them, and drops those closed a day ago.
+func (s *Store) PruneRouters(ctx context.Context, before, now time.Time) (pruned, closed int64, err error) {
 	const gone = `device_id NOT IN (SELECT id FROM device WHERE revoked_at IS NULL)`
 	stmts := []Stmt{
 		{Query: `DELETE FROM router WHERE ` + gone},
@@ -323,7 +323,7 @@ func (s *Store) PruneRouters(ctx context.Context, before, now time.Time) (int64,
 	}
 	res, err := s.batch(ctx, append(stmts, expireRouterLogins(`1 = 1`, nil, now)...)...)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return res[0].RowsAffected + res[1].RowsAffected, nil
+	return res[0].RowsAffected + res[1].RowsAffected, res[len(res)-1].RowsAffected, nil
 }
