@@ -12,7 +12,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { randomBytes } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 
 const [wasmExecPath, wasmDir] = process.argv.slice(2);
 if (!wasmExecPath || !wasmDir) throw new Error("usage: roles.cjs <wasm_exec.js> <dir with the five role wasm files>");
@@ -72,6 +72,30 @@ async function get(panel, url, headers = []) {
   return { status: response.status, body: Buffer.from(response.body).toString("utf8") };
 }
 
+// A signed-in owner, written straight into the database: the ceremonies of the sign-in are not what is tested here.
+async function signIn() {
+  const token = randomBytes(32).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  await globalThis.__d1.prepare("INSERT INTO admin (id, display_name, role, user_handle, created_at) VALUES ('adm_roles', 'owner', 'owner', ?, ?)")
+    .bind(new Uint8Array(randomBytes(32)), now).run();
+  await globalThis.__d1.prepare("INSERT INTO session (token_hash, admin_id, created_at, last_seen_at, expires_at, stepup_at) VALUES (?, 'adm_roles', ?, ?, ?, ?)")
+    .bind(new Uint8Array(createHash("sha256").update(token).digest()), now, now, now + 3600, now).run();
+  return `__Host-sid=${token}`;
+}
+
+async function call(panel, cookie, method, message) {
+  const response = await panel.fetch({
+    method: "POST",
+    url: `${HOST}${ADMIN}api/mistgate.admin.v1.${method}`,
+    headers: [["content-type", "application/json"], ["connect-protocol-version", "1"], ["origin", HOST], ["cookie", cookie]],
+    body: new TextEncoder().encode(JSON.stringify(message)),
+  });
+  if (response.waitUntil) await response.waitUntil;
+  const text = Buffer.from(response.body).toString("utf8");
+  assert.equal(response.status, 200, `${method} = ${response.status} ${text.slice(0, 200)}`);
+  return JSON.parse(text);
+}
+
 function memberNames(panel) {
   return everyMember.filter((name) => typeof panel[name] === "function");
 }
@@ -98,6 +122,15 @@ async function main() {
   assert.equal(adminApi.status, 401, `admin: a call without a session = ${adminApi.status} ${adminApi.body.slice(0, 80)}`);
   assert.equal((await get(admin.panel, `${HOST}${SUB}any-token`)).status, 404, "admin: the subscription path is the decoy");
   console.log("admin: created the instance, answers the admin API (401 without a session), decoy on the subscription path");
+
+  // GetUserCause has its sources in this edition: a person without a server, and nothing that could not be read
+  const cookie = await signIn();
+  const { group } = await call(admin.panel, cookie, "GroupService/CreateGroup", { name: "empty" });
+  const { user } = await call(admin.panel, cookie, "UserService/CreateUser", { name: "alice", groupId: group.id });
+  const why = await call(admin.panel, cookie, "UserService/GetUserCause", { userId: user.id });
+  assert.equal(why.cause?.code, "no_profiles", `admin: GetUserCause = ${JSON.stringify(why)}`);
+  assert.deepEqual((why.notChecked ?? []).filter((gap) => gap.reason === "unavailable"), [], "admin: a source of GetUserCause is not plugged in");
+  console.log("admin: GetUserCause reads all its sources");
 
   // 3. every other role starts on it and answers once
   const { panel: pub } = await start("public");
