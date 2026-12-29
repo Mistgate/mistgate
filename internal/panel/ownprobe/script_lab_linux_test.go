@@ -66,6 +66,16 @@ func (l *lab) waitGroupGone() bool {
 	return true
 }
 
+// leftovers are the command lines of the lab's processes that live now, for the message of a test that fails on them.
+func (l *lab) leftovers() []string {
+	var out []string
+	for _, p := range l.groupPids() {
+		raw, _ := os.ReadFile("/proc/" + strconv.Itoa(p) + "/cmdline")
+		out = append(out, strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " ")))
+	}
+	return out
+}
+
 func (l *lab) groupPids() []int {
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
