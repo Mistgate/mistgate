@@ -56,6 +56,10 @@ export const whyScenes: Record<string, WhyScene> = {
   never: { title: "never_connected, asked by hand", state: answer({ noCause: "never_connected" }), base: "new" },
   "no-sign": { title: "no_sign, no app of ours: ask what does not open", state: answer({ noCause: "no_sign" }) },
   "no-sign-app": { title: "no_sign, the Mistgate app: logs (the owner)", state: answer({ noCause: "no_sign" }), base: "logs" },
+  "no-sign-alert": { title: "no_sign beside an open alert: it does not say that connections go through", state: answer({ noCause: "no_sign" }), alerts: [alert({})] },
+  "no-sign-gaps": { title: "no_sign with something not checked", state: answer({ noCause: "no_sign", notChecked: [gap("checks", "client_unsupported", "nl1")] }) },
+  "no-sign-also": { title: "no_sign with something noticed, the Mistgate app", state: answer({ noCause: "no_sign", also: [item("rejects_auth", [at("nl1")], { count: 2 })] }), base: "logs" },
+  "status-one": { title: "The status of one node is not known", state: answer({ noCause: "incomplete", notChecked: [gap("node_status", "unavailable", "fi1")] }) },
   incomplete: { title: "incomplete, and every kind of gap", state: answer({ noCause: "incomplete", notChecked: [gap("counters", "agent_old", "de1"), gap("checks", "confirming", "de1"), gap("checks", "not_yet", "fi1"), gap("checks", "node_offline", "nl1"), gap("checks", "client_unsupported", "nl1"), gap("country", "stale", "fi1"), gap("node_status", "unavailable"), gap("alerts", "unavailable"), gap("counters", "unavailable"), gap("checks", "unavailable")] }) },
   unclear: { title: "unclear", state: answer({ noCause: "unclear" }) },
   unknown: { title: "A cause, a line and a gap this page does not know", state: { ...likely("some_new_code", [at("de1")]), because: ["some_new_code"], also: [item("some_new_code", [at("de1")])], notChecked: [gap("some_new_source", "some_new_reason", "de1")] } },
@@ -65,6 +69,17 @@ export const whyScenes: Record<string, WhyScene> = {
     alerts: [alert({}), torrent],
   },
 };
+
+/** Causes a person can be online with. */
+const stillOnline = ["tcp_freeze_16k", "freezes", "high_loss", "high_rtt", "device_limit_reached"];
+/** How long ago the person was last online in a scene that says they cannot connect; 0: nothing speaks against "online now". */
+export function offlineFor(s: WhyScene | undefined): number {
+  if (!s || typeof s.state === "string") return 0;
+  if (s.state.noCause === "no_attempts") return 2 * 86400;
+  return s.state.cause && !stillOnline.includes(s.state.cause.code) ? 6 * 3600 : 0;
+}
+/** The nodes a scene calls silent. */
+export const silentNodes = (s: WhyScene | undefined): string[] => (s && typeof s.state !== "string" && s.state.cause?.code === "node_down" ? s.state.cause.nodes.map((n) => n.nodeName) : []);
 
 /** What the panel answers in a scene; null: the check fails. */
 export const whyAnswer = (s: WhyScene): Cause | null => (s.state === "failed" ? null : typeof s.state === "string" ? answer({ noCause: "no_sign" }) : s.state);

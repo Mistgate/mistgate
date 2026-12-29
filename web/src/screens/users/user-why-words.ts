@@ -169,7 +169,7 @@ export function gapLine({ t, fmt }: Pick<Ctx, "t" | "fmt">, g: Gap, owner: boole
       if (g.reason === "node_offline") return t("up.why.gapCountersDown", { node });
       return g.reason === "agent_old" ? t(owner ? "up.why.gapAgentUpdate" : "up.why.gapAgentOld", { node }) : null;
     case "node_status":
-      return t("up.why.gapStatus");
+      return one ? t("up.why.gapStatusNode", { node }) : t("up.why.gapStatus");
     case "alerts":
       return t("up.why.gapAlerts");
     case "checks":

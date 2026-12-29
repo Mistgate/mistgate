@@ -6,8 +6,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
-import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
+import { AlertKind, AlertSeverity, ListAlertsResponseSchema } from "@/gen/mistgate/admin/v1/health_pb";
 import { LinkDeviceLimit } from "@/gen/mistgate/admin/v1/subscription_pb";
+import { NodeCardSchema } from "@/gen/mistgate/admin/v1/fleet_pb";
 import { GetUserCauseResponseSchema, GetUserResponseSchema } from "@/gen/mistgate/admin/v1/user_pb";
 import { setLang, type Lang } from "@/i18n";
 import { hideForTest, hideMessage } from "@/lib/private";
@@ -97,8 +98,8 @@ async function draw(ui: ReactNode, role = Role.OWNER, edition = "") {
 /** The person's page on its Overview: the state of dev-kit-user.tsx names who it is about. */
 const page = (state = "ok", role = Role.OWNER) => draw(<UserDetail data={detailOf(state)} scene={{ tab: "overview" }} />, role);
 /** The card alone on an answer. */
-const card = (state: Cause, { role = Role.OWNER, data = detailOf("ok"), edition = "", onTab = () => {} }: { role?: Role; data?: DetailN; edition?: string; onTab?: (tab: string) => void } = {}) =>
-  draw(<WhyView state={state} alerts={[]} data={data} onTab={onTab} onCheck={() => {}} />, role, edition);
+const card = (state: Cause, { role = Role.OWNER, data = detailOf("ok"), edition = "", alerts = [], onTab = () => {} }: { role?: Role; data?: DetailN; edition?: string; alerts?: object[]; onTab?: (tab: string) => void } = {}) =>
+  draw(<WhyView state={state} alerts={alerts as never} data={data} onTab={onTab} onCheck={() => {}} />, role, edition);
 const why = () => host.querySelector<HTMLElement>("[data-testid=why]");
 const text = () => why()?.textContent ?? "";
 const opened = () => !!why()?.querySelector("h3");
@@ -403,7 +404,91 @@ describe("why it does not work: what an admin is offered", () => {
   });
 });
 
+describe("why it does not work: no cause in sight", () => {
+  const works = "Access is open, nodes work, connections go through. ";
+  const ask = "Ask which site or app doesn’t open";
+  const line = () => why()!.querySelector(".wy-c p")!.textContent;
+  it("says that all works only when there is no alert, nothing noticed and nothing unchecked", async () => {
+    await card(answer());
+    expect(line()).toBe(works + ask);
+    clear();
+    await card(answer(), { data: detailOf("logs") });
+    expect(line()).toBe(`${works}Ask for a report from the app`);
+  });
+  it.each<[string, Partial<Cause>, object[]]>([
+    ["an open alert", {}, [alert()]],
+    ["something noticed", { also: [item("rejects_auth", [node("nl1")], { count: 2 })] }, []],
+    ["something not checked", { notChecked: [gap("checks", "client_unsupported", "nl1")] }, []],
+    ["something not checked that has no words here", { notChecked: [gap("some_new_source", "some_new_reason", "nl1")] }, []],
+  ])("with %s it only asks", async (_, over, alerts) => {
+    await card(answer(over), { alerts });
+    expect(text()).toContain("No cause in sight");
+    expect(line()).toBe(ask);
+    clear();
+    await card(answer(over), { alerts, data: detailOf("logs") });
+    expect(line()).toBe("Ask for a report from the app");
+    expect(buttons()).toContain("Open logs");
+  });
+  it("names the one node whose status is not known, and speaks of all only when it means all", async () => {
+    await card(answer({ noCause: "incomplete", notChecked: [gap("node_status", "unavailable", "fi1")] }));
+    expect(lines("ms")).toEqual(["Status of fi1: couldn’t get it"]);
+    clear();
+    await card(answer({ noCause: "incomplete", notChecked: [{ ...gap("node_status", "unavailable", "fi1"), nodeName: "" }] }));
+    expect(text()).not.toContain("tatus");
+    clear();
+    await card(answer({ noCause: "incomplete", notChecked: [gap("node_status", "unavailable")] }));
+    expect(lines("ms")).toEqual(["Node status: couldn’t get it"]);
+  });
+});
+
 describe("why it does not work: with personal data hidden", () => {
+  // a card for each cause, with every other line there can be, all its phrases apart; the names go the way of the panel's answers
+  const cities = { "frankfurt-one": "DE", "helsinki-two": "FI", "amsterdam-three": "NL" };
+  const codes = Object.keys(causeWords).filter((c) => causeWords[c]!.say);
+  const phrases = async (hide: boolean, countries = true) => {
+    hideForTest(hide);
+    if (hide && countries) for (const [name, countryCode] of Object.entries(cities)) hideMessage(NodeCardSchema, create(NodeCardSchema, { name, countryCode }) as never);
+    const through = (d: typeof GetUserCauseResponseSchema | typeof ListAlertsResponseSchema, m: object) => {
+      if (hide) hideMessage(d, m as never);
+      return plain(m);
+    };
+    const nodes = Object.keys(cities).map((n, i) => ({ nodeId: `nod_${i + 1}`, nodeName: n, country: "RU", sinceUnix: BigInt(NOW - 7200) }));
+    const gaps = [["counters", "node_offline"], ["counters", "agent_old"], ["node_status", "unavailable"], ["country", "stale"], ...["node_offline", "stale", "confirming", "not_yet", "other"].map((r) => ["checks", r])];
+    const answers = codes.map((code) =>
+      through(GetUserCauseResponseSchema, create(GetUserCauseResponseSchema, {
+        cause: { code, nodes: ["node_down", "node_unreachable"].includes(code) ? nodes : nodes.slice(0, 1), nodesTotal: 4, count: 2, value: 412 }, nowUnix: BigInt(NOW), also: Object.keys(causeWords).map((x) => ({ code: x, nodes: nodes.slice(1, 2), nodesTotal: 3, count: 2, value: 412 })),
+        notChecked: gaps.map(([what, reason]) => ({ what, reason, nodeId: "nod_3", nodeName: "amsterdam-three" })),
+      })) as Cause,
+    );
+    const torrent = { id: "alt_2", kind: AlertKind.TORRENT, titleKey: "health.alert.torrent.title", whyKey: "health.alert.torrent.why", params: { user_name: "alice", user_id: "usr_alice", nodes: "frankfurt-one, helsinki-two", count: "3", evidence: "dht_query", ports: "6881" } };
+    const { active } = through(ListAlertsResponseSchema, create(ListAlertsResponseSchema, { active: [torrent] })) as { active: never[] };
+    await draw(<>{answers.map((a, i) => <WhyView key={codes[i]} state={a} alerts={active} data={detailOf("ok")} onTab={() => {}} onCheck={() => {}} />)}</>);
+    await act(async () => host.querySelectorAll<HTMLElement>(".wy-more").forEach((b) => b.click()));
+    if (hide) expect(host.innerHTML).not.toMatch(/frankfurt|helsinki|amsterdam/);
+    const out = [...host.querySelectorAll(".wy-c b, .wy-c p, .wy-l li > p, .wy-l li")].map((e) => (e.tagName === "LI" ? e.firstChild : e)!.textContent!.replace(/[\u2060-\u2064]/g, "").replaceAll("\u00a0", " "));
+    clear();
+    return out;
+  };
+
+  it.each<Lang>(["en", "ru", "zh", "fa", "tr"])("names a node shortly inside a phrase, and says what it says without hiding: %s", async (lang) => {
+    setLang(lang);
+    const person = { en: "Person 1", ru: "Человек 1", zh: "用户 1", fa: "کاربر 1", tr: "Kişi 1" }[lang as "en"];
+    const open = await phrases(false);
+    expect(open.length).toBeGreaterThan(20 * codes.length);
+    const short = open.map((s) => Object.entries(cities).reduce((x, [name, cc]) => x.replaceAll(name, `${cc} 1`), s).replaceAll("alice", person));
+    expect(await phrases(true)).toEqual(short);
+  });
+
+  it.each<Lang>(["en", "ru", "zh", "fa", "tr"])("does not say the word twice in a row for a node of no known country either: %s", async (lang) => {
+    setLang(lang);
+    const word = "(?:node|нод|节点|نود|düğüm)\\p{L}*";
+    const all = (await phrases(true, false)).map((s) => s.replace(/[\u2066-\u2069]/g, ""));
+    for (const s of all) expect(s).not.toMatch(new RegExp(`${word}(?: \\d+)? ${word}`, "iu"));
+    // a bare number stands only beside the word: in a phrase without it the name is whole
+    const whole = { en: "Node 2 isn’t responding", ru: "Нода 2 не отвечает", zh: "节点 2 没有响应", fa: "نود 2 پاسخ نمی‌دهد", tr: "Düğüm 2 yanıt vermiyor" };
+    expect(all).toContain(whole[lang as "en"]);
+  });
+
   it("shows no name of a node, a device or a group", async () => {
     hideForTest(true);
     const cause = (code: string, name: string) =>

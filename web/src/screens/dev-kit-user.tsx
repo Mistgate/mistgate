@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/ui/bits";
 import { ToastProvider } from "@/components/ui/toast";
 import { AddNodeProvider } from "@/components/add-node";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
-import { App } from "@/gen/mistgate/admin/v1/common_pb";
+import { App, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { AlertKind, AlertSeverity } from "@/gen/mistgate/admin/v1/health_pb";
 import { LinkDeviceLimit, SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { DeviceKind, PagePasswordAction, PagePasswordState, QuotaReset, UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
@@ -18,14 +18,14 @@ import { setEffectsEnabled } from "@/lib/effects";
 import { changeDemo, type ChangeDemo } from "./users/group-membership";
 import { alertsQuery } from "@/lib/health";
 import { userConnectionQuery } from "@/lib/connections";
-import { mirrorsQuery } from "@/lib/queries";
+import { mirrorsQuery, overviewQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { dnsPresetsQuery, settingsQuery } from "@/screens/subscriptions/queries";
 import { runningMirrors } from "./dev-kit-mirrors";
 import { seeded } from "./dev-kit-nodes";
 import { notifyDemoOf, seedNotify, withAppStates } from "./dev-kit-user-notify";
-import { stopAnswer, whyAnswer, whyScenes } from "./dev-kit-why-scenes";
+import { offlineFor, silentNodes, stopAnswer, whyAnswer, whyScenes } from "./dev-kit-why-scenes";
 import { fakeWgCalls, wgAct, wgKeysOf, withWgNodes, withWgProfiles } from "./dev-kit-user-wg";
 import { Shot } from "./dev-kit-redesign";
 import { ShellLayout } from "./shell";
@@ -280,6 +280,18 @@ function fakePasswordCalls(s: Scene) {
   api.getSubscriptionLink = async () => ({ url: "https://sub.example.com/s/alice-7f3k9q", pagePassword: open || s.state === "pw-off" ? "" : words[n % words.length], pagePasswordState: s.state === "pw-off" ? PagePasswordState.OFF : open ? PagePasswordState.REMOVED : PagePasswordState.SET });
 }
 
+/** The detail as the card's scene has it: with a cause that lets nobody through, nobody is online. */
+function inWhy(d: DetailN, why: string): DetailN {
+  const ago = offlineFor(whyScenes[why]);
+  if (!ago) return d;
+  const last = NOW - ago;
+  return {
+    ...d,
+    user: { ...d.user, online: false, lastSeenUnix: Math.min(d.user.lastSeenUnix, last) },
+    devices: d.devices.map((x) => ({ ...x, online: false, onlineNodeIds: [], lastSeenUnix: Math.min(x.lastSeenUnix, last), lastOnlineUnix: x.online ? last : Math.min(x.lastOnlineUnix, last), lastHandshakeUnix: Math.min(x.lastHandshakeUnix, last) })),
+  };
+}
+
 /** What the panel says of alice's connection: at once when the page opens, and a second later when "Check" asks. */
 function seedCause(c: ReturnType<typeof seeded>, s: Scene) {
   const scene = s.why ? whyScenes[s.why] : undefined;
@@ -298,6 +310,9 @@ function seedCause(c: ReturnType<typeof seeded>, s: Scene) {
 export function cacheOf(s: Scene) {
   const edge = s.state === "edge";
   const c = seeded("calm", s.role, edge);
+  const silent = silentNodes(whyScenes[s.why ?? ""]);
+  // the shell counts the silent nodes too
+  c.setQueryData(overviewQuery().queryKey, (o) => o && { ...o, nodes: o.nodes.map((n) => (silent.includes(n.name) ? { ...n, status: NodeStatus.DOWN } : n)) });
   const d = detailOf(s.state);
   const many = s.state === "groups" || s.state === "extra" || s.ui === "group" || s.ui === "newgroup"; // the extra scenes need groups the person is not in
   c.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role: s.role }, version: "0.1.71", sourceUrl: "https://github.com/example/mistgate", sourceStars: 298, stepUpUntilUnix: 0, ...(edge ? { edition: "edge" } : {}) } as never);
@@ -432,7 +447,7 @@ export function UserPage() {
       <ToastProvider>
         <AddNodeProvider>
           <ShellLayout current="users" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
-            {state === "gone" ? <GoneCard name="alice" /> : <UserDetail data={sceneDetail(state, nt)} scene={{ tab, notify: nt ? notifyDemoOf(nt) : undefined }} />}
+            {state === "gone" ? <GoneCard name="alice" /> : <UserDetail data={inWhy(sceneDetail(state, nt), why)} scene={{ tab, notify: nt ? notifyDemoOf(nt) : undefined }} />}
           </ShellLayout>
         </AddNodeProvider>
       </ToastProvider>

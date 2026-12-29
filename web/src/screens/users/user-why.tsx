@@ -8,6 +8,7 @@ import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
 import { useFmt } from "@/lib/format";
 import { alertIsAbout, alertTitle, alertWhy, alertsQuery, checksQuery, countryColumn, useCan, type Alert } from "@/lib/health";
+import { shortNodes } from "@/lib/private";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { nowSec } from "./format";
 import { hearsLogs } from "./link-devices";
@@ -43,7 +44,7 @@ function Also({ alerts, lines = [] }: { alerts: readonly Alert[]; lines?: readon
   useEffect(() => {
     if (all) next.current?.focus(); // the pressed button is gone: on to what it showed
   }, [all]);
-  const rows = [...alerts.map((a) => ({ key: a.id, text: alertTitle(t, a), why: alertWhy(t, fmt, a), crit: a.severity >= AlertSeverity.CRITICAL })), ...lines.map((text) => ({ key: text, text, why: "", crit: false }))];
+  const rows = [...alerts.map((a) => ({ key: a.id, text: shortNodes(alertTitle(t, a)), why: shortNodes(alertWhy(t, fmt, a)), crit: a.severity >= AlertSeverity.CRITICAL })), ...lines.map((text) => ({ key: text, text, why: "", crit: false }))];
   if (rows.length === 0) return null;
   const more = rows.length - shownAtOnce;
   return (
@@ -135,11 +136,12 @@ export function WhyView({ state, alerts, data, onTab, onCheck, countryOf = () =>
     );
 
   const c = { t, fmt, data, now: nowSec() };
-  const say = causeSay(c, answer?.cause);
+  const found = causeSay(c, answer?.cause);
+  const say = found && { ...found, title: shortNodes(found.title), line: found.line && shortNodes(found.line) };
   const silent = !!answer && !answer.cause && (answer.noCause === "never_connected" || answer.noCause === "no_attempts");
   const because = becauseLines(t, answer?.because ?? []);
-  const also = [...new Set(answer?.also.flatMap((x) => alsoLines(c, x)))];
-  const gaps = [...new Set(answer?.notChecked.map((g) => gapLine(c, g, can.fix, countryOf(g.nodeId))))].filter((s) => s !== null);
+  const also = [...new Set(answer?.also.flatMap((x) => alsoLines(c, x)).map(shortNodes))];
+  const gaps = [...new Set(answer?.notChecked.map((g) => gapLine(c, g, can.fix, countryOf(g.nodeId))))].filter((s) => s !== null).map(shortNodes);
   const go = say?.go && (say.go.owner ? can.fix : can.run) ? say.go : undefined;
 
   let body: { tone: "crit" | "warn" | "none"; label?: string; title: string; line?: string; tip?: string; icon: string; button?: ReactNode };
@@ -156,7 +158,9 @@ export function WhyView({ state, alerts, data, onTab, onCheck, countryOf = () =>
   else {
     // logs for support are the owner's, from the Mistgate app, on the edition that has them
     const logs = answer?.noCause === "no_sign" && can.fix && !edge && data.devices.some(hearsLogs);
-    const line = answer?.noCause === "no_sign" ? t(logs ? "up.why.unseenReport" : "up.why.unseenAsk") : answer?.noCause === "incomplete" ? t("up.why.partly") : undefined;
+    // "nodes work, connections go through" is said only when nothing the panel saw or missed speaks against it, worded here or not
+    const clear = alerts.length === 0 && !answer?.also.length && !answer?.notChecked.length;
+    const line = answer?.noCause === "no_sign" ? t(logs ? (clear ? "up.why.unseenReport" : "up.why.unseenReportOnly") : clear ? "up.why.unseenAsk" : "up.why.unseenAskOnly") : answer?.noCause === "incomplete" ? t("up.why.partly") : undefined;
     body = { tone: "none", title: t("up.why.unseen"), line, icon: P.search, button: logs && <GoButton go={{ word: "up.why.toLogs", tab: "logs" }} onTab={onTab} /> };
   }
 
@@ -226,8 +230,8 @@ export function WhyView({ state, alerts, data, onTab, onCheck, countryOf = () =>
 /**
  * "Why it doesn't work" (the board's PnWhy), in the left column of the Overview. It asks the panel once by itself; until the answer, and when
  * there is nothing to say, it is one quiet line with "Check". A cause or an open alert about the person opens it, and it stays open; the
- * alerts do not wait for the answer. A
- * check asked by hand never shows the answer before it. `full`: the banner above says that every place is taken.
+ * alerts do not wait for the answer. A check asked by hand never shows the answer before it. `full`: the banner above says that every place
+ * is taken.
  */
 export function WhyCard({ data, full, onTab }: { data: DetailN; full?: boolean; onTab: (tab: Tab) => void }) {
   const q = useQuery(userCauseQuery(data.user.id));
