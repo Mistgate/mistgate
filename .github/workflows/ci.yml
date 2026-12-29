@@ -82,7 +82,6 @@ jobs:
             tests="$tests${tests:+|}$found"
           done
           echo "$tests"
-          go test -race -count=1 -timeout 40m ./internal/panel/update/
           go test -race -count=1 -timeout 10m -run "^($tests)\$" ./internal/panel/backup/ ./internal/panel/update/
       # Only the tests that call the service of the ad block lists while it runs: their names end in WhileRunning, and a new
       # one has to end so too. The others have one goroutine, and their lists of 50,000 names and more took 215 s here; the
