@@ -17,6 +17,7 @@ import { errorCode, errorText } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
 import { Foot, ICONS, Mono, Pb, Sec, slots, Spin, Swr } from "./sx-bits";
 import { SxWindow } from "./sx-dlg";
+import { useUnsaved } from "@/lib/unsaved";
 
 type Stored = Plain<GetSecuritySettingsResponse>;
 
@@ -105,6 +106,7 @@ function CloudflareForm({ stored, startOn, demo }: { stored: Stored; startOn: bo
   const [removing, setRemoving] = useState(!!demo?.removing);
 
   const dirty = enabled !== stored.turnstileEnabled || siteKey !== stored.turnstileSiteKey || secret !== "";
+  useUnsaved(dirty);
   const problem = draftProblem({ enabled, siteKey, secret }, stored);
   // keys that leave the check on are saved only with a token they made (the server insists, see UpdateSecuritySettings)
   const needsProof = enabled && (!stored.turnstileEnabled || siteKey !== stored.turnstileSiteKey || secret !== "");

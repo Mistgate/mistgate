@@ -125,6 +125,7 @@ Before you take a screenshot or share your screen, turn on "Hide personal info" 
 - Countries, protocols, numbers, charts, states and profile names stay. Do not name a profile after a person.
 - A field shows the real text while you are in it. Search, "Copy" and saving work with the real values.
 - One secret can be opened in place: "Show" on a hidden QR code opens that code, the eye next to a page password opens that password. Everything else stays hidden, and so does the secret once you close the window or leave the page. "Show" on the preview of a person's page turns the mode off.
+- Turning it on or off loads the page again; if a form has changes you have not saved, the browser asks first. On the sign-in, first setup and recovery pages "Show" does not load anything: the one-time password and the code stay on the screen.
 
 The mode works only in this browser tab and ends when you close it. It hides on screen only: the panel's logs, exports and backups do not change, and the address of the admin itself stays in the address bar.
 

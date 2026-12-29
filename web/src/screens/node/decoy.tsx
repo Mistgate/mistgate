@@ -22,6 +22,7 @@ import { Glyph } from "@/screens/overview-parts";
 import { Spin } from "./parts";
 import { SvCard, SvHead, SvOpt } from "./server-parts";
 import { reveal, veilText } from "@/lib/private";
+import { useUnsaved } from "@/lib/unsaved";
 
 type Node = Plain<NodeMsg>;
 
@@ -135,6 +136,7 @@ export function DecoyCard({ node }: { node: Node }) {
   const ownOff = edition.off("decoy_own") || !node.decoyOwnAvailable;
   const needsSite = mode === "own" && !site;
   const dirty = mode !== saved || (mode === "own" && site !== savedSite);
+  useUnsaved(dirty);
   // what putting the site on this node would warn about, asked before it is done (the panel decides it, the card only shows it)
   const dry = useQuery({ ...assignPreviewQuery(site, [node.id]), enabled: owner && mode === "own" && !!site && dirty && !ownOff });
 

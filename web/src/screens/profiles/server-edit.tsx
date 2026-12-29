@@ -15,6 +15,7 @@ import { LossyNotice, lossyRefusal } from "@/screens/node/port-lossy";
 import { shownAs } from "@/lib/series";
 import { useTx } from "@/screens/users/t";
 import type { ServerRow } from "./profiles-model";
+import { useUnsaved } from "@/lib/unsaved";
 
 /**
  * A server's port and domain, edited in its own row (the board's .nq-ed.pp-ed): the same call and the same check as the node's own window
@@ -67,6 +68,7 @@ export function ServerEdit({ row, nodeAddress, focus, onClose }: { row: ServerRo
   const sniError = fieldError(["sni_needs_domain", "sni_invalid", "acme_needs_domain", "reality_needs_domain", "mtproto_needs_domain"]);
   const effective = check.state === "ok" ? check.inbound : undefined;
   const dirty = touched.port || touched.sni;
+  useUnsaved(dirty);
   const unexplained = refused && !share && !lossy && !portError && !sniError ? refused : null; // the Save button is never off in silence
   return (
     <form

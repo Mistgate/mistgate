@@ -86,6 +86,7 @@ import {
 } from "@/lib/tspu";
 import { Gl, P } from "@/screens/health/page-parts";
 import { AddProbeModal, ProbeList } from "./probes";
+import { useUnsaved } from "@/lib/unsaved";
 import {
   ConfirmDisconnect,
   ConfirmOn,
@@ -884,6 +885,7 @@ function UnitPicker({ s, busy, onSave }: { s: BsbordSettings; busy: boolean; onS
   const [picked, setPicked] = useState<string[] | null>(null);
   const current = new Set(picked ?? saved);
   const dirty = current.size !== s.units.length || s.units.some((k) => !current.has(k));
+  useUnsaved(picked !== null && dirty);
   const set = (keys: Iterable<string>) => setPicked([...new Set(keys)].sort());
   const toggle = (key: string, on: boolean) => set(on ? [...current, key] : [...current].filter((k) => k !== key));
   const open = new Set(saved);

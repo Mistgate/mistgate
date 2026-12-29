@@ -29,6 +29,7 @@ import { D, Gl, kindOf, Mark } from "./pf-bits";
 import { profileDetailQuery, useServers } from "./profiles-data";
 import { serverRows, stateOf, type PState, type ServerRow } from "./profiles-model";
 import { validateProfileSearch, type ProfileTab } from "./search";
+import { useUnsaved } from "@/lib/unsaved";
 import "./profiles.css";
 import "./profile-page.css";
 
@@ -266,6 +267,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, sen
   const wg = shownAs(profile) === "wg";
 
   const form = useProfileForm(data, readOnly, () => setStale(true), (on, names) => onSaved?.(on, names), scene?.seed);
+  useUnsaved(form.count > 0);
   const latest = useRef({ onEdits, onSaved });
   useEffect(() => {
     latest.current = { onEdits, onSaved };

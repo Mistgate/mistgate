@@ -31,6 +31,7 @@ import {
 import { useIsOwner } from "@/lib/updates";
 import { G } from "@/screens/users/user-bits";
 import { BusyButton, CmdRow, Foot, ICONS, Mono, Pb, Sec, slots, SxRoot, Swr } from "./sx-bits";
+import { useUnsaved } from "@/lib/unsaved";
 import "./settings-sys.css";
 
 // Settings -> System, the panel's own diagnostics: logs and their level (the left column), retention, export, metrics (the right
@@ -221,6 +222,7 @@ function RetentionCard() {
   // a shorter time than the stored one deletes rows at the next sweep, for good
   const shorter = items.some((i) => i.key in changes && changes[i.key]! < i.value);
   const dirty = Object.keys(changes).length > 0;
+  useUnsaved(dirty);
   const save = () => actions.saveRetention.mutate(changes, { onSuccess: () => setDraft({}) });
 
   return (

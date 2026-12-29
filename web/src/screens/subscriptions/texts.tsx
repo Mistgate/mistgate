@@ -14,6 +14,7 @@ import { useSaveSettings } from "./queries";
 import { sbDemo } from "./demo-sb";
 import { Grid, path, Row, Section, Toggle } from "./parts";
 import { reveal, veilText } from "@/lib/private";
+import { useUnsaved } from "@/lib/unsaved";
 
 const DEFAULT_HOURS = 12;
 const chips = [
@@ -70,6 +71,7 @@ function TextsForm({ data }: { data: Data }) {
   const tplRef = useRef<HTMLInputElement>(null);
 
   const dirty = JSON.stringify(f) !== JSON.stringify(base);
+  useUnsaved(dirty);
   const supportOk = validSupportLink(f.supportUrl);
 
   function insert(ph: string) {

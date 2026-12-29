@@ -16,6 +16,7 @@ import { useFmt } from "@/lib/format";
 import { plain, type Plain } from "@/lib/plain";
 import { SaveBar } from "@/screens/subscriptions/ui";
 import { Dd, Dlg, ErrCard, Gl, ICONS, Pill, Row, Sec, Skeleton, useScene } from "./bits";
+import { useUnsaved } from "@/lib/unsaved";
 
 // The owner's settings of the assistant (ADR 0014), as the board draws them (PnAI): on or off, the provider the chat uses, how hard it
 // thinks, who may use it, the notes every admin's assistant reads, how long conversations are kept; per provider the key (sealed,
@@ -83,6 +84,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
   });
 
   const dirty = JSON.stringify([draft, choices]) !== JSON.stringify([initDraft, initChoices]);
+  useUnsaved(dirty);
   const rank = (s: Status) => (s.connected && shownProvider === s.provider ? 0 : s.connected ? 1 : 2);
   const rows = providers
     .map((p) => ({ p, status: statuses.find((s) => s.provider === p.id) ?? ({ provider: p.id, connected: false } as Status) }))

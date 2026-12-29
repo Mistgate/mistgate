@@ -16,6 +16,7 @@ import { loginInfoQuery } from "@/lib/instance";
 import { getPasskey } from "@/lib/passkey";
 import { forgetSession } from "@/lib/session";
 import { veilText } from "@/lib/private";
+import { useHidden } from "@/components/hide";
 
 export function LoginScreen() {
   const t = useT();
@@ -84,6 +85,8 @@ export function LoginScreen() {
     }
     setBusy(false);
   }
+
+  useHidden(); // the address is drawn anew when "Show" ends the mode in place
 
   if (lockedUntil !== null) {
     return (

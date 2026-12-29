@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import { Platform } from "@/gen/mistgate/admin/v1/subscription_pb";
-import { hideForTest } from "@/lib/private";
+import { hideForTest, setHidden } from "@/lib/private";
 import { appOf, knownApps } from "./known-apps";
 import { validDownload, type Settings } from "./model";
 import { PageTab } from "./page";
@@ -353,8 +353,8 @@ describe("the DNS offer for the apps on the link", () => {
 });
 
 describe("while personal info is hidden", () => {
-  it("“Show” of the preview loads the page again, so the browser asks while there are changes that are not saved", async () => {
-    const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  it("“Show” of the preview loads the page again: the browser asks while there are changes that are not saved", async () => {
+    const asks = () => (setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
     hideForTest(true);
     try {
       await mount(settingsOf());

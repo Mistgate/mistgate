@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
 import { ClientCompatActual, ClientCompatState, helloLine, mismatchText, needText, rulesEqual, stateKind, windowDays, type CompatRule } from "@/lib/clientcompat";
+import { setHidden } from "@/lib/private";
 import { meQuery } from "@/lib/session";
 import { dictionaries } from "@/i18n";
 import { ClientsTab } from "./clients";
@@ -430,6 +431,7 @@ describe("minimum versions", () => {
     expect(text()).toContain("Unsaved changes");
     expect(button("Revert")).toBeTruthy();
     expect(document.querySelector("[aria-label='Differs from the built-in table']")).toBeTruthy();
+    expect((setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true); // hidden info shown again loads the page: the browser asks first
     await click(button("Save"));
     await settle();
     expect(updateClientCompat).toHaveBeenCalledTimes(1);

@@ -26,6 +26,7 @@ import { setTheme, themeNow, useTheme } from "@/lib/theme";
 import { ICONS, Mono, Pb, Row, Rows, Sec, slots, Spin, SxGate } from "./sx-bits";
 import "./settings-if.css";
 import { reveal } from "@/lib/private";
+import { useUnsaved } from "@/lib/unsaved";
 
 const maxLogoBytes = 64 * 1024;
 const namePattern = /^[\p{L}\p{N} ._-]{1,24}$/u;
@@ -80,6 +81,7 @@ function InterfaceBody({ stored, demo }: { stored: Plain<Instance>; demo?: Inter
     accent.toLowerCase() !== stored.accent.toLowerCase() ||
     language !== stored.language ||
     logo.kind !== "keep";
+  useUnsaved(dirty);
   const valid = !nameError && isHex(accent);
 
   const save = useMutation({

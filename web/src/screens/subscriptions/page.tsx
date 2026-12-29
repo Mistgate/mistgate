@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 import { Platform } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import { appOf, knownFor } from "./known-apps";
 import { sbDemo } from "./demo-sb";
 import { Grid, path, Section, Svg, Toggle } from "./parts";
 import { dnsPresetsQuery, pickerUsersQuery, useSaveSettings } from "./queries";
+import { useUnsaved } from "@/lib/unsaved";
 
 type Options = { showAnnouncement: boolean; showSupport: boolean; showQr: boolean; allowDeviceSelfService: boolean; requirePagePassword: boolean; allowDnsChoice: boolean; allowRuDirectKey: boolean; showNodeNames: boolean };
 type LinkOffer = { presetIds: string[]; defaultPresetId: string };
@@ -51,13 +52,7 @@ function PageForm({ settings, picked, onPick }: { settings: Settings; picked: st
   const [d, setD] = useState(base);
   const [open, setOpen] = useState(() => sbDemo.appOpen ?? -1);
   const dirty = JSON.stringify(d) !== JSON.stringify(base);
-  // "Show" of the hidden preview, and of the bar, loads the page again: the browser asks before that drops the changes
-  useEffect(() => {
-    if (!hidden || !dirty) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [dirty]);
+  useUnsaved(dirty);
   const ok = d.apps.every((a) => a.name.trim() !== "" && validDownload(a.downloadUrl) && a.description.length <= descMax);
 
   const setApp = (i: number, patch: Partial<PlatformApp>) => setD((x) => ({ ...x, apps: x.apps.map((a, j) => (j === i ? { ...a, ...patch } : a)) }));

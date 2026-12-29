@@ -4,6 +4,7 @@ import { applyInstanceAccent } from "./accent";
 import { assetUrl, auth, instance } from "./api";
 import { setBrand } from "./brand";
 import { plain } from "./plain";
+import { endHere, revealDeep } from "./private";
 import { queryClient } from "./session";
 
 // What makes this installation look like itself: wordmark, logo, default accent and language. GetLoginInfo
@@ -56,4 +57,19 @@ export function bootBrand(): Promise<void> {
     .then((info) => applyBrand(info))
     .catch(() => {}); // panel unreachable: the neutral brand stays, the screens show their own error
   return booted;
+}
+
+/**
+ * "Show" on the pages before the sign-in, in place: a reload there would lose the one-time password and the authenticator code.
+ * Such a page keeps one answer of the panel, the login info: it gets its real text back; any other is dropped, for the panel to ask anew.
+ */
+export function showSignIn() {
+  endHere();
+  const key = loginInfoQuery.queryKey;
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== key[0] });
+  const hiddenInfo = queryClient.getQueryData(key);
+  if (!hiddenInfo) return;
+  const info = revealDeep(hiddenInfo);
+  queryClient.setQueryData(key, info);
+  setBrand({ wordmark: [info.brandHead, info.brandTail] });
 }

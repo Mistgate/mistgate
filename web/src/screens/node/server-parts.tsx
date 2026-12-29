@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { Glyph } from "@/screens/overview-parts";
+import { useUnsaved } from "@/lib/unsaved";
 import "./server.css";
 
 // The pieces the Server tab's cards share (the board's .sv-c, .sv-h, .sv-row, .sv-save, .sv-opt, .sv-step, .nx-facts).
@@ -46,6 +47,7 @@ export function SvRow({ title, hint, children, mono }: { title: ReactNode; hint?
 export function SvSave({ dirty, saved, busy, invalid, onCancel, onSave, note }: { dirty: boolean; saved?: boolean; busy?: boolean; invalid?: boolean; onCancel: () => void; onSave: () => void; note?: ReactNode }) {
   const t = useT();
   const on = dirty || busy || saved;
+  useUnsaved(dirty);
   return (
     <div className={cx("sv-save", on && "on", saved && !dirty && !busy && "ok")} aria-live="polite">
       <span>{saved && !dirty && !busy ? t("np.sv.saved") : (note ?? t("np.sv.unsaved"))}</span>
