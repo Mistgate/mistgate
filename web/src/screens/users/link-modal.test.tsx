@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, useState, type ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
@@ -1047,22 +1047,19 @@ describe("while personal info is hidden", () => {
   });
 
   it("a password that is open is hidden in the view that has no eye, and stays hidden on the way back", async () => {
-    let turn: (lite: boolean) => void = () => {};
-    const Views = () => {
-      const [lite, setLite] = useState(false);
-      turn = setLite;
-      return <PagePasswordBlock lite={lite} pw={usePagePassword("usr_1")} open={false} password="old1-old2" />;
-    };
+    const Views = ({ lite }: { lite: boolean }) => <PagePasswordBlock lite={lite} pw={usePagePassword("usr_1")} open={false} password="old1-old2" />;
+    const qc = new QueryClient();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<QueryClientProvider client={new QueryClient()}><ToastProvider><Views /></ToastProvider></QueryClientProvider>));
+    const turn = (lite: boolean) => act(async () => root!.render(<QueryClientProvider client={qc}><ToastProvider><Views lite={lite} /></ToastProvider></QueryClientProvider>));
+    await turn(false);
     await click(eye());
     expect(host.textContent).toContain("old1-old2");
-    await act(async () => turn(true));
+    await turn(true);
     expect(document.querySelector("[data-act=show]")).toBeNull();
     expect(host.textContent).not.toContain("old1-old2");
-    await act(async () => turn(false));
+    await turn(false);
     expect(eye()).not.toBeNull();
     expect(host.textContent).not.toContain("old1-old2");
   });
