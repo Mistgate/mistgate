@@ -181,6 +181,14 @@ func TestWhy(t *testing.T) {
 		}).cells(0, failed(), passed()), "certain: node_unreachable(de1 of 1)"},
 		{"a profile added a moment ago has no check yet", world("de1").cells(0, failed()).with(func(in *Input) { in.User.NodeAccess[0].ProfileIds = []string{"main", "new"} }),
 			"likely: node_unreachable(de1 of 1); not checked checks(de1):not_yet"},
+		{"a profile of another node added here a moment ago", world("de1").with(func(in *Input) {
+			in.User.Profiles = append(in.User.Profiles, &adminv1.ProfileRef{Id: "other", Protocol: "hysteria2"})
+			in.User.NodeAccess[0].ProfileIds = []string{"main", "other"}
+		}).cells(0, failed(), &adminv1.CheckCell{}), "likely: node_unreachable(de1 of 1); not checked checks(de1):not_yet"},
+		{"no profiles named: one that does not run here is not theirs here", world("de1").with(func(in *Input) {
+			in.User.Profiles = append(in.User.Profiles, &adminv1.ProfileRef{Id: "other", Protocol: "hysteria2"})
+			in.User.NodeAccess[0].ProfileIds = nil
+		}), "none: no_sign"},
 		{"one of two fails", world("de1", "nl1").status(0, noTraffic).cells(0, failed()), "likely: node_unreachable(de1 of 2)"},
 		{"another person's profile fails", world("de1").status(0, noTraffic).cells(0, passed(), failed()), "none: unclear; also node_problem(de1 of 1)"},
 		{"another person's profile passes", world("de1").cells(0, failed(), passed()), "certain: node_unreachable(de1 of 1)"},

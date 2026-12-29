@@ -578,11 +578,17 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			}
 		}
 	}
-	seesRelays := auth.SeesRelays(ctx)
-	var relays []store.RelayLink
-	if seesRelays {
-		if relays, err = s.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true}); err != nil {
-			return nil, s.internal("relays", err)
+	var relayed map[string]bool // the nodes a relay of the person leads to, by the rule of their subscription; nil = not known
+	if auth.SeesRelays(ctx) {
+		if relays, err := s.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true}); err != nil {
+			s.log.Error("access: relays of a person", "code", "person_relays_unread", "err", err)
+		} else {
+			relayed = map[string]bool{}
+			for _, format := range []plugin.ClientFormat{plugin.FormatMistgate, plugin.FormatTTLink} {
+				for _, links := range s.subRelays(relays, full, gs, u, format) {
+					relayed[links[0].ExitNodeID] = true
+				}
+			}
 		}
 	}
 	for _, n := range nodes {
@@ -605,9 +611,8 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 				na.ProfileIds = append(na.ProfileIds, f.Profile.ID)
 			}
 		}
-		if seesRelays { // exactly the relays their subscription holds
-			here := slices.DeleteFunc(slices.Clone(full), func(f store.AccessInboundFull) bool { return f.Node.ID != n.ID })
-			given := len(s.subRelays(relays, here, gs, u, plugin.FormatMistgate)) > 0 || len(s.subRelays(relays, here, gs, u, plugin.FormatTTLink)) > 0
+		if relayed != nil {
+			given := relayed[n.ID]
 			na.Relayed = &given
 		}
 		resp.NodeAccess = append(resp.NodeAccess, na)

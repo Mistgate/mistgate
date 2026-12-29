@@ -96,7 +96,8 @@ export const GetUserCauseResponseSchema: GenMessage<GetUserCauseResponse> = /*@_
 /**
  * One thing seen. code is one of
  *   "disabled", "expired", "over_quota", "no_profiles", "no_node_access", "nothing_deployed": always certain as the cause;
- *   "node_unreachable" (connected, but fresh checks fail): certain only when it is so on every node of the person;
+ *   "node_unreachable" (connected, but fresh checks fail): certain only when it is so on every node of the person, they were not on
+ *   for an hour and no relay may lead around it. Whoever may not know of relays (NodeAccess.relayed) never gets it as certain;
  *   "node_down", "handshake_unanswered", "node_blocked_in_country", "handshake_answers_lost", "stalls", "tcp_freeze_16k",
  *   "freezes", "high_loss", "node_partly_in_country", "high_rtt", "device_limit_reached": never certain;
  *   "rejects_auth", "node_problem", "device_blocked", "device_idle": never the cause.
@@ -1365,8 +1366,9 @@ export type NodeAccess = Message<"mistgate.admin.v1.NodeAccess"> & {
   profileIds: string[];
 
   /**
-   * The person's subscription also holds a relay to this node: they may get in where a direct connection fails. Which relay is not
-   * said. Absent = not known: an older panel, or a caller who cannot learn it elsewhere (a readonly admin, a token over /api).
+   * The person is also given a relay to this node: they may get in where a direct connection fails. Which relay is not said.
+   * Absent = not known: an older panel, relays that could not be read, or a caller who may open neither the person's subscription
+   * nor the list of relays (a readonly admin, a token over /api).
    *
    * @generated from field: optional bool relayed = 10;
    */

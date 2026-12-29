@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
@@ -154,4 +155,53 @@ func TestNodeAccessProfilesAndRelay(t *testing.T) {
 	want(carol.Id, "nod_de1", false, homeP.Id) // the entry node is not carol's
 	must(f.s.UpdateGroup(f.ctx, req(&adminv1.UpdateGroupRequest{GroupId: home, DisabledNodeIds: &adminv1.NodeIds{Values: []string{"nod_nl1", "nod_fi1"}}})))
 	want(alice.Id, "nod_de1", false, famP.Id, homeP.Id) // the group no longer gives the entry
+}
+
+// The panel's checks of the person's only node fail and nobody saw the person: certain for the owner while no relay leads there.
+// A readonly admin gets one and the same answer with a relay and without it.
+func TestGetUserCauseWithARelay(t *testing.T) {
+	f := newTwinFix(t)
+	f.sql(`UPDATE node SET agent_caps = 'relay-forward/1 links/1 links/2'`)
+	alice := f.user("alice", f.group("g", f.base.Id), nil).User
+	now := f.clock.Unix()
+	f.s.SetCauseSources(cause.Sources{
+		Overview: func(context.Context, *connect.Request[adminv1.OverviewRequest]) (*connect.Response[adminv1.OverviewResponse], error) {
+			return connect.NewResponse(&adminv1.OverviewResponse{Nodes: []*adminv1.NodeCard{{Id: "nod_de1", Name: "de1", Status: adminv1.NodeStatus_NODE_STATUS_ONLINE}}}), nil
+		},
+		Checks: func(context.Context, *connect.Request[adminv1.GetChecksRequest]) (*connect.Response[adminv1.GetChecksResponse], error) {
+			return connect.NewResponse(&adminv1.GetChecksResponse{Columns: []*adminv1.CheckColumn{{ProfileId: f.base.Id, Protocol: "hysteria2"}}, Rows: []*adminv1.CheckRow{{NodeId: "nod_de1",
+				Cells: []*adminv1.CheckCell{{Deployed: true, FailStreak: 2, Last: &adminv1.CheckResult{Status: adminv1.CheckStatus_CHECK_STATUS_FAILED, AtUnix: now - 60}}}}}}), nil
+		},
+		Alerts: func(context.Context, *connect.Request[adminv1.ListAlertsRequest]) (*connect.Response[adminv1.ListAlertsResponse], error) {
+			return connect.NewResponse(&adminv1.ListAlertsResponse{}), nil
+		},
+	})
+	ask := func(role string) *adminv1.GetUserCauseResponse {
+		t.Helper()
+		m := must(f.s.GetUserCause(auth.WithAdmin(f.ctx, store.Admin{ID: "adm_" + role, Role: role}), req(&adminv1.GetUserCauseRequest{UserId: alice.Id}))).Msg
+		if m.Cause.GetCode() != "node_unreachable" {
+			t.Fatalf("%s: %+v", role, m)
+		}
+		return m
+	}
+	relay := must(f.create(f.server.Id, "nod_fi1", 7443))
+	before := ask(store.RoleReadonly)
+	if !ask(store.RoleOwner).Certain || !ask(store.RoleHelper).Certain || before.Certain {
+		t.Errorf("without a relay: the owner and a helper know, a readonly admin does not")
+	}
+	f.switchOn(relay.Id)
+	if ask(store.RoleOwner).Certain || ask(store.RoleHelper).Certain {
+		t.Error("certain although a relay leads around")
+	}
+	if after := ask(store.RoleReadonly); !proto.Equal(before, after) {
+		t.Errorf("a readonly admin can tell that a relay appeared:\n%v\n%v", before, after)
+	}
+	f.sql(`DELETE FROM relay`)
+	if !ask(store.RoleOwner).Certain {
+		t.Error("the relay is gone")
+	}
+	f.sql(`ALTER TABLE relay RENAME TO relay_away`) // the relays cannot be read: the page of the person still opens
+	if ask(store.RoleOwner).Certain {
+		t.Error("certain although nobody knows about relays")
+	}
 }

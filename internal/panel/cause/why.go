@@ -105,7 +105,10 @@ func readChecks(in Input, n Node, row *adminv1.CheckRow) (state checkState, unkn
 		var cell *adminv1.CheckCell // nil when the row is shorter than the header: not known
 		if i < len(row.GetCells()) {
 			if cell = row.GetCells()[i]; !cell.GetDeployed() {
-				continue
+				if len(n.profiles) == 0 {
+					continue
+				}
+				cell = nil // it runs there, the checks have not noticed yet
 			}
 		}
 		last, unknown := cell.GetLast(), ""
