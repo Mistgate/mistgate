@@ -577,6 +577,10 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			}
 		}
 	}
+	relays, err := s.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true})
+	if err != nil {
+		return nil, s.internal("relays", err)
+	}
 	for _, n := range nodes {
 		na := &adminv1.NodeAccess{
 			NodeId: n.ID, NodeName: n.Name, CountryCode: n.CountryCode, Location: n.Location, Provider: n.Provider,
@@ -590,8 +594,15 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			if !slices.Contains(na.NodeProtocols, shown) {
 				na.NodeProtocols = append(na.NodeProtocols, shown)
 			}
-			if gs.Gives(f.Profile.ID, n.ID) && (s.allowed(f.Profile.Protocol, u.AppHapp, u.AppAmnezia, u.AppTelegram, u.AppTrustTunnel) || !u.AppMistgateOff && s.mistgateConsumes(f.Profile.Protocol)) && !slices.Contains(na.Protocols, shown) {
-				na.Protocols = append(na.Protocols, shown)
+			if gs.Gives(f.Profile.ID, n.ID) && (s.allowed(f.Profile.Protocol, u.AppHapp, u.AppAmnezia, u.AppTelegram, u.AppTrustTunnel) || !u.AppMistgateOff && s.mistgateConsumes(f.Profile.Protocol)) {
+				if !slices.Contains(na.Protocols, shown) {
+					na.Protocols = append(na.Protocols, shown)
+				}
+				na.ProfileIds = append(na.ProfileIds, f.Profile.ID)
+				// whatever state the relay is in now: "may get in" is all that is said
+				na.Relayed = na.Relayed || slices.ContainsFunc(relays, func(l store.RelayLink) bool {
+					return l.InboundID == f.Inbound.ID && gs.Gives(f.Profile.ID, n.ID, l.ViaNodeID) && (u.AllNodes || slices.Contains(u.NodeIDs, l.ViaNodeID))
+				})
 			}
 		}
 		resp.NodeAccess = append(resp.NodeAccess, na)

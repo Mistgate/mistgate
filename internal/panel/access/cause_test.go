@@ -97,3 +97,48 @@ func TestUserCauseItem(t *testing.T) {
 		t.Errorf("a country or a time that the code does not speak of: %+v", m.Nodes[0])
 	}
 }
+
+// GetUser names the profiles the person gets on each node, not only their protocols, and says where a relay leads: a person whose
+// groups do not give them that relay is not told of it.
+func TestNodeAccessProfilesAndRelay(t *testing.T) {
+	f := newTwinFix(t)
+	famP, homeP := f.profile("fam", `{"port":8443}`), f.profile("home", `{"port":9443}`)
+	f.inbound(famP.Id, "nod_de1")
+	f.inbound(famP.Id, "nod_nl1")
+	homeIn := f.inbound(homeP.Id, "nod_de1")
+	f.inbound(homeP.Id, "nod_nl1")
+	family, home := f.group("family", famP.Id), f.group("alice-home", homeP.Id)
+	must(f.s.UpdateGroup(f.ctx, req(&adminv1.UpdateGroupRequest{GroupId: home, DisabledNodeIds: &adminv1.NodeIds{Values: []string{"nod_nl1"}}})))
+	alice := f.user("alice", family, nil).User
+	f.extraGroups(alice.Id, []string{home})
+	bob := f.user("bob", family, nil).User
+	carol := f.user("carol", home, func(r *adminv1.CreateUserRequest) { r.Nodes = &adminv1.NodeSelection{NodeIds: []string{"nod_de1"}} }).User
+	access := func(id, node string) *adminv1.NodeAccess {
+		t.Helper()
+		as := must(f.s.GetUser(f.ctx, req(&adminv1.GetUserRequest{UserId: id}))).Msg.NodeAccess
+		return as[slices.IndexFunc(as, func(a *adminv1.NodeAccess) bool { return a.NodeId == node })]
+	}
+	want := func(id, node string, relayed bool, profiles ...string) {
+		t.Helper()
+		a := access(id, node)
+		got := slices.Clone(a.ProfileIds)
+		slices.Sort(got)
+		slices.Sort(profiles)
+		if !slices.Equal(got, profiles) || a.Relayed != relayed {
+			t.Errorf("%s on %s: profiles %v, relayed %v, want %v, %v", id, node, got, a.Relayed, profiles, relayed)
+		}
+	}
+
+	relay := must(f.create(homeIn.Id, "nod_fi1", 7443))
+	want(alice.Id, "nod_de1", false, famP.Id, homeP.Id) // the relay is off
+	want(alice.Id, "nod_nl1", false, famP.Id)           // the same protocol, but home is held back there
+	want(alice.Id, "nod_fi1", false)
+
+	f.switchOn(relay.Id)
+	want(alice.Id, "nod_de1", true, famP.Id, homeP.Id)
+	want(alice.Id, "nod_nl1", false, famP.Id)
+	want(bob.Id, "nod_de1", false, famP.Id)    // the relay is of a profile bob does not get
+	want(carol.Id, "nod_de1", false, homeP.Id) // the entry node is not carol's
+	must(f.s.UpdateGroup(f.ctx, req(&adminv1.UpdateGroupRequest{GroupId: home, DisabledNodeIds: &adminv1.NodeIds{Values: []string{"nod_nl1", "nod_fi1"}}})))
+	want(alice.Id, "nod_de1", false, famP.Id, homeP.Id) // the group no longer gives the entry
+}

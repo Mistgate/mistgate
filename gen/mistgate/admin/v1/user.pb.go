@@ -2658,7 +2658,12 @@ type NodeAccess struct {
 	// Protocols deployed on the node at all, for the "Hysteria2 only" note.
 	NodeProtocols []string `protobuf:"bytes,7,rep,name=node_protocols,json=nodeProtocols,proto3" json:"node_protocols,omitempty"`
 	// Whether the node is part of the user's selection (true for every node when nodes.all).
-	Selected      bool `protobuf:"varint,8,opt,name=selected,proto3" json:"selected,omitempty"`
+	Selected bool `protobuf:"varint,8,opt,name=selected,proto3" json:"selected,omitempty"`
+	// The profiles behind `protocols`: ids of GetUserResponse.profiles that the person gets on this node. Empty beside a non-empty
+	// `protocols` = a panel that does not fill it yet.
+	ProfileIds []string `protobuf:"bytes,9,rep,name=profile_ids,json=profileIds,proto3" json:"profile_ids,omitempty"`
+	// The person is also given a relay to this node: they may get in where a direct connection fails. Which relay is not said.
+	Relayed       bool `protobuf:"varint,10,opt,name=relayed,proto3" json:"relayed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2745,6 +2750,20 @@ func (x *NodeAccess) GetNodeProtocols() []string {
 func (x *NodeAccess) GetSelected() bool {
 	if x != nil {
 		return x.Selected
+	}
+	return false
+}
+
+func (x *NodeAccess) GetProfileIds() []string {
+	if x != nil {
+		return x.ProfileIds
+	}
+	return nil
+}
+
+func (x *NodeAccess) GetRelayed() bool {
+	if x != nil {
+		return x.Relayed
 	}
 	return false
 }
@@ -5162,7 +5181,7 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x18\n" +
-	"\x05bytes\x18\x04 \x01(\x04B\x020\x02R\x05bytes\"\xfe\x01\n" +
+	"\x05bytes\x18\x04 \x01(\x04B\x020\x02R\x05bytes\"\xb9\x02\n" +
 	"\n" +
 	"NodeAccess\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -5172,7 +5191,11 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\bprovider\x18\x05 \x01(\tR\bprovider\x12\x1c\n" +
 	"\tprotocols\x18\x06 \x03(\tR\tprotocols\x12%\n" +
 	"\x0enode_protocols\x18\a \x03(\tR\rnodeProtocols\x12\x1a\n" +
-	"\bselected\x18\b \x01(\bR\bselected\"\xa9\x01\n" +
+	"\bselected\x18\b \x01(\bR\bselected\x12\x1f\n" +
+	"\vprofile_ids\x18\t \x03(\tR\n" +
+	"profileIds\x12\x18\n" +
+	"\arelayed\x18\n" +
+	" \x01(\bR\arelayed\"\xa9\x01\n" +
 	"\n" +
 	"ProfileRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +

@@ -537,6 +537,7 @@ exports[`the table of private fields > every text that is not hidden whole was l
   "NodeAccess.nodeId shown",
   "NodeAccess.nodeName node",
   "NodeAccess.nodeProtocols shown",
+  "NodeAccess.profileIds shown",
   "NodeAccess.protocols shown",
   "NodeCard.countryCode shown",
   "NodeCard.id shown",

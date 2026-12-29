@@ -12,7 +12,8 @@ import (
 //
 // The rules, in short. Certain is said only of a state the panel knows itself and that cuts the person off from every node: the
 // access is off, over or empty, or every node of theirs is connected and fresh checks of the panel fail on all of them while the
-// person has not been on for an hour, and nothing says that it is the panel's own way out that fails. A node that is silent is never certain, not even when all are: the panel does not check a
+// person has not been on for an hour, no relay leads around the direct way that the panel checks, and nothing says that it is the
+// panel's own way out that fails. A node that is silent is never certain, not even when all are: the panel does not check a
 // silent node, so whether its VPN works is not known. What the counters and the country checks show is "looks like". The order of
 // candidates makes no consequence of the rest: Because holds only what follows by definition, everything else is in Also. What
 // could not be read, or is too old, is in NotChecked and never passes for "fine".
@@ -83,7 +84,9 @@ func countryStale(c *adminv1.CountryCheck) bool {
 		!slices.ContainsFunc(c.GetSourceVerdicts(), func(v *adminv1.SourceVerdict) bool { return v.GetSource() == "globalping" })
 }
 
-// readChecks sums up the checks of what the person gets on node n (a group's profile their apps leave out is not theirs); unknowns are the reasons why some are not known.
+// readChecks sums up the checks of what the person gets on node n (a group's profile their apps leave out is not theirs); unknowns are
+// the reasons why some are not known. An answer without the node's profiles is read by the protocol: that may take in a check of a
+// profile they get elsewhere only, so nothing is certain then (explain).
 func readChecks(in Input, n Node, row *adminv1.CheckRow) (state checkState, unknowns []string) {
 	theirs := map[string]bool{}
 	for _, p := range in.User.GetProfiles() {
@@ -96,7 +99,7 @@ func readChecks(in Input, n Node, row *adminv1.CheckRow) (state checkState, unkn
 		if col.GetAwgVersion() == "wg" {
 			shown = "wg" // NodeAccess.protocols: protocols.ShownAs
 		}
-		if !theirs[col.GetProfileId()] || !slices.Contains(n.Protocols, shown) {
+		if len(n.profiles) > 0 && !slices.Contains(n.profiles, col.GetProfileId()) || len(n.profiles) == 0 && (!theirs[col.GetProfileId()] || !slices.Contains(n.Protocols, shown)) {
 			continue
 		}
 		var cell *adminv1.CheckCell // nil when the row is shorter than the header: not known
@@ -122,6 +125,11 @@ func readChecks(in Input, n Node, row *adminv1.CheckRow) (state checkState, unkn
 		}
 		if unknown != "" && !slices.Contains(unknowns, unknown) {
 			unknowns = append(unknowns, unknown)
+		}
+	}
+	for _, id := range n.profiles { // added a moment ago: the checks do not know it yet
+		if !slices.Contains(unknowns, "not_yet") && !slices.ContainsFunc(in.Checks.GetColumns(), func(c *adminv1.CheckColumn) bool { return c.GetProfileId() == id }) {
+			unknowns = append(unknowns, "not_yet")
 		}
 	}
 	slices.Sort(unknowns)
@@ -229,7 +237,7 @@ func explain(in Input, r Result) Why {
 	}
 	allFail := len(usable) > 0
 	for _, n := range usable {
-		allFail = allFail && (n.Status == "online" || n.Status == "no_traffic") && n.checks == checksFail
+		allFail = allFail && (n.Status == "online" || n.Status == "no_traffic") && n.checks == checksFail && !n.relayed && len(n.profiles) > 0
 		switch {
 		case n.Status == "down":
 		case n.checks == checksFail || n.checks == checksFailing: // also when the status is not known: only a connected node is checked

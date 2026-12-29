@@ -523,6 +523,11 @@ message NodeAccess {
   repeated string node_protocols = 7;
   // Whether the node is part of the user's selection (true for every node when nodes.all).
   bool selected = 8;
+  // The profiles behind `protocols`: ids of GetUserResponse.profiles that the person gets on this node. Empty beside a non-empty
+  // `protocols` = a panel that does not fill it yet.
+  repeated string profile_ids = 9;
+  // The person is also given a relay to this node: they may get in where a direct connection fails. Which relay is not said.
+  bool relayed = 10;
 }
 
 message ProfileRef {
