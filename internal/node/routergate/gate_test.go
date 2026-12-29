@@ -786,6 +786,89 @@ func TestAnAnsweredBrowserHoldsNoPlace(t *testing.T) {
 	}
 }
 
+// flood is a router that sends more than any socket holds, until stop; asked counts its browsers.
+func flood(asked *atomic.Int32, stop <-chan struct{}) http.HandlerFunc {
+	return raw(func(w http.ResponseWriter, q *http.Request) {
+		rc := http.NewResponseController(w)
+		asked.Add(1)
+		go func() {
+			select {
+			case <-stop:
+				_ = rc.SetWriteDeadline(time.Now())
+			case <-q.Context().Done():
+			}
+		}()
+		_, _ = w.Write(make([]byte, 32<<20))
+		panic(http.ErrAbortHandler)
+	})
+}
+
+// Nor does one that never read its answer: the copy to its full socket does not come to the end of the router's stream.
+func TestAnUnreadBrowserHoldsNoPlace(t *testing.T) {
+	for what, half := range map[string]bool{"a browser": false, "one that sent its end": true} {
+		t.Run(what, func(t *testing.T) {
+			r := newRig(t, func(tm *timing) { tm.write = 3 * time.Second })
+			var asked atomic.Int32
+			stop := make(chan struct{})
+			r.router(r1, tok1, flood(&asked, stop))
+			for range maxBrowsers {
+				c, _ := r.hello(r1) // stays open and reads nothing
+				if half {
+					_ = c.CloseWrite()
+				}
+			}
+			r.wait("all are with the router", func() bool { return asked.Load() == maxBrowsers })
+			time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
+			k := r.link(r1)
+			if n := k.open.Load(); n != maxBrowsers {
+				t.Fatalf("%d places are taken before the end", n)
+			}
+			close(stop)
+			r.wait("the places are free", func() bool { return k.open.Load() == 0 && k.ending.Load() == maxBrowsers })
+			r.wait("they are closed", func() bool { return k.ending.Load() == 0 && r.g.Stats().Browsers == 0 })
+		})
+	}
+}
+
+// With a crowd of such browsers the next one gets less time.
+func TestAnUnreadBrowserOfACrowdIsClosedSoon(t *testing.T) {
+	r := newRig(t, func(tm *timing) { tm.lastBytes = 500 * time.Millisecond })
+	var asked atomic.Int32
+	stop := make(chan struct{})
+	r.router(r1, tok1, flood(&asked, stop))
+	r.link(r1).ending.Store(maxEnding)
+	r.hello(r1)
+	r.wait("it is with the router", func() bool { return asked.Load() == 1 && r.g.Stats().Browsers == 1 })
+	time.Sleep(300 * time.Millisecond) // the socket fills
+	close(stop)
+	r.wait("it is closed", func() bool { return r.g.Stats().Browsers == 0 })
+}
+
+// One that sent its end and reads keeps its place for as long as the router sends.
+func TestABrowserThatEndedStillReads(t *testing.T) {
+	r := newRig(t, func(tm *timing) { tm.lastBytes, tm.write = 500*time.Millisecond, 500*time.Millisecond })
+	r.router(r1, tok1, raw(func(w http.ResponseWriter, q *http.Request) {
+		_, _ = io.Copy(io.Discard, q.Body)
+		for range 8 {
+			time.Sleep(200 * time.Millisecond)
+			fmt.Fprint(w, "word ")
+			w.(http.Flusher).Flush()
+		}
+	}))
+	c, _ := r.hello(r1)
+	_ = c.CloseWrite()
+	word := make([]byte, 5)
+	if _, err := io.ReadFull(c, word); err != nil {
+		t.Fatal(err)
+	}
+	if k := r.link(r1); k.open.Load() != 1 || k.ending.Load() != 0 {
+		t.Errorf("%d places, %d ending", k.open.Load(), k.ending.Load())
+	}
+	if b, err := io.ReadAll(c); err != nil || len(b) != 7*5 {
+		t.Errorf("the rest: %q %v", b, err)
+	}
+}
+
 // Browsers that never close after their answer do not pile up either: past maxEnding of them one is closed at once.
 func TestAnsweredBrowsersDoNotPileUp(t *testing.T) {
 	r := newRig(t, func(tm *timing) { tm.lastBytes = time.Minute })
