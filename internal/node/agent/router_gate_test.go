@@ -206,6 +206,32 @@ func TestRouterGateLateDelta(t *testing.T) {
 	}
 }
 
+// A sign-in that ended while the node was away ends with the hello, and a restart without the panel does not bring it back.
+func TestRouterGateEndedWhileOfflineStaysEnded(t *testing.T) {
+	x := newL3Tuned(t, 3, false, func(a *Agent) { a.sweepEvery = time.Hour })
+	x.waitConnected()
+	ds := fullState(1, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1")))
+	ds.Settings = &pb.NodeSettings{RouterGate: gatePB(gateTestR1), StatsIntervalS: 7}
+	mustApply(t, x.panel, ds)
+	saved := func() *pb.NodeSettings {
+		m, err := loadState(x.dir, func(string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.settings
+	}
+	if len(saved().GetRouterGate().GetLogins()) != 1 {
+		t.Fatal("the sign-in is not in the saved state")
+	}
+	x.panel.settings.Store(&pb.NodeSettings{RouterGate: gatePB(), StatsIntervalS: 7})
+	x.panel.dropConn()
+	x.waitConnected()
+	eventually(t, func() bool { return len(saved().GetRouterGate().GetLogins()) == 0 }, "the saved state forgets the ended sign-in")
+	if s := saved(); s.GetRouterGate().GetName() != gateTestName || s.GetStatsIntervalS() != 7 {
+		t.Errorf("the saved state lost other settings: %+v", s)
+	}
+}
+
 // A role that comes with the hello is planned at once, not at the next sweep.
 func TestRouterGateFromTheHello(t *testing.T) {
 	n := newMirrorNode(t)

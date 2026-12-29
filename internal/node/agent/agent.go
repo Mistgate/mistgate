@@ -1780,7 +1780,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		a.wakeOsStatusReader()
 	}
 	a.goBusy(func() { a.debugResume(s) }) // a capture that ended while the link was down
-	if a.clientIPv6DoctorPending.Load() || a.resolverSwitched() {
+	if a.clientIPv6DoctorPending.Load() || a.switchesUnsaved() {
 		a.submit(s, job{sweep: true}) // apply HelloAck settings before their doctor re-check
 	}
 	var wg sync.WaitGroup
@@ -2290,7 +2290,7 @@ func (a *Agent) handle(ctx context.Context, j job) {
 			}
 		}
 		a.syncOwnedIPv6(ctx)
-		a.saveResolverSwitch()
+		a.saveSwitches()
 		a.persistModel(nil, true)
 		if a.crashesUnsaved {
 			a.saveApplyMarkers("")
