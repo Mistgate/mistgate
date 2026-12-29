@@ -1089,12 +1089,12 @@ func TestBuildInstallCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "i(){ opkg install \"$1\" || { opkg update; opkg install \"$1\"; }; }; command -v curl >/dev/null || i curl; command -v sha256sum >/dev/null || i coreutils-sha256sum; [ -s /opt/etc/ssl/certs/ca-certificates.crt ] || i ca-bundle; cd /tmp && curl -fsS --connect-timeout 15 -m 120 -o mgp.sh 'https://panel.example.test/aaaaaaaaaaaaaaaaaaaaaaaa/probe.sh'" +
-		" && echo '" + hash + "  mgp.sh' | sha256sum -c - && sh mgp.sh install 'https://panel.example.test/aaaaaaaaaaaaaaaaaaaaaaaa' '" + token + "'"
+	want := "i(){ opkg install \"$1\" || { opkg update; opkg install \"$1\"; }; }; command -v curl >/dev/null || i curl; command -v sha256sum >/dev/null || i coreutils-sha256sum; [ -s /opt/etc/ssl/certs/ca-certificates.crt ] || i ca-bundle; cd /tmp &&\ncurl -fsS --connect-timeout 15 -m 120 -o mgp.sh 'https://panel.example.test/aaaaaaaaaaaaaaaaaaaaaaaa/probe.sh'" +
+		" && echo '" + hash + "  mgp.sh' | sha256sum -c - &&\nsh mgp.sh install 'https://panel.example.test/aaaaaaaaaaaaaaaaaaaaaaaa' '" + token + "'"
 	if command != want {
 		t.Fatalf("command:\n got %s\nwant %s", command, want)
 	}
-	// whatever the settings hold, the one line has the same skeleton and nothing of the inputs outside single quotes
+	// whatever the settings hold, the command has the same skeleton and nothing of the inputs outside single quotes
 	quoted := regexp.MustCompile(`'(?:[^']|'\\'')*'`)
 	skeleton := quoted.ReplaceAllString(want, "Q")
 	for _, publicURL := range []string{
@@ -1106,7 +1106,7 @@ func TestBuildInstallCommand(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		if strings.ContainsAny(got, "\n\r\x00") || quoted.ReplaceAllString(got, "Q") != skeleton {
+		if strings.ContainsAny(got, "\r\x00") || strings.Count(got, "\n") != 2 || quoted.ReplaceAllString(got, "Q") != skeleton {
 			t.Errorf("public URL %q gave a command that escapes its quotes: %s", publicURL, got)
 		}
 	}

@@ -34,12 +34,12 @@ func TestCommandBuilders(t *testing.T) {
 		"server update":  func() (string, error) { return BuildServerUpdateCommand(apiURL, apiPrefix, hash) },
 	}
 	want := map[string]string{
-		"router install": "i(){ opkg install \"$1\" || { opkg update; opkg install \"$1\"; }; }; command -v curl >/dev/null || i curl; command -v sha256sum >/dev/null || i coreutils-sha256sum; [ -s /opt/etc/ssl/certs/ca-certificates.crt ] || i ca-bundle; cd /tmp && curl -fsS --connect-timeout 15 -m 120 -o mgp.sh '" + base + "/probe.sh'" +
-			" && echo '" + hash + "  mgp.sh' | sha256sum -c - && sh mgp.sh install '" + base + "' '" + token + "'",
+		"router install": "i(){ opkg install \"$1\" || { opkg update; opkg install \"$1\"; }; }; command -v curl >/dev/null || i curl; command -v sha256sum >/dev/null || i coreutils-sha256sum; [ -s /opt/etc/ssl/certs/ca-certificates.crt ] || i ca-bundle; cd /tmp &&\ncurl -fsS --connect-timeout 15 -m 120 -o mgp.sh '" + base + "/probe.sh'" +
+			" && echo '" + hash + "  mgp.sh' | sha256sum -c - &&\nsh mgp.sh install '" + base + "' '" + token + "'",
 		"server install": `f=$(mktemp) && curl -fsS --connect-timeout 15 -m 120 -o "$f" '` + base + `/probe.sh'` +
 			` && echo "` + hash + `  $f" | sha256sum -c - && sudo sh "$f" install '` + base + "' '" + token + "'",
-		"router update": "cd /tmp && curl -fsS --connect-timeout 15 -m 120 -o mgp.sh '" + base + "/probe.sh'" +
-			" && echo '" + hash + "  mgp.sh' | sha256sum -c - && sh mgp.sh upgrade '" + base + "'",
+		"router update": "cd /tmp &&\ncurl -fsS --connect-timeout 15 -m 120 -o mgp.sh '" + base + "/probe.sh'" +
+			" && echo '" + hash + "  mgp.sh' | sha256sum -c - &&\nsh mgp.sh upgrade '" + base + "'",
 		"server update": `f=$(mktemp) && curl -fsS --connect-timeout 15 -m 120 -o "$f" '` + base + `/probe.sh'` +
 			` && echo "` + hash + `  $f" | sha256sum -c - && sudo sh "$f" upgrade '` + base + "'",
 	}
@@ -57,6 +57,35 @@ func TestCommandBuilders(t *testing.T) {
 		}
 		if strings.Contains(command, "sha256sum -c -") == false || !strings.Contains(command, "--connect-timeout 15 -m 120") || strings.Contains(command, " -L") {
 			t.Errorf("%s does not check the hash or bound the download: %s", name, command)
+		}
+	}
+}
+
+// Issue 410: the shell of Entware drops what is past 512 bytes of a pasted line, so with the longest address a command can have every
+// line of the router's commands stays well below that, and every line but the last ends in &&, so nothing runs before the last one is read.
+func TestRouterCommandLinesFitTheShellOfEntware(t *testing.T) {
+	const maxLine = 400
+	longest := "https://" + strings.Repeat("a", 200-len("https://")-len(strings.TrimSuffix(apiPrefix, "/")))
+	if _, err := BuildUpdateCommand(longest+"a", apiPrefix, ScriptHash()); err == nil {
+		t.Fatal("a longer address is accepted: this is not the longest one")
+	}
+	install, err := BuildInstallCommand(longest, apiPrefix, "mgp_"+strings.Repeat("a", 52), ScriptHash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	update, err := BuildUpdateCommand(longest, apiPrefix, ScriptHash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, command := range map[string]string{"install": install, "update": update} {
+		lines := strings.Split(command, "\n")
+		for i, line := range lines {
+			if len(line) > maxLine {
+				t.Errorf("%s: line %d is %d bytes, more than %d: %s", name, i+1, len(line), maxLine, line)
+			}
+			if i < len(lines)-1 && !strings.HasSuffix(line, " &&") {
+				t.Errorf("%s: line %d would run before the rest is read: %s", name, i+1, line)
+			}
 		}
 	}
 }
