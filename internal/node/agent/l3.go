@@ -111,17 +111,19 @@ func (a *Agent) loadResolverGiven() {
 	}
 }
 
-// resolverSwitched says the switch or the standby of the node resolver came with a HelloAck and is not in the saved model yet.
-func (a *Agent) resolverSwitched() bool {
+// switchesUnsaved says that the switch or the standby of the node resolver or the router gate came with a HelloAck and is not in the
+// saved model yet.
+func (a *Agent) switchesUnsaved() bool {
 	m := a.snapshotModel()
 	return m != nil && m.revision != 0 && (m.settings.GetNodeResolverEnabled() != a.NodeResolverEnabled() ||
-		m.settings.GetNodeResolverStandby() != a.NodeResolverStandby())
+		m.settings.GetNodeResolverStandby() != a.NodeResolverStandby() ||
+		!proto.Equal(m.settings.GetRouterGate(), a.gateRole()))
 }
 
-// saveResolverSwitch puts those into the saved model: a restart would bring back the old one otherwise, for as long as
-// the panel cannot be reached. Runs on the worker.
-func (a *Agent) saveResolverSwitch() {
-	if !a.resolverSwitched() {
+// saveSwitches puts those into the saved model: a restart would bring back the old ones otherwise, a router's ended sign-in
+// among them, for as long as the panel cannot be reached. Runs on the worker.
+func (a *Agent) saveSwitches() {
+	if !a.switchesUnsaved() {
 		return
 	}
 	m := a.snapshotModel().clone()
@@ -130,6 +132,7 @@ func (a *Agent) saveResolverSwitch() {
 		st = proto.Clone(m.settings).(*pb.NodeSettings)
 	}
 	st.NodeResolverEnabled, st.NodeResolverStandby = a.NodeResolverEnabled(), a.NodeResolverStandby()
+	st.RouterGate = a.gateRole()
 	m.settings = st
 	a.setModel(m)
 	a.persistModel(m, false)
