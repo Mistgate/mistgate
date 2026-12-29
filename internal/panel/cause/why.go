@@ -1,0 +1,341 @@
+package cause
+
+import (
+	"cmp"
+	"slices"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+)
+
+// Why is the answer in one piece: the cause, what follows from it, what else was seen and what could not be looked at.
+//
+// The rules, in short. Certain is said only of a state the panel knows itself and that cuts the person off from every node: the
+// access is off, over or empty, or every node of theirs is connected and fresh checks of the panel fail on all of them while the
+// person has not been on for an hour. A node that is silent is never certain, not even when all are: the panel does not check a
+// silent node, so whether its VPN works is not known. What the counters and the country checks show is "looks like". The order of
+// candidates makes no consequence of the rest: Because holds only what follows by definition, everything else is in Also. What
+// could not be read, or is too old, is in NotChecked and never passes for "fine".
+type Why struct {
+	Cause   *Item
+	Certain bool
+	// Because: "keys_paused" (the access is off or over) and "counters_stale" (the node is silent: it sends no counters).
+	Because []string
+	Also    []Item
+	// NoCause says why Cause is nil: "never_connected", "no_attempts" (every node counts and none saw one), "incomplete" (nothing
+	// found, but not everything was checked), "no_sign" (all was checked, the person connects) or "unclear" (Also holds signs that
+	// name no cause, or nothing shows that a connection works).
+	NoCause    string
+	NotChecked []Gap
+}
+
+// Item is one thing seen. Codes are those of the findings, and four more: "nothing_deployed" (the person has profiles, none on a
+// node of theirs), "node_unreachable" (connected, but fresh checks fail), "node_partly_in_country" and "device_idle" (idle while
+// every place is taken; where the limit only counts devices it means nothing).
+type Item struct {
+	Code string
+	// Nodes it is about, and how many the person has.
+	Nodes      []Node
+	NodesTotal int
+	Devices    []string // device ids
+	// Count of the events (refusals, stalls, freezes, ...) over the window, of all Devices together.
+	Count uint32
+	// Value is the measure of high_loss (permille) and high_rtt (ms): the worst of the devices.
+	Value    uint32
+	Evidence []string
+}
+
+// Gap is something that was not looked at: What is "counters", "checks", "node_status", "alerts" or "events"; NodeID and NodeName
+// are empty for the whole source. Reason is "unavailable" (the source did not answer), "node_offline", "agent_old", "stale" (no
+// result within checkRounds rounds), "confirming" (one failed round, the next one tells), "not_yet", or the reason the round was
+// skipped for ("client_unsupported", "inbound_disabled", "inbound_pending", ...).
+type Gap struct{ What, NodeID, NodeName, Reason string }
+
+const (
+	// checkRounds is how many check intervals a result stays fresh: one late round is no news, three are.
+	checkRounds          = 3
+	defaultCheckInterval = 300 // GetChecksResponse.interval_s
+	// failedRounds in a row are a failing check; the alert opens at the same number.
+	failedRounds = 2
+	recentS      = 3600
+)
+
+type checkState int
+
+const (
+	checksNone    checkState = iota // nothing of the person's is checked there
+	checksPass                      // every fresh result passes
+	checksFail                      // every one fails
+	checksFailing                   // some fail, none passes, the others are not known
+	checksMixed                     // some fail, some pass
+	checksUnknown                   // no failure, but not every one is known
+)
+
+// readChecks sums up the checks of the person's own profiles on one node; why is the first reason something there is not known.
+func readChecks(in Input, row *adminv1.CheckRow) (state checkState, why string) {
+	theirs := map[string]bool{}
+	for _, p := range in.User.GetProfiles() {
+		theirs[p.GetId()] = true
+	}
+	fresh := int64(cmp.Or(in.Checks.GetIntervalS(), defaultCheckInterval)) * checkRounds
+	passed, failed := 0, 0
+	for i, cell := range row.GetCells() {
+		if !cell.GetDeployed() || i < len(in.Checks.GetColumns()) && !theirs[in.Checks.GetColumns()[i].GetProfileId()] {
+			continue
+		}
+		last, unknown := cell.GetLast(), ""
+		switch {
+		case last.GetStatus() == adminv1.CheckStatus_CHECK_STATUS_UNSPECIFIED:
+			unknown = "not_yet"
+		case last.GetStatus() == adminv1.CheckStatus_CHECK_STATUS_SKIPPED:
+			unknown = cmp.Or(last.GetErrorCode(), "skipped")
+		case in.Now-last.GetAtUnix() > fresh:
+			unknown = "stale"
+		case last.GetStatus() != adminv1.CheckStatus_CHECK_STATUS_FAILED:
+			passed++
+		case cell.GetFailStreak() < failedRounds:
+			unknown = "confirming"
+		default:
+			failed++
+		}
+		why = cmp.Or(why, unknown)
+	}
+	switch {
+	case failed > 0 && passed > 0:
+		return checksMixed, why
+	case failed > 0 && why != "":
+		return checksFailing, why
+	case failed > 0:
+		return checksFail, ""
+	case why != "":
+		return checksUnknown, why
+	case passed > 0:
+		return checksPass, ""
+	}
+	return checksNone, ""
+}
+
+var (
+	// certainCodes cut a person off from everything, in the order they are named.
+	certainCodes = []string{"disabled", "expired", "over_quota", "no_profiles", "no_node_access", "nothing_deployed"}
+	// likelyCodes can be the cause of trouble, the most telling first. The others only describe: rejects_auth among them, because a
+	// refusal is of a term that ended, and whether it was before or after an extension the panel does not know.
+	likelyCodes = []string{"handshake_unanswered", "node_down", "node_unreachable", "node_blocked_in_country", "handshake_answers_lost", "stalls",
+		"tcp_freeze_16k", "freezes", "high_loss", "node_partly_in_country", "high_rtt", "device_limit_reached"}
+	// harmless items do not contradict "the person connects and nothing is wrong".
+	harmless = []string{"device_blocked", "device_idle", "device_limit_reached"}
+)
+
+func explain(in Input, r Result) Why {
+	u := in.User.GetUser()
+	var usable []Node // where something of the person's runs
+	for _, n := range r.Nodes {
+		if len(n.Protocols) > 0 {
+			usable = append(usable, n)
+		}
+	}
+	node := func(id string) int { return slices.IndexFunc(usable, func(n Node) bool { return n.ID == id }) }
+
+	w := Why{NotChecked: gaps(in, usable)}
+	var items []Item
+	group := map[[2]string]int{} // one item per code and node, and one for all silent nodes
+	put := func(code, key string, evidence ...string) *Item {
+		k := [2]string{code, key}
+		i, ok := group[k]
+		if !ok {
+			i = len(items)
+			group[k] = i
+			items = append(items, Item{Code: code, NodesTotal: len(usable)})
+		}
+		items[i].Evidence = append(items[i].Evidence, evidence...)
+		return &items[i]
+	}
+	never, noAttempts := false, false
+	for _, f := range r.Findings {
+		code, key := f.Code, f.NodeID
+		switch code {
+		case "never_connected":
+			never = true
+			continue
+		case "no_attempts_in_window":
+			noAttempts = true
+			continue
+		case "no_counters": // said node by node in NotChecked
+			continue
+		case "node_down":
+			if node(f.NodeID) < 0 {
+				continue // nothing of the person's runs there
+			}
+			key = ""
+		case "node_problem":
+			if i := node(f.NodeID); i < 0 || usable[i].checks == checksFail || usable[i].checks == checksFailing {
+				continue // node_unreachable says it better
+			}
+		case "node_blocked_in_country":
+			if node(f.NodeID) < 0 {
+				continue
+			}
+			if f.Detail["verdict"] == "partial" {
+				code = "node_partly_in_country"
+			}
+		}
+		it := put(code, key, f.Evidence...)
+		if i := node(f.NodeID); i >= 0 {
+			addNode(it, usable[i])
+		} else if f.conn != nil { // a node the person no longer has
+			addNode(it, Node{ID: f.NodeID, Name: f.conn.NodeName})
+		}
+		if c := f.conn; c != nil {
+			it.Devices = append(it.Devices, c.DeviceID)
+			switch code {
+			case "high_loss":
+				it.Value = max(it.Value, *c.LossPermille)
+			case "high_rtt":
+				it.Value = max(it.Value, *c.RttMs)
+			default:
+				it.Count += map[string]uint32{"rejects_auth": c.Rejects, "handshake_unanswered": c.Initiations, "handshake_answers_lost": c.ResponsesUnmatched,
+					"stalls": c.Stalls, "tcp_freeze_16k": c.TCPStalls16K, "freezes": c.Freezes}[code]
+			}
+		}
+	}
+	allFail := len(usable) > 0
+	for _, n := range usable {
+		connected := n.Status != "down" && n.Status != "pending" && n.Status != "retired" && n.Status != "unknown"
+		allFail = allFail && connected && n.checks == checksFail
+		if connected && (n.checks == checksFail || n.checks == checksFailing) {
+			addNode(put("node_unreachable", "", "check:"+n.ID), n)
+		}
+	}
+	if len(r.Nodes) > 0 && len(usable) == 0 && len(in.User.GetProfiles()) > 0 {
+		put("nothing_deployed", "", "user:nodes")
+	}
+	if u.GetDeviceLimit() > 0 && u.GetDevicesUsed() >= u.GetDeviceLimit() {
+		for _, d := range in.User.GetDevices() {
+			if d.GetIdle() {
+				it := put("device_idle", d.GetId(), "device:"+d.GetId())
+				it.Devices = append(it.Devices, d.GetId())
+			}
+		}
+	}
+
+	// the cause: what cuts the person off for certain, else the most telling sign
+	pick := func(codes []string, ok func(Item) bool) {
+		for _, code := range codes {
+			for i, it := range items {
+				if w.Cause == nil && it.Code == code && ok(it) {
+					w.Cause = &it
+					items = slices.Delete(slices.Clone(items), i, i+1)
+				}
+			}
+		}
+	}
+	pick(certainCodes, func(Item) bool { return true })
+	if w.Cause == nil && allFail && in.Connection != nil && !recentlyOn(in, r) {
+		pick([]string{"node_unreachable"}, func(Item) bool { return true })
+	}
+	w.Certain = w.Cause != nil
+	pick(likelyCodes, func(it Item) bool {
+		if it.Code == "device_limit_reached" { // full places alone keep nobody out: a device must have been refused
+			return slices.ContainsFunc(it.Evidence, func(ref string) bool { return ref != "user:devices" })
+		}
+		return len(it.Nodes) == 0 || node(it.Nodes[0].ID) >= 0 // a sign from a node the person no longer has explains nothing
+	})
+	order := slices.Concat(certainCodes, likelyCodes)
+	slices.SortStableFunc(items, func(a, b Item) int { return place(order, a.Code) - place(order, b.Code) })
+	w.Also = items
+
+	switch {
+	case w.Cause == nil:
+		w.NoCause = noCause(w, r, never, noAttempts, u.GetOnline() || u.GetLastSeenUnix() >= in.Now-int64(in.Hours)*3600)
+	case slices.Contains([]string{"disabled", "expired", "over_quota"}, w.Cause.Code):
+		w.Because = []string{"keys_paused"}
+	case w.Cause.Code == "node_down":
+		w.Because = []string{"counters_stale"}
+	}
+	return w
+}
+
+func addNode(it *Item, n Node) {
+	if !slices.ContainsFunc(it.Nodes, func(have Node) bool { return have.ID == n.ID }) {
+		it.Nodes = append(it.Nodes, n)
+	}
+}
+
+func place(order []string, code string) int {
+	if i := slices.Index(order, code); i >= 0 {
+		return i
+	}
+	return len(order)
+}
+
+// recentlyOn says whether anything shows the person on a node within the last hour.
+func recentlyOn(in Input, r Result) bool {
+	u := in.User.GetUser()
+	if u.GetOnline() || u.GetLastSeenUnix() > in.Now-recentS {
+		return true
+	}
+	return slices.ContainsFunc(r.Connections, func(c Conn) bool { // LastHour is the start of its hour
+		return c.Connects+uint32(min(c.OnlineS, 1)) > 0 && c.LastHour+3600 > in.Now-recentS
+	})
+}
+
+func noCause(w Why, r Result, never, noAttempts, seen bool) string {
+	works, trouble := false, false
+	for _, c := range r.Connections {
+		works = works || c.Connects > 0 || c.OnlineS > 0
+	}
+	for _, it := range w.Also {
+		trouble = trouble || !slices.Contains(harmless, it.Code)
+	}
+	switch {
+	case never:
+		return "never_connected"
+	case len(w.NotChecked) > 0:
+		return "incomplete"
+	case noAttempts && !works && !seen:
+		return "no_attempts"
+	case works && !trouble:
+		return "no_sign"
+	}
+	return "unclear"
+}
+
+// gaps are the sources that did not answer and the nodes that told nothing.
+func gaps(in Input, usable []Node) []Gap {
+	var out []Gap
+	for _, s := range []struct {
+		what   string
+		failed bool
+	}{{"counters", in.Connection == nil}, {"node_status", in.Overview == nil}, {"checks", in.Checks == nil}, {"alerts", in.Alerts == nil}, {"events", in.EventsFailed}} {
+		if s.failed {
+			out = append(out, Gap{What: s.what, Reason: "unavailable"})
+		}
+	}
+	for _, n := range usable {
+		add := func(what, reason string) {
+			out = append(out, Gap{What: what, NodeID: n.ID, NodeName: n.Name, Reason: reason})
+		}
+		offline := n.Status == "down"
+		if in.Connection != nil {
+			switch {
+			case offline:
+				add("counters", "node_offline")
+			case n.NoCounters:
+				add("counters", "agent_old")
+			}
+		}
+		if in.Overview != nil && n.Status == "unknown" {
+			add("node_status", "unavailable")
+		}
+		if in.Checks != nil {
+			switch {
+			case offline:
+				add("checks", "node_offline")
+			case n.checksWhy != "":
+				add("checks", n.checksWhy)
+			case n.checks == checksNone:
+				add("checks", "not_yet")
+			}
+		}
+	}
+	return out
+}

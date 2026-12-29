@@ -19,6 +19,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/cause"
 )
 
 // The insight tools run over an insightWorld: the base fixture world with the feeds an operator asks about (events, alerts,
@@ -41,6 +42,15 @@ type insightWorld struct {
 	audit           []*adminv1.AuditEntry
 	reachabilityErr error
 	pathLossErr     error
+	overview        *adminv1.OverviewResponse
+	down            map[string]bool // the sources of user_diagnose that answer with an error: overview, checks, alerts, events, counters
+}
+
+func (w *insightWorld) fails(source string) error {
+	if w.down[source] {
+		return connect.NewError(connect.CodeUnavailable, errors.New(source+" cannot be read"))
+	}
+	return nil
 }
 
 func ev(id, at int64, sev adminv1.EventSeverity, code, node, name string, params map[string]string) *adminv1.Event {
@@ -82,6 +92,9 @@ func newInsightWorld() *insightWorld {
 }
 
 func (w *insightWorld) ListEvents(_ context.Context, r *connect.Request[adminv1.ListEventsRequest]) (*connect.Response[adminv1.ListEventsResponse], error) {
+	if err := w.fails("events"); err != nil {
+		return nil, err
+	}
 	var page []*adminv1.Event
 	more := false
 	for _, e := range w.events {
@@ -102,6 +115,12 @@ func (w *insightWorld) ListEvents(_ context.Context, r *connect.Request[adminv1.
 }
 
 func (w *insightWorld) Overview(context.Context, *connect.Request[adminv1.OverviewRequest]) (*connect.Response[adminv1.OverviewResponse], error) {
+	if err := w.fails("overview"); err != nil {
+		return nil, err
+	}
+	if w.overview != nil {
+		return connect.NewResponse(w.overview), nil
+	}
 	spark := make([]uint64, 24)
 	spark[23] = 5 << 20
 	card := func(id, name string, st adminv1.NodeStatus, reason string) *adminv1.NodeCard {
@@ -130,6 +149,9 @@ func (w *insightWorld) Overview(context.Context, *connect.Request[adminv1.Overvi
 }
 
 func (w *insightWorld) ListAlerts(_ context.Context, r *connect.Request[adminv1.ListAlertsRequest]) (*connect.Response[adminv1.ListAlertsResponse], error) {
+	if err := w.fails("alerts"); err != nil {
+		return nil, err
+	}
 	keep := func(in []*adminv1.Alert) (out []*adminv1.Alert) { // a node filter leaves out fleet-wide and user alerts, as the real RPC does
 		for _, a := range in {
 			if r.Msg.GetNodeId() == "" || a.GetNodeId() == r.Msg.GetNodeId() {
@@ -174,6 +196,9 @@ func (w *insightWorld) ListAudit(context.Context, *connect.Request[adminv1.ListA
 }
 
 func (w *insightWorld) GetUserConnection(_ context.Context, r *connect.Request[adminv1.GetUserConnectionRequest]) (*connect.Response[adminv1.GetUserConnectionResponse], error) {
+	if err := w.fails("counters"); err != nil {
+		return nil, err
+	}
 	if w.conn != nil {
 		return connect.NewResponse(w.conn), nil
 	}
@@ -181,6 +206,9 @@ func (w *insightWorld) GetUserConnection(_ context.Context, r *connect.Request[a
 }
 
 func (w *insightWorld) GetChecks(context.Context, *connect.Request[adminv1.GetChecksRequest]) (*connect.Response[adminv1.GetChecksResponse], error) {
+	if err := w.fails("checks"); err != nil {
+		return nil, err
+	}
 	if w.checks != nil {
 		return connect.NewResponse(w.checks), nil
 	}
@@ -781,19 +809,19 @@ func TestUserDiagnoseVerdictIsWhatCutsThePersonOff(t *testing.T) {
 	}
 }
 
-// Every finding user_diagnose can make has its place in diagnoseOrder, once.
+// Every finding the diagnosis can make has its place in cause.Order, once.
 func TestDiagnoseOrderHasEveryFinding(t *testing.T) {
-	src, err := os.ReadFile("tools_insight.go")
+	src, err := os.ReadFile("../cause/cause.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var made []string
-	for _, m := range regexp.MustCompile(`\badd\("([a-z0-9_]+)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`\b(?:add\(|sign\("[a-z0-9_]+", )"([a-z0-9_]+)"`).FindAllStringSubmatch(string(src), -1) {
 		made = append(made, m[1])
 	}
 	slices.Sort(made)
-	if want := slices.Sorted(slices.Values(diagnoseOrder)); !slices.Equal(slices.Compact(made), want) {
-		t.Errorf("the findings of user_diagnose are %v, diagnoseOrder has %v", made, want)
+	if want := slices.Sorted(slices.Values(cause.Order)); !slices.Equal(slices.Compact(made), want) {
+		t.Errorf("the findings are %v, cause.Order has %v", made, want)
 	}
 }
 

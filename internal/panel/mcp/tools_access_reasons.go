@@ -2,28 +2,18 @@
 
 package mcp
 
+import "github.com/mistgate/mistgate/internal/panel/connectiondiag"
+
 // Why handshakes fail (agent.proto LinkCounters, links/3), as block_diagnosis, access_report and user_diagnose read it. Each
 // signal needs its counters to be known for the inbound (the agent lists links/3, the protocol, its transport and the AWG
 // backend can see them: accTotals.Unsupported); a counter that is not known never counts as a zero, it is named in unknown.
 
 const (
-	minReasonCount = 3  // events of one kind before a reason is read at all
-	answerLostPct  = 80 // AWG: the share of responses never confirmed that says the answers do not come back
+	minReasonCount = connectiondiag.MinReasonCount
+	answerLostPct  = connectiondiag.AnswerLostPct
 )
 
 func (t accTotals) known(f string) bool { return !t.unsupportedHas(f) }
-
-// keyReasonFields are the links/3 counters a key of this protocol can carry at all (DeviceConnection): what user_diagnose
-// reports as not_known when the row's unsupported list has them.
-func keyReasonFields(proto string) []string {
-	switch normProtocol(proto) {
-	case "awg":
-		return []string{"initiations", "responses", "responses_unmatched"}
-	case "vless":
-		return []string{"tcp_stalls", "tcp_stalls_16k"}
-	}
-	return nil
-}
 
 // oursHellos are the hellos for the inbound's own server name.
 func (t accTotals) oursHellos() uint32 { return t.Hellos - min(t.Hellos, t.HellosForeign) }
