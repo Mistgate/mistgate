@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
@@ -43,7 +44,7 @@ func world(ids ...string) *Input {
 		Alerts:     &adminv1.ListAlertsResponse{},
 	}
 	for _, id := range ids {
-		in.User.NodeAccess = append(in.User.NodeAccess, &adminv1.NodeAccess{NodeId: id, NodeName: id, Selected: true, Protocols: []string{"hysteria2"}, ProfileIds: []string{"main"}})
+		in.User.NodeAccess = append(in.User.NodeAccess, &adminv1.NodeAccess{NodeId: id, NodeName: id, Selected: true, Protocols: []string{"hysteria2"}, ProfileIds: []string{"main"}, Relayed: proto.Bool(false)})
 		in.Overview.Nodes = append(in.Overview.Nodes, &adminv1.NodeCard{Id: id, Name: id, Status: online})
 		in.Checks.Rows = append(in.Checks.Rows, &adminv1.CheckRow{NodeId: id, Cells: []*adminv1.CheckCell{passed(), {}}})
 	}
@@ -167,8 +168,9 @@ func TestWhy(t *testing.T) {
 		{"every node fails, no counters to tell", world("de1").cells(0, failed()).with(func(in *Input) { in.Connection = nil }), "likely: node_unreachable(de1 of 1); not checked counters:unavailable"},
 		{"every node fails, one does not count", world("de1", "nl1").cells(0, failed()).cells(1, failed()).with(func(in *Input) { in.Connection.NodesWithoutCounters = []string{"nl1"} }),
 			"likely: node_unreachable(de1+nl1 of 2); not checked counters(nl1):agent_old"},
-		{"every node fails, a relay leads to one", world("de1", "nl1").cells(0, failed()).cells(1, failed()).with(func(in *Input) { in.User.NodeAccess[1].Relayed = true }),
+		{"every node fails, a relay leads to one", world("de1", "nl1").cells(0, failed()).cells(1, failed()).with(func(in *Input) { in.User.NodeAccess[1].Relayed = proto.Bool(true) }),
 			"likely: node_unreachable(de1+nl1 of 2)"},
+		{"every node fails, whether a relay leads there is not said", world("de1").cells(0, failed()).with(func(in *Input) { in.User.NodeAccess[0].Relayed = nil }), "likely: node_unreachable(de1 of 1)"},
 		{"every node fails, they came through a relay today", world("de1").cells(0, failed()).row(func(r *row) { r.ViaNodeId = "msk1" }), "likely: node_unreachable(de1 of 1)"},
 		{"every node fails, the answer names no profiles", world("de1").cells(0, failed()).with(func(in *Input) { in.User.NodeAccess[0].ProfileIds = nil }), "likely: node_unreachable(de1 of 1)"},
 		{"a profile they get on another node only fails here", world("de1").with(func(in *Input) {
@@ -363,7 +365,7 @@ func TestWhyHolds(t *testing.T) {
 			if chance(20) {
 				in.User.NodeAccess[i].Protocols, in.User.NodeAccess[i].ProfileIds = nil, nil
 			}
-			in.User.NodeAccess[i].Relayed = chance(10)
+			in.User.NodeAccess[i].Relayed = proto.Bool(chance(10))
 			switch rnd.IntN(4) {
 			case 0:
 				in.silent(i)
@@ -399,7 +401,7 @@ func TestWhyHolds(t *testing.T) {
 		if w.NoCause == "no_attempts" && len(w.NotChecked) > 0 || w.NoCause == "no_sign" && slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return !slices.Contains(lasting, g.Reason) }) {
 			t.Fatalf("seed %d: %s", seed, say(w))
 		}
-		if w.Certain && w.Cause.Code == "node_unreachable" && slices.ContainsFunc(in.User.NodeAccess, func(a *adminv1.NodeAccess) bool { return len(a.Protocols) > 0 && a.Relayed }) {
+		if w.Certain && w.Cause.Code == "node_unreachable" && slices.ContainsFunc(in.User.NodeAccess, func(a *adminv1.NodeAccess) bool { return len(a.Protocols) > 0 && a.GetRelayed() }) {
 			t.Fatalf("seed %d: certain although a relay leads around: %s", seed, say(w))
 		}
 		seen := map[string]bool{}

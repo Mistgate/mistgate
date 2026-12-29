@@ -97,7 +97,7 @@ type Node struct {
 	checksUnknown                []string // why some of them are not known, sorted
 	countryStale                 bool     // the country check had a verdict, too old to be told now
 	profiles                     []string // the profiles they get there; empty beside Protocols = the answer does not say
-	relayed                      bool     // a relay leads there too: the panel checks the direct way only
+	relayed                      bool     // a relay leads there too, or nobody says that none does: the panel checks the direct way only
 }
 
 // Conn is what the nodes counted of one device on one node over the window.
@@ -381,7 +381,7 @@ func nodes(in Input) []Node {
 	for _, a := range in.User.GetNodeAccess() {
 		if a.GetSelected() {
 			at[a.GetNodeId()] = len(out)
-			out = append(out, Node{ID: a.GetNodeId(), Name: a.GetNodeName(), Protocols: a.GetProtocols(), Status: "unknown", profiles: a.GetProfileIds(), relayed: a.GetRelayed(),
+			out = append(out, Node{ID: a.GetNodeId(), Name: a.GetNodeName(), Protocols: a.GetProtocols(), Status: "unknown", profiles: a.GetProfileIds(), relayed: a.Relayed == nil || a.GetRelayed(),
 				NoCounters: slices.Contains(in.Connection.GetNodesWithoutCounters(), a.GetNodeId())})
 		}
 	}

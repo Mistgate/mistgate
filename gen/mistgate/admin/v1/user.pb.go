@@ -2662,8 +2662,9 @@ type NodeAccess struct {
 	// The profiles behind `protocols`: ids of GetUserResponse.profiles that the person gets on this node. Empty beside a non-empty
 	// `protocols` = a panel that does not fill it yet.
 	ProfileIds []string `protobuf:"bytes,9,rep,name=profile_ids,json=profileIds,proto3" json:"profile_ids,omitempty"`
-	// The person is also given a relay to this node: they may get in where a direct connection fails. Which relay is not said.
-	Relayed       bool `protobuf:"varint,10,opt,name=relayed,proto3" json:"relayed,omitempty"`
+	// The person's subscription also holds a relay to this node: they may get in where a direct connection fails. Which relay is not
+	// said. Absent = not known: an older panel, or a caller who cannot learn it elsewhere (a readonly admin, a token over /api).
+	Relayed       *bool `protobuf:"varint,10,opt,name=relayed,proto3,oneof" json:"relayed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2762,8 +2763,8 @@ func (x *NodeAccess) GetProfileIds() []string {
 }
 
 func (x *NodeAccess) GetRelayed() bool {
-	if x != nil {
-		return x.Relayed
+	if x != nil && x.Relayed != nil {
+		return *x.Relayed
 	}
 	return false
 }
@@ -5181,7 +5182,7 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x18\n" +
-	"\x05bytes\x18\x04 \x01(\x04B\x020\x02R\x05bytes\"\xb9\x02\n" +
+	"\x05bytes\x18\x04 \x01(\x04B\x020\x02R\x05bytes\"\xca\x02\n" +
 	"\n" +
 	"NodeAccess\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -5193,9 +5194,11 @@ const file_mistgate_admin_v1_user_proto_rawDesc = "" +
 	"\x0enode_protocols\x18\a \x03(\tR\rnodeProtocols\x12\x1a\n" +
 	"\bselected\x18\b \x01(\bR\bselected\x12\x1f\n" +
 	"\vprofile_ids\x18\t \x03(\tR\n" +
-	"profileIds\x12\x18\n" +
+	"profileIds\x12\x1d\n" +
 	"\arelayed\x18\n" +
-	" \x01(\bR\arelayed\"\xa9\x01\n" +
+	" \x01(\bH\x00R\arelayed\x88\x01\x01B\n" +
+	"\n" +
+	"\b_relayed\"\xa9\x01\n" +
 	"\n" +
 	"ProfileRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -5630,6 +5633,7 @@ func file_mistgate_admin_v1_user_proto_init() {
 	file_mistgate_admin_v1_profile_proto_init()
 	file_mistgate_admin_v1_subscription_proto_init()
 	file_mistgate_admin_v1_user_proto_msgTypes[8].OneofWrappers = []any{}
+	file_mistgate_admin_v1_user_proto_msgTypes[19].OneofWrappers = []any{}
 	file_mistgate_admin_v1_user_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

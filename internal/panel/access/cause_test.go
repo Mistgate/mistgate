@@ -9,7 +9,9 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/cause"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // GetUserCause is package cause over what the caller may read: the person's own nodes only, the codes with their numbers, and a
@@ -99,7 +101,8 @@ func TestUserCauseItem(t *testing.T) {
 }
 
 // GetUser names the profiles the person gets on each node, not only their protocols, and says where a relay leads: a person whose
-// groups do not give them that relay is not told of it.
+// groups do not give them that relay is not told of it, and neither is a caller who
+// could not learn it elsewhere.
 func TestNodeAccessProfilesAndRelay(t *testing.T) {
 	f := newTwinFix(t)
 	famP, homeP := f.profile("fam", `{"port":8443}`), f.profile("home", `{"port":9443}`)
@@ -113,6 +116,7 @@ func TestNodeAccessProfilesAndRelay(t *testing.T) {
 	f.extraGroups(alice.Id, []string{home})
 	bob := f.user("bob", family, nil).User
 	carol := f.user("carol", home, func(r *adminv1.CreateUserRequest) { r.Nodes = &adminv1.NodeSelection{NodeIds: []string{"nod_de1"}} }).User
+	f.ctx = auth.WithAdmin(f.ctx, store.Admin{ID: "adm_helper", Role: store.RoleHelper})
 	access := func(id, node string) *adminv1.NodeAccess {
 		t.Helper()
 		as := must(f.s.GetUser(f.ctx, req(&adminv1.GetUserRequest{UserId: id}))).Msg.NodeAccess
@@ -124,8 +128,8 @@ func TestNodeAccessProfilesAndRelay(t *testing.T) {
 		got := slices.Clone(a.ProfileIds)
 		slices.Sort(got)
 		slices.Sort(profiles)
-		if !slices.Equal(got, profiles) || a.Relayed != relayed {
-			t.Errorf("%s on %s: profiles %v, relayed %v, want %v, %v", id, node, got, a.Relayed, profiles, relayed)
+		if !slices.Equal(got, profiles) || a.Relayed == nil || *a.Relayed != relayed {
+			t.Errorf("%s on %s: profiles %v, relayed %v, want %v, %v", id, node, got, a.GetRelayed(), profiles, relayed)
 		}
 	}
 
@@ -137,6 +141,15 @@ func TestNodeAccessProfilesAndRelay(t *testing.T) {
 	f.switchOn(relay.Id)
 	want(alice.Id, "nod_de1", true, famP.Id, homeP.Id)
 	want(alice.Id, "nod_nl1", false, famP.Id)
+	f.sql(`UPDATE relay SET state = 'failed' WHERE id = ?`, relay.Id)
+	want(alice.Id, "nod_de1", false, famP.Id, homeP.Id) // her subscription does not hold it now
+	f.sql(`UPDATE relay SET state = 'active' WHERE id = ?`, relay.Id)
+	helper := f.ctx
+	f.ctx = auth.WithAdmin(helper, store.Admin{ID: "adm_readonly", Role: store.RoleReadonly})
+	if a := access(alice.Id, "nod_de1"); a.Relayed != nil || len(a.ProfileIds) != 2 {
+		t.Errorf("a readonly admin is told of the relay: %+v", a)
+	}
+	f.ctx = helper
 	want(bob.Id, "nod_de1", false, famP.Id)    // the relay is of a profile bob does not get
 	want(carol.Id, "nod_de1", false, homeP.Id) // the entry node is not carol's
 	must(f.s.UpdateGroup(f.ctx, req(&adminv1.UpdateGroupRequest{GroupId: home, DisabledNodeIds: &adminv1.NodeIds{Values: []string{"nod_nl1", "nod_fi1"}}})))

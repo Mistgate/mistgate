@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -44,5 +45,31 @@ func TestOwnerAndSignedInSession(t *testing.T) {
 	}
 	if a, err := SignedInSession(WithAdmin(context.Background(), helper)); err != nil || a.ID != helper.ID {
 		t.Errorf("a helper is signed in: %v, %v", a, err)
+	}
+}
+
+// Who may be told that a person is given a relay: whoever can see it in the person's subscription or in the list of the relays.
+func TestSeesRelays(t *testing.T) {
+	admin := func(role string) context.Context {
+		return WithAdmin(context.Background(), store.Admin{ID: "adm_a", Role: role})
+	}
+	token := func(ch Channel) context.Context {
+		return context.WithValue(admin(store.RoleOwner), principalKey{}, Principal{Token: true, Channel: ch})
+	}
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want bool
+	}{
+		{"owner", admin(store.RoleOwner), true}, {"helper", admin(store.RoleHelper), true}, {"readonly", admin(store.RoleReadonly), false},
+		{"nobody", context.Background(), false}, {"a script's token", token(ChannelAPI), false}, {"an agent", token(ChannelMCP), true}, {"the assistant", token(ChannelAssistant), true},
+	} {
+		if got := SeesRelays(tc.ctx); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+	// what the answer for an agent rests on: the lowest profile may list the relays
+	if TokenProcedureRole(adminv1connect.RelayServiceListRelaysProcedure) != store.RoleReadonly {
+		t.Error("a readonly agent cannot list the relays: SeesRelays has to follow")
 	}
 }

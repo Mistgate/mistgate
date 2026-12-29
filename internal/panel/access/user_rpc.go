@@ -18,6 +18,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 const (
@@ -577,9 +578,12 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			}
 		}
 	}
-	relays, err := s.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true})
-	if err != nil {
-		return nil, s.internal("relays", err)
+	seesRelays := auth.SeesRelays(ctx)
+	var relays []store.RelayLink
+	if seesRelays {
+		if relays, err = s.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true}); err != nil {
+			return nil, s.internal("relays", err)
+		}
 	}
 	for _, n := range nodes {
 		na := &adminv1.NodeAccess{
@@ -599,11 +603,12 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 					na.Protocols = append(na.Protocols, shown)
 				}
 				na.ProfileIds = append(na.ProfileIds, f.Profile.ID)
-				// whatever state the relay is in now: "may get in" is all that is said
-				na.Relayed = na.Relayed || slices.ContainsFunc(relays, func(l store.RelayLink) bool {
-					return l.InboundID == f.Inbound.ID && gs.Gives(f.Profile.ID, n.ID, l.ViaNodeID) && (u.AllNodes || slices.Contains(u.NodeIDs, l.ViaNodeID))
-				})
 			}
+		}
+		if seesRelays { // exactly the relays their subscription holds
+			here := slices.DeleteFunc(slices.Clone(full), func(f store.AccessInboundFull) bool { return f.Node.ID != n.ID })
+			given := len(s.subRelays(relays, here, gs, u, plugin.FormatMistgate)) > 0 || len(s.subRelays(relays, here, gs, u, plugin.FormatTTLink)) > 0
+			na.Relayed = &given
 		}
 		resp.NodeAccess = append(resp.NodeAccess, na)
 	}
