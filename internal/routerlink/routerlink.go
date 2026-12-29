@@ -92,6 +92,7 @@ type Poll struct {
 	DeviceID    string     `json:"device_id"`
 	PanelKey    string     `json:"panel_key"` // the one the router trusts
 	N           string     `json:"n"`
+	Turn        *string    `json:"turn,omitempty"` // Answer.Turn of the last answer, "" = has none; nil = the router does not know it
 	Last        int64      `json:"last"`
 	Level       string     `json:"level"`
 	RemoteLogin bool       `json:"remote_login"`
@@ -156,6 +157,9 @@ type Answer struct {
 	Ack    int64    `json:"ack"`
 	Watch  bool     `json:"watch"`
 	Cmd    *Command `json:"cmd,omitempty"`
+	// Turn is what the next poll has to bring. A poll with another one is Stale: nothing it says was taken, the router sends it again.
+	Turn  string `json:"turn,omitempty"`
+	Stale bool   `json:"stale,omitempty"`
 }
 
 type Command struct {

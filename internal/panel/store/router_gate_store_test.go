@@ -52,7 +52,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	var last int64 // what the router has seen
 	poll := func(login *routerlink.PollLogin, results ...routerlink.Result) RouterTurn {
 		t.Helper()
-		turn, err := st.TakeRouterPoll(ctx, report(last, login, results...), now)
+		turn, err := st.TakeRouterPoll(ctx, follow(t, st, report(last, login, results...)), now)
 		must(err)
 		return turn
 	}
@@ -162,6 +162,13 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	if args != `{"id":"`+l.ID+`"}` || commands("login.open", "") != 1 {
 		t.Fatalf("the command holds %s", args)
 	}
+
+	// A router whose version does not bring the number of the last answer is not told to open: its polls could be sent again.
+	exec(`UPDATE router SET turn = ''`)
+	if turn, err := st.TakeRouterPoll(ctx, report(last, nil), now); err != nil || turn.Command != nil {
+		t.Fatalf("an old version got %+v, %v", turn.Command, err)
+	}
+	is("asking", "")
 
 	// Closed after the confirmation and before the hand-out: the command is taken back.
 	_, err := st.CloseRouterLogin(ctx, "dev_g", l.ID, now)
@@ -434,7 +441,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 			}
 			r := report(last, says)
 			r.RemoteLogin, r.Level = off.remote, off.level
-			turn, err := st.TakeRouterPoll(ctx, r, now)
+			turn, err := st.TakeRouterPoll(ctx, follow(t, st, r), now)
 			must(err)
 			is("closed", code)
 			if !turn.GateMoved || turn.Login != "" {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -213,7 +214,7 @@ func routerStoreProof(t *testing.T, st *Store) {
 	state(seventh, "unknown/")
 	state(eighth, "cancelled/")
 	_, err := st.TakeRouterPoll(ctx, report(r1, 41), now)
-	is("a poll of the router before", err, ErrNotFound)
+	is("a poll of the router before", err, ErrRouterStale)
 	add("subs.refresh")
 	if turn := poll(report(r2, 0)); seq(turn) != 42 || !turn.NoState {
 		t.Fatalf("the new router: %+v, %+v", turn, turn.Command)
@@ -243,4 +244,125 @@ func routerStoreProof(t *testing.T, st *Store) {
 	}
 	_, err = st.Router(ctx, "dev_r")
 	is("the router of a removed device", err, ErrNotFound)
+}
+
+// follow has the poll bring the number the router was given last, as a router that knows it does.
+func follow(t *testing.T, st *Store, p RouterReport) RouterReport {
+	t.Helper()
+	next := NewID("trn_")
+	turn, err := st.RenewRouterTurn(context.Background(), p.DeviceID, p.PublicKey, NewID("trn_"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Turn, p.NextTurn = &turn, next
+	return p
+}
+
+// routerTurnProof: of two polls with the same number one is taken, also when they come at once; the other changes nothing. It runs on
+// SQLite (router_test.go) and on D1 (d1_limits_test.go).
+func routerTurnProof(t *testing.T, st *Store) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Unix(1_800_000_000, 0).UTC()
+	dev, other, key := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32), bytes.Repeat([]byte{3}, 32)
+	for _, q := range []string{
+		`INSERT INTO user_group (id, name, created_at) VALUES ('grp_n', 'g', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_n', 'alice', 'grp_n', 1, x'01', x'02', 1)`,
+	} {
+		if _, err := st.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.W.ExecContext(ctx, `INSERT INTO device (id, user_id, kind, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at)
+		VALUES ('dev_n', 'usr_n', 'link', ?, ?, ?, 1, 1, 1)`, bytes.Repeat([]byte{7}, 32), dev, bytes.Repeat([]byte{8}, 32)); err != nil {
+		t.Fatal(err)
+	}
+	bind := func(key2 []byte) {
+		t.Helper()
+		if err := st.BindRouter(ctx, "dev_n", key2, key, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := func() Router {
+		t.Helper()
+		r, err := st.Router(ctx, "dev_n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	poll := func(turn *string, next string, last int64) error {
+		_, err := st.TakeRouterPoll(ctx, RouterReport{DeviceID: "dev_n", PublicKey: key, Trusted: true, Level: "full", Last: last, Turn: turn, NextTurn: next}, now)
+		return err
+	}
+	renew := func(first, want string) {
+		t.Helper()
+		if got, err := st.RenewRouterTurn(ctx, "dev_n", key, first); err != nil || got != want {
+			t.Fatalf("the number = %q, %v, want %q", got, err, want)
+		}
+	}
+	stale := func(what string, turn *string) {
+		t.Helper()
+		before := router()
+		now = now.Add(time.Minute)
+		if err := poll(turn, "never", before.LastSeq+5); !errors.Is(err, ErrRouterStale) {
+			t.Fatalf("%s: %v, want ErrRouterStale", what, err)
+		}
+		if after := router(); !after.SeenAt.Equal(before.SeenAt) || after.LastSeq != before.LastSeq || after.Turn != before.Turn {
+			t.Fatalf("%s changed the router: %+v, was %+v", what, after, before)
+		}
+	}
+	text := func(s string) *string { return &s }
+
+	bind(dev)
+	renew("", "")
+	if err := poll(nil, "unused", 0); err != nil || router().Turn != "" {
+		t.Fatalf("a router that does not know the number: %v, %+v", err, router())
+	}
+	stale("the first poll with the field", text(""))
+	stale("a number the panel never gave", text("a"))
+	renew("a", "a")
+	renew("b", "a")
+	stale("no number", text(""))
+	stale("a version without the field", nil)
+	if err := poll(text("a"), "b", 1); err != nil || router().Turn != "b" || router().LastSeq != 1 {
+		t.Fatalf("the next poll: %v, %+v", err, router())
+	}
+	stale("the same poll again", text("a"))
+
+	const at = 8
+	errs := make(chan error, at)
+	var start sync.WaitGroup
+	start.Add(1)
+	for i := range at {
+		go func() {
+			start.Wait()
+			errs <- poll(text("b"), fmt.Sprint("c", i), 2)
+		}()
+	}
+	start.Done()
+	taken := 0
+	for range at {
+		switch err := <-errs; {
+		case err == nil:
+			taken++
+		case !errors.Is(err, ErrRouterStale):
+			t.Fatal(err)
+		}
+	}
+	if taken != 1 {
+		t.Fatalf("%d of %d equal polls were taken, want 1", taken, at)
+	}
+
+	held := router().Turn
+	bind(dev)
+	renew("d", held) // the same hello changes nothing
+	if _, err := st.W.ExecContext(ctx, `UPDATE device SET key_hash = ? WHERE id = 'dev_n'`, other); err != nil {
+		t.Fatal(err)
+	}
+	bind(other)
+	renew("", "")
+	if _, err := st.RenewRouterTurn(ctx, "dev_n", other, "e"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another router's key: %v", err)
+	}
 }

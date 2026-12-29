@@ -40,6 +40,8 @@ var (
 	ErrRouterBound = errors.New("store: another router key is bound to this device")
 	// ErrRouterCommandOpen: the same command is waiting or running already.
 	ErrRouterCommandOpen = errors.New("store: the same command is not finished yet")
+	// ErrRouterStale: a poll without the number of the last answer.
+	ErrRouterStale = errors.New("store: the poll does not follow the last answer")
 )
 
 // Router is a device's router as it said last.
@@ -55,6 +57,7 @@ type Router struct {
 	ACMEAccount              string
 	State                    string // routerlink.State as JSON, "" = none yet
 	StateAt, WatchUntil      time.Time
+	Turn                     string // what its next poll has to bring, "" = it never brought one
 }
 
 // RouterCommand is one command of the owner.
@@ -73,9 +76,9 @@ func (s *Store) Router(ctx context.Context, deviceID string) (Router, error) {
 	r := Router{DeviceID: deviceID}
 	var bound, seen, stateAt, watch int64
 	err := s.R.QueryRowContext(ctx, `SELECT device_key_hash, public_key, bound_at, seen_at, last_seq, trusted, level, remote_login,
-		acme_account, state_json, state_at, watch_until, EXISTS (SELECT 1 FROM device d WHERE d.id = router.device_id
+		acme_account, state_json, state_at, watch_until, turn, EXISTS (SELECT 1 FROM device d WHERE d.id = router.device_id
 		AND d.key_hash = router.device_key_hash AND d.revoked_at IS NULL AND d.blocked_at IS NULL) FROM router WHERE device_id = ?`, deviceID).
-		Scan(&r.DeviceKeyHash, &r.PublicKey, &bound, &seen, &r.LastSeq, &r.Trusted, &r.Level, &r.RemoteLogin, &r.ACMEAccount, &r.State, &stateAt, &watch, &r.Live)
+		Scan(&r.DeviceKeyHash, &r.PublicKey, &bound, &seen, &r.LastSeq, &r.Trusted, &r.Level, &r.RemoteLogin, &r.ACMEAccount, &r.State, &stateAt, &watch, &r.Turn, &r.Live)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Router{}, ErrNotFound
 	}
@@ -100,7 +103,7 @@ func (s *Store) BindRouter(ctx context.Context, deviceID string, deviceKeyHash, 
 	_, err := s.batch(ctx, append(stmts,
 		Stmt{Query: `INSERT INTO router (device_id, device_key_hash, public_key, bound_at) VALUES (?1, ?2, ?3, ?4)
 			ON CONFLICT (device_id) DO UPDATE SET device_key_hash = excluded.device_key_hash, public_key = excluded.public_key, bound_at = excluded.bound_at,
-			seen_at = 0, trusted = 1, level = 'unset', remote_login = 0, acme_account = '', state_json = '', state_at = 0
+			seen_at = 0, trusted = 1, level = 'unset', remote_login = 0, acme_account = '', state_json = '', state_at = 0, turn = ''
 			WHERE device_key_hash <> excluded.device_key_hash OR public_key <> excluded.public_key`,
 			Args: []any{deviceID, deviceKeyHash, publicKey, unix(now)}})...)
 	if !errors.Is(err, errGuard) {
@@ -124,6 +127,8 @@ type RouterReport struct {
 	State       string // "" = not sent this time
 	Results     []routerlink.Result
 	Login       *routerlink.PollLogin // nil = the router has no sign-in
+	Turn        *string               // what the poll brought, nil = the router does not know the field
+	NextTurn    string                // what the next one has to bring
 }
 
 // RouterTurn is what the panel has for the router now.
@@ -140,17 +145,23 @@ type RouterTurn struct {
 // is above the router's last) is given again, the same one; only without such a command does the oldest waiting one get its number,
 // above everything the panel gave and the router has seen, so that a panel restored from a backup never uses a number twice.
 // login.close goes before the others that wait; login.open goes only while its sign-in waits for it and the gate is ready.
-// ErrNotFound: this key is not bound any more.
+// ErrRouterStale: the poll did not bring the number of the last answer, or this key is not bound any more; nothing was changed, and
+// RenewRouterTurn tells which it is.
 func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Time) (RouterTurn, error) {
 	at, dead := unix(now), unix(now.Add(-RouterCommandTTL))
 	told := make([]int64, 0, len(p.Results))
+	// A router that never brought a number is taken as it is; one that did has to bring the one it was given.
+	turn, next, known := "", "", p.Turn == nil
+	if p.Turn != nil {
+		turn, next, known = *p.Turn, p.NextTurn, *p.Turn != ""
+	}
 	stmts := []Stmt{
-		guard(`EXISTS (SELECT 1 FROM router WHERE device_id = ? AND public_key = ?)`, p.DeviceID, p.PublicKey),
+		guard(`EXISTS (SELECT 1 FROM router WHERE device_id = ? AND public_key = ? AND turn = ? AND ?)`, p.DeviceID, p.PublicKey, turn, boolInt(known)),
 		{Query: `SELECT coalesce((SELECT id FROM router_login WHERE device_id = ?1 AND closed_at = 0), '') AS login
 			FROM router WHERE device_id = ?1`, Args: []any{p.DeviceID}, Returning: true},
 		{Query: `UPDATE router SET seen_at = ?1, last_seq = MAX(last_seq, ?2), trusted = ?3, level = ?4, remote_login = ?5, acme_account = ?6,
-			state_json = CASE ?7 WHEN '' THEN state_json ELSE ?7 END, state_at = CASE ?7 WHEN '' THEN state_at ELSE ?1 END WHERE device_id = ?8`,
-			Args: []any{at, p.Last, boolInt(p.Trusted), p.Level, boolInt(p.RemoteLogin), p.ACMEAccount, p.State, p.DeviceID}},
+			state_json = CASE ?7 WHEN '' THEN state_json ELSE ?7 END, state_at = CASE ?7 WHEN '' THEN state_at ELSE ?1 END, turn = ?9 WHERE device_id = ?8`,
+			Args: []any{at, p.Last, boolInt(p.Trusted), p.Level, boolInt(p.RemoteLogin), p.ACMEAccount, p.State, p.DeviceID, next}},
 		{Query: `UPDATE router_command SET taken_at = ? WHERE device_id = ? AND closed_at = 0 AND taken_at = 0 AND seq BETWEEN 1 AND ?`, Args: []any{at, p.DeviceID, p.Last}},
 	}
 	for _, r := range p.Results {
@@ -178,10 +189,12 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 		Stmt{Query: `UPDATE router_command SET state = 'unknown', closed_at = ? WHERE device_id = ? AND ` + routerOut + `
 			AND (seq <= ? AND seq NOT IN (SELECT value FROM json_each(?)) OR created_at <= ?)`, Args: []any{at, p.DeviceID, forgot, string(toldJSON), dead}},
 		Stmt{Query: `UPDATE router_command SET state = 'expired', closed_at = ? WHERE device_id = ? AND closed_at = 0 AND state = 'queued' AND created_at <= ?`, Args: []any{at, p.DeviceID, dead}})
-	// login.open goes only while its sign-in waits for the router and the node's gate is up.
+	// login.open goes only while its sign-in waits for the router and the node's gate is up, and only to a router whose polls cannot be
+	// sent again by somebody else.
 	// now is the placeholder of the time.
 	ready := func(now string) string {
 		return `(act <> 'login.open' OR EXISTS (SELECT 1 FROM router_login l, router_gate g WHERE l.command_id = router_command.id
+		AND EXISTS (SELECT 1 FROM router r WHERE r.device_id = l.device_id AND r.turn <> '')
 		AND l.closed_at = 0 AND l.state = 'asking' AND NOT ` + routerLoginDue(now) + ` AND ` + routerLoginBound + `
 		AND g.pin_sha256 <> '' AND g.status_error = '' AND g.status_at > ` + now + ` - ` + strconv.FormatInt(seconds(RouterGateStatusTTL), 10) + `))`
 	}
@@ -206,18 +219,18 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 			Args: []any{p.DeviceID, unix(now.Add(-2 * time.Minute))}, Returning: true})
 	results, err := s.batch(ctx, stmts...)
 	if errors.Is(err, errGuard) {
-		return RouterTurn{}, ErrNotFound
+		return RouterTurn{}, ErrRouterStale
 	}
 	if err != nil {
 		return RouterTurn{}, err
 	}
-	var turn RouterTurn
+	var out RouterTurn
 	if rows := results[len(results)-2].Rows; len(rows) > 0 {
 		c, err := scanRouterCommand(batchRow(rows[0]))
 		if err != nil {
 			return RouterTurn{}, err
 		}
-		turn.Command = &c
+		out.Command = &c
 	}
 	rows := results[len(results)-1].Rows
 	if len(rows) == 0 {
@@ -225,15 +238,32 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	}
 	var watch, noState, moving int64
 	var login, loginBefore string
-	if err := batchRow(rows[0]).Scan(&watch, &noState, &moving, &login, &turn.Login); err != nil {
+	if err := batchRow(rows[0]).Scan(&watch, &noState, &moving, &login, &out.Login); err != nil {
 		return RouterTurn{}, err
 	}
 	if err := batchRow(results[1].Rows[0]).Scan(&loginBefore); err != nil {
 		return RouterTurn{}, err
 	}
-	turn.GateMoved = login != loginBefore
-	turn.WatchUntil, turn.NoState, turn.Moving = unixTime(watch), noState != 0, moving != 0
-	return turn, nil
+	out.GateMoved = login != loginBefore
+	out.WatchUntil, out.NoState, out.Moving = unixTime(watch), noState != 0, moving != 0
+	return out, nil
+}
+
+// RenewRouterTurn answers a poll that was not taken: it returns the number the router has to bring. first becomes the number when
+// there is none yet; "" leaves it so. ErrNotFound: this key is not bound any more.
+func (s *Store) RenewRouterTurn(ctx context.Context, deviceID string, publicKey []byte, first string) (string, error) {
+	results, err := s.batch(ctx,
+		Stmt{Query: `UPDATE router SET turn = ?1 WHERE device_id = ?2 AND public_key = ?3 AND turn = '' AND ?1 <> ''`, Args: []any{first, deviceID, publicKey}},
+		Stmt{Query: `SELECT turn FROM router WHERE device_id = ? AND public_key = ?`, Args: []any{deviceID, publicKey}, Returning: true})
+	if err != nil {
+		return "", err
+	}
+	if len(results[1].Rows) == 0 {
+		return "", ErrNotFound
+	}
+	var turn string
+	err = batchRow(results[1].Rows[0]).Scan(&turn)
+	return turn, err
 }
 
 const routerCommandColumns = `id, device_id, seq, act, args_json, actor, state, code, created_at, taken_at, closed_at`

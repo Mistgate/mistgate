@@ -142,6 +142,7 @@ func TestD1LimitsDeleteCounts(t *testing.T) {
 
 // The queue of a router's commands lives on what one batch sees of the statements before it.
 func TestD1LimitsRouter(t *testing.T)     { routerStoreProof(t, openD1Store(t)) }
+func TestD1LimitsRouterTurn(t *testing.T) { routerTurnProof(t, openD1Store(t)) }
 func TestD1LimitsRouterGate(t *testing.T) { routerGateStoreProof(t, openD1Store(t)) }
 
 // A revision is a random number: D1 hands numbers over as doubles, and one that does not come back exactly never matches again.

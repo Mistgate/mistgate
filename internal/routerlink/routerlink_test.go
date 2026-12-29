@@ -80,6 +80,8 @@ func TestVectors(t *testing.T) {
 		case LabelPoll:
 			if p, err := OpenPoll(pub, body); err != nil || p.DeviceID != "dev_example" || p.PanelKey != Text(panel.Public().(ed25519.PublicKey)) {
 				t.Errorf("%s: %+v, %v", c.Name, p, err)
+			} else if (p.Turn != nil) != strings.Contains(c.JSON, `"turn":`) || p.Turn != nil && !strings.Contains(c.JSON, `"turn":"`+*p.Turn+`"`) {
+				t.Errorf("%s: turn = %v", c.Name, p.Turn)
 			}
 		case LabelAnswer: // what the panel writes is the contract's text to the byte
 			if err := json.Unmarshal([]byte(c.JSON), &a); err != nil {
@@ -90,7 +92,7 @@ func TestVectors(t *testing.T) {
 			}
 		}
 	}
-	if seen != 10 || len(v.Vectors) != 16 {
+	if seen != 14 || len(v.Vectors) != 20 {
 		t.Errorf("%d examples, %d good", len(v.Vectors), seen)
 	}
 }
