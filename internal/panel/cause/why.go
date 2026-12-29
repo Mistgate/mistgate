@@ -262,7 +262,7 @@ func explain(in Input, r Result) Why {
 		}
 	}
 	pick(certainCodes, func(Item) bool { return true })
-	if w.Cause == nil && allFail && in.Connection != nil && in.Alerts != nil && !recentlyOn(in, r) && !panelSuspected(in, usable) {
+	if w.Cause == nil && allFail && w.counted() && in.Alerts != nil && !recentlyOn(in, r) && !panelSuspected(in, usable) {
 		pick([]string{"node_unreachable"}, func(Item) bool { return true })
 	}
 	w.Certain = w.Cause != nil
@@ -331,6 +331,11 @@ func panelSuspected(in Input, usable []Node) bool {
 	})
 }
 
+// counted says whether every node of the person counts connections and was read: only then "nobody connected" is known.
+func (w Why) counted() bool {
+	return !slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return g.What == "counters" })
+}
+
 func noCause(in Input, w Why, r Result, usable []Node, never, noAttempts, seen bool) string {
 	works, trouble := false, false
 	u := in.User.GetUser()
@@ -343,7 +348,7 @@ func noCause(in Input, w Why, r Result, usable []Node, never, noAttempts, seen b
 		trouble = trouble || !slices.Contains(harmless, it.Code)
 	}
 	switch {
-	case never && !slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return g.What == "counters" }): // an attempt may be where nobody counts
+	case never && w.counted():
 		return "never_connected"
 	case slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return !slices.Contains(lasting, g.Reason) }):
 		return "incomplete"
