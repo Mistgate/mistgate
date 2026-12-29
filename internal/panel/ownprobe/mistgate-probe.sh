@@ -128,13 +128,14 @@ rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RAND
 }
 NAPPID=''
 nap() { # a sleep a signal can interrupt
-	NAPPID=${!:-0} # the $! before: a signal may come before the next one is known
+	NAPPID=${!:-0} # the $! before this sleep
 	sleep "$1" &
 	wait "$!"
 	NAPPID=''
 }
 wake() { # KILL: a child that is not sleep yet loses a TERM
 	[ "${NAPPID:-${!:-0}}" = "${!:-0}" ] || kill -9 "$!" 2>/dev/null
+	NAPPID='' # once
 }
 getn() { # file, default
 	gn_v=$2

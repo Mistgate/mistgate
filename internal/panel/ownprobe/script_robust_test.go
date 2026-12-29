@@ -275,10 +275,12 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 	}
 	// the sleep is longer than the test waits for the processes to go
 	const term, long = "\tkill -TERM $$\n", "\tsleep 300 &\n"
+	// a child that is known not to hear a TERM before the script gets its own
+	const deaf = "\trm -f \"${S}/deaf\"\n\t{ trap '' TERM; : >\"${S}/deaf\"; exec sleep 300; } &\n\twhile [ ! -e \"${S}/deaf\" ]; do :; done\n"
 	for _, tc := range []struct{ name, nap string }{
 		{"before the sleep", term + long},
 		{"after the sleep whose pid was not looked at yet", long + term},
-		{"a child that is not sleep yet and loses the TERM", "\t{ trap '' TERM; exec sleep 300; } &\n" + term},
+		{"a child that is not sleep yet and loses the TERM", deaf + term},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
