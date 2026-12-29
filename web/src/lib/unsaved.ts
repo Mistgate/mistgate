@@ -4,29 +4,26 @@ import { useEffect } from "react";
 //
 // What was entered into a field is seen here, for every field there is and will be: no form has to say it. A question too many (a form
 // that was saved and is still on the screen) is fine, a lost text is not. A field that only looks for something has `data-find`.
-// A switch, a choice from a list, an order, a removed row are not entered into a field: a form with these says so (useUnsaved), most of
-// them through what they share (the save bars, useEdits, useLeaveGuard).
+// An open window is asked about as it is: the mode is reached over one only through the search (Ctrl+K).
+// A switch, a choice from a list, an order, a removed row on a page are not entered into a field: a form with these says so
+// (useUnsaved), most of them through what they share (the save bars, useEdits, useLeaveGuard).
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-const before = new WeakMap<Field, string>(); // what the field held when the person came to it
+const held = new WeakSet<Field>(); // had a text when the person came to it: emptied, that is a change too
 const entered = new Set<Field>();
-const windows = new WeakSet<Element>();
 
 const fieldOf = ({ target: el }: Event) => ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest("[data-find]") ? el : null);
 document.addEventListener("focusin", (e) => {
   const el = fieldOf(e);
-  if (el && !entered.has(el)) before.set(el, el.value);
+  if (el?.value) held.add(el);
 });
 document.addEventListener(
   "input",
   (e) => {
     const el = fieldOf(e);
-    if (!el) return;
+    if (!el || el.type === "checkbox" || el.type === "radio") return; // a tick is a choice: its form says so
     for (const old of entered) if (!old.isConnected) entered.delete(old);
-    if (el.type !== "checkbox" && el.type !== "radio") entered.add(el); // a tick is a choice: on a page its form says so
-    // a window is there until its work is done or given up: what was entered on an earlier step of it is not saved either
-    const win = el.closest("[data-window]");
-    if (win) windows.add(win);
+    entered.add(el);
   },
   true, // before the page has a chance to stop it
 );
@@ -43,11 +40,28 @@ export function useUnsaved(dirty: boolean) {
   }, [dirty]);
 }
 
-const holds = () =>
-  forms.size > 0 || [...entered].some((el) => el.isConnected && el.value !== (before.get(el) ?? "")) || [...document.querySelectorAll("[data-window]")].some((w) => windows.has(w));
+const holds = () => forms.size > 0 || [...entered].some((el) => el.isConnected && (el.value !== "" || held.has(el))) || !!document.querySelector("[data-window]:not([data-window=search])");
 
-/** Loads the page again; while something entered is not saved the browser asks first. */
-export function reloadPage() {
-  if (holds()) window.addEventListener("beforeunload", (e) => e.preventDefault(), { once: true });
+let forget = () => {};
+
+/**
+ * Loads the page again; while something entered is not saved the browser asks first. `onLeave` runs when the page is really left. Nothing
+ * tells a page that the person chose to stay, but a second `beforeunload` does: the first one was answered so, and `onLeave` is dropped.
+ */
+export function reloadPage(onLeave: () => void) {
+  forget();
+  const asks = holds();
+  let first = true;
+  const leaving = (e: Event) => {
+    if (!first) return forget();
+    first = false;
+    if (asks) e.preventDefault();
+  };
+  forget = () => {
+    window.removeEventListener("beforeunload", leaving);
+    window.removeEventListener("pagehide", onLeave);
+  };
+  window.addEventListener("beforeunload", leaving);
+  window.addEventListener("pagehide", onLeave, { once: true });
   window.location.reload();
 }

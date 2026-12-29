@@ -92,19 +92,8 @@ describe("the broadcast to people", () => {
 
   it("sends what the owner composed, then offers a new broadcast", async () => {
     const send = await draw("c0");
-    const asks = () => (reloadPage(), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
-    const box = host!.querySelector("textarea")!;
-    const was = box.value;
-    const enter = (v: string) =>
-      act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, v);
-        box.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-    await act(async () => box.focus());
-    await enter(`${was}!`);
-    expect(asks()).toBe(true); // a text that is not sent is not lost with a reload
-    await enter(was);
-    await debounced();
+    const asks = () => (reloadPage(() => {}), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    expect(asks()).toBe(true); // whom it goes to is chosen and not sent: not lost with a reload
     await click(sendButton());
     expect(asks()).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);

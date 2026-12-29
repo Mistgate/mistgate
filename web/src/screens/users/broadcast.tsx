@@ -72,7 +72,7 @@ export function BroadcastScreen({ demo = {} }: { demo?: BroadcastDemo }) {
   const [sent, setSent] = useState<Sent | null>(demo.sent ?? null);
   // the server found a link the screen did not: said under the text until the text changes
   const [serverLink, setServerLink] = useState(false);
-  useUnsaved(!sent && picked.size > 0);
+  useUnsaved(!sent && (audience !== "all" || groupId !== "" || picked.size > 0 || channels !== (TG | APP) || loud));
 
   const group = groups.find((g) => g.id === groupId) ?? groups[0];
   const ids = audience === "group" ? (group ? [group.id] : []) : audience === "users" ? [...picked.keys()] : [];

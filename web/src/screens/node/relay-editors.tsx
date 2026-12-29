@@ -14,7 +14,6 @@ import { legFamilies, otherLegPasses, type RelayMsg, type Stage } from "@/lib/re
 import { blockedOf, blockedText, modeOf, modes, wantsReach, type Mode } from "@/lib/relay-bridge";
 import { shownAs } from "@/lib/series";
 import { useNow } from "@/lib/time";
-import { useUnsaved } from "@/lib/unsaved";
 
 // The two editors that open under a relay's row (the board's .nq-ed, replacing the windows of the older page): the port on the entry and
 // the way the server works (auto, forwarding only, bridge only). Both go through the same UpdateRelay the switch uses, and the panel
@@ -141,7 +140,6 @@ export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) 
   const fmt = useFmt();
   const nowMs = useNow(15_000);
   const [value, setValue] = useState<Leg>((r.leg || "auto") as Leg);
-  useUnsaved(value !== (r.leg || "auto"));
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const [checking, setChecking] = useState(false);

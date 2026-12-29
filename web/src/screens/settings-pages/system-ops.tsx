@@ -28,6 +28,7 @@ import {
   type LogFilter,
   type LogLevel,
 } from "@/lib/ops";
+import { useUnsaved } from "@/lib/unsaved";
 import { useIsOwner } from "@/lib/updates";
 import { G } from "@/screens/users/user-bits";
 import { BusyButton, CmdRow, Foot, ICONS, Mono, Pb, Sec, slots, SxRoot, Swr } from "./sx-bits";
@@ -221,6 +222,7 @@ function RetentionCard() {
   // a shorter time than the stored one deletes rows at the next sweep, for good
   const shorter = items.some((i) => i.key in changes && changes[i.key]! < i.value);
   const dirty = Object.keys(changes).length > 0;
+  useUnsaved(dirty); // the button of the defaults changes the fields with nothing entered
   const save = () => actions.saveRetention.mutate(changes, { onSuccess: () => setDraft({}) });
 
   return (

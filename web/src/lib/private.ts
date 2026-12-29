@@ -28,12 +28,12 @@ export let hidden = read();
 
 export function setHidden(on: boolean) {
   try {
-    if (on) sessionStorage.setItem(KEY, "1");
-    else sessionStorage.removeItem(KEY);
+    sessionStorage.getItem(KEY);
   } catch {
     return; // no storage: the page would come back as it was
   }
-  reloadPage();
+  // written only when the page is left: with "Stay" to the browser's question the next loading of it, of any cause, finds the mode as it is
+  reloadPage(() => (on ? sessionStorage.setItem(KEY, "1") : sessionStorage.removeItem(KEY)));
 }
 
 const watchers = new Set<() => void>();
