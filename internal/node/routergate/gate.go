@@ -31,7 +31,8 @@ const (
 )
 
 const (
-	maxBrowsers = 16 // of one router at once; the router announces a limit of its own, which may be lower
+	maxBrowsers = 16              // of one router at once; the router announces a limit of its own, which may be lower
+	maxEnding   = 4 * maxBrowsers // that one router is done with and that still read its last bytes
 	// Every browser connection but one may stop reading: what waits for them must leave room for the last on the router's connection.
 	streamWindow = 32 << 10
 	linkWindow   = maxBrowsers * streamWindow
@@ -66,7 +67,7 @@ type Login struct {
 
 // Stats are the gate's counters.
 type Stats struct {
-	Routers, Browsers uint32 // now
+	Routers, Browsers uint32 // now; a browser counts until its connection is closed
 	Refused           uint64 // upgrade requests turned away
 }
 
@@ -284,6 +285,7 @@ type link struct {
 	r      io.Reader // conn behind what the HTTP server had read already
 	cc     *http2.ClientConn
 	open   atomic.Int32    // browser connections, also those the router has not answered yet
+	ending atomic.Int32    // browser connections the router is done with
 	ctx    context.Context // done when the connection is closed
 	cancel context.CancelFunc
 	mu     sync.Mutex
@@ -390,11 +392,13 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 	if err != nil || !k.enter(from) {
 		return false
 	}
-	defer k.leave(from)
+	leave := sync.OnceFunc(func() { k.leave(from) })
+	defer leave()
 	if ok, _ := g.rate.Allow(from); !ok {
 		return false
 	}
-	defer k.open.Add(-1)
+	free := sync.OnceFunc(func() { k.open.Add(-1) })
+	defer free()
 	if k.open.Add(1) > maxBrowsers || !k.cc.ReserveNewRequest() {
 		return false
 	}
@@ -446,8 +450,17 @@ func (g *Gate) carry(conn net.Conn, name string) bool {
 		return true
 	}
 	// The router ended the stream, which ends both ways. Closing with the browser's bytes unread would reset the connection
-	// and could take the router's last bytes with it.
+	// and could take the router's last bytes with it. The router is done with this browser, so its place is free while it reads them.
 	_ = resp.Body.Close()
+	leave()
+	free()
+	defer k.ending.Add(-1)
+	if k.ending.Add(1) > maxEnding { // a crowd that does not close gets no such time
+		_ = body.CloseWithError(errRefused)
+		_ = conn.Close()
+		<-sent
+		return true
+	}
 	if c, ok := conn.(interface{ CloseWrite() error }); ok {
 		_ = c.CloseWrite()
 	}
