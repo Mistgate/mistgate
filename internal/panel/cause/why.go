@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
-	"github.com/mistgate/mistgate/internal/panel/countryreach"
 )
 
 // Why is the answer in one piece: the cause, what follows from it, what else was seen and what could not be looked at.
@@ -81,7 +80,7 @@ func countryStale(c *adminv1.CountryCheck) bool {
 	v := c.GetVerdict()
 	known := v != adminv1.CountryVerdict_COUNTRY_VERDICT_UNSPECIFIED && v != adminv1.CountryVerdict_COUNTRY_VERDICT_UNKNOWN && v != adminv1.CountryVerdict_COUNTRY_VERDICT_LISTED
 	return !known && c.GetGlobalpingVerdict() != adminv1.CountryVerdict_COUNTRY_VERDICT_UNSPECIFIED &&
-		!slices.ContainsFunc(c.GetSourceVerdicts(), func(v *adminv1.SourceVerdict) bool { return v.GetSource() == countryreach.SourceGlobalping })
+		!slices.ContainsFunc(c.GetSourceVerdicts(), func(v *adminv1.SourceVerdict) bool { return v.GetSource() == "globalping" })
 }
 
 // readChecks sums up the checks of what the person gets on node n (a group's profile their apps leave out is not theirs); unknowns are the reasons why some are not known.
@@ -274,7 +273,12 @@ func explain(in Input, r Result) Why {
 		return len(it.Nodes) == 0 || node(it.Nodes[0].ID) >= 0 // a sign from a node the person no longer has explains nothing
 	})
 	order := slices.Concat(certainCodes, likelyCodes)
-	slices.SortStableFunc(items, func(a, b Item) int { return place(order, a.Code) - place(order, b.Code) })
+	for i := range items { // the order of the sources must not show
+		slices.Sort(items[i].Evidence)
+	}
+	slices.SortFunc(items, func(a, b Item) int {
+		return cmp.Or(place(order, a.Code)-place(order, b.Code), strings.Compare(a.Code, b.Code), strings.Compare(nodeNames(a), nodeNames(b)), strings.Compare(a.Evidence[0], b.Evidence[0]))
+	})
 	w.Also = items
 
 	switch {
@@ -292,6 +296,13 @@ func addNode(it *Item, n Node) {
 	if !slices.ContainsFunc(it.Nodes, func(have Node) bool { return have.ID == n.ID }) {
 		it.Nodes = append(it.Nodes, n)
 	}
+}
+
+func nodeNames(it Item) (s string) {
+	for _, n := range it.Nodes {
+		s += n.Name + "/" + n.ID + " "
+	}
+	return s
 }
 
 func place(order []string, code string) int {
@@ -322,14 +333,17 @@ func panelSuspected(in Input, usable []Node) bool {
 
 func noCause(in Input, w Why, r Result, usable []Node, never, noAttempts, seen bool) string {
 	works, trouble := false, false
+	u := in.User.GetUser()
+	// LastHour is the newest hour of any counter: over a longer window it alone does not say that a connect is of today
+	today := in.Hours <= 24 || u.GetOnline() || u.GetLastSeenUnix() > in.Now-24*3600
 	for _, c := range r.Connections { // to a node they still have, within the last day
-		works = works || (c.Connects > 0 || c.OnlineS > 0) && c.LastHour+3600 > in.Now-24*3600 && slices.ContainsFunc(usable, func(n Node) bool { return n.ID == c.NodeID })
+		works = works || today && (c.Connects > 0 || c.OnlineS > 0) && c.LastHour+3600 > in.Now-24*3600 && slices.ContainsFunc(usable, func(n Node) bool { return n.ID == c.NodeID })
 	}
 	for _, it := range w.Also {
 		trouble = trouble || !slices.Contains(harmless, it.Code)
 	}
 	switch {
-	case never:
+	case never && in.Connection != nil:
 		return "never_connected"
 	case slices.ContainsFunc(w.NotChecked, func(g Gap) bool { return !slices.Contains(lasting, g.Reason) }):
 		return "incomplete"

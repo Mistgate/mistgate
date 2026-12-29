@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/countryreach"
 )
 
 const (
@@ -227,6 +228,8 @@ func TestWhy(t *testing.T) {
 		{"a node they no longer have", world("de1").row(func(r *row) { r.NodeId, r.NodeName, r.Stalls = "old", "old", 5 }), "none: unclear; also stalls(old of 1)=5"},
 		{"they connect only to a node they no longer have", world("de1").row(func(r *row) { r.NodeId = "old" }), "none: unclear"},
 		{"they connected days ago", world("de1").with(func(in *Input) { in.Hours = 168 }).row(func(r *row) { r.LastHourUnix = now - 30*hour }), "none: unclear"},
+		{"they connected days ago, and only tried today", world("de1").with(func(in *Input) { in.Hours, in.User.User.LastSeenUnix = 168, now-100*hour }).row(func(r *row) { r.Stalls, r.LastHourUnix = 2, now-hour }),
+			"none: unclear"},
 		{"blocked in the country", world("de1").with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED)), "likely: node_blocked_in_country(de1 of 1)"},
 		{"partly blocked", world("de1").with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_PARTIAL)).row(func(r *row) { r.Freezes = 2 }), "likely: freezes(de1 of 1)=2; also node_partly_in_country(de1 of 1)"},
 		{"silent, and blocked in the country before", world("de1", "nl1").silent(0).with(country(adminv1.CountryVerdict_COUNTRY_VERDICT_BLOCKED)),
@@ -258,6 +261,8 @@ func TestWhy(t *testing.T) {
 
 		// nothing seen
 		{"never came", world("de1").with(noRows).with(func(in *Input) { in.User.Devices, in.User.User.LastSeenUnix = nil, 0 }), "none: never_connected"},
+		{"never came, but the counters cannot be read", world("de1").with(func(in *Input) { in.User.Devices, in.User.User.LastSeenUnix, in.Connection = nil, 0, nil }),
+			"none: incomplete; not checked counters:unavailable"},
 		{"no attempts", world("de1").with(noRows).user(func(u *user) { u.LastSeenUnix = now - 25*hour }), "none: no_attempts"},
 		{"no attempts, but seen in the window", world("de1").with(noRows), "none: unclear"},
 		{"no attempts, but one node does not count", world("de1", "nl1").with(noRows).with(func(in *Input) {
@@ -304,6 +309,9 @@ func TestPanelSuspectedKnowsTheWords(t *testing.T) {
 			t.Errorf("health/eval.go has no %s", re)
 		}
 	}
+	if countryreach.SourceGlobalping != "globalping" {
+		t.Error("the source of the country check has another name")
+	}
 }
 
 func TestWhySaysSinceWhenAndWhere(t *testing.T) {
@@ -326,6 +334,8 @@ func TestWhyHolds(t *testing.T) {
 		in.User.User.Status = adminv1.UserStatus(1 + max(0, rnd.IntN(12)-8))
 		in.User.User.DevicesUsed, in.User.User.Online = uint32(rnd.IntN(6)), chance(20)
 		in.User.User.LastSeenUnix = now - int64(rnd.IntN(4))*hour
+		in.User.Devices = append(in.User.Devices, &adminv1.Device{Id: "tablet", Idle: chance(30)})
+		in.User.BlockedDevices = []*adminv1.BlockedDevice{{Id: "one"}, {Id: "two"}}
 		in.User.Devices[0].Idle = chance(30)
 		in.Connection.Rows = nil
 		for i := range 3 {
@@ -396,6 +406,8 @@ func TestWhyHolds(t *testing.T) {
 			a := in.User.NodeAccess
 			a[i], a[j] = a[j], a[i]
 		})
+		slices.Reverse(in.User.Devices)
+		slices.Reverse(in.User.BlockedDevices)
 		if in.Connection != nil {
 			slices.Reverse(in.Connection.Rows)
 		}
@@ -405,7 +417,7 @@ func TestWhyHolds(t *testing.T) {
 		if in.Alerts != nil {
 			slices.Reverse(in.Alerts.Active)
 		}
-		if again := Diagnose(*in).Why; say(again) != say(w) || !reflect.DeepEqual(again.Because, w.Because) {
+		if again := Diagnose(*in).Why; !reflect.DeepEqual(again, w) {
 			t.Fatalf("seed %d: the order of the sources changed the answer\n%s\n%s", seed, say(w), say(again))
 		}
 	}
