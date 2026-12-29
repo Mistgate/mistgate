@@ -1,15 +1,63 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { reloadPage } from "./unsaved";
 
-// Turning "Hide personal info" on or off loads the page again (lib/private.ts). A form that forgot to say it holds changes loses them
-// with no question, so each screen that works out whether something is unsaved has to say it, itself or through what it shares.
-const files = import.meta.glob<string>("../screens/**/*.tsx", { query: "?raw", import: "default", eager: true });
-const says = /\b(?:useUnsaved|useEdits|useLeaveGuard)\(|<(?:SvSave|SaveBar)\b/;
-// windows: over them the bar and the menu cannot be pressed, the first press closes the window
-const windows = ["../screens/decoys/create.tsx", "../screens/node/profiles.tsx"];
-const other = ["../screens/profiles/awg-settings.tsx", "../screens/subscriptions/index.tsx", "../screens/dns/index.tsx"]; // the mark of one row; the strips that ask
+// Turning "Hide personal info" on or off loads the page again (lib/private.ts): what was entered and is still on the screen is asked about.
+const asks = () => (reloadPage(), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+afterEach(() => void (document.body.innerHTML = ""));
 
-it("every form that holds changes says so", () => {
-  const forms = Object.entries(files).filter(([f, src]) => !/\.test\.|dev-kit/.test(f) && /\bconst dirty = /.test(src));
-  expect(forms.length).toBeGreaterThan(15);
-  expect(forms.filter(([, src]) => !says.test(src)).map(([f]) => f).sort()).toEqual([...windows, ...other].sort());
+const draw = (html: string) => {
+  document.body.innerHTML = html;
+  return document.querySelector<HTMLInputElement>("input, textarea")!;
+};
+const enter = (el: HTMLInputElement, value: string) => {
+  el.focus();
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+it("a text entered into any field is asked about until it is as it was, or its field is gone", () => {
+  for (const html of ['<input value="Mist">', "<textarea>Mist</textarea>"]) {
+    const el = draw(html);
+    expect(asks()).toBe(false);
+    enter(el, "Mist 2");
+    expect(asks()).toBe(true);
+    el.blur();
+    el.focus(); // coming back to it does not make the new text the old one
+    expect(asks()).toBe(true);
+    enter(el, "Mist");
+    expect(asks()).toBe(false);
+    enter(el, ""); // a stored text taken out is a change too
+    expect(asks()).toBe(true);
+    el.remove();
+    expect(asks()).toBe(false);
+  }
+});
+
+it("a field that stops the event is seen as well", () => {
+  const el = draw("<input>");
+  const stop = vi.fn((e: Event) => e.stopPropagation());
+  el.addEventListener("input", stop);
+  enter(el, "a token");
+  expect(stop).toHaveBeenCalled();
+  expect(asks()).toBe(true);
+});
+
+it("a field that only looks for something is not asked about, nor is a tick on a page", () => {
+  enter(draw("<input data-find>"), "alice");
+  expect(asks()).toBe(false);
+  draw('<input type="checkbox">').click();
+  expect(asks()).toBe(false);
+});
+
+it("a window is asked about while it is open, also when the field was on an earlier step of it; the search over it is not", () => {
+  const el = draw("<div data-window><input></div>");
+  enter(el, "alice");
+  el.remove();
+  expect(asks()).toBe(true);
+  document.querySelector("[data-window]")!.remove();
+  expect(asks()).toBe(false);
+  enter(draw("<div data-window><input data-find></div>"), "hide");
+  expect(asks()).toBe(false);
+  draw('<div data-window><input type="checkbox"></div>').click();
+  expect(asks()).toBe(true);
 });

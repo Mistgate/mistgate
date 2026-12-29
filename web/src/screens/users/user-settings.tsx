@@ -8,7 +8,6 @@ import { useTx } from "./t";
 import { ConfirmModal, TypeConfirmModal } from "./ui";
 import { useReadonly, type Actions } from "./user-actions";
 import { SetHead } from "./user-bits";
-import { useUnsaved } from "@/lib/unsaved";
 
 /** "Reset traffic": asks first (the quota period starts again; the history stays). The page opens it from the banner, the TrustTunnel card and here. */
 export function ResetTrafficModal({ user, actions, open, onOpenChange }: { user: User; actions: Actions; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -58,7 +57,6 @@ function PageCard({ user, actions }: { user: User; actions: Actions }) {
   const name = draft?.server === user.subscriptionName ? draft.value : user.subscriptionName;
   const trimmed = name.trim();
   const dirty = trimmed !== user.subscriptionName;
-  useUnsaved(dirty);
 
   async function save() {
     setBusy(true);

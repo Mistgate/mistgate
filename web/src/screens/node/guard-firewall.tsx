@@ -49,6 +49,7 @@ import { useIsOwner } from "@/lib/updates";
 import { Facts, SvCode, SvRow } from "./server-parts";
 import "./guard.css";
 import { reveal } from "@/lib/private";
+import { useUnsaved } from "@/lib/unsaved";
 
 // Node -> Server -> Protection, the firewall block (issue #82, step 3; the board's PnFw): the whole of closing the server with UFW
 // lives in the card. What it shows comes from two places. The doctor's host_firewall item (the last report: UFW, firewalld or
@@ -659,6 +660,8 @@ const protocols = [
 /** The owner's own open ports as rows: tcp or udp, a port or a range, a note. A saved one is struck out, not dropped, so it can be brought back. */
 function Editor({ rows, onRows }: { rows: FwRow[]; onRows: (next: FwRow[]) => void }) {
   const t = useT();
+  const [first] = useState(rows);
+  useUnsaved(JSON.stringify(rows) !== JSON.stringify(first));
   const errors = rowErrors(rows);
   const kept = rows.filter((r) => !r.del).length;
   const set = (id: number, patch: Partial<FwRow>) => onRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));

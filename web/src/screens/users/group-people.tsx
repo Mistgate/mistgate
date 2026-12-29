@@ -84,6 +84,7 @@ function SearchBox({ value, onChange, label, placeholder, className }: { value: 
     <label className={cx("flex h-9 items-center gap-2 rounded-ctl border border-line px-2.5 transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-accent-line focus-within:shadow-[0_0_0_3px_var(--focus-ring)]", className)}>
       <Icon name="search" size={16} className="block flex-none text-muted" />
       <input
+        data-find
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}

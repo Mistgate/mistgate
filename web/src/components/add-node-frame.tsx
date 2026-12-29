@@ -301,7 +301,7 @@ export function CountryField({ value, onChange, label, hint, className, defaultO
             <Popover.Popup initialFocus className={cx("an-pop", narrow && "!w-full")}>
               <label className="an-q">
                 <Glyph d={glyphs.search} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("win.node.findCountry")} aria-label={t("win.node.findCountry")} autoComplete="off" />
+                <input data-find value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("win.node.findCountry")} aria-label={t("win.node.findCountry")} autoComplete="off" />
               </label>
               <div role="listbox" aria-label={t("node.add.country")} className="an-ls wn-scroll">
                 {!needle && (

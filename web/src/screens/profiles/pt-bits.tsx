@@ -62,7 +62,7 @@ export function PtBar({ counts, value, onValue, query, onQuery, nodes }: { count
           </button>
         ))}
       </div>
-      {nodes && <input className="an-i pt-q" type="search" placeholder={t("ps.pt.find")} aria-label={t("ps.pt.find")} value={query} onChange={(e) => onQuery(e.target.value.trim())} />}
+      {nodes && <input className="an-i pt-q" type="search" data-find placeholder={t("ps.pt.find")} aria-label={t("ps.pt.find")} value={query} onChange={(e) => onQuery(e.target.value.trim())} />}
     </div>
   );
 }

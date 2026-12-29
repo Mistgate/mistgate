@@ -348,6 +348,7 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
               <Glyph d={glyphs.search} size={18} />
               <input
                 autoFocus
+                data-find
                 role="combobox"
                 aria-expanded
                 aria-controls={listId}

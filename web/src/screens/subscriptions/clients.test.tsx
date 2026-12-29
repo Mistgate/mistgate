@@ -419,6 +419,16 @@ describe("minimum versions", () => {
     expect(button("Revert")).toBeUndefined();
   });
 
+  it("hidden info shown again loads the page: a switch that is not saved is asked about first", async () => {
+    const asks = () => (setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    await mount();
+    await click(button("Minimum versions"));
+    expect(asks()).toBe(false);
+    await click(document.querySelector("[role=switch]"));
+    expect(text()).toContain("Unsaved changes");
+    expect(asks()).toBe(true);
+  });
+
   it("is edited by the owner: a changed row gets Revert, Save sends the whole table once", async () => {
     await mount();
     await click(button("Minimum versions"));
@@ -431,7 +441,6 @@ describe("minimum versions", () => {
     expect(text()).toContain("Unsaved changes");
     expect(button("Revert")).toBeTruthy();
     expect(document.querySelector("[aria-label='Differs from the built-in table']")).toBeTruthy();
-    expect((setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true); // hidden info shown again loads the page: the browser asks first
     await click(button("Save"));
     await settle();
     expect(updateClientCompat).toHaveBeenCalledTimes(1);

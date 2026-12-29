@@ -127,6 +127,7 @@ it("a name that is typed and not saved: the browser asks before the mode of hidd
   const asks = () => (setHidden(false), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
   await mount({ settings: settings({ title: "Mist" }), effectiveTitle: "Mist" });
   expect(asks()).toBe(false);
+  await act(async () => document.querySelector<HTMLInputElement>("#subs-title")!.focus());
   await type(document.querySelector<HTMLInputElement>("#subs-title")!, "Mist 2");
   expect(asks()).toBe(true);
   await type(document.querySelector<HTMLInputElement>("#subs-title")!, "Mist");

@@ -66,7 +66,8 @@ export function bootBrand(): Promise<void> {
 export function showSignIn() {
   endHere();
   const key = loginInfoQuery.queryKey;
-  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== key[0] });
+  // one still on its way stays: its answer comes as it is, and a guard of the router may be waiting for it
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== key[0] && q.state.data !== undefined });
   const hiddenInfo = queryClient.getQueryData(key);
   if (!hiddenInfo) return;
   const info = revealDeep(hiddenInfo);

@@ -259,7 +259,7 @@ function Conversations() {
         ) : undefined
       }
     >
-      <input className="an-i ai-search" aria-label={t("ai.conv.search")} placeholder={t("ai.conv.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input data-find className="an-i ai-search" aria-label={t("ai.conv.search")} placeholder={t("ai.conv.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
       {q.isError && !q.data && <p className="sb-emp ai-emp">{t("aip.err.body")}</p>}
       {q.data && list.length === 0 && <p className="sb-emp ai-emp">{t("aip.conv.empty")}</p>}
       <div className="ai-convs">

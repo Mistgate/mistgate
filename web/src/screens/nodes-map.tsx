@@ -233,6 +233,7 @@ export function FleetMap({ nodes, owner, focus, onFocus, onOpenNode }: { nodes: 
         <div className="relative">
           <Icon name="search" size={14} className="pointer-events-none absolute top-1/2 inset-s-3 -translate-y-1/2 text-muted" />
           <input
+            data-find
             aria-label={t("fm.search")}
             placeholder={t("fm.search")}
             value={q}

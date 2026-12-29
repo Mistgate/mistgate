@@ -436,7 +436,7 @@ function GroupPick({ user, onPick }: { user: User; onPick: (g: Group) => void })
           {all.length > 6 && (
             <label className="up-gq">
               <G d={P.search} size={16} />
-              <input type="text" placeholder={t("up.findGroup")} aria-label={t("up.findGroup")} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input data-find type="text" placeholder={t("up.findGroup")} aria-label={t("up.findGroup")} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
           )}
           <div className="up-gsc">
@@ -573,7 +573,7 @@ function ExtraGroups({ user, onAsk }: { user: User; onAsk: (kind: MemberKind, g:
           {free.length > 6 && (
             <label className="up-gq">
               <G d={P.search} size={16} />
-              <input type="text" placeholder={t("up.findGroup")} aria-label={t("up.findGroup")} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input data-find type="text" placeholder={t("up.findGroup")} aria-label={t("up.findGroup")} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
           )}
           <div className="up-gsc">

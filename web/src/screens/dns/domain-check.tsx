@@ -68,6 +68,7 @@ export function DomainCheck({ ready, version, onRule }: { ready: boolean; versio
         }}
       >
         <input
+          data-find
           className="an-i mono"
           type="text"
           dir="ltr"

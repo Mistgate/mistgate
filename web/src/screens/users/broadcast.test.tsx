@@ -8,6 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { dictionaries, fill, pickForm, setLang } from "@/i18n";
 import { userNotify } from "@/lib/api";
+import { reloadPage } from "@/lib/unsaved";
 import { APP, TG } from "@/lib/usernotify";
 import { demoOf, seeded } from "../dev-kit-broadcast";
 import { BroadcastScreen } from "./broadcast";
@@ -91,7 +92,21 @@ describe("the broadcast to people", () => {
 
   it("sends what the owner composed, then offers a new broadcast", async () => {
     const send = await draw("c0");
+    const asks = () => (reloadPage(), !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    const box = host!.querySelector("textarea")!;
+    const was = box.value;
+    const enter = (v: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, v);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await act(async () => box.focus());
+    await enter(`${was}!`);
+    expect(asks()).toBe(true); // a text that is not sent is not lost with a reload
+    await enter(was);
+    await debounced();
     await click(sendButton());
+    expect(asks()).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0]).toMatchObject({ audience: "group", ids: ["grp_family"], channels: TG | APP, loud: false });
     expect(sendButton().textContent).toBe(en["bc.new"]);

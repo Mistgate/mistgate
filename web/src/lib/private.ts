@@ -396,7 +396,7 @@ export const privateInterceptor: Interceptor = (call) => async (req) => {
     if (!res.stream && hidden) hideMessage(req.method.output, res.message as unknown as Obj);
     return res;
   } catch (e) {
-    throw hideError(e);
+    throw hidden ? hideError(e) : e;
   }
 };
 

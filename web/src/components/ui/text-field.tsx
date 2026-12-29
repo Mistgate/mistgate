@@ -56,6 +56,7 @@ export function TextField({ label, hint, error, search, mono, className, icon, t
       <div className="relative">
         {search && <Icon name="search" className="pointer-events-none absolute top-3 inset-s-3 text-muted" />}
         <Field.Control
+          data-find={search || undefined}
           className={cx(fieldClass, "h-10", search ? "pe-3 ps-9" : "px-3", mono && "font-mono text-[13px]")}
           dir={mono ? "ltr" : undefined}
           {...rest}
