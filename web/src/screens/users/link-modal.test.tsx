@@ -1046,7 +1046,7 @@ describe("while personal info is hidden", () => {
     expect(reveal(written[0]!)).toBe(password);
   });
 
-  it("a password that is open is hidden in the view that has no eye", async () => {
+  it("a password that is open is hidden in the view that has no eye, and stays hidden on the way back", async () => {
     let turn: (lite: boolean) => void = () => {};
     const Views = () => {
       const [lite, setLite] = useState(false);
@@ -1061,6 +1061,9 @@ describe("while personal info is hidden", () => {
     expect(host.textContent).toContain("old1-old2");
     await act(async () => turn(true));
     expect(document.querySelector("[data-act=show]")).toBeNull();
+    expect(host.textContent).not.toContain("old1-old2");
+    await act(async () => turn(false));
+    expect(eye()).not.toBeNull();
     expect(host.textContent).not.toContain("old1-old2");
   });
 
