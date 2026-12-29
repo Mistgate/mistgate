@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,24 @@ const (
 )
 
 var resolvConf = "/etc/resolv.conf"
+
+// The public servers asked where recursion fails: Quad9, then Cloudflare. DoH first. Where it is cut, the same two in the
+// clear, over TCP first.
+var (
+	public4 = []string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query", "9.9.9.9", "1.1.1.1"}
+	public6 = []string{"https://[2620:fe::fe]/dns-query", "https://[2606:4700:4700::1111]/dns-query", "2620:fe::fe", "2606:4700:4700::1111"}
+)
+
+// routed says whether the server has a route to addr. It sends nothing: a UDP socket only picks its route. Tests replace it.
+var routed = func(addr string) bool {
+	c, err := net.Dial("udp", net.JoinHostPort(addr, "53"))
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
 var magic, magicBlock = netip.MustParseAddr(dnsdefaults.NodeResolver), netip.MustParseAddr(dnsdefaults.NodeResolverBlock)
 
 type Resolver struct {
@@ -46,6 +65,7 @@ type Resolver struct {
 	seq        atomic.Uint64
 	mu         sync.Mutex
 	key        string
+	public     []string // public4 or public6; nil until the server has a route to either
 	r          *core.Resolver
 	counted    time.Time // when the counters of r were last logged
 	// What Take returns next, how much of r's own counters is in it, and whether r is a standby core (health.go).
@@ -93,14 +113,29 @@ func HostResolvers() []string {
 	}
 	return out
 }
-func options(servers, host []string, size int) core.Options {
+
+// fallback is the public servers this node can reach. One list and not both: the servers share the time of a query, so four
+// that cannot answer would halve the time of the others.
+func (h *Resolver) fallback() []string {
+	if h.public == nil { // a node may start before its network: ask again until there is a route
+		switch {
+		case routed("9.9.9.9"):
+			h.public = public4
+		case routed("2620:fe::fe"):
+			h.public = public6
+		default:
+			return public4
+		}
+	}
+	return h.public
+}
+func options(servers, public, host []string, size int) core.Options {
 	o := core.Options{CacheBytes: size}
 	if len(servers) > 0 {
 		o.Upstreams = append([]string(nil), servers...)
 	} else {
-		// DoH first. Where it is cut, the same two in the clear, over TCP first. The DNS of the host is the last: its provider
-		// may forge answers about blocked sites.
-		o.Fallback = append([]string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query", "9.9.9.9", "1.1.1.1"}, host...)
+		// The DNS of the host is the last: its provider may forge answers about blocked sites.
+		o.Fallback = slices.Concat(public, host)
 	}
 	return o
 }
@@ -115,6 +150,11 @@ func (h *Resolver) coreFor(on bool) *core.Resolver {
 	// Not just "off": a query that passed serves() before a switch-off must not build a standby core on an unmarked node.
 	standby := !on && h.standby != nil && h.standby()
 	key := strings.Join(servers, " ")
+	var public []string
+	if len(servers) == 0 {
+		public = h.fallback()
+		key = public[0]
+	}
 	if standby {
 		key = "standby " + key
 	}
@@ -129,7 +169,7 @@ func (h *Resolver) coreFor(on bool) *core.Resolver {
 		if standby {
 			mode = "standby"
 		}
-		o := options(servers, host, h.cacheBytes)
+		o := options(servers, public, host, h.cacheBytes)
 		o.NoRecursion, o.Dial = standby, h.dial
 		h.fold() // what the core before this one did
 		h.folded, h.standbyCore = core.Counters{}, standby
