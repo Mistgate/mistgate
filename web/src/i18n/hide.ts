@@ -1,11 +1,11 @@
-// "Hide personal data": the menu row, the strip, what stands in the place of names (lib/private.ts, components/hide.tsx).
+// "Hide personal info": the menu row, the strip, what stands in the place of names (lib/private.ts, components/hide.tsx).
 export const en = {
-  "hide.title": "Hide personal data",
-  "hide.showAll": "Show personal data",
+  "hide.title": "Hide personal info",
+  "hide.showAll": "Show personal info",
   "hide.hint": "Hides on screen only. Logs and exports stay as they are",
-  "hide.on": "Personal data hidden",
+  "hide.on": "Personal info hidden",
   "hide.show": "Show",
-  "hide.first": "Show personal data first",
+  "hide.first": "Show personal info first",
   "hide.person": "Person {n}",
   "hide.group": "Group {n}",
   "hide.node": "Node {n}",
@@ -13,12 +13,12 @@ export const en = {
 };
 
 export const ru: typeof en = {
-  "hide.title": "Скрыть личное",
-  "hide.showAll": "Показать личное",
+  "hide.title": "Скрыть персональную информацию",
+  "hide.showAll": "Показать персональную информацию",
   "hide.hint": "Прячет только на экране. В журналы и выгрузки не вмешивается",
-  "hide.on": "Личное скрыто",
+  "hide.on": "Персональная информация скрыта",
   "hide.show": "Показать",
-  "hide.first": "Сначала покажи личное",
+  "hide.first": "Сначала покажи персональную информацию",
   "hide.person": "Человек {n}",
   "hide.group": "Группа {n}",
   "hide.node": "Нода {n}",
@@ -52,12 +52,12 @@ export const fa: typeof en = {
 };
 
 export const tr: typeof en = {
-  "hide.title": "Kişisel verileri gizle",
-  "hide.showAll": "Kişisel verileri göster",
+  "hide.title": "Kişisel bilgileri gizle",
+  "hide.showAll": "Kişisel bilgileri göster",
   "hide.hint": "Yalnızca ekranda gizler. Günlüklere ve dışa aktarımlara dokunmaz",
-  "hide.on": "Kişisel veriler gizli",
+  "hide.on": "Kişisel bilgiler gizli",
   "hide.show": "Göster",
-  "hide.first": "Önce kişisel verileri göster",
+  "hide.first": "Önce kişisel bilgileri göster",
   "hide.person": "Kişi {n}",
   "hide.group": "Grup {n}",
   "hide.node": "Düğüm {n}",

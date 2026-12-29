@@ -2,7 +2,7 @@ import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { hidden, setHidden } from "@/lib/private";
 
-// What "Hide personal data" (lib/private.ts) shows of itself: the row of the menus, the strip under the top bar, and the note in
+// What "Hide personal info" (lib/private.ts) shows of itself: the row of the menus, the strip under the top bar, and the note in
 // the place of a picture that cannot be hidden in part (a QR code, the preview of a person's page).
 
 export function HideGlyph({ size = 16, className }: { size?: number; className?: string }) {
@@ -13,7 +13,7 @@ export function HideGlyph({ size = 16, className }: { size?: number; className?:
   );
 }
 
-/** The inside of the row "Hide personal data": the icon, the words, the switch and the line under them. The menu gives the row its role and state. */
+/** The inside of the row "Hide personal info": the icon, the words, the switch and the line under them. The menu gives the row its role and state. */
 export function HideRow() {
   const t = useT();
   return (

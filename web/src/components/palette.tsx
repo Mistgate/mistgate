@@ -283,7 +283,7 @@ export default function Palette({ open, onOpenChange, initialQuery = "" }: { ope
           setTheme(light ? "dark" : "light");
         },
       ),
-      act("hide", hidden ? "hide.showAll" : "hide.title", "скрыть показать личное имена адреса снимок экрана hide show personal data names screenshot 隐藏 显示 个人信息 截图", <HideGlyph />, () => {
+      act("hide", hidden ? "hide.showAll" : "hide.title", "скрыть показать персональную информацию личное имена адреса снимок экрана hide show personal info data names screenshot 隐藏 显示 个人信息 截图", <HideGlyph />, () => {
         done();
         setHidden(!hidden);
       }),

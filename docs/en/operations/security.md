@@ -116,9 +116,9 @@ The panel does not prune the audit log.
 
 *Screenshots*
 
-## Hide personal data on screen
+## Hide personal info on screen
 
-Before you take a screenshot or share your screen, turn on "Hide personal data" in your account menu or in the search (`Ctrl+K`). A bar at the top says "Personal data hidden" and has a "Show" button.
+Before you take a screenshot or share your screen, turn on "Hide personal info" in your account menu or in the search (`Ctrl+K`). A bar at the top says "Personal info hidden" and has a "Show" button.
 
 - Names become numbers: "Person 1", "Node DE 1", "Group 1". One person has the same number on every screen until the page is loaded again.
 - Notes, email, Telegram, addresses, domains, keys, subscription links, the assistant's messages and other free text become eight dots. QR codes and the preview of a person's page are not shown.

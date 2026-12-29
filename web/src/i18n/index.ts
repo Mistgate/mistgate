@@ -65,7 +65,7 @@ function subscribe(cb: () => void) {
   return () => listeners.delete(cb);
 }
 
-// "Hide personal data" (lib/private.ts) puts its own here: a name on its way into a sentence
+// "Hide personal info" (lib/private.ts) puts its own here: a name on its way into a sentence
 let veil = (v: string) => v;
 export const setVeil = (f: (v: string) => string) => void (veil = f);
 

@@ -1,4 +1,4 @@
-/* "Hide personal data" (lib/private.ts). A text field shows what it holds only while the person is in it (data-own); out of it,
+/* "Hide personal info" (lib/private.ts). A text field shows what it holds only while the person is in it (data-own); out of it,
    always eight dots. Every text field there is, so that a new form needs nothing; numbers, search boxes that are empty and pickers stay. */
 :root[data-hide] :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea):not(:focus[data-own], :placeholder-shown, [inputmode="numeric"], [inputmode="decimal"], [data-hide-ok]) {
   color: transparent !important;
@@ -62,6 +62,11 @@
   .hid-tp > button {
     width: 44px;
     height: 44px;
+  }
+  .hid-tp > span {
+    width: max-content;
+    max-width: 200px;
+    white-space: normal;
   }
 }
 
