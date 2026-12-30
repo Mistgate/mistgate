@@ -129,7 +129,7 @@ describe("a refusal of the panel", () => {
 describe("the commands for the device", () => {
   it("to remove a probe are the system's own paths; the install and update commands are the panel's, never made here", () => {
     expect(uninstallCommand("keenetic")).toBe("sh /opt/sbin/mistgate-probe uninstall");
-    expect(uninstallCommand("server")).toBe("sh /usr/local/sbin/mistgate-probe uninstall");
+    expect(uninstallCommand("server")).toBe("sudo sh /usr/local/sbin/mistgate-probe uninstall");
   });
 
   it("go to a router for a home or mobile probe and to a server for a data centre one", () => {

@@ -56,7 +56,7 @@ description: 在某国境内由你控制的路由器或服务器，从它自己�
 
 ## 删除
 
-在设备上：`sh /opt/sbin/mistgate-probe uninstall`（Keenetic）或 `sh /usr/local/sbin/mistgate-probe uninstall`（服务器）。它会删除程序、服务、配置和状态。
+在设备上：`sh /opt/sbin/mistgate-probe uninstall`（Keenetic）或 `sudo sh /usr/local/sbin/mistgate-probe uninstall`（服务器；以 root 运行时去掉 `sudo`）。它会删除程序、服务、配置和状态。
 
 面板里的**吊销**不需要设备：探测点的两个凭据立即失效，它的结果从节点行中消失，仍在运行的探测点只会收到伪装页面并随后沉默。删除之前，或够不到设备时，请先吊销。
 

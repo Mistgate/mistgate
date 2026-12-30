@@ -216,7 +216,8 @@ function ProbeRow(p: {
 }
 
 /** A command in a box of its own: it wraps, never widens the window, and selects whole on a click. */
-const commandCls = "rounded-field border border-line bg-canvas p-3.5 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-fg select-all";
+const commandBox = "rounded-field border border-line bg-canvas p-3.5 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-fg select-all";
+const commandCls = cx(commandBox, "break-all");
 
 /** How to take the script off the device: any kind of probe can stand on a router or on a server, and the panel does not know which, so both commands are here. */
 function UninstallCommands({ note }: { note: string }) {
@@ -227,7 +228,8 @@ function UninstallCommands({ note }: { note: string }) {
       {(["keenetic", "server"] as const).map((h) => (
         <Fragment key={h}>
           <span className="text-xs leading-snug text-fg">{t(`pr.update.${h}`)}</span>
-          <pre dir="ltr" className={commandCls}>
+          {/* a short one a person may type by hand: it breaks at a space or a hyphen, not in the middle of a word */}
+          <pre dir="ltr" className={cx(commandBox, "break-words")}>
             {uninstallCommand(h)}
           </pre>
         </Fragment>

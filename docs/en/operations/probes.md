@@ -76,7 +76,7 @@ Press **Update command** when **Outdated** shows or when the panel address has c
 
 ## Remove
 
-On the device: `sh /opt/sbin/mistgate-probe uninstall` (Keenetic) or `sh /usr/local/sbin/mistgate-probe uninstall` (server). It removes the program, the service, the configuration and the state.
+On the device: `sh /opt/sbin/mistgate-probe uninstall` (Keenetic) or `sudo sh /usr/local/sbin/mistgate-probe uninstall` (server; as root, drop the `sudo`). It removes the program, the service, the configuration and the state.
 
 **Revoke** in the panel works without the device: both of the probe's credentials stop working at once, its points leave the node rows, and a probe that is still running is answered with the decoy page and goes silent. Revoke it before you remove it, or when you cannot reach the device.
 

@@ -309,7 +309,7 @@ describe("the Own probes card: what it asks and says before it acts", () => {
     const pres = [...dialog()!.querySelectorAll("pre")];
     expect(pres.map((p) => [p.previousElementSibling?.textContent, p.textContent])).toEqual([
       ["Keenetic (Entware)", "sh /opt/sbin/mistgate-probe uninstall"],
-      ["Server (VPS)", "sh /usr/local/sbin/mistgate-probe uninstall"],
+      ["Server (VPS)", "sudo sh /usr/local/sbin/mistgate-probe uninstall"],
     ]);
   });
 
@@ -419,7 +419,7 @@ describe("taking revoked probes out of the list", () => {
     expect(dialog()?.textContent).toContain("Remove the probe “barn” from the list?");
     expect(dialog()?.textContent).toContain("This cannot be undone. Working probes and the audit log entries stay as they are.");
     // the panel does not know what the probe stands on: a command for a router and one for a server, whatever its kind
-    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sh /usr/local/sbin/mistgate-probe uninstall"]);
+    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sudo sh /usr/local/sbin/mistgate-probe uninstall"]);
     expect(remove).not.toHaveBeenCalled();
     await click(button("Cancel", dialog()!));
     expect(dialog()).toBeNull();
@@ -476,7 +476,7 @@ describe("taking revoked probes out of the list", () => {
     await mountServed([attic, ...others, barn, cellar]);
     await click(button(ALL));
     expect(dialog()?.textContent).toContain("Remove 3 revoked probes from the list?");
-    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sh /usr/local/sbin/mistgate-probe uninstall"]);
+    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sudo sh /usr/local/sbin/mistgate-probe uninstall"]);
     expect(remove).not.toHaveBeenCalled();
     await click(button("Cancel", dialog()!));
     expect(remove).not.toHaveBeenCalled();
