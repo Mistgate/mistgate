@@ -335,32 +335,67 @@ func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 	}
 }
 
+// hiddenProc is the script on a system whose /proc shows a user only the processes of that user (hidepid).
+func hiddenProc(t *testing.T) []byte {
+	t.Helper()
+	const seen = "[ -d /proc/1 ]"
+	if strings.Count(string(probeScript), seen) != 1 {
+		t.Fatal("the script does not ask for /proc/1 the way this test expects")
+	}
+	return []byte(strings.Replace(string(probeScript), seen, "[ -d /proc/none ]", 1))
+}
+
 // A worker whose supervisor is gone before it starts (the TERM of the stop came to its shell too early to be heard) ends at once and
 // asks the panel nothing.
 func TestWorkerWithoutItsSupervisorEnds(t *testing.T) {
 	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		script []byte
+	}{{"seen in proc", probeScript}, {"proc hidden", hiddenProc(t)}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			forShells(t, func(t *testing.T, sh shellSpec) {
+				t.Parallel()
+				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: tc.script})
+				gone := exec.Command("true")
+				must(t, runCmd(gone))
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				c := l.cmd(nil, "worker", strconv.Itoa(gone.Process.Pid))
+				cc := exec.CommandContext(ctx, c.Path, c.Args[1:]...)
+				cc.Dir, cc.Env = c.Dir, c.Env
+				l.own(cc)
+				if err := runCmd(cc); err != nil {
+					t.Errorf("worker: %v", err)
+				}
+				for _, call := range l.calls() {
+					if call.url() != "" {
+						t.Errorf("it called %s", call.url())
+					}
+				}
+				if l.stateHas("worker.pid") {
+					t.Error("it left its pid file")
+				}
+			})
+		})
+	}
+}
+
+// Where /proc is hidden the worker of a supervisor that lives does not take it for gone: it goes on after its cycle, and stops on stop.
+func TestWorkerGoesOnWithAHiddenProc(t *testing.T) {
+	t.Parallel()
 	forShells(t, func(t *testing.T, sh shellSpec) {
 		t.Parallel()
-		l := newLab(t, sh, labOptions{realClock: true})
-		gone := exec.Command("true")
-		must(t, runCmd(gone))
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		c := l.cmd(nil, "worker", strconv.Itoa(gone.Process.Pid))
-		cc := exec.CommandContext(ctx, c.Path, c.Args[1:]...)
-		cc.Dir, cc.Env = c.Dir, c.Env
-		l.own(cc)
-		if err := runCmd(cc); err != nil {
-			t.Errorf("worker: %v", err)
+		l := newLab(t, sh, labOptions{realClock: true, scriptBytes: hiddenProc(t)})
+		t.Cleanup(func() { l.stopAndWait() })
+		if out, code := l.run("start"); code != 0 {
+			t.Fatalf("start: %d %s", code, out)
 		}
-		for _, call := range l.calls() {
-			if call.url() != "" {
-				t.Errorf("it called %s", call.url())
-			}
-		}
-		if l.stateHas("worker.pid") {
-			t.Error("it left its pid file")
-		}
+		waitFor(t, "the worker to sleep after a whole cycle", 90*time.Second, func() bool {
+			w := l.pidOf("worker.pid")
+			return l.stateHas("last_exec") && !l.stateHas("lock") && w > 0 && len(procTree(w)) > 1
+		})
 	})
 }
 

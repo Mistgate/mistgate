@@ -333,7 +333,7 @@ check_target() {
 				 curl_check "${ct_out}.k" --connect-timeout 5 -m 20 --max-filesize 65536 --limit-rate 200k --speed-limit 1 --speed-time 6 \
 					 --resolve "${ct_sni}:${ct_port}:${ct_ip}" "https://${ct_sni}:${ct_port}${ct_path}"
 			 else
-				 # before curl 7.75 a fetch is a plain tls check, no freeze
+				 # before curl 7.75: a plain tls check
 				 ct_kind=tls
 				 curl_check "${ct_out}.k" --connect-timeout 5 -m 8 --resolve "${ct_sni}:${ct_port}:${ct_ip}" "https://${ct_sni}:${ct_port}${ct_path}"
 			 fi ;;
@@ -499,7 +499,7 @@ cycle() {
 	if [ $((cy_now - GN)) -lt "${MIN_CYCLE}" ] && [ "${GN}" -gt 0 ]; then log 'job skipped: too soon'; return 0; fi
 	run_job
 	EXECUTED=1
-	# the report goes at once; a job in the answer waits for the next cycle
+	# a job in the answer waits for the next cycle
 	sync_once
 	case ${HTTP} in
 		200) rm -f "${S}/report"; if parse_answer "${S}/resp"; then WAIT=${A_NEXT}; fi; rm -f "${S}/job.new" ;;
@@ -533,7 +533,9 @@ worker_term() {
 	[ ! -f "${S}/worker.pid" ] || { read -r wt_p <"${S}/worker.pid" && [ "${wt_p}" = "$$" ] && rm -f "${S}/worker.pid"; }
 	exit 0
 }
-orphan() { [ -d /proc/1 ] && [ ! -d "/proc/${cw_sup}" ]; } # hidepid hides both
+orphan() { # hidepid hides /proc/1 too; a stop removes the file
+	if [ -d /proc/1 ]; then [ ! -d "/proc/${cw_sup}" ]; else [ ! -f "${S}/supervisor.pid" ]; fi
+}
 cmd_worker() { # supervisor pid
 	cw_sup=${1:-${PPID}}
 	! orphan || exit 0 # a TERM was missed
@@ -549,7 +551,7 @@ cmd_worker() { # supervisor pid
 		rnd $((WAIT * 2 / 5 + 1))
 		cw_t=$(now)
 		nap $((WAIT - WAIT / 5 + RND))
-		[ $(($(now) - cw_t)) -ge 20 ] || exit 1 # no busy loop on a sleep that fails: the supervisor backs off
+		[ $(($(now) - cw_t)) -ge 20 ] || exit 1 # a sleep that fails: the supervisor backs off
 	done
 }
 SUP_CHILD=''
@@ -586,7 +588,7 @@ cmd_supervise() {
 		[ $(($(now) - sp_t)) -lt 300 ] || sp_pause=10 # it lived 5 minutes: start over
 		log "worker ended; restarting in ${sp_pause} s"
 		nap "${sp_pause}"
-		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # quick deaths: 10, 20, 40 ... 2560 s
+		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # quick deaths: up to 2560 s
 	done
 }
 cmd_run() {
