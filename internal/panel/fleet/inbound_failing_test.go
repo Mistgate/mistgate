@@ -164,11 +164,14 @@ func TestInboundThatStoppedWhileItRanShowsOnTheNode(t *testing.T) {
 	e.f.cfg.Now = e.f.now
 	state = stepHello(t, core, ctx, state, now, hello("instance-failing", 0, "").GetHello()).State
 
+	e.exec(`UPDATE inbound SET state = 'active', updated_at = ? WHERE node_id = ?`, now.Unix(), state.NodeID)
+
 	const why, h3 = "bind: address already in use", "listen udp :443: bind: address already in use"
 	send := func(seq uint64, i1 agentv1.InboundRunState) (failedRow, h3Row *adminv1.Inbound) {
 		t.Helper()
-		tr, err := coreStep(ctx, core, state, SessionEvent{Kind: EventAgentFrame, At: at, Frame: statsHealthFrame(seq, at,
-			inboundHealth(ids.i1, i1, "http/3: "+h3), inboundHealth(ids.i2, runFailed, why))})
+		frame := statsHealthFrame(seq, at, inboundHealth(ids.i1, i1, "http/3: "+h3), inboundHealth(ids.i2, runFailed, why))
+		frame.GetStats().Host = &agentv1.HostMetrics{} // every batch of an agent has it: it dates the row
+		tr, err := coreStep(ctx, core, state, SessionEvent{Kind: EventAgentFrame, At: at, Frame: frame})
 		if err != nil || tr.Close != nil {
 			t.Fatalf("stats = %+v, %v", tr, err)
 		}
@@ -219,6 +222,22 @@ func TestInboundThatStoppedWhileItRanShowsOnTheNode(t *testing.T) {
 	}
 	if row, err := e.st.FleetInbound(e.ctx, ids.i2); err != nil || row.State == "failed" {
 		t.Errorf("the stored state is the last apply's: %+v, %v", row, err)
+	}
+
+	// An edit makes the old failure say nothing, while the node applies it and until statistics newer than the apply come.
+	for i, x := range []struct {
+		state   string
+		updated time.Time
+		want    adminv1.InboundState
+	}{
+		{"pending", at.Add(-time.Second), adminv1.InboundState_INBOUND_STATE_PENDING},
+		{"active", at, adminv1.InboundState_INBOUND_STATE_ACTIVE},
+		{"active", at.Add(-time.Second), adminv1.InboundState_INBOUND_STATE_FAILED},
+	} {
+		e.exec(`UPDATE inbound SET state = ?, updated_at = ? WHERE id = ?`, x.state, x.updated.Unix(), ids.i2)
+		if failedRow, _ := send(uint64(3+i), runFailed); failedRow.State != x.want {
+			t.Errorf("%s since %v: %v, want %v", x.state, x.updated, failedRow.State, x.want)
+		}
 	}
 }
 

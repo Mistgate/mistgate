@@ -1658,6 +1658,12 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 		if desiredChanged || was.PublicPort != in.PublicPort {
 			s.notify.StateChanged()
 		}
+	} else { // nothing was written: the wizard, asked to try again, restarts a server that is down, also one the apply knows nothing of
+		stopped, err := s.stoppedInbounds(ctx)
+		if err != nil {
+			return nil, err
+		}
+		showStopped(&f.Inbound, stopped)
 	}
 	return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings}), nil
 }
