@@ -70,7 +70,7 @@ describe("the scenes of the profile page's Settings tab", () => {
     expect(body()).not.toContain("undefined");
     expect(body()).not.toMatch(/\b(pf|ps)\.[a-z]/);
     if (state === "hy1.settings") {
-      expect(body()).toContain("Did not start on fi1");
+      expect(body()).toContain("Not working on fi1");
       expect(document.querySelectorAll(".pp-sec").length).toBeGreaterThan(2);
     }
     if (state === "hy1.settings.dirty") expect(document.querySelector(".pf-save.on")?.textContent).toContain("Changed 1");
