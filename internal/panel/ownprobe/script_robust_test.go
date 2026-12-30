@@ -399,22 +399,36 @@ func TestWorkerGoesOnWithAHiddenProc(t *testing.T) {
 		}
 		waitFor(t, "the worker to sleep after a whole cycle", 90*time.Second, func() bool {
 			w := l.pidOf("worker.pid")
-			return l.stateHas("last_exec") && !l.stateHas("lock") && w > 0 && len(procTree(w)) > 1
+			if w <= 0 || !l.stateHas("last_exec") || l.stateHas("lock") {
+				return false
+			}
+			for _, p := range procTree(w) { // a worker that ends has children too, but no sleep
+				if cmdline, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p)); strings.Contains(string(cmdline), "sleep\x00") {
+					return true
+				}
+			}
+			return false
 		})
 	})
 }
 
 // start does not return before stop can find the supervisor: a stop right after it, when the supervisor had not written its pid file
-// yet, ended nothing, and the probe ran on until the reboot. The supervisor is made slow to write it.
+// yet, ended nothing, and the probe ran on until the reboot. The supervisor here holds the file back until start has looked for it and
+// waits (20 s at most), so a start that does not wait is always caught, whatever the load.
 func TestStopRightAfterStartLeavesNothing(t *testing.T) {
 	t.Parallel()
 	const pid = "\tprintf '%s\\n' \"$$\" >\"${S}/supervisor.pid\"\n"
 	if strings.Count(string(probeScript), pid) != 1 {
 		t.Fatal("the pid file of the supervisor is not written the way this test expects")
 	}
+	const looked = `"${S}/supervisor.pid" supervise && break; `
+	script := strings.NewReplacer(
+		pid, "\ti=200; while [ ! -f \"${S}/go\" ] && [ \"${i}\" -gt 0 ]; do sleep 0.1; i=$((i - 1)); done\n"+pid,
+		looked, looked+`: >"${S}/go"; `,
+	).Replace(string(probeScript))
 	forShells(t, func(t *testing.T, sh shellSpec) {
 		t.Parallel()
-		l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(strings.Replace(string(probeScript), pid, "\tsleep 1\n"+pid, 1))})
+		l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(script)})
 		if out, code := l.run("start"); code != 0 {
 			t.Fatalf("start: %d %s", code, out)
 		}
