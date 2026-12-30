@@ -76,7 +76,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 | Signed releases | yes: offline key, reproducible, nodes install only signed builds | partial: `.sha256` files | ? | ? | ? | ? | ? |
 | Edition on Cloudflare Workers | preview: [not yet run on a real Cloudflare account](../getting-started/install-edge.md) | no | no | no | no | no | no |
 | GitHub stars | 1 | about 47.7k | about 7.4k | about 2.7k | about 5.2k | about 9.3k | about 10.0k |
-| Latest release | v0.2.3 | v3.13.0 (2026-12-22) | v0.8.4 (2025-01-09) | v5.6.0 (2026-11-03) | 3.4.11 (2026-11-14) | v14.2.0 (2026-11-06) | v1.7.0 (2026-12-22) |
+| Latest release | v0.2.4 | v3.13.0 (2026-12-22) | v0.8.4 (2025-01-09) | v5.6.0 (2026-11-03) | 3.4.11 (2026-11-14) | v14.2.0 (2026-11-06) | v1.7.0 (2026-12-22) |
 
 ¹ Measured by this project on one test machine: private memory (anon) of the whole panel group, idle, with 0 to 200 users and no node connected, on a 1 vCPU / 1 GB server (3x-ui includes its Xray core and fail2ban). Marzban, Hiddify Manager and s-ui were not measured.
 
