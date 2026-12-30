@@ -230,8 +230,8 @@ func (r rpc) ConfirmNetwork(ctx context.Context, req *connect.Request[ownprobev1
 		s.mu.Unlock()
 		return nil, mapStoreError(err)
 	}
-	s.mu.Unlock()
 	row, err = s.cfg.Store.OwnProbe(ctx, row.ID)
+	s.mu.Unlock()
 	if err != nil {
 		return nil, s.internal("read confirmed own probe", "own_probe_fold_failed", err)
 	}
