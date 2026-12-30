@@ -512,6 +512,9 @@ PYZ
   g4=$(api GroupService/CreateGroup "$(jq -nc --arg a "$HY2B" '{name:"Lab idle", profileIds:[$a]}')" | jq -r .group.id)
   FRANK=$(mk_user "$(jq -nc --arg g "$g4" '{name:"frank", groupId:$g}')")
   save_state RU_SEEDED FRANK
+  # ---- a note of the assistant and the panel's SSH key, for the check that nothing new starts by itself (stays_off below)
+  mutate AssistantService/SaveMemory '{"text":"de1 is a lab node"}' >/dev/null 2>"$WORK/w.err" || note "no assistant note seeded: $(mask <"$WORK/w.err" | cut -c1-160)"
+  mutate ProvisioningService/GetPanelSSHKey '{}' >/dev/null 2>"$WORK/w.err" || note "no panel SSH key seeded: $(mask <"$WORK/w.err" | cut -c1-160)"
   ok "seed data in place"
 }
 
@@ -705,6 +708,37 @@ formats_kept() {
   done
 }
 
+# stays_off <label>: what is new since the old release (migrations 00189-00193) has done nothing by itself: no router, command,
+# gate or sign-in, no replacement of the panel's SSH key, no new memory of the assistant and none of its old notes carried over
+stays_off() {
+  local out
+  out=$(python3 - "$WORK/data-old/mistgate.db" "$DATA/mistgate.db" <<'PY'
+import sqlite3, sys
+old, new = (sqlite3.connect("file:%s?mode=ro" % p, uri=True) for p in sys.argv[1:3])
+bad, seen = [], []
+def has(con, t): return con.execute("select count(*) from sqlite_master where type = 'table' and name = ?", (t,)).fetchone()[0]
+for t in ("router", "router_command", "router_gate", "router_login", "assistant_memory_state", "assistant_memory_count", "panel_ssh_key_rotation", "panel_ssh_key_rotation_node"):
+    if not has(new, t): bad.append("no table " + t); continue
+    if has(old, t): continue
+    n = new.execute('select count(*) from "%s"' % t).fetchone()[0]
+    seen.append(t)
+    if n: bad.append("%s has %d rows" % (t, n))
+for what, q in (("the panel's SSH key", "select fingerprint, public_key from panel_ssh_key"), ("the assistant's switch", "select enabled, provider, audience from assistant_settings"),
+                ("the assistant's old notes", "select id, admin_id, text_enc from assistant_memory order by id")):
+    a, b = old.execute(q).fetchall(), new.execute(q).fetchall()
+    if not a: print("NOTE nothing seeded for " + what)
+    elif a != b: bad.append(what + " changed")
+if any(c[1] == "moved_id" for c in new.execute("pragma table_info(assistant_memory)")) and new.execute("select count(*) from assistant_memory where moved_id <> 0").fetchone()[0]:
+    bad.append("old notes were carried over")
+print("SEEN %d" % len(seen))
+print("BAD " + "; ".join(bad))
+PY
+) || { finding "$1: stays off: the check itself failed"; return 0; }
+  while IFS= read -r l; do note "$1: ${l#NOTE }"; done < <(grep '^NOTE ' <<<"$out" || true)
+  if grep -qx 'BAD ' <<<"$out"; then ok "$1: nothing new has started by itself ($(sed -n 's/^SEEN //p' <<<"$out") new tables are empty, the SSH key and the assistant are as before)"
+  else finding "$1: something new started by itself: $(sed -n 's/^BAD //p' <<<"$out")"; fi
+}
+
 stage_upgrade() {
   step "A. the new panel ($("$BIN/new/mistgate" version | head -1)) on the data directory of the old one"
   rm -rf "$DATA"
@@ -733,6 +767,7 @@ PY
   echo "--- differences between what the old panel showed and what the new one shows"
   compare_caps old post | tee "$WORK/report-A.txt"
   parked_nothing "${t0%.*}"
+  stays_off A
   formats_kept
   # the scheduled task of the old panel runs on the new one
   local tid out
@@ -782,6 +817,7 @@ stage_oldnode() {
   else
     finding "D: the desired state of the node changed with the panel: before $rb, after $ra"
   fi
+  stays_off D # with an old agent connected
   api UpdateService/GetUpdates '{}' | jq -S . >"$WORK/obs/updates.json"
   api HealthService/GetDoctor "{\"nodeId\":\"$DE1\"}" | jq -S . >"$WORK/obs/doctor-de1.json"
   api HealthService/ListAlerts "{\"nodeId\":\"$DE1\"}" | jq -S . >"$WORK/obs/alerts-de1.json"
@@ -793,8 +829,9 @@ stage_oldnode() {
 # ---------------------------------------------------------------- stage parking (A, a day after the upgrade)
 
 # Right after the upgrade a node has not reported for a day, which alone holds parking back. That day is simulated (stats_gap_at
-# written back): what still holds it is stats_blind_at of the migration. The control takes that away and the device is parked,
-# so the check is not empty. The panel looks every minute.
+# and enabled_at of the inbounds written back): what still holds it is stats_blind_at of the migration. An old release that parks
+# devices itself has none on a fresh node: a gap of now is written for it. The control takes stats_blind_at away and the device is
+# parked, so the check is not empty. The panel looks every minute.
 stage_parking() {
   step "A. a simulated day after the upgrade: the silent device of frank and the node's reports"
   ensure_new_panel
@@ -805,9 +842,11 @@ stage_parking() {
   wait_for 90 "the old agent connected" node_connected || die "the old agent does not connect"
   heard() { [ $(($(date +%s) - $(node_db stats_at))) -le 30 ]; }
   wait_for 90 "a report of the old agent" heard || { finding "A: parking: no statistics from the old agent reach the new panel"; return 0; }
-  local blind gap
-  blind=$(node_db stats_blind_at) gap=$(node_db stats_gap_at)
+  local blind gap day_ago
+  blind=$(node_db stats_blind_at) gap=$(node_db stats_gap_at) day_ago=$(($(date +%s) - 2 * 86400))
   parked() { [ "$(db 'select parked_at <> 0 from device where id = ?' "$PARK_DEV")" = 1 ]; }
+  db "update inbound set enabled_at = min(enabled_at, cast(? as integer)) where node_id = ?" "$day_ago" "$DE1"
+  [ "$blind" != 0 ] || db "update node set stats_blind_at = ? where id = ?" "$(date +%s)" "$DE1"
   db "update node set stats_gap_at = 0 where id = ?" "$DE1"
   sleep 75
   if parked; then finding "A: a day of reports after the upgrade is enough to park a device that was silent before it"; else ok "A: a day after the upgrade (simulated) the silent device is still not parked"; fi
@@ -1117,6 +1156,7 @@ PY
   capture_all restored "$DATA"
   echo "--- C1: the panel restored from the old backup, against the old panel's captures (the alert and the node state came after the backup)"
   compare_caps old restored | grep -v '^      ' | head -40 | tee "$WORK/report-C.txt"
+  stays_off C1
   # the node (it enrolled before the backup was made) reconnects to the restored panel
   start_node old
   if wait_for 90 "the old agent ONLINE on the restored panel" node_online; then ok "C1: the old agent reconnects to the restored panel by itself"; else finding "C1: the old agent does not reconnect to the restored panel"; fi
@@ -1136,6 +1176,25 @@ PY
   else
     finding "C2: the upload of the old backup to the new panel failed: $(mask <<<"$up" | cut -c1-200)"
   fi
+
+  # C3: a backup made after the upgrade, restored by the same version
+  local people after
+  people=$(api UserService/ListUsers '{}' | jq -c '[.users[] | {id, name}] | sort')
+  f=$WORK/backup-new.tar.gz.age d=$WORK/data-restored-new
+  backup_download "$f" || { finding "C3: the new panel makes no backup"; stop_panel; DATA=$DATA_SAVE; return 0; }
+  stop_panel
+  rm -rf "$d"
+  if ! out=$("$BIN/new/mistgate" backup restore --passphrase-file "$pf" --file "$f" --data-dir "$d" 2>&1); then
+    finding "C3: the backup of the new panel cannot be restored: $(mask <<<"$out" | tail -n 4 | tr '\n' ' ')"
+    DATA=$DATA_SAVE
+    return 0
+  fi
+  DATA=$d
+  start_panel new
+  login || die "C3: cannot sign in to the panel restored from the new backup"
+  after=$(api UserService/ListUsers '{}' | jq -c '[.users[] | {id, name}] | sort')
+  if [ "$(jq length <<<"$people")" -gt 0 ] && [ "$people" = "$after" ]; then ok "C3: a backup made after the upgrade is restored with the same $(jq length <<<"$people") people"; else finding "C3: the people differ after a restore of the new backup"; fi
+  stays_off C3
   stop_panel
   DATA=$DATA_SAVE
 }
