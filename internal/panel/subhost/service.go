@@ -520,7 +520,7 @@ func (s *Service) applyRouting(ctx context.Context, st state) {
 	hosted := (st.State == stateOn || st.State == stateMoving) && st.ReadyAt != ""
 	if s.cfg.Addr != nil {
 		prev := "" // not while leaving: the subdomain is about to go, and a device bound to it would go with it
-		if hosted && st.PrevURL != st.PublicURL && strings.HasPrefix(st.PrevURL, "https://") {
+		if hosted && strings.HasPrefix(st.PrevURL, "https://") {
 			prev = st.PrevURL
 		}
 		s.cfg.Addr.SetPrevious(prev)

@@ -257,6 +257,15 @@ func TestTransitions(t *testing.T) {
 		t.Errorf("ready: address %q, link %q", e.addr.PublicURL(), e.fl.link)
 	}
 	previous("https://old.example", "ready")
+	prevURL := func(u string) {
+		t.Helper()
+		if err := e.svc.transition(e.ctx, func(st *state) error { st.PrevURL = u; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prevURL("http://old.example")
+	previous("", "an address the client would not take")
+	prevURL("https://old.example")
 	wantCode(t, e.set(a, "sub.example.com", true), "sub_host_wrong_state")
 
 	wantCode(t, move(a), "sub_host_same_node")

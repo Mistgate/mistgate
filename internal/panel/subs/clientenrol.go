@@ -315,15 +315,21 @@ func (c *common) clientBase() string { return clientBaseOf(c.baseURL()) }
 
 // enrolBase is clientBase for the answer to the enrolment r. The client binds only when it is on the host of the link the person
 // opened, and an old link still leads to the panel's previous address: a request that came to exactly that host gets it. The Host
-// only chooses between the two addresses the panel has. (A mirror never passes an enrolment on.)
+// only chooses between the two addresses the panel has, and the current one goes first. (An enrolment that a mirror passed on is
+// refused before this.)
 func (c *common) enrolBase(r *http.Request) string {
-	if c.cfg.PreviousBaseURL != nil {
-		prev := c.cfg.PreviousBaseURL()
-		if u, err := url.Parse(prev); err == nil && u.Host != "" && strings.EqualFold(strings.TrimSuffix(u.Host, ":443"), strings.TrimSuffix(r.Host, ":443")) {
+	if c.cfg.PreviousBaseURL != nil && !onHost(c.baseURL(), r.Host) {
+		if prev := c.cfg.PreviousBaseURL(); onHost(prev, r.Host) {
 			return clientBaseOf(prev)
 		}
 	}
 	return c.clientBase()
+}
+
+// onHost says whether an https address is on the host of a request, the port included.
+func onHost(base, host string) bool {
+	u, err := url.Parse(base)
+	return err == nil && u.Host != "" && strings.EqualFold(strings.TrimSuffix(u.Host, ":443"), strings.TrimSuffix(host, ":443"))
 }
 
 func clientBaseOf(base string) string {

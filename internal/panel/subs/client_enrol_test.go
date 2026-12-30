@@ -822,6 +822,10 @@ func TestEnrolOnThePreviousAddress(t *testing.T) {
 	if got := base("old.example.net"); got != now {
 		t.Errorf("without its port: %q", got)
 	}
+	previous = "https://sub.example.com:443/k3xq8" // the same host, written otherwise: the current address wins
+	if got := base("sub.example.com"); got != now {
+		t.Errorf("the current address as the previous one: %q", got)
+	}
 	previous = ""
 	for _, host := range []string{"old.example.net", ""} {
 		if got := base(host); got != now {
