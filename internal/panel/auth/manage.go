@@ -220,10 +220,17 @@ func (s *Service) EndSession(ctx context.Context, req *connect.Request[adminv1.E
 	if err != nil || len(h) != len(hashToken("")) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such session"))
 	}
-	if !bytes.Equal(h, s.currentHash(req)) { // ending the current session is a logout; ending another one needs a step-up
-		if err := s.RequireStepUp(ctx); err != nil {
-			return nil, err
+	if bytes.Equal(h, s.currentHash(req)) { // a logout; ending another session needs a step-up
+		if err := s.signOut(ctx, admin.ID, h, "session_end", s.clientIP(req)); err != nil {
+			s.log.Error("sign out", "code", "logout_failed", "err", err)
+			return nil, errInternal(err)
 		}
+		resp := connect.NewResponse(&adminv1.EndSessionResponse{})
+		resp.Header().Add("Set-Cookie", s.clearedCookie().String())
+		return resp, nil
+	}
+	if err := s.RequireStepUp(ctx); err != nil {
+		return nil, err
 	}
 	ended, err := s.st.DeleteAdminSession(ctx, admin.ID, h)
 	if err != nil {
@@ -234,11 +241,7 @@ func (s *Service) EndSession(ctx context.Context, req *connect.Request[adminv1.E
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such session"))
 	}
 	s.audit(ctx, admin.ID, "session_end", "ok", s.clientIP(req), nil)
-	resp := connect.NewResponse(&adminv1.EndSessionResponse{})
-	if bytes.Equal(h, s.currentHash(req)) {
-		resp.Header().Add("Set-Cookie", s.clearedCookie().String())
-	}
-	return resp, nil
+	return connect.NewResponse(&adminv1.EndSessionResponse{}), nil
 }
 
 // EndOtherSessions ends every session of the signed-in admin except this one.

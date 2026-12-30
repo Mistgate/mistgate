@@ -61,7 +61,6 @@ auth/handler.go	consume setup ceremony	1
 auth/handler.go	consume setup ceremony after bad token	1
 auth/handler.go	create first admin	1
 auth/handler.go	create session	3
-auth/handler.go	delete session	1
 auth/handler.go	load instance settings	1
 auth/handler.go	load turnstile settings	1
 auth/handler.go	login failures	1

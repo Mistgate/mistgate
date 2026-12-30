@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -220,6 +221,7 @@ func TestLogoutEndsRouterSignIns(t *testing.T) {
 	a := makeAdmin(t, s, st)
 	told := 0
 	s.SetRouterLoginsEnded(func() { told++ })
+	byID := false // through EndSession of the current session, which is a logout too
 	logout := func() {
 		t.Helper()
 		cookie, err := s.newSession(ctx, a.ID, "", "")
@@ -228,7 +230,14 @@ func TestLogoutEndsRouterSignIns(t *testing.T) {
 		}
 		req := connect.NewRequest(&adminv1.LogoutRequest{})
 		req.Header().Set("Cookie", CookieName+"="+cookie.Value)
-		if _, err := s.Logout(ctx, req); err != nil {
+		if byID {
+			end := connect.NewRequest(&adminv1.EndSessionRequest{Id: hex.EncodeToString(hashToken(cookie.Value))})
+			end.Header().Set("Cookie", CookieName+"="+cookie.Value)
+			_, err = s.EndSession(context.WithValue(ctx, adminKey{}, a), end)
+		} else {
+			_, err = s.Logout(ctx, req)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.resolve(ctx, cookie.Value); err == nil {
@@ -262,6 +271,15 @@ func TestLogoutEndsRouterSignIns(t *testing.T) {
 		return r.Action == "router_login_closed" && r.Actor == a.ID && strings.Contains(r.Params, "lgn_1") && strings.Contains(r.Params, "dev_g")
 	}) {
 		t.Fatal("the end of the sign-in is not in the journal")
+	}
+
+	if _, err := st.W.ExecContext(ctx, `UPDATE router_login SET state = 'preparing', closed_at = 0`); err != nil {
+		t.Fatal(err)
+	}
+	byID = true
+	logout()
+	if told != 2 {
+		t.Fatalf("ending the current session: the nodes were told %d times in all, want 2", told)
 	}
 }
 
