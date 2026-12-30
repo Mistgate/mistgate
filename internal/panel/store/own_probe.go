@@ -166,6 +166,21 @@ func (s *Store) RevokeOwnProbe(ctx context.Context, id string) error {
 	return err
 }
 
+// DeleteOwnProbe removes the row of a revoked probe. A probe in any other state is ErrNotFound and stays. What it measured is in
+// country_ext_check, which does not refer to this row: the revocation took its points out of the rows that count, and older rows
+// go with the retention of that table.
+func (s *Store) DeleteOwnProbe(ctx context.Context, id string) error {
+	res, err := s.W.ExecContext(ctx, `DELETE FROM own_probe WHERE id = ? AND state = 'revoked'`, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
 // job_json holds the outstanding target list ({"targets": [...]}) and, between jobs, what the last finished round said of the
 // reference address ({"ref": "..."}; see OwnProbeRef). The statements that drop a job keep the "ref" key, so "check now" and a
 // switch-off do not make the probe forget it; a network change, a confirmation and a revocation drop it with the job.

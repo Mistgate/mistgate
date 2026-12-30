@@ -101,6 +101,9 @@ func ownProbeStoreProof(t *testing.T, st *Store) {
 	if err := st.DueOwnProbe(ctx, created.ID, now.Add(7*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.DeleteOwnProbe(ctx, created.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete of an active probe = %v, want ErrNotFound", err)
+	}
 	if err := st.RevokeOwnProbe(ctx, created.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -120,5 +123,19 @@ func ownProbeStoreProof(t *testing.T, st *Store) {
 	}
 	if _, err := st.EnrollOwnProbe(ctx, expiredHash[:], secretHash[:], 64512, "ExampleNet", "ExampleNet", "abcdef012345", now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired enrollment = %v, want ErrNotFound", err)
+	}
+
+	// only the revoked row goes, once
+	if err := st.DeleteOwnProbe(ctx, expired.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete of a pending probe = %v, want ErrNotFound", err)
+	}
+	if err := st.DeleteOwnProbe(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteOwnProbe(ctx, created.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete = %v, want ErrNotFound", err)
+	}
+	if left, err := st.OwnProbes(ctx); err != nil || len(left) != 1 || left[0].ID != expired.ID {
+		t.Fatalf("left after the delete: %+v, %v", left, err)
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// rpc is the OwnProbeService: the owner's side of the probes. Every call is the owner's; the ones that create, revoke or
+// rpc is the OwnProbeService: the owner's side of the probes. Every call is the owner's; the ones that create, revoke, delete or
 // switch probes also need a fresh step-up (auth.stepUpProcedures says the same, this is the second lock).
 type rpc struct{ s *Service }
 
@@ -167,6 +167,32 @@ func (r rpc) Revoke(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	s.audit(ctx, admin, "own_probe.revoke", map[string]any{"probe": row.ID})
 	s.changed(ctx)
 	return connect.NewResponse(&ownprobev1.OwnProbeServiceRevokeResponse{Probe: probeMessage(row)}), nil
+}
+
+// Delete takes a revoked probe out of the list. The revocation did the rest already (credentials, job, its points in the rows that
+// count), so nothing is judged again here; the audit keeps the name, which no other place has afterwards.
+func (r rpc) Delete(ctx context.Context, req *connect.Request[ownprobev1.OwnProbeServiceDeleteRequest]) (*connect.Response[ownprobev1.OwnProbeServiceDeleteResponse], error) {
+	s := r.s
+	admin, err := auth.OwnerSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.stepUp(ctx); err != nil {
+		return nil, err
+	}
+	row, err := s.cfg.Store.OwnProbe(ctx, req.Msg.Id)
+	if err != nil {
+		return nil, mapStoreError(err)
+	}
+	if row.State != "revoked" {
+		return nil, fail(connect.CodeFailedPrecondition, "probe is not revoked")
+	}
+	if err := s.cfg.Store.DeleteOwnProbe(ctx, row.ID); err != nil {
+		return nil, mapStoreError(err)
+	}
+	s.audit(ctx, admin, "own_probe.delete", map[string]any{"probe": row.ID, "name": row.Name})
+	s.changed(ctx)
+	return connect.NewResponse(&ownprobev1.OwnProbeServiceDeleteResponse{}), nil
 }
 
 func (r rpc) ConfirmNetwork(ctx context.Context, req *connect.Request[ownprobev1.OwnProbeServiceConfirmNetworkRequest]) (*connect.Response[ownprobev1.OwnProbeServiceConfirmNetworkResponse], error) {

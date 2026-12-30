@@ -4,7 +4,7 @@ package mistgate.ownprobe.v1;
 
 // A separate package from mistgate.admin.v1 on purpose, like mistgate.ops.v1 and mistgate.probe.v1: the Cloudflare edition's
 // Workers link every admin message (about 100 KB for this service), and the probes do not run there (ownprobe_wiring_js.go).
-// Every procedure is the owner's and the ones that create, revoke or switch probes need a fresh step-up (internal/panel/auth
+// Every procedure is the owner's and the ones that create, revoke, delete or switch probes need a fresh step-up (internal/panel/auth
 // policy_ownprobe.go); API tokens and the MCP have none of them.
 
 // Owner-managed probes that measure the fleet from a network the owner controls.
@@ -14,6 +14,8 @@ service OwnProbeService {
   rpc Create(OwnProbeServiceCreateRequest) returns (OwnProbeServiceCreateResponse);
   rpc UpdateCommand(OwnProbeServiceUpdateCommandRequest) returns (OwnProbeServiceUpdateCommandResponse);
   rpc Revoke(OwnProbeServiceRevokeRequest) returns (OwnProbeServiceRevokeResponse);
+  // Takes a revoked probe out of the list for good; one in any other state is refused (FailedPrecondition).
+  rpc Delete(OwnProbeServiceDeleteRequest) returns (OwnProbeServiceDeleteResponse);
   rpc ConfirmNetwork(OwnProbeServiceConfirmNetworkRequest) returns (OwnProbeServiceConfirmNetworkResponse);
   rpc CheckNow(OwnProbeServiceCheckNowRequest) returns (OwnProbeServiceCheckNowResponse);
   rpc Disconnect(OwnProbeServiceDisconnectRequest) returns (OwnProbeServiceDisconnectResponse);
@@ -85,6 +87,8 @@ message OwnProbeServiceUpdateCommandResponse {
 
 message OwnProbeServiceRevokeRequest { string id = 1; }
 message OwnProbeServiceRevokeResponse { OwnProbe probe = 1; }
+message OwnProbeServiceDeleteRequest { string id = 1; }
+message OwnProbeServiceDeleteResponse {}
 message OwnProbeServiceConfirmNetworkRequest { string id = 1; }
 message OwnProbeServiceConfirmNetworkResponse { OwnProbe probe = 1; }
 message OwnProbeServiceCheckNowRequest { string id = 1; }
