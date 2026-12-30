@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -378,33 +379,39 @@ func TestNotFoundAsksPublicServers(t *testing.T) {
 			t.Errorf("%v: %v, %v", s, err4, err6)
 		}
 	}
-	if !routed("127.0.0.1:53") {
-		t.Error("no route to the loopback")
+	if !routed("127.0.0.1:53") || routed("127.0.0.1") { // an address without a port cannot be dialed
+		t.Error("routed does not say what the dial says")
 	}
 	host, _, _ := fakeDualDNS(t, "", "", true)
-	none, asksNone, _ := fakeDualDNS(t, "", "", true)
-	over4, asks4, _ := fakeDualDNS(t, "", "192.0.2.4", true)
-	over6, asks6, _ := fakeDualDNS(t, "", "192.0.2.6", true)
+	first4, asksFirst4, _ := fakeDualDNS(t, "", "", true) // does not know the name
+	first6, asksFirst6, _ := fakeDualDNS(t, "", "", true)
+	second4, asksSecond4, _ := fakeDualDNS(t, "", "192.0.2.4", true)
+	second6, asksSecond6, _ := fakeDualDNS(t, "", "192.0.2.6", true)
 
-	oldDNS, oldRouted, oldDefault := publicDNS, routed, net.DefaultResolver
-	t.Cleanup(func() { publicDNS, routed, net.DefaultResolver = oldDNS, oldRouted, oldDefault })
-	publicDNS = [][2]string{{none, none}, {over4, over6}}
+	oldDNS, oldRouted, oldHost, oldDefault := publicDNS, routed, hostDNS, net.DefaultResolver
+	t.Cleanup(func() { publicDNS, routed, hostDNS, net.DefaultResolver = oldDNS, oldRouted, oldHost, oldDefault })
+	publicDNS, hostDNS = [][2]string{{first4, first6}, {second4, second6}}, host
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, host)
 	}}
 	for _, c := range []struct {
-		ipv4        bool
-		want        string
-		used, spare *atomic.Int64
-	}{{true, "192.0.2.4", asks4, asks6}, {false, "192.0.2.6", asks6, asks4}} {
-		routed = func(addr string) bool { return c.ipv4 && (addr == none || addr == over4) }
-		asksNone.Store(0)
-		asks4.Store(0)
-		asks6.Store(0)
-		r := &resolver{cache: map[string]cacheEntry{}}
-		v4, _, err := r.lookup("nxdomain-recheck.test", "")
-		if err != nil || v4.String() != c.want || asksNone.Load() == 0 || c.used.Load() == 0 || c.spare.Load() != 0 {
-			t.Errorf("IPv4 %t: %v, %v; asked %d, %d, spare %d", c.ipv4, v4, err, asksNone.Load(), c.used.Load(), c.spare.Load())
+		name   string
+		routes []string
+		want   string
+		asked  [4]bool // first4, first6, second4, second6
+	}{
+		{"IPv4", []string{first4, second4}, "192.0.2.4", [4]bool{true, false, true, false}},
+		{"no IPv4", nil, "192.0.2.6", [4]bool{false, true, false, true}},
+		{"IPv4 to the second only", []string{second4}, "192.0.2.4", [4]bool{false, true, true, false}},
+	} {
+		routed = func(addr string) bool { return slices.Contains(c.routes, addr) }
+		var asked [4]bool
+		v4, _, err := (&resolver{cache: map[string]cacheEntry{}}).lookup("example.test", "")
+		for i, n := range []*atomic.Int64{asksFirst4, asksFirst6, asksSecond4, asksSecond6} {
+			asked[i] = n.Swap(0) > 0
+		}
+		if err != nil || v4.String() != c.want || asked != c.asked {
+			t.Errorf("%s: %v, %v; asked %v", c.name, v4, err, asked)
 		}
 	}
 }

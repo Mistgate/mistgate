@@ -506,7 +506,7 @@ func (r *resolver) lookup(host, user string) (v4, v6 net.IP, err error) {
 			defer cancel()
 			ips, err = net.DefaultResolver.LookupIPAddr(ctx, key)
 			if isNotFound(err) {
-				if confirmed, confirmErr := lookupTCP(key, ""); confirmErr == nil && len(confirmed) > 0 {
+				if confirmed, confirmErr := lookupTCP(key, hostDNS); confirmErr == nil && len(confirmed) > 0 {
 					ips, err = confirmed, nil
 				} else if confirmed := lookupPublic(key); len(confirmed) > 0 {
 					ips, err = confirmed, nil
@@ -624,6 +624,9 @@ func lookupTCP(host, server string) ([]net.IPAddr, error) {
 	}
 	return res.LookupIPAddr(ctx, host)
 }
+
+// hostDNS is the server a "no such name" of the host's DNS is asked again: "" is the same one. Tests replace it.
+var hostDNS string
 
 // The public servers asked about a name the host's DNS says is not there: Quad9, then Cloudflare,
 // each by its IPv4 and its IPv6 address.
