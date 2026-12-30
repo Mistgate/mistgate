@@ -332,6 +332,29 @@ func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 	}
 }
 
+// start does not return before stop can find the supervisor: a stop right after it, when the supervisor had not written its pid file
+// yet, ended nothing, and the probe ran on until the reboot. The supervisor is made slow to write it.
+func TestStopRightAfterStartLeavesNothing(t *testing.T) {
+	t.Parallel()
+	const pid = "\tprintf '%s\\n' \"$$\" >\"${S}/supervisor.pid\"\n"
+	if strings.Count(string(probeScript), pid) != 1 {
+		t.Fatal("the pid file of the supervisor is not written the way this test expects")
+	}
+	forShells(t, func(t *testing.T, sh shellSpec) {
+		t.Parallel()
+		l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(strings.Replace(string(probeScript), pid, "\tsleep 1\n"+pid, 1))})
+		if out, code := l.run("start"); code != 0 {
+			t.Fatalf("start: %d %s", code, out)
+		}
+		if out, code := l.run("stop"); code != 0 {
+			t.Fatalf("stop: %d %s", code, out)
+		}
+		if !l.waitGroupGone() {
+			t.Fatalf("stop left %q", l.leftovers())
+		}
+	})
+}
+
 func readStat(pid int) (fields []string, ok bool) {
 	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
