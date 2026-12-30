@@ -367,6 +367,19 @@ func (h *tunHost) setCount() int {
 	return len(h.sets)
 }
 
+// emptySets is how many times the last tunnel was taken away. While there is one, every sweep sends the set, so setCount grows by itself.
+func (h *tunHost) emptySets() int {
+	h.tmu.Lock()
+	defer h.tmu.Unlock()
+	n := 0
+	for _, ts := range h.sets {
+		if len(ts) == 0 {
+			n++
+		}
+	}
+	return n
+}
+
 func (h *tunHost) setErr(err error) {
 	h.tmu.Lock()
 	h.err = err
@@ -851,12 +864,12 @@ func TestTunnelFirewallFailureBlocksTheInterface(t *testing.T) {
 	eventually(t, func() bool { return x.awg.has("inb_a") }, "the inbound after the firewall recovered")
 
 	// No tunnel left: the table is removed, once.
-	n := x.tun.setCount()
+	n := x.tun.emptySets()
 	mustApply(t, x.panel, fullState(2))
-	eventually(t, func() bool { return x.tun.setCount() == n+1 && len(x.tun.lastSet()) == 0 }, "SetTunnels(nil) when the last tunnel goes")
+	eventually(t, func() bool { return x.tun.emptySets() > n }, "SetTunnels(nil) when the last tunnel goes")
 	time.Sleep(150 * time.Millisecond)
-	if x.tun.setCount() != n+1 {
-		t.Errorf("the empty set is sent again and again: %d calls", x.tun.setCount()-n)
+	if got := x.tun.emptySets() - n; got != 1 || len(x.tun.lastSet()) != 0 {
+		t.Errorf("the empty set was sent %d times, want once; the last set: %+v", got, x.tun.lastSet())
 	}
 }
 
