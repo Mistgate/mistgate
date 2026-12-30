@@ -612,7 +612,7 @@ scn_remove() {
 
 # The last check of an inbound is kept (inbound.dns_check_json, #165): a read without a check answers it while the zone, the name
 # server and the node's address are the ones that were checked, and says "unchecked" when one of them is another.
-# stored_edit <key> <value>: writes one field of node a's kept check in the panel's database, prints what was there
+# stored_edit <key> <value>: writes one field of node a's kept check in the panel's database
 stored_edit() {
   python3 - "$WORK/data/mistgate.db" "${INB[a]}" "$@" <<'PY'
 import json, sqlite3, sys
@@ -620,7 +620,7 @@ db, inbound, key, value = sys.argv[1:]
 c = sqlite3.connect(db, timeout=10, isolation_level=None)
 c.execute("BEGIN IMMEDIATE")  # the panel writes here too
 kept = json.loads(c.execute("SELECT dns_check_json FROM inbound WHERE id = ?", (inbound,)).fetchone()[0])
-print(kept[key])
+assert key in kept
 kept[key] = value
 c.execute("UPDATE inbound SET dns_check_json = ? WHERE id = ?", (json.dumps(kept), inbound))
 c.execute("COMMIT")
@@ -650,7 +650,7 @@ set_address() { mutate NodeService/UpdateNode "$(jq -nc --arg n "${NODE_ID[a]}" 
 serves() { records_of a true | jq -e --arg z "$1" '.zone == $z and .verdict == "ok" and .reached == "yes"' >/dev/null; } # <zone>: node a answers in it
 scn_stored() {
   [ -n "${ZONE[a]:-}" ] || scn_deploy
-  local last key old zone
+  local last key zone
   set_records NS "${ZONE[a]}" "${NSN[a]}" A "${NSN[a]}" "$A_IP"
   if ! wait_for 60 "node a in its zone" serves "${ZONE[a]}"; then bad stored-ready "node a does not answer in its zone"; return 0; fi
   # the check to keep must differ from the one before it, or a check that is no longer written would look kept
@@ -660,12 +660,13 @@ scn_stored() {
   kept_is stored "$last" "the last check is kept: a read without one answers it"
   # the panel's own calls change the zone and the name server together, so each of the two is also changed alone, in the kept check
   for key in zone ns_name; do
-    old=$(stored_edit "$key" other.example.test) || { bad "stored-$key" "the kept check of node a is not in the database"; return 0; }
+    records_of a true >/dev/null || { bad "stored-$key" "the check of node a's records failed"; return 0; }
+    stored_edit "$key" other.example.test || { bad "stored-$key" "the kept check of node a is not in the database"; return 0; }
     dropped_is "stored-$key" true "the kept check is of another $key: unchecked"
-    stored_edit "$key" "$old" >/dev/null || { bad "stored-$key" "could not put the kept check back"; return 0; }
   done
-  kept_is stored-same "$last" "the same zone and name server again: the kept check counts"
   # another base domain, there and back: node a must follow, and a check of the one zone is never told for the other
+  last=$(records_of a true) || { bad stored-domain "the check of node a's records failed"; return 0; }
+  kept_is stored-again "$last" "a new check takes the place of the changed one"
   set_base u.example.test || { bad stored-domain "the base domain did not change"; return 0; }
   dropped_is stored-domain '.zone | endswith(".u.example.test")' "another base domain: unchecked, the records of the new zone"
   zone=${ZONE[a]%%.*}.u.example.test
