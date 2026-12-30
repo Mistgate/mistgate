@@ -307,7 +307,7 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 	t.Parallel()
 	// The shell of the worker comes when the supervisor is gone, whatever the load: until then its place is held by one that watches
-	// /proc. It gives up after 60 s, so that a supervisor that never ends fails the test and does not hang it.
+	// /proc, for 60 s at most.
 	const worker = "\t\t\tsh \"${SELF}\" worker"
 	const late = "\t\t\tSUP=$$ sh -c 'i=60; while [ -d \"/proc/${SUP}\" ] && [ \"${i}\" -gt 0 ]; do sleep 1; i=$((i - 1)); done; exec sh \"$@\"' x \"${SELF}\" worker"
 	const noted, term = "\t\tSUP_CHILD=$!\n", "\t\tkill -TERM $$\n"
