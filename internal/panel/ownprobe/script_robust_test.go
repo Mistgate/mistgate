@@ -302,6 +302,150 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 	}
 }
 
+// The same for a stop that comes when the supervisor has just started its worker, before or after it noted the pid: nobody else would
+// end that worker, it has no pid file yet, so it has to see by itself that its supervisor is gone.
+func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
+	t.Parallel()
+	// The shell of the worker comes when the supervisor is gone, whatever the load: until then its place is held by one that watches
+	// /proc, for 60 s at most.
+	const worker = "\t\t\tsh \"${SELF}\" worker"
+	const late = "\t\t\tSUP=$$ sh -c 'i=60; while [ -d \"/proc/${SUP}\" ] && [ \"${i}\" -gt 0 ]; do sleep 1; i=$((i - 1)); done; exec sh \"$@\"' x \"${SELF}\" worker"
+	const noted, term = "\t\tSUP_CHILD=$!\n", "\t\tkill -TERM $$\n"
+	if strings.Count(string(probeScript), noted) != 1 || strings.Count(string(probeScript), worker) != 1 {
+		t.Fatal("the start of the worker is not the one this test expects")
+	}
+	for _, tc := range []struct{ name, noted string }{
+		{"before its pid is noted", term + noted},
+		{"after its pid is noted", noted + term},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			forShells(t, func(t *testing.T, sh shellSpec) {
+				t.Parallel()
+				script := strings.NewReplacer(worker, late, noted, tc.noted).Replace(string(probeScript))
+				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(script)})
+				if err := runCmd(l.cmd(nil, "supervise")); err != nil {
+					t.Errorf("supervise: %v", err)
+				}
+				if !l.waitGroupGone() {
+					t.Fatalf("the supervisor left %q", l.leftovers())
+				}
+			})
+		})
+	}
+}
+
+// hiddenProc is the script on a system whose /proc shows a user only the processes of that user (hidepid).
+func hiddenProc(t *testing.T) []byte {
+	t.Helper()
+	const seen = "[ -d /proc/1 ]"
+	if strings.Count(string(probeScript), seen) != 1 {
+		t.Fatal("the script does not ask for /proc/1 the way this test expects")
+	}
+	return []byte(strings.Replace(string(probeScript), seen, "[ -d /proc/none ]", 1))
+}
+
+// A worker whose supervisor is gone before it starts (the TERM of the stop came to its shell too early to be heard) ends at once and
+// asks the panel nothing.
+func TestWorkerWithoutItsSupervisorEnds(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		script  []byte
+		pidFile string
+	}{{"seen in proc", probeScript, ""}, {"proc hidden and stopped", hiddenProc(t), ""}, {"proc hidden and started again", hiddenProc(t), "1\n"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			forShells(t, func(t *testing.T, sh shellSpec) {
+				t.Parallel()
+				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: tc.script})
+				if tc.pidFile != "" {
+					must(t, os.MkdirAll(l.state, 0o700))
+					must(t, os.WriteFile(filepath.Join(l.state, "supervisor.pid"), []byte(tc.pidFile), 0o644))
+				}
+				gone := exec.Command("true")
+				must(t, runCmd(gone))
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				c := l.cmd(nil, "worker", strconv.Itoa(gone.Process.Pid))
+				cc := exec.CommandContext(ctx, c.Path, c.Args[1:]...)
+				cc.Dir, cc.Env = c.Dir, c.Env
+				l.own(cc)
+				if err := runCmd(cc); err != nil {
+					t.Errorf("worker: %v", err)
+				}
+				for _, call := range l.calls() {
+					if call.url() != "" {
+						t.Errorf("it called %s", call.url())
+					}
+				}
+				if l.stateHas("worker.pid") {
+					t.Error("it left its pid file")
+				}
+			})
+		})
+	}
+}
+
+// Where /proc is hidden the worker of a supervisor that lives does not take it for gone: it goes on after its cycle, and stops on stop.
+func TestWorkerGoesOnWithAHiddenProc(t *testing.T) {
+	t.Parallel()
+	forShells(t, func(t *testing.T, sh shellSpec) {
+		t.Parallel()
+		l := newLab(t, sh, labOptions{realClock: true, scriptBytes: hiddenProc(t)})
+		t.Cleanup(func() { l.stopAndWait() })
+		if out, code := l.run("start"); code != 0 {
+			t.Fatalf("start: %d %s", code, out)
+		}
+		// The sleep is one child for minutes (a program or a fork of the shell); those of a worker that ends are gone at once.
+		var child int
+		var since time.Time
+		waitFor(t, "the worker to sleep after a whole cycle", 90*time.Second, func() bool {
+			w := l.pidOf("worker.pid")
+			if w <= 0 || !l.stateHas("last_exec") || l.stateHas("lock") {
+				return false
+			}
+			tree := procTree(w)
+			if len(tree) != 2 {
+				return false
+			}
+			if tree[1] != child {
+				child, since = tree[1], time.Now()
+			}
+			return time.Since(since) > 3*time.Second
+		})
+	})
+}
+
+// start does not return before stop can find the supervisor: a stop right after it, when the supervisor had not written its pid file
+// yet, ended nothing, and the probe ran on until the reboot. The supervisor here holds the file back until start has looked for it and
+// waits (20 s at most), so a start that does not wait is always caught, whatever the load.
+func TestStopRightAfterStartLeavesNothing(t *testing.T) {
+	t.Parallel()
+	const pid = "\tprintf '%s\\n' \"$$\" >\"${S}/supervisor.pid\"\n"
+	if strings.Count(string(probeScript), pid) != 1 {
+		t.Fatal("the pid file of the supervisor is not written the way this test expects")
+	}
+	const looked = `"${S}/supervisor.pid" supervise && break; `
+	script := strings.NewReplacer(
+		pid, "\ti=20; while [ ! -f \"${S}/go\" ] && [ \"${i}\" -gt 0 ]; do sleep 1; i=$((i - 1)); done\n"+pid,
+		looked, looked+`: >"${S}/go"; `,
+	).Replace(string(probeScript))
+	forShells(t, func(t *testing.T, sh shellSpec) {
+		t.Parallel()
+		l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(script)})
+		if out, code := l.run("start"); code != 0 {
+			t.Fatalf("start: %d %s", code, out)
+		}
+		if out, code := l.run("stop"); code != 0 {
+			t.Fatalf("stop: %d %s", code, out)
+		}
+		if !l.waitGroupGone() {
+			t.Fatalf("stop left %q", l.leftovers())
+		}
+	})
+}
+
 func readStat(pid int) (fields []string, ok bool) {
 	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
@@ -477,11 +621,11 @@ func TestInitScriptIsHarmless(t *testing.T) {
 		if d := diffTree(before, tree(t, l.root, l.fake)); len(d) != 0 {
 			t.Errorf("the init script without the program changed files: %v", d)
 		}
-		// a reboot: /tmp is empty, the program is there again; start returns at once and the probe runs
+		// a reboot: /tmp is empty, the program is there again; start returns within seconds and the probe runs
 		must(t, os.RemoveAll(l.state))
 		must(t, writeExe(l.script, saved))
 		begin := time.Now()
-		if out, code := l.shellScript(s99 + " start"); code != 0 || time.Since(begin) > 3*time.Second {
+		if out, code := l.shellScript(s99 + " start"); code != 0 || time.Since(begin) > 10*time.Second {
 			t.Errorf("init start after a reboot: %d %q in %v", code, out, time.Since(begin))
 		}
 		waitFor(t, "the probe after the reboot", 10*time.Second, func() bool { w := l.pidOf("worker.pid"); return w > 0 && procAlive(w) })
