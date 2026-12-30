@@ -306,8 +306,10 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 // end that worker, it has no pid file yet, so it has to see by itself that its supervisor is gone.
 func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 	t.Parallel()
-	// The worker's shell comes a second later, when the supervisor is gone for sure.
-	const worker, late = "\t\t\tsh \"${SELF}\" worker", "\t\t\tsh -c 'sleep 1; exec sh \"$@\"' x \"${SELF}\" worker"
+	// The shell of the worker comes when the supervisor is gone, whatever the load: until then its place is held by one that watches
+	// /proc. It gives up after 60 s, so that a supervisor that never ends fails the test and does not hang it.
+	const worker = "\t\t\tsh \"${SELF}\" worker"
+	const late = "\t\t\tSUP=$$ sh -c 'i=60; while [ -d \"/proc/${SUP}\" ] && [ \"${i}\" -gt 0 ]; do sleep 1; i=$((i - 1)); done; exec sh \"$@\"' x \"${SELF}\" worker"
 	const noted, term = "\t\tSUP_CHILD=$!\n", "\t\tkill -TERM $$\n"
 	if strings.Count(string(probeScript), noted) != 1 || strings.Count(string(probeScript), worker) != 1 {
 		t.Fatal("the start of the worker is not the one this test expects")
