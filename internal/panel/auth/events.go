@@ -63,7 +63,7 @@ func (s *Service) SetEventHook(fn func(Event)) {
 // Worker waits for). nil, the VPS, keeps the goroutine. Set it once while building.
 func (s *Service) SetEventRunner(run func(func())) { s.eventRunner = run }
 
-// SetRouterLoginsEnded installs fn, called when a logout or a reset of the login ended remote sign-ins to routers: the gate's node has to cut them. It must
+// SetRouterLoginsEnded installs fn, called when the end of sessions or a reset of the login ended remote sign-ins to routers: the gate's node has to cut them. It must
 // return at once. Set it once while building.
 func (s *Service) SetRouterLoginsEnded(fn func()) { s.routerLoginsEnded = fn }
 

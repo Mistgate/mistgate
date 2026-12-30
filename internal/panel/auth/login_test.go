@@ -357,7 +357,7 @@ func TestPasswordLoginUpgradesALegacyHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetPasswordHash(ctx, adminID, legacy); err != nil {
+	if _, err := st.SetPasswordHash(ctx, adminID, legacy, nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var sessionsBefore int

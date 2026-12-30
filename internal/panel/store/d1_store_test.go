@@ -1284,7 +1284,7 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 		}
 	})
 	t.Run("DeletePasskey", func(t *testing.T) {
-		if err := st.DeletePasskey(ctx, a.ID, pk.ID); err != nil {
+		if _, err := st.DeletePasskey(ctx, a.ID, pk.ID, nil, now); err != nil {
 			t.Fatalf("with password fallback: %v", err)
 		}
 	})

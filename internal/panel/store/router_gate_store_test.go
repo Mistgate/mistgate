@@ -270,6 +270,75 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 		t.Fatal("the node is told again")
 	}
 
+	// So does the end of any session of that admin, alone or with a new password, authenticator or passkey. What is refused, and what
+	// another admin does, ends nothing.
+	exec(`INSERT INTO passkey (id, admin_id, credential_id, public_key, created_at) VALUES ('pk_1', 'adm_1', x'01', x'01', 1), ('pk_2', 'adm_2', x'02', x'02', 1)`)
+	for _, end := range []func(admin, id string) (EndedSessions, error){
+		func(admin, _ string) (EndedSessions, error) {
+			return st.DeleteOtherSessions(ctx, admin, []byte("keep"), now)
+		},
+		func(admin, _ string) (EndedSessions, error) {
+			return st.DeleteAdminSession(ctx, admin, []byte("s"+admin), now)
+		},
+		func(admin, _ string) (EndedSessions, error) {
+			return st.SetPasswordHash(ctx, admin, "new", []byte("keep"), now)
+		},
+		func(admin, _ string) (EndedSessions, error) {
+			return st.SetTOTPSecret(ctx, admin, []byte{2}, 1, []byte("keep"), now)
+		},
+		func(admin, id string) (EndedSessions, error) {
+			return st.DeletePasskey(ctx, admin, "pk_"+id, []byte("keep"), now)
+		},
+	} {
+		now = now.Add(time.Second)
+		l = open()
+		confirm(l)
+		take(nil, "login.open")
+		exec(`DELETE FROM session`)
+		for _, admin := range []string{"adm_1", "adm_2"} {
+			must(st.CreateSession(ctx, Session{TokenHash: []byte("s" + admin), AdminID: admin, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}))
+		}
+		if got, err := end("adm_2", "2"); err != nil || got.Count != 1 || len(got.RouterLogins) != 0 {
+			t.Fatalf("another admin ended %+v, %v", got, err)
+		}
+		is("asking", "")
+		if got, err := end("adm_1", "1"); err != nil || got.Count != 1 || len(got.RouterLogins) != 1 || got.RouterLogins[0] != (EndedRouterLogin{ID: l.ID, DeviceID: "dev_g"}) {
+			t.Fatalf("ended %+v, %v", got, err)
+		}
+		is("closed", LoginEndedPanel)
+		take(live(l, "ready"), "login.close")
+	}
+	now = now.Add(time.Second)
+	l = open()
+	confirm(l)
+	take(nil, "login.open")
+	must(st.CreateSession(ctx, Session{TokenHash: []byte("s"), AdminID: "adm_1", CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}))
+	exec(`DELETE FROM admin_password`)
+	exec(`INSERT INTO passkey (id, admin_id, credential_id, public_key, created_at) VALUES ('pk_3', 'adm_1', x'03', x'03', 1)`)
+	for want, refused := range map[error][]func() (EndedSessions, error){
+		ErrNotFound: {
+			func() (EndedSessions, error) { return st.DeleteAdminSession(ctx, "adm_1", []byte("nope"), now) },
+			func() (EndedSessions, error) { return st.SetPasswordHash(ctx, "adm_1", "new", nil, now) },
+			func() (EndedSessions, error) { return st.SetTOTPSecret(ctx, "adm_1", []byte{2}, 1, nil, now) },
+			func() (EndedSessions, error) { return st.DeletePasskey(ctx, "adm_1", "pk_nope", nil, now) },
+		},
+		ErrLastMethod: {func() (EndedSessions, error) { return st.DeletePasskey(ctx, "adm_1", "pk_3", nil, now) }},
+	} {
+		for i, f := range refused {
+			if got, err := f(); !errors.Is(err, want) || got.Count != 0 {
+				t.Fatalf("%d: %+v, %v, want %v", i, got, err, want)
+			}
+			is("asking", "")
+		}
+	}
+	must(st.R.QueryRowContext(ctx, `SELECT count(*) FROM session WHERE admin_id = 'adm_1'`).Scan(&sessions))
+	if sessions != 1 {
+		t.Fatalf("%d sessions are left after what was refused, want 1", sessions)
+	}
+	_, err = st.CloseRouterLogin(ctx, "dev_g", "", now)
+	must(err)
+	take(live(l, "ready"), "login.close")
+
 	// So does a new link of the person, and not one of somebody else.
 	now = now.Add(time.Second)
 	l = open()
