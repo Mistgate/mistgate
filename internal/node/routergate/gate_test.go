@@ -786,6 +786,8 @@ func TestAnAnsweredBrowserHoldsNoPlace(t *testing.T) {
 	}
 }
 
+var floodBytes = make([]byte, 32<<20)
+
 // flood is a router that sends more than any socket holds, until stop; asked counts its browsers.
 func flood(asked *atomic.Int32, stop <-chan struct{}) http.HandlerFunc {
 	return raw(func(w http.ResponseWriter, q *http.Request) {
@@ -798,7 +800,7 @@ func flood(asked *atomic.Int32, stop <-chan struct{}) http.HandlerFunc {
 			case <-q.Context().Done():
 			}
 		}()
-		_, _ = w.Write(make([]byte, 32<<20))
+		_, _ = w.Write(floodBytes)
 		panic(http.ErrAbortHandler)
 	})
 }
@@ -833,7 +835,8 @@ func TestAnUnreadBrowserHoldsNoPlace(t *testing.T) {
 // What waits for browsers that stopped reading does not stay on the router's connection once their streams are over: there may be
 // more of them than places, and the others need the connection's window, a page that is open already as well as the next one.
 func TestUnreadLastBytesDoNotBlockTheOthers(t *testing.T) {
-	r := newRig(t, nil)
+	// none of the browsers that stopped reading is closed meanwhile
+	r := newRig(t, func(tm *timing) { tm.write = time.Minute })
 	const size = 256 << 10 // several windows of a stream
 	page := bytes.Repeat([]byte("p"), size)
 	var asked atomic.Int32
@@ -868,7 +871,8 @@ func TestUnreadLastBytesDoNotBlockTheOthers(t *testing.T) {
 		r.wait("all are with the router", func() bool { return asked.Load() == int32(others*(round+1)) })
 		time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
 		close(end)
-		r.wait("their places are free", func() bool { return k.open.Load() == 1 })
+		// each still has bytes it did not read: with one that got all of them the reads below would prove nothing
+		r.wait("their places are free and they wait", func() bool { return k.open.Load() == 1 && k.ending.Load() == int32(others*(round+1)) })
 	}
 
 	set(raw(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(page) }))
