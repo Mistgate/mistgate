@@ -723,19 +723,24 @@ for t in ("router", "router_command", "router_gate", "router_login", "assistant_
     n = new.execute('select count(*) from "%s"' % t).fetchone()[0]
     seen.append(t)
     if n: bad.append("%s has %d rows" % (t, n))
-for what, q in (("the panel's SSH key", "select fingerprint, public_key from panel_ssh_key"), ("the assistant's switch", "select enabled, provider, audience from assistant_settings"),
+# every setting of the assistant the old release knows
+settings = ", ".join(c[1] for c in old.execute("pragma table_info(assistant_settings)") if c[1] != "updated_at")
+for what, q in (("the panel's SSH key", "select fingerprint, public_key from panel_ssh_key"), ("the assistant's settings", "select %s from assistant_settings" % settings),
                 ("the assistant's old notes", "select id, admin_id, text_enc from assistant_memory order by id")):
     a, b = old.execute(q).fetchall(), new.execute(q).fetchall()
-    if not a: print("NOTE nothing seeded for " + what)
-    elif a != b: bad.append(what + " changed")
+    if a != b: bad.append(what + " changed")
+    elif not a: print("NOTE nothing seeded for " + what)
+if any(c[1] == "memory_audience" for c in new.execute("pragma table_info(assistant_settings)")) and new.execute("select count(*) from assistant_settings where memory_audience <> 1").fetchone()[0]:
+    bad.append("the new memory is open to everybody")
 if any(c[1] == "moved_id" for c in new.execute("pragma table_info(assistant_memory)")) and new.execute("select count(*) from assistant_memory where moved_id <> 0").fetchone()[0]:
     bad.append("old notes were carried over")
+if not seen: print("NOTE the old release has the tables of routers, the new memory and the key replacement already: they are not looked at")
 print("SEEN %d" % len(seen))
 print("BAD " + "; ".join(bad))
 PY
 ) || { finding "$1: stays off: the check itself failed"; return 0; }
   while IFS= read -r l; do note "$1: ${l#NOTE }"; done < <(grep '^NOTE ' <<<"$out" || true)
-  if grep -qx 'BAD ' <<<"$out"; then ok "$1: nothing new has started by itself ($(sed -n 's/^SEEN //p' <<<"$out") new tables are empty, the SSH key and the assistant are as before)"
+  if grep -qx 'BAD ' <<<"$out"; then ok "$1: nothing new has started by itself ($(sed -n 's/^SEEN //p' <<<"$out") new tables are empty, the SSH key and the assistant's settings are as before)"
   else finding "$1: something new started by itself: $(sed -n 's/^BAD //p' <<<"$out")"; fi
 }
 
