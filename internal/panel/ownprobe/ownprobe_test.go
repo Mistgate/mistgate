@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -1471,4 +1472,68 @@ func TestSyncOfAProbeDeletedMeanwhileIsTheDecoy(t *testing.T) {
 	if applied, err := f.applyReport(context.Background(), p.ID, SyncReport{JobID: testJobID}); applied || err != nil {
 		t.Errorf("the report of a deleted probe = %v, %v", applied, err)
 	}
+}
+
+// The revocation holds the lock at every step after it marked the row: while it rewrites the history, and while it reads the row again
+// at its end. The test holds the connections of the store in turn, so the revocation stands still at a known step, and looks at the lock
+// there. No step is timed: a connection that is waited for is counted by the pool.
+func TestRevocationHoldsTheLockToItsEnd(t *testing.T) {
+	f := probeFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	p, _ := f.probe(t, "prb_de1", "de1")
+	f.st.R.SetMaxOpenConns(1)
+	f.st.W.SetMaxOpenConns(1)
+	take := func(db *sql.DB) *sql.Conn {
+		t.Helper()
+		c, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	// waits says that the revocation has come to wait for a connection of db, of which it had waited for n before
+	waits := func(db *sql.DB, n int64, step string) {
+		t.Helper()
+		for db.Stats().WaitCount == n {
+			if ctx.Err() != nil {
+				t.Fatalf("the revocation did not come to: %s", step)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if f.mu.TryLock() {
+			f.mu.Unlock()
+			t.Errorf("the lock is free while the revocation is at: %s", step)
+		}
+	}
+	read, write := take(f.st.R), f.st.W.Stats().WaitCount
+	reads := f.st.R.Stats().WaitCount
+	type answer struct {
+		row store.OwnProbe
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		row, err := f.revoke(ctx, p.ID)
+		done <- answer{row, err}
+	}()
+	waits(f.st.R, reads, "the read of the probes that are left") // the row is marked: that write is done
+
+	written := take(f.st.W)
+	_ = read.Close()
+	waits(f.st.W, write, "the write of the history")
+
+	read = take(f.st.R)
+	reads = f.st.R.Stats().WaitCount
+	_ = written.Close()
+	waits(f.st.R, reads, "the last read of the row")
+
+	_ = read.Close()
+	if got := <-done; got.err != nil || got.row.State != "revoked" {
+		t.Fatalf("revoke = %+v, %v", got.row, got.err)
+	}
+	if !f.mu.TryLock() {
+		t.Fatal("the revocation left the lock taken")
+	}
+	f.mu.Unlock()
 }
