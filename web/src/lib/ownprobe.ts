@@ -107,7 +107,8 @@ export type ProbeHost = keyof typeof probeBinPath;
 /** The system a kind of probe usually stands on: a router at home or on the mobile network, a server in a data centre. */
 export const hostOf = (kind: string): ProbeHost => (kind === "dc" ? "server" : "keenetic");
 
-export const uninstallCommand = (host: ProbeHost) => `sh ${probeBinPath[host]} uninstall`;
+/** The script refuses to run without root: on a router the shell of Entware is root's, on a server it goes through sudo, as the install does. */
+export const uninstallCommand = (host: ProbeHost) => `${host === "server" ? "sudo " : ""}sh ${probeBinPath[host]} uninstall`;
 
 const errorKeys: Record<string, MessageKey> = {
   "public HTTPS URL is required to build an install command": "pr.err.publicUrl",
