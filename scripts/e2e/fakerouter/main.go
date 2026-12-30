@@ -8,7 +8,7 @@
 //
 // Every request is one line of JSON on stdout. What the router keeps (its keys are secrets) is in FILE. After an answer that is not the
 // panel's a router stops polling until a sync says that the panel talks to routers: poll then prints {"silent":true} and sends nothing.
-// --deaf polls on. --ways is how many times one poll is sent at once, as a router does that tries the VPN and then the direct way.
+// --deaf polls on. --ways is how many polls go one right after the other, as from a router that tries the VPN and then the direct way.
 package main
 
 import (
@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func run() error {
 	state := flag.String("state", "", "file with what the router keeps")
 	times := flag.Int("times", 1, "polls to send")
 	every := flag.Duration("every", 5*time.Second, "pause between two polls")
-	ways := flag.Int("ways", 1, "how many times one poll is sent")
+	ways := flag.Int("ways", 1, "polls to send one right after the other")
 	deaf := flag.Bool("deaf", false, "poll on after an answer that is not the panel's")
 	flag.Parse()
 	if *state == "" {
@@ -138,8 +139,8 @@ func (r *router) key() ed25519.PrivateKey { return ed25519.NewKeyFromSeed(r.Seed
 func (r *router) pub() string { return routerlink.Text(r.key().Public().(ed25519.PublicKey)) }
 
 // send makes one request and fills in what every line has. An answer without a code of the panel in its body is shown whole.
-func (r *router) send(method, url, contentType string, body []byte) (answered, []byte, error) {
-	req, err := http.NewRequest(method, url, bytes.NewReader(body))
+func (r *router) send(method, addr, contentType string, body []byte) (answered, []byte, error) {
+	req, err := http.NewRequest(method, addr, bytes.NewReader(body))
 	if err != nil {
 		return answered{}, nil, err
 	}
@@ -153,6 +154,10 @@ func (r *router) send(method, url, contentType string, body []byte) (answered, [
 	}
 	res, err := client.Do(req)
 	if err != nil {
+		var u *url.Error
+		if errors.As(err, &u) { // its text has the address, and that of enrol is a person's link
+			err = u.Err
+		}
 		return answered{}, nil, err
 	}
 	defer res.Body.Close()
@@ -218,9 +223,8 @@ func (r *router) sync() error {
 		if err := json.Unmarshal(raw, &got); err != nil {
 			return fmt.Errorf("sync: %w", err)
 		}
-		if a.Router = got.Router != nil && got.Router.V == routerlink.Version; a.Router {
-			r.Silent = false
-		}
+		a.Router = got.Router != nil && got.Router.V == routerlink.Version
+		r.Silent = !a.Router
 	}
 	return show(a)
 }

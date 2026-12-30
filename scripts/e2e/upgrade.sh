@@ -1145,7 +1145,6 @@ router_panel() { # <old|new> <data dir>: that panel on that data, signed in
   api AuthService/Me >/dev/null 2>&1 || login || die "F: cannot sign in to the $1 panel"
 }
 rt_given() { jq -r '.answer.cmd.act // "nothing"' <<<"$1"; }
-logins_open() { db "select count(*) from router_login where closed_at = 0"; }
 
 stage_router() {
   step "F. a router that is bound to the new panel, the old binary, and the new panel again"
@@ -1153,7 +1152,7 @@ stage_router() {
   stop_node
   stop_panel
   [ -f "$DATA/mistgate.db" ] || die "no migrated database: run the upgrade stage first"
-  local saved=$DATA d=$WORK/data-router out link late who a b now url addr
+  local saved=$DATA d=$WORK/data-router out codes link late who a b now url addr
   rm -rf "$d" "$d-control" "$d-day"
   cp -a "$DATA" "$d"
   router_panel new "$d"
@@ -1166,7 +1165,8 @@ stage_router() {
     out=$(rt "$who" hello) || die "F: hello of router $who"
     jq -e '.status == 200' <<<"$out" >/dev/null || die "F: hello of router $who: $out"
     out=$(rt "$who" --times 2 --every 1s poll) || die "F: the first polls of router $who"
-    jq -se 'length == 2 and all(.answer != null and (.answer.stale | not))' <<<"$out" >/dev/null || die "F: the first polls of router $who: $out"
+    # the first poll after hello has no number yet: it only brings one (stale), the second is taken
+    jq -se 'length == 2 and all(.answer != null) and .[0].answer.stale and (.[1].answer.stale | not)' <<<"$out" >/dev/null || die "F: the first polls of router $who: $out"
   done
   a=$(rt_dev a) b=$(rt_dev b)
   mutate_ok RouterService/SendRouterCommand "$(jq -nc --arg d "$a" '{deviceId:$d, act:"subs.refresh"}')"
@@ -1194,7 +1194,7 @@ stage_router() {
   out=$(rt a --times 3 --every 5s poll) || die "F: router a does not reach the old panel"
   if jq -se 'length == 1 and .[0].answer != null' <<<"$(head -1 <<<"$out")" >/dev/null; then
     note "F: skipped from here, the $OLD_VER panel talks to routers itself"
-    stop_panel; DATA=$saved; return 0
+    stop_panel; DATA=$saved STEPUP_UNTIL=0; return 0
   fi
   echo "    the answer of the $OLD_VER panel to a poll:"
   jq . <<<"$(head -1 <<<"$out")" | sed 's/^/      /'
@@ -1203,7 +1203,8 @@ stage_router() {
   out=$(rt a sync) || die "F: sync on the old panel"
   if jq -e '.status == 200 and (.router | not)' <<<"$out" >/dev/null; then ok "F: sync goes on with the same key, and the $OLD_VER panel does not say that it talks to routers"; else finding "F: sync on the $OLD_VER panel: $out"; fi
   # The most a router can send: the shortest pause, every poll by both ways from one address. That is over the 20 misses a minute after
-  # which the old panel closes the door to unknown links from this address.
+  # which the old panel closes the door to unknown links from this address for 15 minutes. That it is closed does not show from outside
+  # (an unknown link gets the same answer before and after): what is checked is what goes on working.
   out=$(rt b --deaf --times 12 --every 5s --ways 2 poll) || die "F: router b does not reach the old panel"
   if jq -se 'length == 24 and (map([.status, .sha256]) | unique | length == 1)' <<<"$out" >/dev/null; then ok "F: 24 polls in a minute from a router that does not stop: the same answer to each"
   else finding "F: the answers to 24 polls in a minute differ: $(jq -c '[.n, .status, .bytes]' <<<"$out" | tr '\n' ' ')"; fi
@@ -1220,7 +1221,7 @@ stage_router() {
   start_node old
   wait_for 90 "the old agent ONLINE beside the polling router" node_online || shut+=" node"
   stop_node
-  if [ -z "$shut" ]; then ok "F: after them the same address and another one are served as before: sync of this router, a known link, a new link, a new device, the owner's sign-in, a node"
+  if [ -z "$shut" ]; then ok "F: after more misses than the $OLD_VER panel allows in a minute the same address and another one are served as before: sync of this router, a known link, a new link, a new device, the owner's sign-in, a node"
   else finding "F: after 24 polls in a minute the $OLD_VER panel does not serve:$shut"; fi
 
   # ---- the new panel again: a few minutes later, and a day later (the same data with the clocks of the rows moved back)
@@ -1233,17 +1234,23 @@ stage_router() {
     GIVEN=""
     for who in a b; do
       out=$(rt "$who$2" sync) || die "F: $1: sync of router $who"
-      jq -e '.status == 200 and .router' <<<"$out" >/dev/null || { finding "F: $1: sync of router $who: $out"; return 0; }
+      jq -e '.status == 200 and .router' <<<"$out" >/dev/null || { finding "F: $1: sync of router $who: $out"; GIVEN=""; return 0; }
       out=$(rt "$who$2" poll) || die "F: $1: poll of router $who"
-      jq -e '.answer != null and (.answer.stale | not)' <<<"$out" >/dev/null || { finding "F: $1: router $who is not bound any more: $out"; return 0; }
+      jq -e '.answer != null and (.answer.stale | not)' <<<"$out" >/dev/null || { finding "F: $1: the poll of router $who is not taken: $out"; GIVEN=""; return 0; }
       GIVEN+="$(rt_given "$out") "
     done
     ok "F: $1: the binding is alive: the first sync wakes the routers and the first poll is taken without a new hello"
   }
   back "back after minutes" ""
-  note "F: back after minutes: handed out to router a and b: $GIVEN(both were asked for minutes ago; the panel keeps a command for 24 hours and a sign-in the router has not taken for 15 minutes)"
+  case "$GIVEN" in
+    "") ;;
+    "subs.refresh "*) ok "F: back after minutes: the command that waited before the rollback is handed out: the panel keeps it for 24 hours" ;;
+    *) finding "F: back after minutes: the command that waited before the rollback is lost: router a and b got: $GIVEN" ;;
+  esac
+  # 15 minutes for a sign-in the router has not taken, and only while the node's word of its gate is not older than 5
+  [ -z "$GIVEN" ] || note "F: back after minutes: router b, whose sign-in was waiting, got: ${GIVEN#* }"
   out=$(db "select state || ' ' || code from router_login where id = 'lgn_laba'")
-  if [ "${out%% *}" = closed ]; then ok "F: back after minutes: the sign-in that went on before the rollback is over ($out)"; else finding "F: back after minutes: the sign-in from before the rollback is still '$out'"; fi
+  if [ "${out%% *}" = closed ]; then ok "F: back after minutes: a sign-in from before the rollback ends once the router polls and does not have it ($out)"; else finding "F: back after minutes: the sign-in from before the rollback is still '$out'"; fi
 
   stop_panel
   DATA=$d-day
@@ -1258,10 +1265,12 @@ stage_router() {
     *) ok "F: back after a day: no old command is handed out (router a and b got: $GIVEN)" ;;
   esac
   out=$(db "select act || '=' || state from router_command where id = 'rcm_lab_b' or act = 'subs.refresh' order by act" | tr '\n' ' ')
-  if [ "$(logins_open)" = 0 ] && [ "$(db "select count(*) from router_command where closed_at = 0 and act <> 'login.close'")" = 0 ]; then ok "F: back after a day: both sign-ins are closed, the commands are over ($out)"
-  else finding "F: back after a day: sign-ins still open: $(logins_open), commands: $out"; fi
+  # the reasons say that the time ended them, not that the made-up routers say nothing of them
+  codes=$(db "select code from router_login where id in ('lgn_laba', 'lgn_labb') and closed_at > 0 order by id" | tr '\n' ' ')
+  if [ "$codes" = "max_time no_answer " ] && [ "$(db "select count(*) from router_command where closed_at = 0 and act <> 'login.close'")" = 0 ]; then ok "F: back after a day: both sign-ins are over by their time, the commands too ($out)"
+  else finding "F: back after a day: the sign-ins ended with: ${codes:-nothing}, commands: $out"; fi
   stop_panel
-  DATA=$saved
+  DATA=$saved STEPUP_UNTIL=0 # the step-up belonged to the copies
 }
 
 # ---------------------------------------------------------------- stage restore (C)
