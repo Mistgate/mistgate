@@ -295,14 +295,29 @@ describe("the Own probes card: what it asks and says before it acts", () => {
     expect(revoke).not.toHaveBeenCalled();
     expect(dialog()?.textContent).toContain("Revoke the probe “kitchen”?");
     expect(dialog()?.textContent).toContain("This cannot be undone");
-    // how to take the script off the device is in the window
-    expect(dialog()?.textContent).toContain("sh /opt/sbin/mistgate-probe uninstall");
     await click(button("Cancel", dialog()!));
     expect(dialog()).toBeNull();
     expect(revoke).not.toHaveBeenCalled();
     await click(button("Revoke", row("kitchen")));
     await click(button("Revoke", dialog()!));
     expect(revoke).toHaveBeenCalledWith({ id: "prb_0123456789abcdef01234567" });
+  });
+
+  it.each(["home", "mobile", "dc"])("revoke of a %s probe names both commands that take the script off, the router's and the server's", async (kind) => {
+    await mount({ probes: [probe({ kind })] });
+    await click(button("Revoke", row("kitchen")));
+    const pres = [...dialog()!.querySelectorAll("pre")];
+    expect(pres.map((p) => [p.previousElementSibling?.textContent, p.textContent])).toEqual([
+      ["Keenetic (Entware)", "sh /opt/sbin/mistgate-probe uninstall"],
+      ["Server (VPS)", "sh /usr/local/sbin/mistgate-probe uninstall"],
+    ]);
+  });
+
+  it("revoke of a probe that is not installed yet names no command", async () => {
+    await mount({ probes: [waiting] });
+    await click(button("Revoke", row(waiting.name)));
+    expect(dialog()?.textContent).toContain("This cannot be undone");
+    expect(dialog()!.querySelector("pre")).toBeNull();
   });
 
   it("asks before it disconnects: nothing is sent until the confirmation, and the probes are not deleted", async () => {

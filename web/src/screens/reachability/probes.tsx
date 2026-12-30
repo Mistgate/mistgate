@@ -218,6 +218,24 @@ function ProbeRow(p: {
 /** A command in a box of its own: it wraps, never widens the window, and selects whole on a click. */
 const commandCls = "rounded-field border border-line bg-canvas p-3.5 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-fg select-all";
 
+/** How to take the script off the device: any kind of probe can stand on a router or on a server, and the panel does not know which, so both commands are here. */
+function UninstallCommands({ note }: { note: string }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs leading-snug text-muted">{note}</p>
+      {(["keenetic", "server"] as const).map((h) => (
+        <Fragment key={h}>
+          <span className="text-xs leading-snug text-fg">{t(`pr.update.${h}`)}</span>
+          <pre dir="ltr" className={commandCls}>
+            {uninstallCommand(h)}
+          </pre>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 /** Revoke asks first: it cannot be undone. The window also says how to take the script off the device itself. */
 export function RevokeModal({ probe, busy, onClose, onConfirm }: { probe: OwnProbeRow; busy: boolean; onClose: () => void; onConfirm: () => void }) {
   const t = useT();
@@ -238,14 +256,7 @@ export function RevokeModal({ probe, busy, onClose, onConfirm }: { probe: OwnPro
         </>
       }
     >
-      {probe.state !== "pending" && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs leading-snug text-muted">{t("pr.revoke.remove")}</p>
-          <pre dir="ltr" className={commandCls}>
-            {uninstallCommand(hostOf(probe.kind))}
-          </pre>
-        </div>
-      )}
+      {probe.state !== "pending" && <UninstallCommands note={t("pr.revoke.remove")} />}
     </Modal>
   );
 }
@@ -260,7 +271,7 @@ export function RemoveModal({ probes, actions, onClose }: { probes: readonly Own
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ done: number; n: number; error: unknown } | null>(null);
   const went = useRef(false);
-  // a probe that never connected runs nothing: install stops before it makes the service. The panel does not know the system of the others
+  // a probe that never connected runs nothing: install stops before it makes the service
   const installed = left.some((p) => p.lastSeenUnix > 0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -306,19 +317,7 @@ export function RemoveModal({ probes, actions, onClose }: { probes: readonly Own
           {failed.done > 0 ? t("pr.remove.stopped", { done: failed.done, n: failed.n, why: why! }) : why}
         </Callout>
       )}
-      {installed && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs leading-snug text-muted">{t("pr.remove.script")}</p>
-          {(["keenetic", "server"] as const).map((h) => (
-            <Fragment key={h}>
-              <span className="text-xs leading-snug text-fg">{t(`pr.update.${h}`)}</span>
-              <pre dir="ltr" className={commandCls}>
-                {uninstallCommand(h)}
-              </pre>
-            </Fragment>
-          ))}
-        </div>
-      )}
+      {installed && <UninstallCommands note={t("pr.remove.script")} />}
     </Modal>
   );
 }
