@@ -119,7 +119,7 @@ ms_of() { # curl's seconds ("0.041123") to whole milliseconds in MS
 # Helpers
 
 now() { date +%s; }
-rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RANDOM)
+rnd() { # a number below $1 in RND, from the kernel's uuid
 	RND=0
 	{ read -r rn_u </proc/sys/kernel/random/uuid; } 2>/dev/null || return 0
 	rn_h=${rn_u%"${rn_u#????}"}
@@ -533,10 +533,10 @@ worker_term() {
 	[ ! -f "${S}/worker.pid" ] || { read -r wt_p <"${S}/worker.pid" && [ "${wt_p}" = "$$" ] && rm -f "${S}/worker.pid"; }
 	exit 0
 }
-orphan() { # hidepid hides /proc/1 too; a stop removes the file
-	if [ -d /proc/1 ]; then [ ! -d "/proc/${cw_sup}" ]; else [ ! -f "${S}/supervisor.pid" ]; fi
+orphan() { # hidepid hides /proc/1 too: then the pid file, gone after a stop or another's
+	if [ -d /proc/1 ]; then [ ! -d "/proc/${cw_sup}" ]; else getn "${S}/supervisor.pid" 0; [ "${GN}" != "${cw_sup}" ]; fi
 }
-cmd_worker() { # supervisor pid
+cmd_worker() {
 	cw_sup=${1:-${PPID}}
 	! orphan || exit 0 # a TERM was missed
 	prepare
@@ -564,7 +564,7 @@ sup_term() {
 drop_ok() { # root, and a user nobody; under MGP_ROOT only when MGP_DROP is set (tests)
 	[ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1 && { [ -z "${ROOT}" ] || [ -n "${MGP_DROP:-}" ]; }
 }
-can_drop() { # the worker runs as nobody when there is su and it can read the configuration
+can_drop() { # as nobody, when su is there and it can read the configuration
 	drop_ok && command -v su >/dev/null 2>&1 || return 1
 	su -s /bin/sh -c "[ -r '${CONF}' ] && [ -w '${S}' ]" nobody >/dev/null 2>&1
 }
@@ -573,6 +573,7 @@ cmd_supervise() {
 	mkdir -p "${S}" || die 'cannot make the state directory'
 	chmod 700 "${S}" 2>/dev/null
 	printf '%s\n' "$$" >"${S}/supervisor.pid"
+	chmod 644 "${S}/supervisor.pid" # for a worker run as nobody
 	trap sup_term TERM INT HUP
 	sp_pause=10
 	while :; do
@@ -588,7 +589,7 @@ cmd_supervise() {
 		[ $(($(now) - sp_t)) -lt 300 ] || sp_pause=10 # it lived 5 minutes: start over
 		log "worker ended; restarting in ${sp_pause} s"
 		nap "${sp_pause}"
-		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # quick deaths: up to 2560 s
+		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # up to 2560 s
 	done
 }
 cmd_run() {
@@ -698,7 +699,7 @@ enroll() { # $1 base, $2 token: writes the configuration
 	mv "${CONF}.new" "${CONF}" || die 'cannot write the configuration'
 	rm -f "${S}/resp"
 }
-share_conf() { # the worker may be nobody: it reads the configuration through the group, and nobody else does
+share_conf() { # the worker may be nobody: it reads the configuration through the group
 	[ "${MODE}" = entware ] && drop_ok || return 0
 	sc_g=$(id -g nobody 2>/dev/null) || return 0
 	if chown "0:${sc_g}" "${CDIR}" "${CONF}" 2>/dev/null; then chmod 750 "${CDIR}"; chmod 640 "${CONF}"; fi

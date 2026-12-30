@@ -350,14 +350,19 @@ func hiddenProc(t *testing.T) []byte {
 func TestWorkerWithoutItsSupervisorEnds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name   string
-		script []byte
-	}{{"seen in proc", probeScript}, {"proc hidden", hiddenProc(t)}} {
+		name    string
+		script  []byte
+		pidFile string
+	}{{"seen in proc", probeScript, ""}, {"proc hidden, stopped", hiddenProc(t), ""}, {"proc hidden, started again", hiddenProc(t), "1\n"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			forShells(t, func(t *testing.T, sh shellSpec) {
 				t.Parallel()
 				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: tc.script})
+				if tc.pidFile != "" {
+					must(t, os.MkdirAll(l.state, 0o700))
+					must(t, os.WriteFile(filepath.Join(l.state, "supervisor.pid"), []byte(tc.pidFile), 0o644))
+				}
 				gone := exec.Command("true")
 				must(t, runCmd(gone))
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
