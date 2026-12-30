@@ -160,6 +160,12 @@ jobs:
       - run: go test -timeout 20m ./...
         env:
           MGP_REQUIRE_BUSYBOX: "1"
+      # That test skips itself on a machine without IPv6. Here it has to run.
+      - name: The recheck of "no such name" over IPv6 is not skipped
+        shell: bash # pipefail
+        run: |
+          go test -count=1 -v -run '^TestPublicServersOverIPv6$' ./internal/node/egress/ | tee "$RUNNER_TEMP/ipv6.log"
+          grep -q '^--- PASS: TestPublicServersOverIPv6' "$RUNNER_TEMP/ipv6.log"
       - run: shellcheck scripts/install.sh scripts/govulncheck-replaced.sh scripts/ci-code-changed.sh
       - run: shellcheck -s sh -o all internal/panel/ownprobe/mistgate-probe.sh
       - run: shellcheck internal/panel/ownprobe/testdata/fakecurl.sh scripts/e2e/probe.sh

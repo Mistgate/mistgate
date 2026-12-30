@@ -1,11 +1,14 @@
 package egress
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -253,16 +256,21 @@ func TestLookupIPv4(t *testing.T) {
 
 func fakeDualDNS(t *testing.T, udpIP, tcpIP string, tcpEnabled bool) (string, *atomic.Int64, *atomic.Int64) {
 	t.Helper()
+	return fakeDualDNSAt(t, "127.0.0.1:0", udpIP, tcpIP, tcpEnabled)
+}
+
+func fakeDualDNSAt(t *testing.T, at, udpIP, tcpIP string, tcpEnabled bool) (string, *atomic.Int64, *atomic.Int64) {
+	t.Helper()
 	// With TCP: bind TCP first, then UDP on the same port, retrying while the port is taken.
 	var pc net.PacketConn
 	var ln net.Listener
 	var err error
 	for i := 0; i < 64; i++ {
 		if !tcpEnabled {
-			pc, err = net.ListenPacket("udp", "127.0.0.1:0")
+			pc, err = net.ListenPacket("udp", at)
 			break
 		}
-		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+		if ln, err = net.Listen("tcp", at); err != nil {
 			continue
 		}
 		if pc, err = net.ListenPacket("udp", ln.Addr().String()); err == nil {
@@ -365,6 +373,69 @@ func TestLookupViaTCPConfirmation(t *testing.T) {
 			t.Fatalf("got %v, %v; TCP accepts %d", ips, err, accepts.Load())
 		}
 	})
+}
+
+// The host's DNS says "no such name": the public servers are asked over the family the server has a route for.
+func TestNotFoundAsksPublicServers(t *testing.T) {
+	for _, s := range publicDNS {
+		a4, err4 := netip.ParseAddrPort(s[0])
+		a6, err6 := netip.ParseAddrPort(s[1])
+		if err4 != nil || err6 != nil || !a4.Addr().Is4() || !a6.Addr().Is6() || a4.Port() != 53 || a6.Port() != 53 {
+			t.Errorf("%v: %v, %v", s, err4, err6)
+		}
+	}
+	if !routed("127.0.0.1:53") || routed("127.0.0.1") { // an address without a port cannot be dialed
+		t.Error("routed does not say what the dial says")
+	}
+	host, _, _ := fakeDualDNS(t, "", "", true)
+	first4, asksFirst4, _ := fakeDualDNS(t, "", "", true) // does not know the name
+	first6, asksFirst6, _ := fakeDualDNS(t, "", "", true)
+	second4, asksSecond4, _ := fakeDualDNS(t, "", "192.0.2.4", true)
+	second6, asksSecond6, _ := fakeDualDNS(t, "", "192.0.2.6", true)
+
+	oldDNS, oldRouted, oldHost, oldDefault := publicDNS, routed, hostDNS, net.DefaultResolver
+	t.Cleanup(func() { publicDNS, routed, hostDNS, net.DefaultResolver = oldDNS, oldRouted, oldHost, oldDefault })
+	publicDNS, hostDNS = [][2]string{{first4, first6}, {second4, second6}}, host
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, host)
+	}}
+	for _, c := range []struct {
+		name   string
+		routes []string
+		want   string
+		asked  [4]bool // first4, first6, second4, second6
+	}{
+		{"IPv4", []string{first4, second4}, "192.0.2.4", [4]bool{true, false, true, false}},
+		{"no IPv4", nil, "192.0.2.6", [4]bool{false, true, false, true}},
+		{"IPv4 to the second only", []string{second4}, "192.0.2.4", [4]bool{false, true, true, false}},
+	} {
+		routed = func(addr string) bool { return slices.Contains(c.routes, addr) }
+		var asked [4]bool
+		v4, _, err := (&resolver{cache: map[string]cacheEntry{}}).lookup("example.test", "")
+		for i, n := range []*atomic.Int64{asksFirst4, asksFirst6, asksSecond4, asksSecond6} {
+			asked[i] = n.Swap(0) > 0
+		}
+		if err != nil || v4.String() != c.want || asked != c.asked {
+			t.Errorf("%s: %v, %v; asked %v", c.name, v4, err, asked)
+		}
+	}
+}
+
+// The same over a real IPv6 connection. CI checks that this one is not skipped there.
+func TestPublicServersOverIPv6(t *testing.T) {
+	ln, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skipf("this machine has no IPv6: %v", err)
+	}
+	ln.Close()
+	server, accepts, _ := fakeDualDNSAt(t, "[::1]:0", "", "192.0.2.6", true)
+	old := publicDNS
+	t.Cleanup(func() { publicDNS = old })
+	publicDNS = [][2]string{{"no route", server}}
+	ips := lookupPublic("example.test")
+	if len(ips) != 1 || ips[0].String() != "192.0.2.6" || accepts.Load() == 0 {
+		t.Fatalf("%s: got %v; TCP accepts %d", server, ips, accepts.Load())
+	}
 }
 
 // Addresses that look public and lead inside: the IPv4 inside NAT64 and 6to4 is judged, not the range, so a node with
