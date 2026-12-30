@@ -112,14 +112,12 @@ type base struct {
 }
 
 // subBaseNow is the start of the subscription links of the moment.
-func (b base) subBaseNow() string { return b.subBaseOf(b.addr.PublicURL()) }
+func (b base) subBaseNow() string { return subBaseOn(b.addr.PublicURL(), b.in.SubPrefix) }
 
-// subBasePrevious is the start of the subscription links on the panel's previous address, "" when it has none.
-func (b base) subBasePrevious() string { return b.subBaseOf(b.addr.Previous()) }
-
-func (b base) subBaseOf(u string) string {
-	if u != "" {
-		return strings.TrimRight(u, "/") + strings.TrimRight(b.in.SubPrefix, "/")
+// subBaseOn is the start of the subscription links on a public address, "" when there is none.
+func subBaseOn(publicURL, prefix string) string {
+	if publicURL != "" {
+		return strings.TrimRight(publicURL, "/") + strings.TrimRight(prefix, "/")
 	}
 	return ""
 }
@@ -228,8 +226,9 @@ func (b base) newSubParts(migrate bool, changed func()) subParts {
 		p.cache = subsettings.NewCacheWithoutMigrations(b.st, b.log)
 	}
 	p.brand = func(ctx context.Context) (settings.Settings, error) { return settings.Load(ctx, b.st) }
+	addr, prefix := b.addr, b.in.SubPrefix // not b: a closure would copy all of it
 	p.cfg = subs.Config{
-		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, PreviousBaseURL: b.subBasePrevious, Settings: p.cache, Brand: p.brand,
+		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, PreviousBaseURL: func() string { return subBaseOn(addr.Previous(), prefix) }, Settings: p.cache, Brand: p.brand,
 		Routing: subs.HappRouting(p.dns), Events: b.st, Log: b.log,
 		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st, Mirror: b.mirror,
 		ClientMirrors: &subs.ClientMirrors{Key: submirror.NewClientKey(b.vlt.Derive(submirror.ClientKeyLabel)), Names: p.pass.Names},

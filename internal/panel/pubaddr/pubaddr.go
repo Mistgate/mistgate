@@ -19,7 +19,6 @@ type Holder struct {
 func New(publicURL string) *Holder {
 	h := &Holder{}
 	h.cur.Store(&publicURL)
-	h.prev.Store(new(string))
 	return h
 }
 
@@ -41,7 +40,12 @@ func (h *Holder) Set(publicURL string) {
 }
 
 // Previous is the public URL the panel had before the current one and still answers on; "" = none.
-func (h *Holder) Previous() string { return *h.prev.Load() }
+func (h *Holder) Previous() string {
+	if p := h.prev.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
 
 // SetPrevious changes what Previous returns. Nobody is told.
 func (h *Holder) SetPrevious(publicURL string) { h.prev.Store(&publicURL) }
