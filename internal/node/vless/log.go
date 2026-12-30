@@ -164,6 +164,10 @@ func dropXrayNoise(content string) bool {
 	if strings.HasPrefix(content, "core: Xray ") && strings.HasSuffix(content, " started") {
 		return true
 	}
+	// A CDN adds the header to every request. The node leaves it alone on purpose, so the advice to trust it says nothing.
+	if strings.Contains(content, `received "X-Forwarded-For" from`) && strings.Contains(content, "is not configured") {
+		return true
+	}
 	return strings.Contains(content, "failed to serve HTTP for XHTTP") && strings.Contains(content, "use of closed network connection")
 }
 
