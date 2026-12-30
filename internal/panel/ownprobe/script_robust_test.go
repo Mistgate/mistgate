@@ -353,7 +353,7 @@ func TestWorkerWithoutItsSupervisorEnds(t *testing.T) {
 		name    string
 		script  []byte
 		pidFile string
-	}{{"seen in proc", probeScript, ""}, {"proc hidden, stopped", hiddenProc(t), ""}, {"proc hidden, started again", hiddenProc(t), "1\n"}} {
+	}{{"seen in proc", probeScript, ""}, {"proc hidden and stopped", hiddenProc(t), ""}, {"proc hidden and started again", hiddenProc(t), "1\n"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			forShells(t, func(t *testing.T, sh shellSpec) {
