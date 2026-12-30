@@ -27,6 +27,7 @@ func (k *core) addRouterGate(cfg *httpserver.Config) {
 		},
 		OwnHosts: k.acc.OwnHosts, Specs: k.fl.InboundSpecs, Live: k.fl.Live, Changed: k.fl.StateChanged, Now: k.c.Clock, Log: k.log}
 	k.routerGateEdition(&a)
+	k.authSvc.SetRouterLoginsEnded(a.Changed)
 	path, handler := k.c.RouterGateAPI(a)
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 }

@@ -3,10 +3,12 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,6 +211,75 @@ func TestLogoutAuditsOnlyARealSession(t *testing.T) {
 	logout(cookie.Value) // the cookie of a session that is gone: nothing more to audit
 	if n := count(); n != 1 {
 		t.Fatalf("a second logout with a dead cookie was audited: %d rows", n)
+	}
+}
+
+// A logout ends the remote sign-in to a router that the admin has open: the nodes are told and the journal says so.
+func TestLogoutEndsRouterSignIns(t *testing.T) {
+	s, st, _ := newTestService(t)
+	ctx := context.Background()
+	a := makeAdmin(t, s, st)
+	told := 0
+	s.SetRouterLoginsEnded(func() { told++ })
+	byID := false // through EndSession of the current session, which is a logout too
+	logout := func() {
+		t.Helper()
+		cookie, err := s.newSession(ctx, a.ID, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := connect.NewRequest(&adminv1.LogoutRequest{})
+		req.Header().Set("Cookie", CookieName+"="+cookie.Value)
+		if byID {
+			end := connect.NewRequest(&adminv1.EndSessionRequest{Id: hex.EncodeToString(hashToken(cookie.Value))})
+			end.Header().Set("Cookie", CookieName+"="+cookie.Value)
+			_, err = s.EndSession(context.WithValue(ctx, adminKey{}, a), end)
+		} else {
+			_, err = s.Logout(ctx, req)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.resolve(ctx, cookie.Value); err == nil {
+			t.Fatal("the session is still there")
+		}
+	}
+	logout()
+	if told != 0 {
+		t.Fatal("the nodes were told of a logout without a sign-in")
+	}
+	for _, q := range []string{
+		`INSERT INTO user_group (id, name, created_at) VALUES ('grp_g', 'g', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_g', 'alice', 'grp_g', 1, x'01', x'02', 1)`,
+		`INSERT INTO device (id, user_id, kind, hwid_hash, key_hash, enrol_token_hash, first_seen_at, last_seen_at, created_at)
+			VALUES ('dev_g', 'usr_g', 'link', zeroblob(32), zeroblob(32), zeroblob(32), 1, 1, 1)`,
+		`INSERT INTO router_login (id, device_id, public_key, command_id, addrs_json, actor, created_at) VALUES ('lgn_1', 'dev_g', zeroblob(32), 'rcm_1', '[]', '` + a.ID + `', 1)`,
+	} {
+		if _, err := st.W.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	logout()
+	if told != 1 {
+		t.Fatalf("the nodes were told %d times, want 1", told)
+	}
+	rows, err := st.ListAudit(ctx, "", 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(rows, func(r store.AuditRow) bool {
+		return r.Action == "router_login_closed" && r.Actor == a.ID && strings.Contains(r.Params, "lgn_1") && strings.Contains(r.Params, "dev_g")
+	}) {
+		t.Fatal("the end of the sign-in is not in the journal")
+	}
+
+	if _, err := st.W.ExecContext(ctx, `UPDATE router_login SET state = 'preparing', closed_at = 0`); err != nil {
+		t.Fatal(err)
+	}
+	byID = true
+	logout()
+	if told != 2 {
+		t.Fatalf("ending the current session: the nodes were told %d times in all, want 2", told)
 	}
 }
 

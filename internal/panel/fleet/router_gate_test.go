@@ -375,7 +375,9 @@ func TestRouterLoginFromOpenToClose(t *testing.T) {
 		t.Fatalf("waiting at home: every %d", a.EveryS)
 	}
 	g.poll(map[string]string{"id": l.Id, "state": "ready"})
+	g.stepUp = errors.New("no fresh step-up") // only the opening asks for one, not the link that is ready
 	got := g.get().Login
+	g.stepUp = nil
 	ticket, ok := strings.CutPrefix(got.Url, "https://"+args.Name+"/e/")
 	sum := sha256.Sum256([]byte(ticket))
 	if got.State != "ready" || got.ReadyUnix == 0 || !ok || len(ticket) != 43 || hex.EncodeToString(sum[:]) != args.TicketSHA256 {
