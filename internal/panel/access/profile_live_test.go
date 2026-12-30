@@ -24,10 +24,10 @@ func TestProfileShowsAServerThatStopped(t *testing.T) {
 		in := e.inbound(p.Id, id).Id
 		ids[n.name] = in
 		e.sql(`UPDATE node SET last_seen_at = ? WHERE id = ?`, n.seen, id)
-		e.sql(`INSERT INTO node_live (node_id, session, live_json) VALUES (?, 1, ?)`, id,
+		e.sql(`INSERT INTO node_live (node_id, session, sample_at, live_json) VALUES (?, 1, ?, ?)`, id, now,
 			fmt.Sprintf(`{"failing":[{"id":%q,"since":%d,"up":%d,"detail":"it stopped"}]}`, in, n.since, n.up))
 	}
-	e.sql(`UPDATE inbound SET state = 'active'`)
+	e.sql(`UPDATE inbound SET state = 'active', updated_at = ?`, now-30)
 	e.sql(`UPDATE inbound SET enabled = 0, state = 'disabled' WHERE id = ?`, ids["sg1"])
 
 	page := e.getProfile(p.Id)
@@ -52,11 +52,34 @@ func TestProfileShowsAServerThatStopped(t *testing.T) {
 		}
 	}
 
+	de1 := func() *adminv1.Inbound {
+		for _, in := range e.getProfile(p.Id).Inbounds {
+			if in.NodeName == "de1" {
+				return in
+			}
+		}
+		return nil
+	}
+	// After an edit the old failure says nothing: not while the node applies it, though its statistics still come, nor once it has
+	// applied it and they have not come yet. After that they count again.
+	port := uint32(8443)
+	must(e.s.UpdateInbound(e.ctx, req(&adminv1.UpdateInboundRequest{InboundId: ids["de1"], PortOverride: &port})))
+	e.sql(`UPDATE node_live SET sample_at = ? WHERE node_id = 'nod_de1'`, now+5)
+	if in := de1(); in.State != adminv1.InboundState_INBOUND_STATE_PENDING || in.LastError != "" {
+		t.Errorf("being applied: %v %q", in.State, in.LastError)
+	}
+	e.sql(`UPDATE inbound SET state = 'active', updated_at = ? WHERE id = ?`, now+5, ids["de1"])
+	if in := de1(); in.State != adminv1.InboundState_INBOUND_STATE_ACTIVE || in.LastError != "" {
+		t.Errorf("just applied: %v %q", in.State, in.LastError)
+	}
+	e.sql(`UPDATE node_live SET sample_at = ? WHERE node_id = 'nod_de1'`, now+6)
+	if in := de1(); in.State != adminv1.InboundState_INBOUND_STATE_FAILED || in.LastError != "it stopped" {
+		t.Errorf("still down after the apply: %v %q", in.State, in.LastError)
+	}
+
 	// What the node refused stays the reason.
 	e.sql(`UPDATE inbound SET state = 'failed', last_error = 'refused' WHERE id = ?`, ids["de1"])
-	for _, in := range e.getProfile(p.Id).Inbounds {
-		if in.NodeName == "de1" && in.LastError != "refused" {
-			t.Errorf("de1: %q", in.LastError)
-		}
+	if in := de1(); in.LastError != "refused" {
+		t.Errorf("de1: %q", in.LastError)
 	}
 }

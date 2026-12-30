@@ -137,28 +137,36 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 	return out, nil
 }
 
+// stoppedInbound is why an inbound does not run and when its node said so (unix, panel time).
+type stoppedInbound struct {
+	why string
+	at  int64
+}
+
 // stoppedInbounds is what the nodes' statistics say and the stored state (the last apply's) cannot: the inbounds that stopped while
 // they ran, with the reason. The node's page reads the same (fleet.GetNode).
-func (s *Service) stoppedInbounds(ctx context.Context) (map[string]string, error) {
+func (s *Service) stoppedInbounds(ctx context.Context) (map[string]stoppedInbound, error) {
 	now := s.now()
 	live, err := s.st.NodeLive(ctx, now, "", false)
 	if err != nil {
 		return nil, s.internal("node live", err)
 	}
-	stopped := map[string]string{}
+	stopped := map[string]stoppedInbound{}
 	for _, n := range live {
 		for _, x := range n.Failing {
 			if n.Connected && x.Down(now) {
-				stopped[x.ID] = x.Detail
+				stopped[x.ID] = stoppedInbound{x.Detail, n.SampleAt}
 			}
 		}
 	}
 	return stopped, nil
 }
 
-func showStopped(in *store.AccessInbound, stopped map[string]string) {
-	if why, ok := stopped[in.ID]; ok && in.Enabled && in.State != "failed" {
-		in.State, in.LastError = "failed", why
+// showStopped goes by statistics newer than the inbound's last edit or apply only: until then they tell of the server as it was, and
+// the wizard, which waits for the outcome of an edit, would take the old failure for it.
+func showStopped(in *store.AccessInbound, stopped map[string]stoppedInbound) {
+	if x, ok := stopped[in.ID]; ok && in.Enabled && in.State == "active" && x.at > in.UpdatedAt.Unix() {
+		in.State, in.LastError = "failed", x.why
 	}
 }
 
