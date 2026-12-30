@@ -625,11 +625,9 @@ func lookupTCP(host, server string) ([]net.IPAddr, error) {
 	return res.LookupIPAddr(ctx, host)
 }
 
-// The public servers asked about a name the host's DNS says is not there: Quad9, then Cloudflare.
-var (
-	public4 = []string{"9.9.9.9:53", "1.1.1.1:53"}
-	public6 = []string{"[2620:fe::fe]:53", "[2606:4700:4700::1111]:53"}
-)
+// The public servers asked about a name the host's DNS says is not there: Quad9, then Cloudflare,
+// each by its IPv4 and its IPv6 address.
+var publicDNS = [][2]string{{"9.9.9.9:53", "[2620:fe::fe]:53"}, {"1.1.1.1:53", "[2606:4700:4700::1111]:53"}}
 
 // routed says whether the server has a route to addr. It sends nothing: a UDP socket only picks its route. Tests replace it.
 var routed = func(addr string) bool {
@@ -641,14 +639,14 @@ var routed = func(addr string) bool {
 	return true
 }
 
-// lookupPublic asks the public servers over TCP, over IPv6 when the server has no IPv4. One list and not both: where TCP to
-// port 53 is dropped, each server costs perServerTimeout.
+// lookupPublic asks the public servers over TCP, over IPv6 where there is no route over IPv4. One address of each and not
+// both: where TCP to port 53 is dropped, each costs perServerTimeout.
 func lookupPublic(host string) []net.IPAddr {
-	servers := public4
-	if !routed(public4[0]) {
-		servers = public6
-	}
-	for _, server := range servers {
+	for _, s := range publicDNS {
+		server := s[0]
+		if !routed(server) {
+			server = s[1]
+		}
 		if ips, err := lookupTCP(host, server); err == nil && len(ips) > 0 {
 			return ips
 		}

@@ -371,9 +371,11 @@ func TestLookupViaTCPConfirmation(t *testing.T) {
 
 // The host's DNS says "no such name": the public servers are asked over the family the server has a route for.
 func TestNotFoundAsksPublicServers(t *testing.T) {
-	for _, s := range public6 {
-		if a, err := netip.ParseAddrPort(s); err != nil || !a.Addr().Is6() || a.Port() != 53 {
-			t.Errorf("%s: %v", s, err)
+	for _, s := range publicDNS {
+		a4, err4 := netip.ParseAddrPort(s[0])
+		a6, err6 := netip.ParseAddrPort(s[1])
+		if err4 != nil || err6 != nil || !a4.Addr().Is4() || !a6.Addr().Is6() || a4.Port() != 53 || a6.Port() != 53 {
+			t.Errorf("%v: %v, %v", s, err4, err6)
 		}
 	}
 	if !routed("127.0.0.1:53") {
@@ -384,9 +386,9 @@ func TestNotFoundAsksPublicServers(t *testing.T) {
 	over4, asks4, _ := fakeDualDNS(t, "", "192.0.2.4", true)
 	over6, asks6, _ := fakeDualDNS(t, "", "192.0.2.6", true)
 
-	old4, old6, oldRouted, oldDefault := public4, public6, routed, net.DefaultResolver
-	t.Cleanup(func() { public4, public6, routed, net.DefaultResolver = old4, old6, oldRouted, oldDefault })
-	public4, public6 = []string{none, over4}, []string{none, over6}
+	oldDNS, oldRouted, oldDefault := publicDNS, routed, net.DefaultResolver
+	t.Cleanup(func() { publicDNS, routed, net.DefaultResolver = oldDNS, oldRouted, oldDefault })
+	publicDNS = [][2]string{{none, none}, {over4, over6}}
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, host)
 	}}
@@ -395,7 +397,7 @@ func TestNotFoundAsksPublicServers(t *testing.T) {
 		want        string
 		used, spare *atomic.Int64
 	}{{true, "192.0.2.4", asks4, asks6}, {false, "192.0.2.6", asks6, asks4}} {
-		routed = func(addr string) bool { return c.ipv4 && addr == none }
+		routed = func(addr string) bool { return c.ipv4 && (addr == none || addr == over4) }
 		asksNone.Store(0)
 		asks4.Store(0)
 		asks6.Store(0)
