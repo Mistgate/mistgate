@@ -848,7 +848,8 @@ m3_wireguard() {
   dev=$D_ID
   start_wg_client "$cli9_PID" mg3wg9 "$WORK/dev-wg2.conf" "$cli9_GW:$port" || die "the third WireGuard client did not take the .conf"
   wait_for 40 "a ping with the second key" ping_ok "$cli9_PID" "$gw" || die "the second WireGuard key does not connect"
-  wg_listed() { read_page "$url" wg-page && jq -e --arg d "$dev" '[.wireguard[]?.id] == [$d]' "$WORK/wg-page.json"; }
+  # a subshell: a die inside ends one try, not the whole run in silence
+  wg_listed() ( read_page "$url" wg-page && jq -e --arg d "$dev" '[.wireguard[]?.id] == [$d]' "$WORK/wg-page.json" )
   wait_for 40 "the second key on the page" wg_listed || die "the page does not list the second WireGuard key: $(jq -c '[.wireguard[]? | {id, label}]' "$WORK/wg-page.json")"
   got=$(page_call "$url" wg-page "devices/$dev/revoke" '{}')
   [ "$got" = 200 ] || die "the page call 'revoke' on the person's WireGuard key: HTTP $got, want 200"
