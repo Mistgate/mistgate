@@ -155,6 +155,9 @@ func TestHTTP3ConnectionSurvivesAClientAddressChange(t *testing.T) {
 	if err := path.Switch(); err != nil {
 		t.Fatal(err)
 	}
+	// quic-go looks for a switch once in a turn of the connection's loop, before it sends: a turn that was past that point
+	// when Switch was called may still send this on the old path. The next turn cannot.
+	exchange(t, writer, response.Body, "during the change")
 	sentBefore := second.sent.Load()
 	exchange(t, writer, response.Body, "after the change")
 	if second.sent.Load() == sentBefore {
