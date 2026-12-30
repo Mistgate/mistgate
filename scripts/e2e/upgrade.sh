@@ -1176,8 +1176,8 @@ stage_router() {
   db "insert into router_gate (one, node_id, domain, caa_required, set_at, pin_sha256, status_at) values (1, ?, 'gate.example.com', 0, ?, ?, ?)" "$NL1" "$now" "$(printf 'ab%.0s' {1..32})" "$now"
   db "insert into router_command (id, device_id, seq, act, args_json, state, created_at, taken_at, closed_at) values ('rcm_lab_a', ?, 1, 'login.open', '{\"id\":\"lgn_laba\"}', 'done', ?, ?, ?)" "$a" "$now" "$now" "$now"
   db "insert into router_command (id, device_id, act, args_json, created_at) values ('rcm_lab_b', ?, 'login.open', '{\"id\":\"lgn_labb\"}', ?)" "$b" "$now"
-  db "insert into router_login (id, device_id, public_key, command_id, addrs_json, state, created_at, asked_at, ready_at) select 'lgn_laba', device_id, public_key, 'rcm_lab_a', '[\"192.0.2.10\"]', 'active', cast(?1 as integer), cast(?1 as integer), cast(?1 as integer) from router where device_id = ?2" "$now" "$a"
-  db "insert into router_login (id, device_id, public_key, command_id, addrs_json, state, created_at, asked_at) select 'lgn_labb', device_id, public_key, 'rcm_lab_b', '[\"192.0.2.10\"]', 'asking', cast(?1 as integer), cast(?1 as integer) from router where device_id = ?2" "$now" "$b"
+  db "insert into router_login (id, device_id, public_key, command_id, addrs_json, state, created_at, asked_at, ready_at) select 'lgn_laba', device_id, public_key, 'rcm_lab_a', '[\"192.0.2.10\"]', 'active', cast(? as integer), cast(? as integer), cast(? as integer) from router where device_id = ?" "$now" "$now" "$now" "$a"
+  db "insert into router_login (id, device_id, public_key, command_id, addrs_json, state, created_at, asked_at) select 'lgn_labb', device_id, public_key, 'rcm_lab_b', '[\"192.0.2.10\"]', 'asking', cast(? as integer), cast(? as integer) from router where device_id = ?" "$now" "$now" "$b"
   db "update router set last_seq = 1 where device_id = ?" "$a"
   jq -c '.last = 1' "$WORK/router-a.json" >"$WORK/router-a.tmp" && mv "$WORK/router-a.tmp" "$WORK/router-a.json"
 

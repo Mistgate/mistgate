@@ -831,10 +831,10 @@ func TestAwgViaWarpIsRoutedBeforeItServes(t *testing.T) {
 		t.Error("no warp_needs_attention event")
 	}
 	// And it comes back by itself once the routes can be installed (the sweep reconciles every few seconds).
+	x.awg.applyErr["inb_a"] = nil // first: a sweep reads it as soon as the routes work
 	x.warp.mu.Lock()
 	x.warp.routeErr = nil
 	x.warp.mu.Unlock()
-	x.awg.applyErr["inb_a"] = nil
 	eventually(t, func() bool { return x.awg.has("inb_a") }, "the inbound after the routes recovered")
 }
 
