@@ -260,8 +260,8 @@ export function RemoveModal({ probes, actions, onClose }: { probes: readonly Own
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ done: number; n: number; error: unknown } | null>(null);
   const went = useRef(false);
-  // a probe that never connected has no script to take off; one at home may stand on a router or on a computer
-  const hosts = (["keenetic", "server"] as const).filter((h) => left.some((p) => p.lastSeenUnix > 0 && (h === "server" || hostOf(p.kind) === h)));
+  // a probe that never connected runs nothing: install stops before it makes the service. The panel does not know the system of the others
+  const installed = left.some((p) => p.lastSeenUnix > 0);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -306,12 +306,12 @@ export function RemoveModal({ probes, actions, onClose }: { probes: readonly Own
           {failed.done > 0 ? t("pr.remove.stopped", { done: failed.done, n: failed.n, why: why! }) : why}
         </Callout>
       )}
-      {hosts.length > 0 && (
+      {installed && (
         <div className="flex flex-col gap-2">
           <p className="text-xs leading-snug text-muted">{t("pr.remove.script")}</p>
-          {hosts.map((h) => (
+          {(["keenetic", "server"] as const).map((h) => (
             <Fragment key={h}>
-              {hosts.length > 1 && <span className="text-xs leading-snug text-fg">{t(`pr.update.${h}`)}</span>}
+              <span className="text-xs leading-snug text-fg">{t(`pr.update.${h}`)}</span>
               <pre dir="ltr" className={commandCls}>
                 {uninstallCommand(h)}
               </pre>

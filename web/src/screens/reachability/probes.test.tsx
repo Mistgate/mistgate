@@ -403,7 +403,8 @@ describe("taking revoked probes out of the list", () => {
     await click(button(REMOVE, row("barn")));
     expect(dialog()?.textContent).toContain("Remove the probe “barn” from the list?");
     expect(dialog()?.textContent).toContain("This cannot be undone. Working probes and the audit log entries stay as they are.");
-    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /usr/local/sbin/mistgate-probe uninstall"]);
+    // the panel does not know what the probe stands on: a command for a router and one for a server, whatever its kind
+    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sh /usr/local/sbin/mistgate-probe uninstall"]);
     expect(remove).not.toHaveBeenCalled();
     await click(button("Cancel", dialog()!));
     expect(dialog()).toBeNull();
@@ -415,12 +416,6 @@ describe("taking revoked probes out of the list", () => {
     expect(names()).not.toContain("barn");
     expect(names()).toContain("attic");
     expect(document.body.textContent).toContain("Removed from the list");
-  });
-
-  it("gives both commands for a probe at home: it may stand on a router or on a computer", async () => {
-    await mount({ probes: [attic] });
-    await click(button(REMOVE, row("attic")));
-    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sh /usr/local/sbin/mistgate-probe uninstall"]);
   });
 
   it("keeps the window, with what failed, when the list is empty meanwhile; and the focus stays in the card when the last ones go", async () => {
