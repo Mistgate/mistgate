@@ -717,14 +717,14 @@ page_call() { # <link> <name> <path> <body>: a call of the page -> its HTTP code
 # Not make one or replace it, and nobody else finds it. A call that must not work answers 404; the public site gives every 404 the
 # decoy's page (swapErrors), so the code is all there is to read.
 wg_page_checks() {
-  local url=$1 other=$3 profile=$5 dev=$6 conf=$7 label=$8 priv psk act body code
+  local url=$1 other=$3 profile=$5 dev=$6 conf=$7 label=$8 priv psk act body code k
   priv=$(conf_get "$conf" PrivateKey) psk=$(conf_get "$conf" PresharedKey)
   open_page "$url" "$2" wg-page
   open_page "$other" "$4" wg-other
   jq -e --arg d "$dev" '.locked == false and .user.devices_used == 1 and ([.wireguard[].id] == [$d]) and (.devices | length) == 0
     and ((.amnezia.devices // []) | length) == 0 and ((.amnezia.profiles // []) | length) == 0' "$WORK/wg-page.json" >/dev/null \
     || die "the page: want the WireGuard key counted and listed under WireGuard alone, no WireGuard profile: $(jq -c '{locked, used: .user.devices_used, wireguard, devices: [.devices[].id], amnezia: (.amnezia | {devices: [.devices[]?.id], profiles: [.profiles[]?.id]})}' "$WORK/wg-page.json")"
-  ! jq -c 'del(.wireguard)' "$WORK/wg-page.json" | grep -qF "$dev" || die "the page names the WireGuard key outside its WireGuard list"
+  jq -e --arg d "$dev" 'del(.wireguard) | tostring | contains($d) | not' "$WORK/wg-page.json" >/dev/null || die "the page names the WireGuard key outside its WireGuard list"
   jq -e '.locked == false and (has("wireguard") | not)' "$WORK/wg-other.json" >/dev/null && ! grep -qF "$dev" "$WORK/wg-other.html" || die "another person's page has the WireGuard key"
 
   for act in configs rotate revoke rename; do
@@ -740,9 +740,13 @@ wg_page_checks() {
 
   code=$(page_call "$url" wg-page "devices/$dev/configs" '{}')
   [ "$code" = 200 ] || die "the page call 'configs' on the person's WireGuard key: HTTP $code, want 200"
-  jq -e --arg k "PrivateKey = $priv" '(.configs | length) == 1 and (.configs[0] | .vpn_key == "" and .qr != null and (.filename | endswith(".conf")) and (.conf | contains($k)))' "$WORK/wg-page.answer" >/dev/null \
-    || die "the page call 'configs': want one file with the same private key, a QR code and no vpn:// key"
-  rm -f "$WORK/wg-page.answer"
+  jq -e '(.configs | length) == 1 and (.configs[0] | .vpn_key == "" and .qr != null and (.filename | endswith(".conf")))' "$WORK/wg-page.answer" >/dev/null \
+    || die "the page call 'configs': want one file, a QR code and no vpn:// key"
+  (umask 077; jq -r '.configs[0].conf' "$WORK/wg-page.answer" >"$WORK/wg-page.conf")
+  for k in PrivateKey PresharedKey PublicKey Address Endpoint AllowedIPs; do
+    [ -n "$(conf_get "$conf" "$k")" ] && [ "$(conf_get "$WORK/wg-page.conf" "$k")" = "$(conf_get "$conf" "$k")" ] || die "the file from the page has another $k than the owner's"
+  done
+  rm -f "$WORK/wg-page.answer" "$WORK/wg-page.conf"
   code=$(page_call "$url" wg-page "devices/$dev/rename" "$(jq -nc --arg l "$label" '{label:$l}')")
   [ "$code" = 200 ] || die "the page call 'rename' on the person's WireGuard key: HTTP $code, want 200"
   read_page "$url" wg-page
@@ -843,11 +847,13 @@ m3_wireguard() {
   dev=$D_ID
   start_wg_client "$cli9_PID" mg3wg9 "$WORK/dev-wg2.conf" "$cli9_GW:$port" || die "the third WireGuard client did not take the .conf"
   wait_for 40 "a ping with the second key" ping_ok "$cli9_PID" "$gw" || die "the second WireGuard key does not connect"
+  wg_listed() { read_page "$url" wg-page && jq -e --arg d "$dev" '[.wireguard[]?.id] == [$d]' "$WORK/wg-page.json"; }
+  wait_for 40 "the second key on the page" wg_listed || die "the page does not list the second WireGuard key: $(jq -c .wireguard "$WORK/wg-page.json")"
   got=$(page_call "$url" wg-page "devices/$dev/revoke" '{}')
   [ "$got" = 200 ] || die "the page call 'revoke' on the person's WireGuard key: HTTP $got, want 200"
   wait_for 30 "the removed WireGuard key to stop" wg_cut || die "after the person removed the key the WireGuard client still passes traffic"
   read_page "$url" wg-page
-  jq -e 'has("wireguard") | not' "$WORK/wg-page.json" >/dev/null || die "the page still lists the removed WireGuard key"
+  jq -e '.locked == false and (has("wireguard") | not)' "$WORK/wg-page.json" >/dev/null || die "the page still lists the removed WireGuard key"
   rm -f "$WORK"/wg-page.* "$WORK"/wg-other.*
   pass "the person removes a WireGuard key on their page: the client is cut off and the list is empty"
 
