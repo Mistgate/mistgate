@@ -44,6 +44,8 @@ const (
 	OwnProbeServiceUpdateCommandProcedure = "/mistgate.ownprobe.v1.OwnProbeService/UpdateCommand"
 	// OwnProbeServiceRevokeProcedure is the fully-qualified name of the OwnProbeService's Revoke RPC.
 	OwnProbeServiceRevokeProcedure = "/mistgate.ownprobe.v1.OwnProbeService/Revoke"
+	// OwnProbeServiceDeleteProcedure is the fully-qualified name of the OwnProbeService's Delete RPC.
+	OwnProbeServiceDeleteProcedure = "/mistgate.ownprobe.v1.OwnProbeService/Delete"
 	// OwnProbeServiceConfirmNetworkProcedure is the fully-qualified name of the OwnProbeService's
 	// ConfirmNetwork RPC.
 	OwnProbeServiceConfirmNetworkProcedure = "/mistgate.ownprobe.v1.OwnProbeService/ConfirmNetwork"
@@ -62,6 +64,8 @@ type OwnProbeServiceClient interface {
 	Create(context.Context, *connect.Request[v1.OwnProbeServiceCreateRequest]) (*connect.Response[v1.OwnProbeServiceCreateResponse], error)
 	UpdateCommand(context.Context, *connect.Request[v1.OwnProbeServiceUpdateCommandRequest]) (*connect.Response[v1.OwnProbeServiceUpdateCommandResponse], error)
 	Revoke(context.Context, *connect.Request[v1.OwnProbeServiceRevokeRequest]) (*connect.Response[v1.OwnProbeServiceRevokeResponse], error)
+	// Takes a revoked probe out of the list for good; one in any other state is refused (FailedPrecondition).
+	Delete(context.Context, *connect.Request[v1.OwnProbeServiceDeleteRequest]) (*connect.Response[v1.OwnProbeServiceDeleteResponse], error)
 	ConfirmNetwork(context.Context, *connect.Request[v1.OwnProbeServiceConfirmNetworkRequest]) (*connect.Response[v1.OwnProbeServiceConfirmNetworkResponse], error)
 	CheckNow(context.Context, *connect.Request[v1.OwnProbeServiceCheckNowRequest]) (*connect.Response[v1.OwnProbeServiceCheckNowResponse], error)
 	Disconnect(context.Context, *connect.Request[v1.OwnProbeServiceDisconnectRequest]) (*connect.Response[v1.OwnProbeServiceDisconnectResponse], error)
@@ -108,6 +112,12 @@ func NewOwnProbeServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(ownProbeServiceMethods.ByName("Revoke")),
 			connect.WithClientOptions(opts...),
 		),
+		delete: connect.NewClient[v1.OwnProbeServiceDeleteRequest, v1.OwnProbeServiceDeleteResponse](
+			httpClient,
+			baseURL+OwnProbeServiceDeleteProcedure,
+			connect.WithSchema(ownProbeServiceMethods.ByName("Delete")),
+			connect.WithClientOptions(opts...),
+		),
 		confirmNetwork: connect.NewClient[v1.OwnProbeServiceConfirmNetworkRequest, v1.OwnProbeServiceConfirmNetworkResponse](
 			httpClient,
 			baseURL+OwnProbeServiceConfirmNetworkProcedure,
@@ -136,6 +146,7 @@ type ownProbeServiceClient struct {
 	create         *connect.Client[v1.OwnProbeServiceCreateRequest, v1.OwnProbeServiceCreateResponse]
 	updateCommand  *connect.Client[v1.OwnProbeServiceUpdateCommandRequest, v1.OwnProbeServiceUpdateCommandResponse]
 	revoke         *connect.Client[v1.OwnProbeServiceRevokeRequest, v1.OwnProbeServiceRevokeResponse]
+	delete         *connect.Client[v1.OwnProbeServiceDeleteRequest, v1.OwnProbeServiceDeleteResponse]
 	confirmNetwork *connect.Client[v1.OwnProbeServiceConfirmNetworkRequest, v1.OwnProbeServiceConfirmNetworkResponse]
 	checkNow       *connect.Client[v1.OwnProbeServiceCheckNowRequest, v1.OwnProbeServiceCheckNowResponse]
 	disconnect     *connect.Client[v1.OwnProbeServiceDisconnectRequest, v1.OwnProbeServiceDisconnectResponse]
@@ -166,6 +177,11 @@ func (c *ownProbeServiceClient) Revoke(ctx context.Context, req *connect.Request
 	return c.revoke.CallUnary(ctx, req)
 }
 
+// Delete calls mistgate.ownprobe.v1.OwnProbeService.Delete.
+func (c *ownProbeServiceClient) Delete(ctx context.Context, req *connect.Request[v1.OwnProbeServiceDeleteRequest]) (*connect.Response[v1.OwnProbeServiceDeleteResponse], error) {
+	return c.delete.CallUnary(ctx, req)
+}
+
 // ConfirmNetwork calls mistgate.ownprobe.v1.OwnProbeService.ConfirmNetwork.
 func (c *ownProbeServiceClient) ConfirmNetwork(ctx context.Context, req *connect.Request[v1.OwnProbeServiceConfirmNetworkRequest]) (*connect.Response[v1.OwnProbeServiceConfirmNetworkResponse], error) {
 	return c.confirmNetwork.CallUnary(ctx, req)
@@ -188,6 +204,8 @@ type OwnProbeServiceHandler interface {
 	Create(context.Context, *connect.Request[v1.OwnProbeServiceCreateRequest]) (*connect.Response[v1.OwnProbeServiceCreateResponse], error)
 	UpdateCommand(context.Context, *connect.Request[v1.OwnProbeServiceUpdateCommandRequest]) (*connect.Response[v1.OwnProbeServiceUpdateCommandResponse], error)
 	Revoke(context.Context, *connect.Request[v1.OwnProbeServiceRevokeRequest]) (*connect.Response[v1.OwnProbeServiceRevokeResponse], error)
+	// Takes a revoked probe out of the list for good; one in any other state is refused (FailedPrecondition).
+	Delete(context.Context, *connect.Request[v1.OwnProbeServiceDeleteRequest]) (*connect.Response[v1.OwnProbeServiceDeleteResponse], error)
 	ConfirmNetwork(context.Context, *connect.Request[v1.OwnProbeServiceConfirmNetworkRequest]) (*connect.Response[v1.OwnProbeServiceConfirmNetworkResponse], error)
 	CheckNow(context.Context, *connect.Request[v1.OwnProbeServiceCheckNowRequest]) (*connect.Response[v1.OwnProbeServiceCheckNowResponse], error)
 	Disconnect(context.Context, *connect.Request[v1.OwnProbeServiceDisconnectRequest]) (*connect.Response[v1.OwnProbeServiceDisconnectResponse], error)
@@ -230,6 +248,12 @@ func NewOwnProbeServiceHandler(svc OwnProbeServiceHandler, opts ...connect.Handl
 		connect.WithSchema(ownProbeServiceMethods.ByName("Revoke")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ownProbeServiceDeleteHandler := connect.NewUnaryHandler(
+		OwnProbeServiceDeleteProcedure,
+		svc.Delete,
+		connect.WithSchema(ownProbeServiceMethods.ByName("Delete")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ownProbeServiceConfirmNetworkHandler := connect.NewUnaryHandler(
 		OwnProbeServiceConfirmNetworkProcedure,
 		svc.ConfirmNetwork,
@@ -260,6 +284,8 @@ func NewOwnProbeServiceHandler(svc OwnProbeServiceHandler, opts ...connect.Handl
 			ownProbeServiceUpdateCommandHandler.ServeHTTP(w, r)
 		case OwnProbeServiceRevokeProcedure:
 			ownProbeServiceRevokeHandler.ServeHTTP(w, r)
+		case OwnProbeServiceDeleteProcedure:
+			ownProbeServiceDeleteHandler.ServeHTTP(w, r)
 		case OwnProbeServiceConfirmNetworkProcedure:
 			ownProbeServiceConfirmNetworkHandler.ServeHTTP(w, r)
 		case OwnProbeServiceCheckNowProcedure:
@@ -293,6 +319,10 @@ func (UnimplementedOwnProbeServiceHandler) UpdateCommand(context.Context, *conne
 
 func (UnimplementedOwnProbeServiceHandler) Revoke(context.Context, *connect.Request[v1.OwnProbeServiceRevokeRequest]) (*connect.Response[v1.OwnProbeServiceRevokeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.ownprobe.v1.OwnProbeService.Revoke is not implemented"))
+}
+
+func (UnimplementedOwnProbeServiceHandler) Delete(context.Context, *connect.Request[v1.OwnProbeServiceDeleteRequest]) (*connect.Response[v1.OwnProbeServiceDeleteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.ownprobe.v1.OwnProbeService.Delete is not implemented"))
 }
 
 func (UnimplementedOwnProbeServiceHandler) ConfirmNetwork(context.Context, *connect.Request[v1.OwnProbeServiceConfirmNetworkRequest]) (*connect.Response[v1.OwnProbeServiceConfirmNetworkResponse], error) {

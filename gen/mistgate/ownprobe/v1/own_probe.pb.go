@@ -744,6 +744,86 @@ func (x *OwnProbeServiceRevokeResponse) GetProbe() *OwnProbe {
 	return nil
 }
 
+type OwnProbeServiceDeleteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OwnProbeServiceDeleteRequest) Reset() {
+	*x = OwnProbeServiceDeleteRequest{}
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OwnProbeServiceDeleteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OwnProbeServiceDeleteRequest) ProtoMessage() {}
+
+func (x *OwnProbeServiceDeleteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OwnProbeServiceDeleteRequest.ProtoReflect.Descriptor instead.
+func (*OwnProbeServiceDeleteRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *OwnProbeServiceDeleteRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type OwnProbeServiceDeleteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OwnProbeServiceDeleteResponse) Reset() {
+	*x = OwnProbeServiceDeleteResponse{}
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OwnProbeServiceDeleteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OwnProbeServiceDeleteResponse) ProtoMessage() {}
+
+func (x *OwnProbeServiceDeleteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OwnProbeServiceDeleteResponse.ProtoReflect.Descriptor instead.
+func (*OwnProbeServiceDeleteResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{13}
+}
+
 type OwnProbeServiceConfirmNetworkRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -753,7 +833,7 @@ type OwnProbeServiceConfirmNetworkRequest struct {
 
 func (x *OwnProbeServiceConfirmNetworkRequest) Reset() {
 	*x = OwnProbeServiceConfirmNetworkRequest{}
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[12]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -765,7 +845,7 @@ func (x *OwnProbeServiceConfirmNetworkRequest) String() string {
 func (*OwnProbeServiceConfirmNetworkRequest) ProtoMessage() {}
 
 func (x *OwnProbeServiceConfirmNetworkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[12]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -778,7 +858,7 @@ func (x *OwnProbeServiceConfirmNetworkRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use OwnProbeServiceConfirmNetworkRequest.ProtoReflect.Descriptor instead.
 func (*OwnProbeServiceConfirmNetworkRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *OwnProbeServiceConfirmNetworkRequest) GetId() string {
@@ -797,7 +877,7 @@ type OwnProbeServiceConfirmNetworkResponse struct {
 
 func (x *OwnProbeServiceConfirmNetworkResponse) Reset() {
 	*x = OwnProbeServiceConfirmNetworkResponse{}
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[13]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -809,7 +889,7 @@ func (x *OwnProbeServiceConfirmNetworkResponse) String() string {
 func (*OwnProbeServiceConfirmNetworkResponse) ProtoMessage() {}
 
 func (x *OwnProbeServiceConfirmNetworkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[13]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -822,7 +902,7 @@ func (x *OwnProbeServiceConfirmNetworkResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use OwnProbeServiceConfirmNetworkResponse.ProtoReflect.Descriptor instead.
 func (*OwnProbeServiceConfirmNetworkResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OwnProbeServiceConfirmNetworkResponse) GetProbe() *OwnProbe {
@@ -841,7 +921,7 @@ type OwnProbeServiceCheckNowRequest struct {
 
 func (x *OwnProbeServiceCheckNowRequest) Reset() {
 	*x = OwnProbeServiceCheckNowRequest{}
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[14]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -853,7 +933,7 @@ func (x *OwnProbeServiceCheckNowRequest) String() string {
 func (*OwnProbeServiceCheckNowRequest) ProtoMessage() {}
 
 func (x *OwnProbeServiceCheckNowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[14]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -866,7 +946,7 @@ func (x *OwnProbeServiceCheckNowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnProbeServiceCheckNowRequest.ProtoReflect.Descriptor instead.
 func (*OwnProbeServiceCheckNowRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *OwnProbeServiceCheckNowRequest) GetId() string {
@@ -885,7 +965,7 @@ type OwnProbeServiceCheckNowResponse struct {
 
 func (x *OwnProbeServiceCheckNowResponse) Reset() {
 	*x = OwnProbeServiceCheckNowResponse{}
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[15]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +977,7 @@ func (x *OwnProbeServiceCheckNowResponse) String() string {
 func (*OwnProbeServiceCheckNowResponse) ProtoMessage() {}
 
 func (x *OwnProbeServiceCheckNowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[15]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +990,7 @@ func (x *OwnProbeServiceCheckNowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnProbeServiceCheckNowResponse.ProtoReflect.Descriptor instead.
 func (*OwnProbeServiceCheckNowResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *OwnProbeServiceCheckNowResponse) GetProbe() *OwnProbe {
@@ -928,7 +1008,7 @@ type OwnProbeServiceDisconnectRequest struct {
 
 func (x *OwnProbeServiceDisconnectRequest) Reset() {
 	*x = OwnProbeServiceDisconnectRequest{}
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[16]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -940,7 +1020,7 @@ func (x *OwnProbeServiceDisconnectRequest) String() string {
 func (*OwnProbeServiceDisconnectRequest) ProtoMessage() {}
 
 func (x *OwnProbeServiceDisconnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[16]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -953,7 +1033,7 @@ func (x *OwnProbeServiceDisconnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnProbeServiceDisconnectRequest.ProtoReflect.Descriptor instead.
 func (*OwnProbeServiceDisconnectRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{18}
 }
 
 type OwnProbeServiceDisconnectResponse struct {
@@ -965,7 +1045,7 @@ type OwnProbeServiceDisconnectResponse struct {
 
 func (x *OwnProbeServiceDisconnectResponse) Reset() {
 	*x = OwnProbeServiceDisconnectResponse{}
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[17]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -977,7 +1057,7 @@ func (x *OwnProbeServiceDisconnectResponse) String() string {
 func (*OwnProbeServiceDisconnectResponse) ProtoMessage() {}
 
 func (x *OwnProbeServiceDisconnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[17]
+	mi := &file_mistgate_ownprobe_v1_own_probe_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -990,7 +1070,7 @@ func (x *OwnProbeServiceDisconnectResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use OwnProbeServiceDisconnectResponse.ProtoReflect.Descriptor instead.
 func (*OwnProbeServiceDisconnectResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *OwnProbeServiceDisconnectResponse) GetSettings() *OwnProbeSettings {
@@ -1053,7 +1133,10 @@ const file_mistgate_ownprobe_v1_own_probe_proto_rawDesc = "" +
 	"\x1cOwnProbeServiceRevokeRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"U\n" +
 	"\x1dOwnProbeServiceRevokeResponse\x124\n" +
-	"\x05probe\x18\x01 \x01(\v2\x1e.mistgate.ownprobe.v1.OwnProbeR\x05probe\"6\n" +
+	"\x05probe\x18\x01 \x01(\v2\x1e.mistgate.ownprobe.v1.OwnProbeR\x05probe\".\n" +
+	"\x1cOwnProbeServiceDeleteRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x1f\n" +
+	"\x1dOwnProbeServiceDeleteResponse\"6\n" +
 	"$OwnProbeServiceConfirmNetworkRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"]\n" +
 	"%OwnProbeServiceConfirmNetworkResponse\x124\n" +
@@ -1064,13 +1147,14 @@ const file_mistgate_ownprobe_v1_own_probe_proto_rawDesc = "" +
 	"\x05probe\x18\x01 \x01(\v2\x1e.mistgate.ownprobe.v1.OwnProbeR\x05probe\"\"\n" +
 	" OwnProbeServiceDisconnectRequest\"g\n" +
 	"!OwnProbeServiceDisconnectResponse\x12B\n" +
-	"\bsettings\x18\x01 \x01(\v2&.mistgate.ownprobe.v1.OwnProbeSettingsR\bsettings2\xe1\a\n" +
+	"\bsettings\x18\x01 \x01(\v2&.mistgate.ownprobe.v1.OwnProbeSettingsR\bsettings2\xd4\b\n" +
 	"\x0fOwnProbeService\x12h\n" +
 	"\x03Get\x12/.mistgate.ownprobe.v1.OwnProbeServiceGetRequest\x1a0.mistgate.ownprobe.v1.OwnProbeServiceGetResponse\x12q\n" +
 	"\x06Update\x122.mistgate.ownprobe.v1.OwnProbeServiceUpdateRequest\x1a3.mistgate.ownprobe.v1.OwnProbeServiceUpdateResponse\x12q\n" +
 	"\x06Create\x122.mistgate.ownprobe.v1.OwnProbeServiceCreateRequest\x1a3.mistgate.ownprobe.v1.OwnProbeServiceCreateResponse\x12\x86\x01\n" +
 	"\rUpdateCommand\x129.mistgate.ownprobe.v1.OwnProbeServiceUpdateCommandRequest\x1a:.mistgate.ownprobe.v1.OwnProbeServiceUpdateCommandResponse\x12q\n" +
-	"\x06Revoke\x122.mistgate.ownprobe.v1.OwnProbeServiceRevokeRequest\x1a3.mistgate.ownprobe.v1.OwnProbeServiceRevokeResponse\x12\x89\x01\n" +
+	"\x06Revoke\x122.mistgate.ownprobe.v1.OwnProbeServiceRevokeRequest\x1a3.mistgate.ownprobe.v1.OwnProbeServiceRevokeResponse\x12q\n" +
+	"\x06Delete\x122.mistgate.ownprobe.v1.OwnProbeServiceDeleteRequest\x1a3.mistgate.ownprobe.v1.OwnProbeServiceDeleteResponse\x12\x89\x01\n" +
 	"\x0eConfirmNetwork\x12:.mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkRequest\x1a;.mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkResponse\x12w\n" +
 	"\bCheckNow\x124.mistgate.ownprobe.v1.OwnProbeServiceCheckNowRequest\x1a5.mistgate.ownprobe.v1.OwnProbeServiceCheckNowResponse\x12}\n" +
 	"\n" +
@@ -1089,7 +1173,7 @@ func file_mistgate_ownprobe_v1_own_probe_proto_rawDescGZIP() []byte {
 	return file_mistgate_ownprobe_v1_own_probe_proto_rawDescData
 }
 
-var file_mistgate_ownprobe_v1_own_probe_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_mistgate_ownprobe_v1_own_probe_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_mistgate_ownprobe_v1_own_probe_proto_goTypes = []any{
 	(*OwnProbeSettings)(nil),                      // 0: mistgate.ownprobe.v1.OwnProbeSettings
 	(*OwnProbe)(nil),                              // 1: mistgate.ownprobe.v1.OwnProbe
@@ -1103,12 +1187,14 @@ var file_mistgate_ownprobe_v1_own_probe_proto_goTypes = []any{
 	(*OwnProbeServiceUpdateCommandResponse)(nil),  // 9: mistgate.ownprobe.v1.OwnProbeServiceUpdateCommandResponse
 	(*OwnProbeServiceRevokeRequest)(nil),          // 10: mistgate.ownprobe.v1.OwnProbeServiceRevokeRequest
 	(*OwnProbeServiceRevokeResponse)(nil),         // 11: mistgate.ownprobe.v1.OwnProbeServiceRevokeResponse
-	(*OwnProbeServiceConfirmNetworkRequest)(nil),  // 12: mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkRequest
-	(*OwnProbeServiceConfirmNetworkResponse)(nil), // 13: mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkResponse
-	(*OwnProbeServiceCheckNowRequest)(nil),        // 14: mistgate.ownprobe.v1.OwnProbeServiceCheckNowRequest
-	(*OwnProbeServiceCheckNowResponse)(nil),       // 15: mistgate.ownprobe.v1.OwnProbeServiceCheckNowResponse
-	(*OwnProbeServiceDisconnectRequest)(nil),      // 16: mistgate.ownprobe.v1.OwnProbeServiceDisconnectRequest
-	(*OwnProbeServiceDisconnectResponse)(nil),     // 17: mistgate.ownprobe.v1.OwnProbeServiceDisconnectResponse
+	(*OwnProbeServiceDeleteRequest)(nil),          // 12: mistgate.ownprobe.v1.OwnProbeServiceDeleteRequest
+	(*OwnProbeServiceDeleteResponse)(nil),         // 13: mistgate.ownprobe.v1.OwnProbeServiceDeleteResponse
+	(*OwnProbeServiceConfirmNetworkRequest)(nil),  // 14: mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkRequest
+	(*OwnProbeServiceConfirmNetworkResponse)(nil), // 15: mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkResponse
+	(*OwnProbeServiceCheckNowRequest)(nil),        // 16: mistgate.ownprobe.v1.OwnProbeServiceCheckNowRequest
+	(*OwnProbeServiceCheckNowResponse)(nil),       // 17: mistgate.ownprobe.v1.OwnProbeServiceCheckNowResponse
+	(*OwnProbeServiceDisconnectRequest)(nil),      // 18: mistgate.ownprobe.v1.OwnProbeServiceDisconnectRequest
+	(*OwnProbeServiceDisconnectResponse)(nil),     // 19: mistgate.ownprobe.v1.OwnProbeServiceDisconnectResponse
 }
 var file_mistgate_ownprobe_v1_own_probe_proto_depIdxs = []int32{
 	0,  // 0: mistgate.ownprobe.v1.OwnProbeServiceGetResponse.settings:type_name -> mistgate.ownprobe.v1.OwnProbeSettings
@@ -1125,19 +1211,21 @@ var file_mistgate_ownprobe_v1_own_probe_proto_depIdxs = []int32{
 	6,  // 11: mistgate.ownprobe.v1.OwnProbeService.Create:input_type -> mistgate.ownprobe.v1.OwnProbeServiceCreateRequest
 	8,  // 12: mistgate.ownprobe.v1.OwnProbeService.UpdateCommand:input_type -> mistgate.ownprobe.v1.OwnProbeServiceUpdateCommandRequest
 	10, // 13: mistgate.ownprobe.v1.OwnProbeService.Revoke:input_type -> mistgate.ownprobe.v1.OwnProbeServiceRevokeRequest
-	12, // 14: mistgate.ownprobe.v1.OwnProbeService.ConfirmNetwork:input_type -> mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkRequest
-	14, // 15: mistgate.ownprobe.v1.OwnProbeService.CheckNow:input_type -> mistgate.ownprobe.v1.OwnProbeServiceCheckNowRequest
-	16, // 16: mistgate.ownprobe.v1.OwnProbeService.Disconnect:input_type -> mistgate.ownprobe.v1.OwnProbeServiceDisconnectRequest
-	3,  // 17: mistgate.ownprobe.v1.OwnProbeService.Get:output_type -> mistgate.ownprobe.v1.OwnProbeServiceGetResponse
-	5,  // 18: mistgate.ownprobe.v1.OwnProbeService.Update:output_type -> mistgate.ownprobe.v1.OwnProbeServiceUpdateResponse
-	7,  // 19: mistgate.ownprobe.v1.OwnProbeService.Create:output_type -> mistgate.ownprobe.v1.OwnProbeServiceCreateResponse
-	9,  // 20: mistgate.ownprobe.v1.OwnProbeService.UpdateCommand:output_type -> mistgate.ownprobe.v1.OwnProbeServiceUpdateCommandResponse
-	11, // 21: mistgate.ownprobe.v1.OwnProbeService.Revoke:output_type -> mistgate.ownprobe.v1.OwnProbeServiceRevokeResponse
-	13, // 22: mistgate.ownprobe.v1.OwnProbeService.ConfirmNetwork:output_type -> mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkResponse
-	15, // 23: mistgate.ownprobe.v1.OwnProbeService.CheckNow:output_type -> mistgate.ownprobe.v1.OwnProbeServiceCheckNowResponse
-	17, // 24: mistgate.ownprobe.v1.OwnProbeService.Disconnect:output_type -> mistgate.ownprobe.v1.OwnProbeServiceDisconnectResponse
-	17, // [17:25] is the sub-list for method output_type
-	9,  // [9:17] is the sub-list for method input_type
+	12, // 14: mistgate.ownprobe.v1.OwnProbeService.Delete:input_type -> mistgate.ownprobe.v1.OwnProbeServiceDeleteRequest
+	14, // 15: mistgate.ownprobe.v1.OwnProbeService.ConfirmNetwork:input_type -> mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkRequest
+	16, // 16: mistgate.ownprobe.v1.OwnProbeService.CheckNow:input_type -> mistgate.ownprobe.v1.OwnProbeServiceCheckNowRequest
+	18, // 17: mistgate.ownprobe.v1.OwnProbeService.Disconnect:input_type -> mistgate.ownprobe.v1.OwnProbeServiceDisconnectRequest
+	3,  // 18: mistgate.ownprobe.v1.OwnProbeService.Get:output_type -> mistgate.ownprobe.v1.OwnProbeServiceGetResponse
+	5,  // 19: mistgate.ownprobe.v1.OwnProbeService.Update:output_type -> mistgate.ownprobe.v1.OwnProbeServiceUpdateResponse
+	7,  // 20: mistgate.ownprobe.v1.OwnProbeService.Create:output_type -> mistgate.ownprobe.v1.OwnProbeServiceCreateResponse
+	9,  // 21: mistgate.ownprobe.v1.OwnProbeService.UpdateCommand:output_type -> mistgate.ownprobe.v1.OwnProbeServiceUpdateCommandResponse
+	11, // 22: mistgate.ownprobe.v1.OwnProbeService.Revoke:output_type -> mistgate.ownprobe.v1.OwnProbeServiceRevokeResponse
+	13, // 23: mistgate.ownprobe.v1.OwnProbeService.Delete:output_type -> mistgate.ownprobe.v1.OwnProbeServiceDeleteResponse
+	15, // 24: mistgate.ownprobe.v1.OwnProbeService.ConfirmNetwork:output_type -> mistgate.ownprobe.v1.OwnProbeServiceConfirmNetworkResponse
+	17, // 25: mistgate.ownprobe.v1.OwnProbeService.CheckNow:output_type -> mistgate.ownprobe.v1.OwnProbeServiceCheckNowResponse
+	19, // 26: mistgate.ownprobe.v1.OwnProbeService.Disconnect:output_type -> mistgate.ownprobe.v1.OwnProbeServiceDisconnectResponse
+	18, // [18:27] is the sub-list for method output_type
+	9,  // [9:18] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -1154,7 +1242,7 @@ func file_mistgate_ownprobe_v1_own_probe_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_ownprobe_v1_own_probe_proto_rawDesc), len(file_mistgate_ownprobe_v1_own_probe_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

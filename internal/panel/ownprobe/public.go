@@ -204,6 +204,10 @@ func (h publicHandler) sync(w http.ResponseWriter, r *http.Request) {
 		s.changed(ctx)
 	}
 	response, err := s.syncResponse(ctx, probe.ID)
+	if errors.Is(err, errProbeGone) {
+		h.decoy.ServeHTTP(w, r)
+		return
+	}
 	if errors.Is(err, errProbeReferencesUnavailable) {
 		w.Header().Set("Retry-After", "900")
 		http.Error(w, "probe paused", http.StatusServiceUnavailable)
@@ -230,6 +234,9 @@ func (s *Service) applyReport(ctx context.Context, id string, report SyncReport)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, err := s.cfg.Store.OwnProbe(ctx, id)
+	if errors.Is(err, store.ErrNotFound) { // revoked and deleted a moment ago
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
@@ -267,12 +274,18 @@ func resultsFit(results []SyncResult, targets []Target) bool {
 
 var errProbeReferencesUnavailable = errors.New("probe references unavailable")
 
+// errProbeGone: the probe was revoked and deleted while its report was being read.
+var errProbeGone = errors.New("probe is gone")
+
 // syncResponse is the answer to a sync: the control and reference addresses of the country and, for an active probe whose job is
 // due, the targets. It reads the probe again under the lock, so a revocation or a network change that came a moment ago wins.
 func (s *Service) syncResponse(ctx context.Context, id string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	probe, err := s.cfg.Store.OwnProbe(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", errProbeGone
+	}
 	if err != nil {
 		return "", err
 	}
