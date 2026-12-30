@@ -603,3 +603,42 @@ func TestPruneAuditCapsBatchesPerSweep(t *testing.T) {
 		t.Fatalf("next sweep pruned %d: %v, want the remaining 3", got, err)
 	}
 }
+
+// The change of a credential and the end of the sessions are one transaction: when the sessions cannot end, the credential stays.
+func TestCredentialChangeIsOneTransactionWithTheSessions(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	a := firstAdmin(t, s, now)
+	pks, err := s.PasskeysByAdmin(ctx, a.ID)
+	if err != nil || len(pks) != 1 {
+		t.Fatalf("passkeys: %+v %v", pks, err)
+	}
+	if err := s.CreateSession(ctx, Session{TokenHash: []byte("s1"), AdminID: a.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO admin_password (admin_id, login, hash, totp_secret, created_at) VALUES ('` + a.ID + `', 'ada', 'old', x'01', 1)`,
+		`CREATE TRIGGER session_stays BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT, 'the session stays'); END`,
+	} {
+		if _, err := s.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for what, change := range map[string]func() (EndedSessions, error){
+		"password":      func() (EndedSessions, error) { return s.SetPasswordHash(ctx, a.ID, "new", nil, now) },
+		"authenticator": func() (EndedSessions, error) { return s.SetTOTPSecret(ctx, a.ID, []byte{2}, 1, nil, now) },
+		"passkey":       func() (EndedSessions, error) { return s.DeletePasskey(ctx, a.ID, pks[0].ID, nil, now) },
+	} {
+		if _, err := change(); err == nil || !strings.Contains(err.Error(), "the session stays") {
+			t.Errorf("%s: %v, want the error of the sessions", what, err)
+		}
+	}
+	c, err := s.PasswordByAdmin(ctx, a.ID)
+	if err != nil || c.Hash != "old" || len(c.TOTPSecret) != 1 || c.TOTPSecret[0] != 1 {
+		t.Errorf("the password login changed: %+v %v", c, err)
+	}
+	if pks, err := s.PasskeysByAdmin(ctx, a.ID); err != nil || len(pks) != 1 {
+		t.Errorf("the passkey is gone: %+v %v", pks, err)
+	}
+}
