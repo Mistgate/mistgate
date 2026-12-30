@@ -333,7 +333,7 @@ check_target() {
 				 curl_check "${ct_out}.k" --connect-timeout 5 -m 20 --max-filesize 65536 --limit-rate 200k --speed-limit 1 --speed-time 6 \
 					 --resolve "${ct_sni}:${ct_port}:${ct_ip}" "https://${ct_sni}:${ct_port}${ct_path}"
 			 else
-				 # without the 7.75 curl there is no reliable size or exit status: a fetch is a plain tls check, no freeze
+				 # before curl 7.75 a fetch is a plain tls check, no freeze
 				 ct_kind=tls
 				 curl_check "${ct_out}.k" --connect-timeout 5 -m 8 --resolve "${ct_sni}:${ct_port}:${ct_ip}" "https://${ct_sni}:${ct_port}${ct_path}"
 			 fi ;;
@@ -499,7 +499,7 @@ cycle() {
 	if [ $((cy_now - GN)) -lt "${MIN_CYCLE}" ] && [ "${GN}" -gt 0 ]; then log 'job skipped: too soon'; return 0; fi
 	run_job
 	EXECUTED=1
-	# the report goes at once; the answer to it only gives the next poll time, a job in it waits for the next cycle
+	# the report goes at once; a job in the answer waits for the next cycle
 	sync_once
 	case ${HTTP} in
 		200) rm -f "${S}/report"; if parse_answer "${S}/resp"; then WAIT=${A_NEXT}; fi; rm -f "${S}/job.new" ;;
@@ -533,13 +533,14 @@ worker_term() {
 	[ ! -f "${S}/worker.pid" ] || { read -r wt_p <"${S}/worker.pid" && [ "${wt_p}" = "$$" ] && rm -f "${S}/worker.pid"; }
 	exit 0
 }
-cmd_worker() {
+cmd_worker() { # supervisor pid
+	cw_sup=${1:-${PPID}}
+	[ -d "/proc/${cw_sup}" ] || exit 0 # a TERM was missed
 	prepare
-	# the worker and its curls at the lowest priority, where renice and ionice exist (a failure is no error)
+	# lowest priority, where renice and ionice exist
 	renice -n 10 -p "$$" >/dev/null 2>&1; ionice -c 3 -p "$$" >/dev/null 2>&1
 	printf '%s\n' "$$" >"${S}/worker.pid"
 	trap worker_term TERM INT HUP
-	cw_sup=${PPID}
 	log "worker started (${VER})"
 	while :; do
 		if locked; then cycle; unlock; else WAIT=60; fi
@@ -574,9 +575,9 @@ cmd_supervise() {
 	while :; do
 		sp_t=$(now)
 		if can_drop; then
-			su -s /bin/sh -c "MGP_ROOT='${ROOT}' MGP_MODE='${MODE}' exec sh '${BIN}' worker" nobody </dev/null >/dev/null 2>&1 &
+			su -s /bin/sh -c "MGP_ROOT='${ROOT}' MGP_MODE='${MODE}' exec sh '${BIN}' worker $$" nobody </dev/null >/dev/null 2>&1 &
 		else
-			sh "${SELF}" worker </dev/null >/dev/null 2>&1 &
+			sh "${SELF}" worker "$$" </dev/null >/dev/null 2>&1 &
 		fi
 		SUP_CHILD=$!
 		wait "${SUP_CHILD}"
@@ -607,7 +608,9 @@ svc_start() {
 			if pid_is "${S}/supervisor.pid" supervise; then echo 'already running'; return 0; fi
 			mkdir -p "${S}" || return 1
 			if drop_ok; then chown nobody "${S}" 2>/dev/null; fi
-			( trap '' HUP; MGP_ROOT=${ROOT}; MGP_MODE=${MODE}; MGP_DROP=${MGP_DROP:-}; export MGP_ROOT MGP_MODE MGP_DROP; exec sh "${BIN}" supervise </dev/null >/dev/null 2>&1 ) &
+			( trap '' HUP; export MGP_ROOT="${ROOT}" MGP_MODE="${MODE}" MGP_DROP="${MGP_DROP:-}"; exec sh "${BIN}" supervise </dev/null >/dev/null 2>&1 ) &
+			for _ in 1 2 3 4 5; do pid_is "${S}/supervisor.pid" supervise && break; sleep 1; done # stop needs it
+			return 0
 			;;
 	esac
 }
@@ -787,7 +790,7 @@ case ${cmd} in
 	upgrade) cmd_upgrade "$@" ;;
 	uninstall) cmd_uninstall ;;
 	run) cmd_run ;;
-	worker) cmd_worker ;;
+	worker) cmd_worker "$@" ;;
 	supervise) cmd_supervise ;;
 	status) cmd_status ;;
 	start) svc_start ;;
