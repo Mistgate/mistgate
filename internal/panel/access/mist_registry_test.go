@@ -59,3 +59,26 @@ func TestMistInboundNeedsTheCapability(t *testing.T) {
 		}
 	}
 }
+
+// Only the Mistgate app takes Mist: a profile of it counts the people who have that app on, whatever link apps they have.
+func TestMistProfileCountsItsPeople(t *testing.T) {
+	e := newEnv(t)
+	defaults := ""
+	for _, p := range must(e.s.ListProtocols(e.ctx, req(&adminv1.ListProtocolsRequest{}))).Msg.Protocols {
+		if p.Id == protocols.MistID {
+			defaults = p.DefaultSettingsJson
+		}
+	}
+	p := must(e.s.CreateProfile(e.ctx, req(&adminv1.CreateProfileRequest{Name: "mist", Protocol: protocols.MistID, SettingsJson: defaults}))).Msg.Profile
+	g := e.group("mist", p.Id)
+	e.user("alice", g, nil)
+	e.user("bob", g, func(m *adminv1.CreateUserRequest) { m.Apps = &adminv1.AppToggles{Amnezia: true} })
+	e.user("carol", g, func(m *adminv1.CreateUserRequest) { m.Apps = &adminv1.AppToggles{Happ: true, Mistgate: new(false)} })
+	e.user("dave", e.group("other"), nil)
+	if n := must(e.s.GetProfile(e.ctx, req(&adminv1.GetProfileRequest{ProfileId: p.Id}))).Msg.Profile.UserCount; n != 2 {
+		t.Fatalf("%d people on the Mist profile, want alice and bob", n)
+	}
+	if ps := must(e.s.ListProfiles(e.ctx, req(&adminv1.ListProfilesRequest{}))).Msg.Profiles; len(ps) != 1 || ps[0].UserCount != 2 {
+		t.Fatalf("the list says %v", ps)
+	}
+}

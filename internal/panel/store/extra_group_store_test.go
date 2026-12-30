@@ -285,14 +285,14 @@ func extraGroupStoreProof(t *testing.T, open func(*testing.T) *Store) {
 			t.Errorf("NodeAudience(own1) = %v, want %v", aud, want)
 		}
 		// the people of a profile: alice holds hy through two groups and is listed once
-		users, err := w.a.ProfileUsers(ctx, "prf_hy", true, false, false, false)
+		users, err := w.a.ProfileUsers(ctx, "prf_hy", true, false, false, false, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := briefNames(users); !slices.Equal(got, []string{"alice", "alice_h", "bob", "carol"}) {
 			t.Errorf("ProfileUsers(hy) = %v", got)
 		}
-		if users, err = w.a.ProfileUsers(ctx, "prf_home", true, false, false, false); err != nil || !slices.Equal(briefNames(users), []string{"alice", "alice_h", "carol"}) {
+		if users, err = w.a.ProfileUsers(ctx, "prf_home", true, false, false, false, false); err != nil || !slices.Equal(briefNames(users), []string{"alice", "alice_h", "carol"}) {
 			t.Errorf("ProfileUsers(home) = %v, %v", briefNames(users), err)
 		}
 		// the relay snapshot reads the groups of each person

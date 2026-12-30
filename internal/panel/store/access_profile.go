@@ -169,14 +169,15 @@ func deleteProfileStmts(id string, now time.Time) []Stmt {
 type AccessBrief struct{ ID, Name string }
 
 // ProfileUsers lists users with a group (the main one or an extra one) that contains the profile and whose app toggles allow
-// it, each once. Ordered by name.
-func (a Access) ProfileUsers(ctx context.Context, profileID string, happ, amnezia, telegram, trustTunnel bool) ([]AccessBrief, error) {
+// it, each once; mistgate is for a protocol that the Mistgate app takes without any other switch. Ordered by name.
+func (a Access) ProfileUsers(ctx context.Context, profileID string, happ, amnezia, telegram, trustTunnel, mistgate bool) ([]AccessBrief, error) {
 	rows, err := a.s.R.QueryContext(ctx,
 		`SELECT u.id, u.name FROM user u
 		 WHERE u.id IN (SELECT m.id FROM user_group_profile gp JOIN user m ON m.group_id = gp.group_id WHERE gp.profile_id = ?1
 		                UNION SELECT x.user_id FROM user_group_profile gp JOIN user_extra_group x ON x.group_id = gp.group_id WHERE gp.profile_id = ?1)
-		   AND ((?2 = 1 AND u.app_happ = 1) OR (?3 = 1 AND u.app_amnezia = 1) OR (?4 = 1 AND u.app_telegram = 1) OR (?5 = 1 AND u.app_trusttunnel = 1))
-		 ORDER BY u.name`, profileID, accBool(happ), accBool(amnezia), accBool(telegram), accBool(trustTunnel))
+		   AND ((?2 = 1 AND u.app_happ = 1) OR (?3 = 1 AND u.app_amnezia = 1) OR (?4 = 1 AND u.app_telegram = 1) OR (?5 = 1 AND u.app_trusttunnel = 1)
+		        OR (?6 = 1 AND u.app_mistgate_off = 0))
+		 ORDER BY u.name`, profileID, accBool(happ), accBool(amnezia), accBool(telegram), accBool(trustTunnel), accBool(mistgate))
 	if err != nil {
 		return nil, err
 	}
