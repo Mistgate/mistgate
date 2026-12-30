@@ -170,7 +170,8 @@ func (r rpc) Revoke(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 }
 
 // Delete takes a revoked probe out of the list. The revocation did the rest already (credentials, job, its points in the rows that
-// count), so nothing is judged again here; the audit keeps the name, which no other place has afterwards.
+// count). It cannot be repeated when it broke off before the points were out, so that part is done again here while the row still
+// says whose they are; after a whole revocation it changes nothing.
 func (r rpc) Delete(ctx context.Context, req *connect.Request[ownprobev1.OwnProbeServiceDeleteRequest]) (*connect.Response[ownprobev1.OwnProbeServiceDeleteResponse], error) {
 	s := r.s
 	admin, err := auth.OwnerSession(ctx)
@@ -180,20 +181,33 @@ func (r rpc) Delete(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
 	}
-	s.mu.Lock() // a revocation in progress finishes first: it reads the row again and rewrites the history
-	defer s.mu.Unlock()
-	row, err := s.cfg.Store.OwnProbe(ctx, req.Msg.Id)
+	row, err := s.deleteRevoked(ctx, req.Msg.Id)
 	if err != nil {
-		return nil, mapStoreError(err)
-	}
-	if row.State != "revoked" {
-		return nil, fail(connect.CodeFailedPrecondition, "probe is not revoked")
-	}
-	if err := s.cfg.Store.DeleteOwnProbe(ctx, row.ID); err != nil {
-		return nil, mapStoreError(err)
+		return nil, err
 	}
 	s.audit(ctx, admin, "own_probe.delete", map[string]any{"probe": row.ID, "name": row.Name})
+	s.changed(ctx)
 	return connect.NewResponse(&ownprobev1.OwnProbeServiceDeleteResponse{}), nil
+}
+
+// deleteRevoked runs under the lock: a revocation in progress finishes first, it reads the row again and rewrites the history.
+func (s *Service) deleteRevoked(ctx context.Context, id string) (store.OwnProbe, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, err := s.cfg.Store.OwnProbe(ctx, id)
+	if err != nil {
+		return row, mapStoreError(err)
+	}
+	if row.State != "revoked" {
+		return row, fail(connect.CodeFailedPrecondition, "probe is not revoked")
+	}
+	if err := s.refold(ctx); err != nil {
+		return row, s.internal("refold own probes before delete", "own_probe_fold_failed", err)
+	}
+	if err := s.cfg.Store.DeleteOwnProbe(ctx, id); err != nil {
+		return row, mapStoreError(err)
+	}
+	return row, nil
 }
 
 func (r rpc) ConfirmNetwork(ctx context.Context, req *connect.Request[ownprobev1.OwnProbeServiceConfirmNetworkRequest]) (*connect.Response[ownprobev1.OwnProbeServiceConfirmNetworkResponse], error) {

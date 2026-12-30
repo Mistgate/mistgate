@@ -1373,7 +1373,7 @@ func TestDeleteTakesOnlyARevokedProbe(t *testing.T) {
 			t.Errorf("left in the list: %+v", p)
 		}
 	}
-	// one audit row, for the one that happened, with the name nothing else keeps
+	// one audit row, for the one that happened, with the name
 	audit, err := f.st.ListAudit(ctx, "", 0, 50)
 	if err != nil {
 		t.Fatal(err)
@@ -1417,5 +1417,82 @@ func TestDeleteWaitsForARevocationInProgress(t *testing.T) {
 	f.mu.Unlock()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The other side of it: a Delete right after the revocation never breaks the answer of the revocation, which reads the row again.
+func TestRevokeAnswersWhenADeleteFollowsAtOnce(t *testing.T) {
+	f := probeFixture(t)
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	r := rpc{f.Service}
+	for i := range 200 { // enough to meet the gap when there is one
+		p, _ := f.probe(t, fmt.Sprintf("prb_de%d", i), fmt.Sprintf("de%d", i))
+		deleted := make(chan error, 1)
+		go func() {
+			for {
+				_, err := r.Delete(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: p.ID}))
+				if connect.CodeOf(err) != connect.CodeFailedPrecondition { // revoked by now
+					deleted <- err
+					return
+				}
+			}
+		}()
+		_, revokeErr := r.Revoke(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceRevokeRequest{Id: p.ID}))
+		if err := <-deleted; err != nil || revokeErr != nil {
+			t.Fatalf("round %d: Revoke = %v, Delete = %v", i, revokeErr, err)
+		}
+	}
+}
+
+// A revocation that broke off after it marked the row cannot be repeated; Delete finishes it, so no point of a probe that is gone
+// goes on counting.
+func TestDeleteFinishesABrokenRevocation(t *testing.T) {
+	f := probeFixture(t)
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	a, _ := f.probe(t, "prb_de1", "de1")
+	b, _ := f.probe(t, "prb_nl1", "nl1")
+	check, err := extCheck("nod_de1", []countryreach.Vantage{
+		{Key: "probe:" + a.ID, State: "dark", At: f.now.Unix(), Kind: "home"}, {Key: "probe:" + b.ID, State: "reach", At: f.now.Unix(), Kind: "home"}}, f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.InsertExtChecks(ctx, []store.ExtCheck{check}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.RevokeOwnProbe(ctx, a.ID); err != nil { // the row only
+		t.Fatal(err)
+	}
+	if _, err := (rpc{f.Service}).Delete(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: a.ID})); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.st.RecentExtChecks(ctx, 10, countryreach.SourceProbes)
+	if err != nil || len(rows) != 1 || strings.Contains(rows[0].DetailJSON, a.ID) || !strings.Contains(rows[0].DetailJSON, b.ID) {
+		t.Fatalf("rows after the Delete = %+v, %v", rows, err)
+	}
+}
+
+// A probe revoked and deleted while its report is being read gets the answer of a revoked one, not a server error.
+func TestSyncOfAProbeDeletedMeanwhileIsTheDecoy(t *testing.T) {
+	var gone func()
+	f := probeFixture(t, func(c *Config) { c.OnChange = func(context.Context) { gone() } })
+	f.enable(t)
+	p, secret := f.probe(t, "prb_de1", "de1")
+	gone = func() { // the report is folded, the answer is not built yet
+		if err := f.st.RevokeOwnProbe(context.Background(), p.ID); err != nil {
+			t.Error(err)
+		}
+		if err := f.st.DeleteOwnProbe(context.Background(), p.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	f.setJob(t, p.ID, testJobID, defaultTargets)
+	h := f.PublicHandler("")
+	got := post(h, "/sync", homeIP, "Bearer "+secret, report(testJobID, "ok", "blocked", rowTLSOnly))
+	want := post(h, "/sync", homeIP, "Bearer "+secret, report(noJobID, "ok", "blocked")) // unknown by now
+	if got.Code != http.StatusNotFound || got.Code != want.Code || got.Body.String() != want.Body.String() {
+		t.Errorf("sync of a deleted probe = %d %q, want the decoy %d %q", got.Code, got.Body, want.Code, want.Body)
+	}
+	if applied, err := f.applyReport(context.Background(), p.ID, SyncReport{JobID: testJobID}); applied || err != nil {
+		t.Errorf("the report of a deleted probe = %v, %v", applied, err)
 	}
 }
