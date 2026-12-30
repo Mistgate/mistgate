@@ -1281,8 +1281,24 @@
 .rcp .rc-pr:first-child {
   border-top: 0;
 }
-.rcp .rc-pr.dim {
+/* a revoked probe is pale; the button that takes it out of the list is not */
+.rcp .rc-pr.dim > :not(.hl-act) {
   opacity: 0.6;
+}
+/* its button is beside its two lines, so that a row of the past stays low; on a phone under them, as in the other rows */
+@media (min-width: 601px) {
+  .rcp .rc-pr.dim {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+  }
+  .rcp .rc-pr.dim > .hl-act {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+/* the button for all the revoked ones closes the list: a line under it keeps it off the settings */
+.rcp .rc-pl + .rc-pr {
+  border-bottom: 1px solid var(--border);
 }
 .rcp .rc-prh {
   display: flex;

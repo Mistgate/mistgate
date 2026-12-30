@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Step } from "@/components/add-node";
+import { isStepUpCancelled } from "@/components/step-up";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
@@ -34,8 +35,8 @@ import {
 } from "@/lib/ownprobe";
 
 // The windows and the list of the "Own probes" card (sources.tsx has the card itself): the probes with their states and actions, the
-// window that makes one and shows its one-time install command, the confirmation of a revoke, the update command. Nothing here
-// holds a command longer than its window: the window is mounted while it is open and its state goes with it.
+// window that makes one and shows its one-time install command, the confirmations of a revoke and of taking revoked ones out of the
+// list, the update command. Nothing here holds a command longer than its window: the window is mounted while it is open and its state goes with it.
 
 type Actions = ReturnType<typeof useOwnProbeActions>;
 
@@ -52,10 +53,12 @@ const lookPill: Record<ProbeLook, { kind: StatusKind; word: MessageKey }> = {
 const kindWord = (t: T, kind: string) => (kind === "home" || kind === "mobile" || kind === "dc" ? t(`pr.kind.${kind}`) : kind);
 
 /** The probes: a row each, the ones that want a look first. `scriptVersion` is the panel's script as the list names it; `now` comes from the card. */
-export function ProbeList({ probes, now, scriptVersion, actions }: { probes: readonly OwnProbeRow[]; now: number; scriptVersion: string; actions: Actions }) {
+export function ProbeList(props: { probes: readonly OwnProbeRow[]; now: number; scriptVersion: string; actions: Actions; onRemove: (probes: readonly OwnProbeRow[]) => void }) {
+  const { probes, now, scriptVersion, actions, onRemove } = props;
   const t = useT();
   const [revoking, setRevoking] = useState<OwnProbeRow | null>(null);
   const [updating, setUpdating] = useState<OwnProbeRow | null>(null);
+  const revoked = probes.filter((p) => p.state === "revoked");
   // the probe that was just asked to check: its row says when it will
   const [asked, setAsked] = useState<string | null>(null);
   return (
@@ -74,9 +77,21 @@ export function ProbeList({ probes, now, scriptVersion, actions }: { probes: rea
             onConfirm={() => actions.confirmNetwork.mutate(p.id)}
             onUpdate={() => setUpdating(p)}
             onRevoke={() => setRevoking(p)}
+            onRemove={() => onRemove([p])}
           />
         ))}
       </ul>
+      {/* under the revoked ones, which are the last of the list; a single one has the button of its row */}
+      {revoked.length > 1 && (
+        <div className="rc-pr">
+          <div className="hl-act">
+            <span className="hl-sp" />
+            <Button size="md" data-act="remove-all" className={fingerCls} onClick={() => onRemove(revoked)}>
+              {t("pr.remove.all")}
+            </Button>
+          </div>
+        </div>
+      )}
       {revoking && (
         <RevokeModal
           probe={revoking}
@@ -90,6 +105,9 @@ export function ProbeList({ probes, now, scriptVersion, actions }: { probes: rea
   );
 }
 
+/** 32px to the eye, 44px to a finger. */
+const fingerCls = "relative after:absolute after:-inset-1.75";
+
 function ProbeRow(p: {
   p: OwnProbeRow;
   now: number;
@@ -101,6 +119,7 @@ function ProbeRow(p: {
   onConfirm: () => void;
   onUpdate: () => void;
   onRevoke: () => void;
+  onRemove: () => void;
 }) {
   const { p: probe, now, look } = p;
   const t = useT();
@@ -183,6 +202,14 @@ function ProbeRow(p: {
           </Button>
         </div>
       )}
+      {look === "revoked" && (
+        <div className="hl-act">
+          <span className="hl-sp" />
+          <Button size="md" data-act="remove" className={fingerCls} onClick={p.onRemove}>
+            {t("pr.remove")}
+          </Button>
+        </div>
+      )}
       {p.asked && <p className="rc-prn" data-testid="probe-asked">{look === "offline" ? t("pr.checkNow.silent", { time: fmt.stamp(probe.lastSeenUnix) }) : t("pr.checkNow.note")}</p>}
     </li>
   );
@@ -217,6 +244,79 @@ export function RevokeModal({ probe, busy, onClose, onConfirm }: { probe: OwnPro
           <pre dir="ltr" className={commandCls}>
             {uninstallCommand(hostOf(probe.kind))}
           </pre>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Taking revoked probes out of the list asks first: one from its row, or all of them. When it stops half way the window stays: it
+ * says how many went and why it stopped, and asks again about the rest alone. The step-up closed by the person is no failure.
+ */
+export function RemoveModal({ probes, actions, onClose }: { probes: readonly OwnProbeRow[]; actions: Actions; onClose: () => void }) {
+  const t = useT();
+  const [left, setLeft] = useState(probes);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<{ done: number; n: number; error: unknown } | null>(null);
+  const went = useRef(false);
+  // a probe that never connected runs nothing: install stops before it makes the service. The panel does not know the system of the others
+  const installed = left.some((p) => p.lastSeenUnix > 0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+
+  async function run() {
+    setBusy(true);
+    setFailed(null);
+    const { done, error } = await actions.remove(left.map((p) => p.id));
+    went.current ||= done > 0;
+    if (done === left.length) return onClose();
+    // the person left the page meanwhile: no window to say it in
+    if (!mounted.current) return actions.fail(error);
+    setLeft(left.slice(done));
+    if (!isStepUpCancelled(error)) setFailed({ done, n: left.length, error });
+    setBusy(false);
+  }
+
+  const why = failed && ownProbeErrorText(failed.error, t);
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && !busy && onClose()}
+      // the button that opened the window goes with the rows
+      finalFocus={() => (went.current ? document.querySelector<HTMLElement>("[data-source=probes] [data-act=add]") : true)}
+      title={left.length === 1 ? t("pr.remove.title", { name: left[0]!.name }) : t.n("pr.remove.title.all", left.length)}
+      description={t("pr.remove.body")}
+      footer={
+        <>
+          <Button variant="ghost" size="md" disabled={busy} onClick={onClose}>
+            {t("pr.remove.cancel")}
+          </Button>
+          <Button variant="danger" size="md" disabled={busy} focusableWhenDisabled onClick={() => void run()}>
+            {busy ? t("pr.remove.busy") : t("pr.remove")}
+          </Button>
+        </>
+      }
+    >
+      {failed && (
+        <Callout kind="bad" alert>
+          {failed.done > 0 ? t("pr.remove.stopped", { done: failed.done, n: failed.n, why: why! }) : why}
+        </Callout>
+      )}
+      {installed && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs leading-snug text-muted">{t("pr.remove.script")}</p>
+          {(["keenetic", "server"] as const).map((h) => (
+            <Fragment key={h}>
+              <span className="text-xs leading-snug text-fg">{t(`pr.update.${h}`)}</span>
+              <pre dir="ltr" className={commandCls}>
+                {uninstallCommand(h)}
+              </pre>
+            </Fragment>
+          ))}
         </div>
       )}
     </Modal>

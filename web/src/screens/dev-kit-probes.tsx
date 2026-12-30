@@ -13,12 +13,13 @@ import { checksQuery } from "@/lib/health";
 import { ownProbeQuery, useOwnProbeActions, type Issued } from "@/lib/ownprobe";
 import { meQuery } from "@/lib/session";
 import { ReachabilityScreen } from "@/screens/reachability";
-import { AddProbeModal, RevokeModal, UpdateModal } from "@/screens/reachability/probes";
+import { AddProbeModal, RemoveModal, RevokeModal, UpdateModal } from "@/screens/reachability/probes";
 import { ProbesCard } from "@/screens/reachability/sources";
 
 // Development only, /dev-kit?only=probes: the own probes on made-up data (the documentation networks, probes "kitchen" and "office",
 // operators that do not exist). Each scene has a private query cache and no panel behind it; ?scene=<id> shows one alone, for its
-// screenshots. The windows open on their own: the add form, the screen with the one-time command, the revoke, the update command.
+// screenshots. The windows open on their own: the add form, the screen with the one-time command, the revoke, the update command,
+// taking revoked probes out of the list.
 // ?lang=ru|fa|zh|tr|en is the page's.
 
 const wantedLang = new URLSearchParams(location.search).get("lang");
@@ -51,6 +52,10 @@ const router = probe({ ...office, name: "роутер", city: "Лиссабон"
 // a probe that could not try its reference address (no network of its own, or ref=off in its configuration)
 const blind = probe({ ...office, name: "балкон", city: "Тверь", kind: "home", version: "0a1b2c3d4e5f", reference: "unavailable" });
 const waiting = probe({ reference: "", id: "prb_aaaaaaaaaaaaaaaaaaaaaaaa", name: "кухня", operator: "", pinnedOperator: "", asn: 0, version: "", state: "pending", lastSeenUnix: 0, lastResultUnix: 0, checksDay: 0, tokenExpiresUnix: now + 22 * 3600 });
+// three revoked ones: a router, a server and one that never connected (its window has no word about a script)
+const oldRouter = probe({ id: "prb_c00000000000000000000001", name: "старый роутер", state: "revoked", lastSeenUnix: now - 9 * 86400, checksDay: 0 });
+const oldServer = probe({ ...office, id: "prb_c00000000000000000000002", name: "склад", state: "revoked", lastSeenUnix: now - 3 * 86400, checksDay: 0 });
+const neverOn = probe({ ...waiting, id: "prb_c00000000000000000000003", name: "балкон", state: "revoked" });
 const latest = "0a1b2c3d4e5f";
 const sha = latest.padEnd(64, "0");
 const base = "https://panel.example.com/mgp-kb3x2o7q5vwiz4nrp6sleu5hfa";
@@ -106,6 +111,10 @@ function fakeCalls() {
     }) as never,
     revoke: (async () => {
       await wait(300);
+      return {};
+    }) as never,
+    delete: (async () => {
+      await wait(500);
       return {};
     }) as never,
   });
@@ -165,6 +174,12 @@ function AddScene({ preset }: { preset?: Issued }) {
   return <>{open && <AddProbeModal actions={actions} preset={preset} onClose={() => setOpen(false)} />}</>;
 }
 
+/** The question before revoked probes leave the list. */
+function RemoveScene({ probes }: { probes: object[] }) {
+  const actions = useOwnProbeActions();
+  const [open, setOpen] = useState(true);
+  return <>{open && <RemoveModal probes={probes as never} actions={actions} onClose={() => setOpen(false)} />}</>;
+}
 
 /** The card after a press of "Check now" on every probe that can be asked: each row says what the press did. */
 function AskedScene() {
@@ -228,6 +243,14 @@ const scenes: { id: string; title: string; seed: Seed; render: () => ReactNode; 
     render: () => <AddScene preset={{ probe: { ...waiting, name: "офис", kind: "dc" } as never, command: routerInstall, serverCommand: serverInstall }} />,
   },
   { id: "revoke", title: "Revoke asks first", seed: { probes: [kitchen] }, render: () => <RevokeModal probe={kitchen as never} busy={false} onClose={() => {}} onConfirm={() => {}} /> },
+  {
+    id: "revoked",
+    title: "Revoked probes under the ones that work: each can leave the list, or all of them at once",
+    seed: { probes: [kitchen, office, { ...waiting, name: "дача" }, oldRouter, oldServer, neverOn] },
+    render: () => <ProbesCard />,
+  },
+  { id: "remove", title: "Taking one out of the list asks first", seed: { probes: [kitchen, oldRouter] }, render: () => <RemoveScene probes={[oldRouter]} /> },
+  { id: "removeall", title: "Taking all the revoked ones out of the list asks first", seed: { probes: [kitchen, oldRouter, oldServer, neverOn] }, render: () => <RemoveScene probes={[oldRouter, oldServer, neverOn]} /> },
   { id: "update", title: "The update command", seed: { probes: [kitchen, office] }, render: () => <UpdateModal probe={office as never} onClose={() => {}} /> },
   { id: "assistant", title: "The helper's view: the Reachability page, the sources are the owner's", seed: { role: Role.HELPER, probes: [kitchen], checks: countryChecks }, wide: true, render: () => <ReachabilityScreen /> },
   { id: "edge", title: "The Cloudflare edition", seed: { edge: true }, render: () => <ProbesCard /> },

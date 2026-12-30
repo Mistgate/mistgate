@@ -24,6 +24,8 @@ type Props = {
   bare?: boolean;
   /** `data-shot` of the window, the handle the dev kit's screenshots find it by. */
   shot?: string;
+  /** Where the focus goes when the window closes; the button that opened it by default. For a window that takes that button away. */
+  finalFocus?: Dialog.Popup.Props["finalFocus"];
 };
 
 /**
@@ -37,7 +39,7 @@ type Props = {
  * It opens the way the board's window does: a spring from 90% on a desktop, a slide up on the phone. That motion is part of
  * the effects (Settings -> Interface); with them off, or with reduced motion, the window just fades in.
  */
-export function Modal({ open, onOpenChange, onClosed, title, description, children, footer, className, closeLabel, wide, bare, shot }: Props) {
+export function Modal({ open, onOpenChange, onClosed, title, description, children, footer, className, closeLabel, wide, bare, shot, finalFocus }: Props) {
   const fx = useEffectsEnabled();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(o) => !o && onClosed?.()}>
@@ -46,6 +48,7 @@ export function Modal({ open, onOpenChange, onClosed, title, description, childr
         <Dialog.Viewport data-window className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto md:items-center md:p-4">
           <Dialog.Popup
             data-shot={shot}
+            finalFocus={finalFocus}
             className={cx(
               "@container/win flex max-h-[calc(100%-24px)] w-full flex-col overflow-hidden border border-line bg-surface shadow-(--shadow-win) outline-none transition-[translate,scale,opacity] md:max-h-[min(760px,100%)] md:rounded-sheet",
               wide ? "md:max-w-[760px]" : "md:max-w-[520px]",

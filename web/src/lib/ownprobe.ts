@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { useToast } from "@/components/ui/toast";
@@ -11,7 +12,7 @@ import { reveal } from "./private";
 
 // The "Own probes" card of the Reachability sources (own_probe.proto): routers and servers the owner controls inside a country
 // check the nodes from their own networks. Every call is the owner's (API tokens and the MCP have none); creating, revoking,
-// switching and disconnecting need a step-up, "check now" and "confirm network" do not. The one-time install commands (for a router
+// removing, switching and disconnecting need a step-up, "check now" and "confirm network" do not. The one-time install commands (for a router
 // and for a server) come with Create and never again; the update commands (no token in them) come from the panel on request. Every
 // command is built by the panel, with the hash of its script checked in it: nothing here makes one. The words are in i18n/probes.ts
 // ("pr."); nothing here knows an address of a device.
@@ -115,6 +116,7 @@ const errorKeys: Record<string, MessageKey> = {
   "fallback_url must be an absolute HTTPS URL": "pr.err.fallback",
   "name, city or kind is invalid": "pr.err.input",
   "probe network has not changed": "pr.err.network",
+  "probe is not revoked": "pr.err.notRevoked",
 };
 
 export const ownProbeErrorText = (e: unknown, t: T) => sourceErrorText(e, t, errorKeys);
@@ -203,5 +205,31 @@ export function useOwnProbeActions() {
     return create(req);
   }
 
-  return { update, disconnect, revoke, confirmNetwork, checkNow, create, recreate, fail };
+  /**
+   * Takes revoked probes out of the list, one call each. Every call has a guard of its own: a step-up asked for half way repeats
+   * that call alone. A probe that is gone already (another tab) counts as removed. The first failure stops it: the answer says how
+   * many of `ids` went, in their order, and why it stopped; the window that asked tells the person.
+   */
+  async function remove(ids: readonly string[]): Promise<{ done: number; error?: unknown }> {
+    let done = 0;
+    let error: unknown;
+    try {
+      for (const id of ids) {
+        await guard(() => ownProbe.delete({ id })).catch((e: unknown) => {
+          if (ConnectError.from(e).code !== Code.NotFound) throw e;
+        });
+        done++;
+      }
+      toast(t("pr.removed"));
+    } catch (e) {
+      error = e;
+    }
+    // what went leaves the list at once, also when the panel does not answer the next question
+    const gone = ids.slice(0, done);
+    qc.setQueryData(ownProbeQuery.queryKey, (d) => d && { ...d, probes: d.probes.filter((p) => !gone.includes(p.id)) });
+    fresh();
+    return { done, error };
+  }
+
+  return { update, disconnect, revoke, confirmNetwork, checkNow, create, recreate, remove, fail };
 }
