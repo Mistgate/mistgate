@@ -113,7 +113,7 @@ func (s *Service) profileSummary(ctx context.Context, p store.AccessProfile, inb
 
 func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto protocols.Protocol, merged json.RawMessage, inbounds []store.AccessInbound) (*adminv1.ProfileSummary, error) {
 	happ, amnezia, telegram, trustTunnel, _ := clientApps(proto)
-	users, err := s.st.Access().ProfileUsers(ctx, p.ID, happ, amnezia, telegram, trustTunnel)
+	users, err := s.st.Access().ProfileUsers(ctx, p.ID, happ, amnezia, telegram, trustTunnel, s.mistgateConsumes(proto.ID()))
 	if err != nil {
 		return nil, s.internal("profile users", err)
 	}
@@ -334,7 +334,7 @@ func (s *Service) addAffectedUsers(ctx context.Context, impact *adminv1.ProfileI
 		return nil
 	}
 	happ, amnezia, telegram, trustTunnel, _ := clientApps(proto)
-	users, err := s.st.Access().ProfileUsers(ctx, profileID, happ, amnezia, telegram, trustTunnel)
+	users, err := s.st.Access().ProfileUsers(ctx, profileID, happ, amnezia, telegram, trustTunnel, s.mistgateConsumes(proto.ID()))
 	if err != nil {
 		return s.internal("profile users", err)
 	}
