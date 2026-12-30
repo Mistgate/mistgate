@@ -3,24 +3,25 @@ title: Status and roadmap
 description: What Mistgate releases already do, what is being tested now, what comes next and what 1.0 needs, and the known limits of the current release.
 meta:
   Stage: beta
-  Current release: v0.2.3
+  Current release: v0.2.4
   Before 1.0: the API and the node protocol may change
 ---
 
-Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production, but the API, the stored settings and the node protocol may still change before 1.0. The rest of these docs describe only what the code does today; the plans are on this page. The plans have no dates: "Next" and "Later" give the order, not a schedule.
+Mistgate is in **beta**; the current release is `v0.2.4`. It runs in production, but the API, the stored settings and the node protocol may still change before 1.0. The rest of these docs describe only what the code does today; the plans are on this page. The plans have no dates: "Next" and "Later" give the order, not a schedule.
 
 ```roadmap
 - status: released
   title: Released
-  meta: v0.1.0 – v0.2.3
+  meta: v0.1.0 – v0.2.4
   lead: Everything below is in a release and in the docs. First what the current release brought, then the rest by admin section.
   cards:
     - title: New in the current release
       icon: tag
-      release: v0.2.3
+      release: v0.2.4
       tag: 0.2.x
       current: true
       points:
+        - "**Fix in v0.2.4.** Certain requests to a VLESS server over XHTTP no longer stop the node's agent. Update the nodes that have such a profile; updating only the panel is not enough."
         - "**New in v0.2.3: node checks.** Every node has a **Checks** tab: the country and reputation of its address and what people get from it, which sites open and the step where a site stops, whether Russia sees the node's ports, a latency map and packet loss, and a weekly speed check to your own node in Russia; **Nodes → Checks** compares the whole fleet. Once a day each node contacts about twenty outside services. See [Node check tools](../reference/mcp/checks.md)."
         - "**Mist and the DNS tunnel (both experimental).** Mist is Mistgate's own protocol: open downloads carry on when the network or the relay changes; its profile is made in the ordinary wizard, and only the Mistgate app connects with it. The DNS tunnel is an emergency channel inside DNS queries, now set up in the admin, with a check of its records. See [Profiles](../guide/profiles.md) and [DNS tunnel](../guide/dns-tunnel.md)."
         - "**A new subscription page.** Announcements, \"What's new\", an FAQ in five languages, for each server what opens on it and how it works from Russia, and a server picker for YouTube, Discord and others; the page no longer shows node addresses. See [User page](../guide/user-page.md)."
@@ -153,7 +154,7 @@ Mistgate is in **beta**; the current release is `v0.2.3`. It runs in production,
       text: "Versions 0.1.13, 0.1.14 and 0.1.15 of the Mistgate app are published as trial releases; the stable version is 0.1.12."
       points:
         - "**0.1.13: against DNS spoofing.** **Bypass** ignores a forged \"no such site\"; when the system DNS cannot find the subscription or server address, the app asks over DoH and DNS over TCP; the network check shows spoofing and firewall rules that did not take. Not checked on a network that really spoofs DNS yet."
-        - "**0.1.14.** The app refreshes the subscription before connecting; a Mist session holds up to 64 connections instead of 16 with a v0.2.4-dev.2 node and up to 256 with a v0.2.4-dev.3 node; with a stable v0.2.3 node it stays at 16; **Bypass** works better with Discord and QUIC; disconnecting from a silent Hysteria2 server no longer hangs."
+        - "**0.1.14.** The app refreshes the subscription before connecting; a Mist session holds up to 64 connections instead of 16 with a v0.2.4-dev.2 node and up to 256 with a v0.2.4-dev.3 node; with a stable v0.2.4 node it stays at 16; **Bypass** works better with Discord and QUIC; disconnecting from a silent Hysteria2 server no longer hangs."
         - "**0.1.15: the VPN comes back by itself.** After the subscription is renewed the app connects on its own, unless you had disconnected; the renew button and the plan cards open the subscription page; the admin can ask for diagnostics, and nothing goes out until you press **Send**."
         - "**0.1.15: reliability.** Fast downloads no longer break off or get damaged; the service no longer crashes under a heavy UDP stream; when the kill switch has closed the network, the app says so, and one button brings the internet back."
         - "**Known in 0.1.15.** If a download takes the whole processor, new connections can open more slowly than in 0.1.14; Discord voice is not fixed in **Bypass**; a real restart of the PC, and **Bypass** on a network that blocks these services, are not tested. The full list is in the [release notes](https://github.com/Mistgate/mistgate-client/releases/tag/v0.1.15)."
