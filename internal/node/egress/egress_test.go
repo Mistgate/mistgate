@@ -256,16 +256,21 @@ func TestLookupIPv4(t *testing.T) {
 
 func fakeDualDNS(t *testing.T, udpIP, tcpIP string, tcpEnabled bool) (string, *atomic.Int64, *atomic.Int64) {
 	t.Helper()
+	return fakeDualDNSAt(t, "127.0.0.1:0", udpIP, tcpIP, tcpEnabled)
+}
+
+func fakeDualDNSAt(t *testing.T, at, udpIP, tcpIP string, tcpEnabled bool) (string, *atomic.Int64, *atomic.Int64) {
+	t.Helper()
 	// With TCP: bind TCP first, then UDP on the same port, retrying while the port is taken.
 	var pc net.PacketConn
 	var ln net.Listener
 	var err error
 	for i := 0; i < 64; i++ {
 		if !tcpEnabled {
-			pc, err = net.ListenPacket("udp", "127.0.0.1:0")
+			pc, err = net.ListenPacket("udp", at)
 			break
 		}
-		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+		if ln, err = net.Listen("tcp", at); err != nil {
 			continue
 		}
 		if pc, err = net.ListenPacket("udp", ln.Addr().String()); err == nil {
@@ -413,6 +418,23 @@ func TestNotFoundAsksPublicServers(t *testing.T) {
 		if err != nil || v4.String() != c.want || asked != c.asked {
 			t.Errorf("%s: %v, %v; asked %v", c.name, v4, err, asked)
 		}
+	}
+}
+
+// The same over a real IPv6 connection. CI checks that this one is not skipped there.
+func TestPublicServersOverIPv6(t *testing.T) {
+	ln, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skipf("this machine has no IPv6: %v", err)
+	}
+	ln.Close()
+	server, accepts, _ := fakeDualDNSAt(t, "[::1]:0", "", "192.0.2.6", true)
+	old := publicDNS
+	t.Cleanup(func() { publicDNS = old })
+	publicDNS = [][2]string{{"no route", server}}
+	ips := lookupPublic("example.test")
+	if len(ips) != 1 || ips[0].String() != "192.0.2.6" || accepts.Load() == 0 {
+		t.Fatalf("%s: got %v; TCP accepts %d", server, ips, accepts.Load())
 	}
 }
 
