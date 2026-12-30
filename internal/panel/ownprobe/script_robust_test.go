@@ -306,8 +306,8 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 // worker, it has no pid file yet. A long sleep stands for the worker, so one left behind cannot end on its own within the wait.
 func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 	t.Parallel()
-	const worker, noted = "\t\t\tsh \"${SELF}\" worker <", "\t\tSUP_CHILD=$!\n"
-	if strings.Count(string(probeScript), worker) != 1 || strings.Count(string(probeScript), noted) != 1 {
+	worker, noted := regexp.MustCompile(`(?m)^\t\t\tsh "\$\{SELF\}" worker[^<\n]*<`), "\t\tSUP_CHILD=$!\n"
+	if len(worker.FindAll(probeScript, -1)) != 1 || strings.Count(string(probeScript), noted) != 1 {
 		t.Fatal("the start of the worker is not the one this test expects")
 	}
 	const term = "\t\tkill -TERM $$\n"
@@ -319,7 +319,7 @@ func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 			t.Parallel()
 			forShells(t, func(t *testing.T, sh shellSpec) {
 				t.Parallel()
-				script := strings.NewReplacer(worker, "\t\t\tsleep 300 <", noted, tc.noted).Replace(string(probeScript))
+				script := strings.Replace(worker.ReplaceAllLiteralString(string(probeScript), "\t\t\tsleep 300 <"), noted, tc.noted, 1)
 				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(script)})
 				if err := runCmd(l.cmd(nil, "supervise")); err != nil {
 					t.Errorf("supervise: %v", err)
@@ -330,6 +330,35 @@ func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A worker whose supervisor is gone before it starts (the TERM of the stop came to its shell too early to be heard) ends at once and
+// asks the panel nothing.
+func TestWorkerWithoutItsSupervisorEnds(t *testing.T) {
+	t.Parallel()
+	forShells(t, func(t *testing.T, sh shellSpec) {
+		t.Parallel()
+		l := newLab(t, sh, labOptions{realClock: true})
+		gone := exec.Command("true")
+		must(t, runCmd(gone))
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		c := l.cmd(nil, "worker", strconv.Itoa(gone.Process.Pid))
+		cc := exec.CommandContext(ctx, c.Path, c.Args[1:]...)
+		cc.Dir, cc.Env = c.Dir, c.Env
+		l.own(cc)
+		if err := runCmd(cc); err != nil {
+			t.Errorf("worker: %v", err)
+		}
+		for _, call := range l.calls() {
+			if call.url() != "" {
+				t.Errorf("it called %s", call.url())
+			}
+		}
+		if l.stateHas("worker.pid") {
+			t.Error("it left its pid file")
+		}
+	})
 }
 
 // start does not return before stop can find the supervisor: a stop right after it, when the supervisor had not written its pid file
