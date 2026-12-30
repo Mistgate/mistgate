@@ -64,7 +64,7 @@ func (s *Service) reserveNodeBundleSyncLocked(ctx context.Context) string {
 	why := s.bundleSyncBlock(ctx)
 	switch why {
 	case "":
-		s.bundleSyncing, s.bundleWaits = true, ""
+		s.bundleSyncing, s.bundleWaits, s.bundleRetryAt = true, "", time.Time{}
 	case syncBlockOff, syncBlockSyncing: // nothing to wait for, or it is being fetched right now
 	default:
 		if s.bundleWaits != why { // once, not at every look
@@ -83,13 +83,18 @@ func (s *Service) startNodeBundleSync(ctx context.Context) {
 	s.startNodeBundleSyncWith(ctx)
 }
 
-// startWaitingNodeBundleSync starts a sync that could not start before, once nothing is in its way. The worker looks at every tick:
+// bundleRetryFirst is the pause after the first failed sync. Each next one doubles, and from the length of the poll on only the poll
+// tries: a source that is away for hours is not asked more often than one that answers.
+const bundleRetryFirst = time.Minute
+
+// startWaitingNodeBundleSync starts a sync that could not start before, once nothing is in its way, or one that failed, once its pause
+// is over. The worker looks at every tick:
 // the panel's own update ends in another process (its helper watches the new panel for a while and only then lets go), so nobody here
 // would say so, and the bundle would wait for the next poll.
 func (s *Service) startWaitingNodeBundleSync(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.bundleWaits != "" {
+	if s.bundleWaits != "" || !s.bundleRetryAt.IsZero() && !s.now().Before(s.bundleRetryAt) {
 		s.startNodeBundleSyncWith(ctx)
 	}
 }
@@ -175,6 +180,14 @@ func (s *Service) runNodeBundleSync(ctx context.Context) (changed, ok bool) {
 	defer func() {
 		s.mu.Lock()
 		s.bundleSyncing = false
+		if ok {
+			s.bundleFails = 0
+		} else {
+			if pause := bundleRetryFirst << min(s.bundleFails, 10); pause < s.cfg.BundlePoll {
+				s.bundleRetryAt = s.now().Add(pause)
+			}
+			s.bundleFails++
+		}
 		s.mu.Unlock()
 		s.kick()
 	}()
