@@ -1,8 +1,11 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { StepUpProvider } from "@/components/step-up";
 import { ToastProvider } from "@/components/ui/toast";
+import { StepUpRequiredSchema } from "@/gen/mistgate/admin/v1/auth_pb";
 import { dictionaries, langs, setLang, type Lang } from "@/i18n";
 import { en } from "@/i18n/en";
 import { meQuery } from "@/lib/session";
@@ -12,6 +15,7 @@ const get = vi.fn();
 const update = vi.fn();
 const create = vi.fn();
 const revoke = vi.fn();
+const remove = vi.fn();
 const confirmNetwork = vi.fn();
 const checkNow = vi.fn();
 const updateCommand = vi.fn();
@@ -24,6 +28,7 @@ vi.mock("@/lib/api", () => ({
     update: (...a: unknown[]) => update(...a),
     create: (...a: unknown[]) => create(...a),
     revoke: (...a: unknown[]) => revoke(...a),
+    delete: (...a: unknown[]) => remove(...a),
     confirmNetwork: (...a: unknown[]) => confirmNetwork(...a),
     checkNow: (...a: unknown[]) => checkNow(...a),
     updateCommand: (...a: unknown[]) => updateCommand(...a),
@@ -63,6 +68,7 @@ beforeEach(() => {
   getChecks.mockResolvedValue({ nowUnix: NOW, intervalS: 300, columns: [], rows: [], countryChecks: [] });
   update.mockResolvedValue({});
   revoke.mockResolvedValue({});
+  remove.mockResolvedValue({});
   disconnect.mockResolvedValue({});
   confirmNetwork.mockResolvedValue({});
   checkNow.mockResolvedValue({});
@@ -74,7 +80,7 @@ afterEach(() => {
   host?.remove();
   root = host = null;
   act(() => setLang("en"));
-  for (const m of [get, update, create, revoke, confirmNetwork, checkNow, disconnect, getChecks, updateCommand]) m.mockReset();
+  for (const m of [get, update, create, revoke, remove, confirmNetwork, checkNow, disconnect, getChecks, updateCommand]) m.mockReset();
 });
 
 async function mount(data: { settings?: object; probes?: object[]; scriptVersion?: string } = {}, before: (qc: QueryClient) => void = () => {}) {
@@ -90,7 +96,9 @@ async function mount(data: { settings?: object; probes?: object[]; scriptVersion
     root!.render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <ProbesCard />
+          <StepUpProvider>
+            <ProbesCard />
+          </StepUpProvider>
         </ToastProvider>
       </QueryClientProvider>,
     ),
@@ -109,7 +117,8 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("[data-testid=prob
 const row = (name: string) => rows().find((r) => r.textContent?.startsWith(name))!;
 const buttons = (scope: ParentNode = document) => [...scope.querySelectorAll("button")].map((b) => b.textContent?.trim());
 const button = (label: string, scope: ParentNode = document) => [...scope.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
-const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
+/** The open window (a toast is a dialog by its role as well, but not a window). */
+const dialog = () => document.querySelector<HTMLElement>("[data-window] [role=dialog]");
 const click = async (b: Element | undefined | null) => {
   await act(async () => void b?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   for (let i = 0; i < 3; i++) await settle();
@@ -154,8 +163,8 @@ describe("the Own probes card: its state line", () => {
     expect(state()?.dataset.state).toBe("works");
     expect(state()?.textContent).toBe("2 of 2 working · last check 12 min ago");
     expect(rows().map((r) => r.dataset.look)).toEqual(["online", "online", "revoked"]);
-    // no actions on a revoked probe
-    expect(buttons(row("old"))).toEqual([]);
+    // nothing to ask of a revoked probe any more: it can only leave the list
+    expect(buttons(row("old"))).toEqual(["Remove from list"]);
     expect(row("kitchen").textContent).toContain("ExampleNet · Springfield");
     expect(row("kitchen").textContent).toContain("in touch 4 min ago");
     expect(row("kitchen").textContent).toContain("24 checks in 24 h");
@@ -334,6 +343,217 @@ describe("the Own probes card: what it asks and says before it acts", () => {
   });
 });
 
+describe("taking revoked probes out of the list", () => {
+  const gone = (id: string, name: string, over: object = {}) => probe({ id, name, state: "revoked", ...over });
+  const attic = gone("prb_attic", "attic");
+  const barn = gone("prb_barn", "barn", { kind: "dc" });
+  const cellar = gone("prb_cellar", "cellar", { lastSeenUnix: 0 });
+  const others = [
+    probe(),
+    probe({ id: "prb_silent", name: "silent", lastSeenUnix: NOW - 7 * 3600 }),
+    probe({ id: "prb_moved", name: "moved", state: "network_changed" }),
+    probe({ id: "prb_waits", name: "waits", state: "pending", lastSeenUnix: 0, tokenExpiresUnix: NOW + 3600 }),
+    probe({ id: "prb_late", name: "late", state: "pending", lastSeenUnix: 0, tokenExpiresUnix: NOW - 1 }),
+  ];
+  const REMOVE = "Remove from list";
+  const ALL = "Remove revoked";
+  const asked = () => remove.mock.calls.map(([req]) => (req as { id: string }).id);
+  const names = () => rows().map((r) => r.querySelector("b")!.textContent);
+  const lastDialog = () => [...document.querySelectorAll<HTMLElement>("[data-window] [role=dialog]")].at(-1)!;
+  const stepUp = () => new ConnectError("step-up required", Code.PermissionDenied, undefined, [{ desc: StepUpRequiredSchema, value: { passkey: false, totp: true } }]);
+
+  /** The card over a panel that has these probes and really drops the deleted ones, as the next list shows. */
+  async function mountServed(probes: { id: string }[]) {
+    let list = probes;
+    await mount({ probes });
+    get.mockImplementation(() => Promise.resolve({ settings: settings(), probes: list, scriptVersion: VERSION }));
+    remove.mockImplementation(({ id }: { id: string }) => {
+      list = list.filter((p) => p.id !== id);
+      return Promise.resolve({});
+    });
+    return {
+      set: async (next: { id: string }[]) => {
+        list = next;
+        await act(async () => void (await qc.invalidateQueries({ queryKey: ["ownProbe"] })));
+        for (let i = 0; i < 3; i++) await settle();
+      },
+    };
+  }
+
+  it("is offered on the revoked ones alone: a working, silent, moved, waiting or late probe has no such button", async () => {
+    await mount({ probes: [...others, attic, barn] });
+    for (const p of others) expect(buttons(row(p.name)), p.name).not.toContain(REMOVE);
+    for (const p of [attic, barn]) expect(buttons(row(p.name)), p.name).toEqual([REMOVE]);
+    expect(buttons()).toContain(ALL);
+  });
+
+  it("has no button for all of them while nothing is revoked, nor for a single one, which has its own", async () => {
+    const panel = await mountServed([...others]);
+    expect(buttons()).not.toContain(ALL);
+    await panel.set([...others, attic]);
+    expect(buttons(row("attic"))).toEqual([REMOVE]);
+    expect(buttons()).not.toContain(ALL);
+    await panel.set([...others, attic, barn]);
+    expect(buttons()).toContain(ALL);
+  });
+
+  it("asks first, with the probe's name, what stays and the script's own command; a cancel sends nothing, the confirmation deletes that one", async () => {
+    await mountServed([...others, attic, barn]);
+    await click(button(REMOVE, row("barn")));
+    expect(dialog()?.textContent).toContain("Remove the probe “barn” from the list?");
+    expect(dialog()?.textContent).toContain("This cannot be undone. Working probes, the verdicts of the nodes and the audit log entries stay as they are.");
+    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /usr/local/sbin/mistgate-probe uninstall"]);
+    expect(remove).not.toHaveBeenCalled();
+    await click(button("Cancel", dialog()!));
+    expect(dialog()).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+    await click(button(REMOVE, row("barn")));
+    await click(button(REMOVE, dialog()!));
+    expect(asked()).toEqual(["prb_barn"]);
+    expect(dialog()).toBeNull();
+    expect(names()).not.toContain("barn");
+    expect(names()).toContain("attic");
+    expect(document.body.textContent).toContain("Removed from the list");
+  });
+
+  it("says nothing of a script for a probe that never connected", async () => {
+    await mount({ probes: [cellar] });
+    await click(button(REMOVE, row("cellar")));
+    expect(dialog()?.textContent).toContain("Remove the probe “cellar” from the list?");
+    expect(dialog()?.textContent).not.toContain("script");
+    expect(dialog()?.querySelector("pre")).toBeNull();
+  });
+
+  it("asks once about all of them, with their number and the command of each system, and deletes every revoked one and no other", async () => {
+    await mountServed([attic, ...others, barn, cellar]);
+    await click(button(ALL));
+    expect(dialog()?.textContent).toContain("Remove 3 revoked probes from the list?");
+    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sh /usr/local/sbin/mistgate-probe uninstall"]);
+    expect(remove).not.toHaveBeenCalled();
+    await click(button("Cancel", dialog()!));
+    expect(remove).not.toHaveBeenCalled();
+    await click(button(ALL));
+    await click(button(REMOVE, dialog()!));
+    expect(asked().sort()).toEqual(["prb_attic", "prb_barn", "prb_cellar"]);
+    expect(names().sort()).toEqual(others.map((p) => p.name).sort());
+    expect(dialog()).toBeNull();
+    expect(buttons()).not.toContain(ALL);
+  });
+
+  it("deletes what it asked about, also when another probe is revoked while the window is open", async () => {
+    const panel = await mountServed([...others, attic, barn]);
+    await click(button(ALL));
+    await panel.set([...others, attic, barn, cellar]);
+    expect(names()).toContain("cellar");
+    expect(dialog()?.textContent).toContain("Remove 2 revoked probes from the list?");
+    await click(button(REMOVE, dialog()!));
+    expect(asked()).toEqual(["prb_attic", "prb_barn"]);
+    expect(names()).toContain("cellar");
+  });
+
+  it("takes a probe that is gone already as removed: another tab was first", async () => {
+    await mountServed([probe(), attic, barn, cellar]);
+    remove.mockRejectedValueOnce(new ConnectError("probe not found", Code.NotFound));
+    await click(button(ALL));
+    await click(button(REMOVE, dialog()!));
+    expect(asked()).toEqual(["prb_attic", "prb_barn", "prb_cellar"]);
+    expect(dialog()).toBeNull();
+    expect(document.body.textContent).toContain("Removed from the list");
+    expect(document.body.textContent).not.toContain("There is no such probe any more.");
+  });
+
+  it("stops at a failure, says how many went and why, and asks again about the rest alone", async () => {
+    await mountServed([probe(), attic, barn, cellar]);
+    remove.mockImplementationOnce(remove.getMockImplementation()!).mockRejectedValueOnce(new ConnectError("probe is not revoked", Code.FailedPrecondition));
+    await click(button(ALL));
+    await click(button(REMOVE, dialog()!));
+    // the third one is not asked after the second failed
+    expect(asked()).toEqual(["prb_attic", "prb_barn"]);
+    expect(dialog()?.querySelector("[role=alert]")?.textContent).toBe("Removed 1 of 3, then it stopped. The probe is not revoked yet: revoke it first.");
+    expect(dialog()?.textContent).toContain("Remove 2 revoked probes from the list?");
+    expect(document.body.textContent).not.toContain("Removed from the list");
+    expect(names()).toEqual(["kitchen", "barn", "cellar"]);
+    // again: the one that went is neither asked for nor counted
+    remove.mockRejectedValueOnce(new ConnectError("internal error", Code.Internal));
+    await click(button(REMOVE, dialog()!));
+    expect(asked()).toEqual(["prb_attic", "prb_barn", "prb_barn"]);
+    expect(dialog()?.querySelector("[role=alert]")?.textContent).not.toContain("Removed");
+    await click(button(REMOVE, dialog()!));
+    expect(asked().slice(3)).toEqual(["prb_barn", "prb_cellar"]);
+    expect(dialog()).toBeNull();
+    expect(names()).toEqual(["kitchen"]);
+  });
+
+  it("shows what went at once, also when the panel cannot be asked for the list again", async () => {
+    await mountServed([probe(), attic, barn]);
+    get.mockRejectedValue(new ConnectError("down", Code.Unavailable));
+    await click(button(ALL));
+    await click(button(REMOVE, dialog()!));
+    expect(names()).toEqual(["kitchen"]);
+  });
+
+  it("takes a closed step-up for no failure: the window stays, without an error, about those that are left", async () => {
+    await mountServed([probe(), attic, barn, cellar]);
+    remove.mockImplementationOnce(remove.getMockImplementation()!).mockRejectedValueOnce(stepUp());
+    await click(button(ALL));
+    await click(button(REMOVE, dialog()!));
+    expect(lastDialog().querySelector("input[autocomplete=one-time-code]")).not.toBeNull();
+    await click(button("Cancel", lastDialog()));
+    // each delete has a guard of its own: the one that went is not sent again
+    expect(asked()).toEqual(["prb_attic", "prb_barn"]);
+    expect(dialog()?.textContent).toContain("Remove 2 revoked probes from the list?");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(names()).toEqual(["kitchen", "barn", "cellar"]);
+  });
+
+  it("is locked while it runs: a second press and Esc do nothing", async () => {
+    await mountServed([probe(), attic]);
+    let finish!: (v: object) => void;
+    remove.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await click(button(REMOVE, row("attic")));
+    const confirm = button(REMOVE, dialog()!)!;
+    await click(confirm);
+    expect(confirm.textContent).toBe("Removing…");
+    await click(confirm);
+    await click(button("Cancel", dialog()!));
+    await act(async () => void dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(dialog()).not.toBeNull();
+    expect(remove).toHaveBeenCalledTimes(1);
+    await act(async () => finish({}));
+    for (let i = 0; i < 3; i++) await settle();
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
+
+  it("leaves the focus in the card when the button that opened the window is gone, and gives it back after a cancel", async () => {
+    await mountServed([probe(), attic]);
+    const opener = button(REMOVE, row("attic"))!;
+    opener.focus();
+    await click(opener);
+    await click(button("Cancel", dialog()!));
+    expect(document.activeElement).toBe(opener);
+    await click(opener);
+    await click(button(REMOVE, dialog()!));
+    expect(opener.isConnected).toBe(false);
+    expect(document.activeElement?.textContent).toBe("Add a probe");
+  });
+
+  it.each(langs)("%s: revoking and taking out of the list are different words, and the way out is neither", async (lang: Lang) => {
+    setLang(lang);
+    const words = dictionaries[lang];
+    await mount({ probes: [attic, barn] });
+    await click(document.querySelector("[data-act=remove-all]"));
+    const [out, go] = buttons(dialog()!);
+    expect([out, go]).toEqual([words["pr.remove.cancel"], words["pr.remove"]]);
+    for (const word of [out!, go!]) expect(word.toLocaleLowerCase(lang)).not.toContain(words["pr.revoke"].split(" ")[0]!.toLocaleLowerCase(lang));
+    expect(dialog()?.textContent).not.toMatch(/[{}|]/);
+  });
+});
+
 describe("the Add window and its one-time command", () => {
   async function fillAndCreate() {
     await click(button("Add a probe"));
@@ -455,7 +675,6 @@ describe("the Add window and its one-time command", () => {
   });
 
   it("names the missing public address in words when the panel cannot build a command", async () => {
-    const { ConnectError, Code } = await import("@connectrpc/connect");
     await mount();
     create.mockRejectedValueOnce(new ConnectError("public HTTPS URL is required to build an install command", Code.FailedPrecondition));
     await fillAndCreate();
@@ -510,7 +729,6 @@ describe("the update command", () => {
   });
 
   it("says why when the panel cannot build it, and tries again on a click", async () => {
-    const { ConnectError, Code } = await import("@connectrpc/connect");
     updateCommand.mockRejectedValueOnce(new ConnectError("public HTTPS URL is required to build an install command", Code.FailedPrecondition));
     await mount({ probes: [probe()] });
     await click(button("Update command", row("kitchen")));

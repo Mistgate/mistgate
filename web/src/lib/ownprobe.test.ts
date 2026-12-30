@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { AlertKind, AlertSeverity, CountryVerdict } from "@/gen/mistgate/admin/v1/health_pb";
 import { dictionaries, fill, langs, pickForm, type T } from "@/i18n";
@@ -7,6 +8,7 @@ import { alertWhy, countryLook, probeReason, probeWhy, type Alert, type CountryC
 import {
   hostOf,
   isOutdated,
+  ownProbeErrorText,
   probeLook,
   probesState,
   sortProbes,
@@ -113,6 +115,14 @@ describe("a probe is Outdated", () => {
     expect(isOutdated(probe({ version: "" }), "0a1b2c3d4e5f")).toBe(false);
     expect(isOutdated(probe({ state: "pending", version: "111111111111" }), "0a1b2c3d4e5f")).toBe(false);
     expect(isOutdated(probe({ state: "revoked", version: "111111111111" }), "0a1b2c3d4e5f")).toBe(false);
+  });
+});
+
+describe("a refusal of the panel", () => {
+  it("to take a probe out of the list that is not revoked says what to do first, in every language", () => {
+    const refused = new ConnectError("probe is not revoked", Code.FailedPrecondition);
+    for (const lang of langs) expect(ownProbeErrorText(refused, tOf(lang)), lang).toBe((dictionaries[lang] as Record<string, string>)["pr.err.notRevoked"]);
+    expect(ownProbeErrorText(refused, t)).toBe("The probe is not revoked yet: revoke it first.");
   });
 });
 
