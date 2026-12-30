@@ -113,6 +113,9 @@ type Config struct {
 	// BaseURLFunc, when set, is BaseURL of the moment and wins over it: a panel whose public address changes while it runs
 	// (a subscription host, design/adr/0018-panel-behind-nat.md).
 	BaseURLFunc func() string
+	// PreviousBaseURL is BaseURL on the address the panel had before a subscription host moved it and still answers on; "" or
+	// nil = none. Only an enrolment that came to that address is answered with it.
+	PreviousBaseURL func() string
 
 	// Settings is the subscription settings cache (what the admin edits); nil = the built-in defaults.
 	Settings *subsettings.Cache

@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -122,7 +123,7 @@ func (h *handler) serveEnrol(w http.ResponseWriter, r *http.Request, token, clie
 	hwidHash := store.HWIDHash(v.UserID, hwid)
 	newHash := sha256.Sum256(newKey)
 	answer := func(deviceID string) {
-		writeJSON(w, http.StatusOK, enrolAnswer{DeviceID: deviceID, Base: h.clientBase(), SyncEveryS: enrolSyncEvery})
+		writeJSON(w, http.StatusOK, enrolAnswer{DeviceID: deviceID, Base: h.enrolBase(r), SyncEveryS: enrolSyncEvery})
 	}
 	// holder is the live device of this user and HWID that holds the key whose hash is given; nil when there is none (an unknown
 	// key, the key of a removed or blocked device, of another person's device or of another HWID of this person).
@@ -310,8 +311,28 @@ func bearerKey(r *http.Request) (key []byte, present bool) {
 
 // clientBase is the absolute address of the client API, the public address and /client; "" when none is configured. It never comes
 // from the request: through a mirror the node chooses the Host, and the client tells panels apart by this address.
-func (c *common) clientBase() string {
-	base := c.baseURL()
+func (c *common) clientBase() string { return clientBaseOf(c.baseURL()) }
+
+// enrolBase is clientBase for the answer to the enrolment r. The client binds only when it is on the host of the link the person
+// opened, and an old link still leads to the panel's previous address: a request that came to exactly that host gets it. The Host
+// only chooses between the two addresses the panel has, and the current one goes first. (An enrolment that a mirror passed on is
+// refused before this.)
+func (c *common) enrolBase(r *http.Request) string {
+	if c.cfg.PreviousBaseURL != nil && !onHost(c.baseURL(), r.Host) {
+		if prev := c.cfg.PreviousBaseURL(); onHost(prev, r.Host) {
+			return clientBaseOf(prev)
+		}
+	}
+	return c.clientBase()
+}
+
+// onHost says whether an https address is on the host of a request, the port included.
+func onHost(base, host string) bool {
+	u, err := url.Parse(base)
+	return err == nil && u.Host != "" && strings.EqualFold(strings.TrimSuffix(u.Host, ":443"), strings.TrimSuffix(host, ":443"))
+}
+
+func clientBaseOf(base string) string {
 	if base == "" {
 		return ""
 	}

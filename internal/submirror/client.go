@@ -29,7 +29,8 @@ const (
 	// ClientKeyLabel is the label of vault.Derive for the key the client seals its requests for. The apps keep the public half,
 	// and another label cuts off everyone whose panel is blocked; 1 is the generation of the key.
 	ClientKeyLabel = "mistgate client sealed/1"
-	// BaseHeader is the inner header of every sealed answer with the base that enrol gave. The key and the mirrors are only the word
+	// BaseHeader is the inner header of every sealed answer with the current base of the panel. A device that enrolled before the
+	// panel's address moved, or on the previous address, holds the older one, so a difference alone is no other panel. The key and the mirrors are only the word
 	// of the panel that named them, and a hostile one can name those of another panel; this says which one answered.
 	BaseHeader = "Mistgate-Base"
 	// ClientVersion is what a client says in "mirrors" of X-Mistgate-Caps when it knows this format.
