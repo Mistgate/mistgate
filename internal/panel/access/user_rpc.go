@@ -1410,6 +1410,7 @@ func (s *Service) GetSubscriptionLink(ctx context.Context, req *connect.Request[
 		if err := a.SetSubToken(ctx, u.ID, hash, s.vault.Seal([]byte(tok), u.ID), s.now()); err != nil {
 			return nil, s.internal("rotate token", err)
 		}
+		s.notify.StateChanged() // the open sign-ins to this person's routers ended with the link: the gate's node cuts them
 		s.tokens.remove([32]byte(u.SubTokenHash))
 		s.tokens.add([32]byte(hash))
 		s.audit(ctx, actor(ctx), "user_link_rotate", map[string]any{"user": u.ID, "name": u.Name})

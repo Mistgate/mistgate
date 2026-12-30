@@ -69,7 +69,12 @@ func TestRecoveryHTTPResetsOnceAndLimitsGenericRefusals(t *testing.T) {
 		return response
 	}
 
+	told := 0
+	s.SetRouterLoginsEnded(func() { told++ })
 	recovered := post(token, "alice")
+	if told != 1 {
+		t.Errorf("the nodes were told %d times of the ended sign-ins to routers, want 1", told)
+	}
 	var details recoveryResponse
 	if recovered.Code != http.StatusOK || json.Unmarshal(recovered.Body.Bytes(), &details) != nil || details.Login != "alice" || details.Password == "" ||
 		!strings.HasPrefix(details.TOTPURI, "otpauth://totp/") || details.TOTPSecret == "" {

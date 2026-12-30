@@ -172,7 +172,7 @@ func (s *Store) AdminLogins(ctx context.Context) ([]AdminLogin, error) {
 
 // ResetPasswordLogin is the operator's way back in (mistgate auth reset-login), in one atomic batch: c becomes the
 // admin's password login (a new password and authenticator secret for its existing login, or a new login when create
-// is set), the lockouts named in clearLocks (and every one whose key starts with a clearLockPrefixes entry) are lifted, every session of the admin ends, and the audit row is written.
+// is set), the lockouts named in clearLocks (and every one whose key starts with a clearLockPrefixes entry) are lifted, every session of the admin ends, with it every open remote sign-in to a router that they opened, and the audit row is written.
 // The last accepted authenticator step of an existing login never goes back. It returns how many sessions ended.
 func (s *Store) ResetPasswordLogin(ctx context.Context, c PasswordCred, create bool, clearLocks, clearLockPrefixes []string, now time.Time, audit AuditEntry) (int, error) {
 	var condition string
@@ -199,6 +199,7 @@ func (s *Store) ResetPasswordLogin(ctx context.Context, c PasswordCred, create b
 	}
 	sessionIndex := len(statements)
 	statements = append(statements, Stmt{Query: `DELETE FROM session WHERE admin_id = ?`, Args: []any{c.AdminID}})
+	statements = append(statements, endRouterLogins(`l.actor = ?`, []any{c.AdminID}, `'`+LoginEndedPanel+`'`, now)...)
 	if audit.Params == "" {
 		audit.Params = "{}"
 	}
