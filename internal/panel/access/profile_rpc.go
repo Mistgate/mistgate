@@ -126,7 +126,7 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 		if i.State == "failed" {
 			params := map[string]string{"inbound": i.ID, "error": i.LastError}
 			if n, err := s.st.Access().Node(ctx, i.NodeID); err == nil {
-				params["node"] = n.Name // "did not start on de1"
+				params["node"] = n.Name // "not working on de1"
 			}
 			out.Warnings = append(out.Warnings, &adminv1.StatusReason{Code: "inbound_failed", Params: params})
 		}

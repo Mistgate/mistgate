@@ -36,7 +36,7 @@ export type PCell = {
   /** The cell the panel last saw: its code ("timeout") and the short fact behind it. */
   errorCode: string;
   errorDetail: string;
-  /** The text of the profile's own warning for this node ("did not start"), when it has one. */
+  /** The text of the profile's own warning for this node ("not working"), when it has one. */
   failed: string;
   atUnix: number;
 };
@@ -64,7 +64,7 @@ export function pcellOf(profileId: string, row: Checks["rows"][number], cell: Ch
   return done("ok", cellMs(cell).ms, true);
 }
 
-/** The server warnings of a profile by node name: "Did not start on fi1" says which node (the list's amber mark has the words). */
+/** The server warnings of a profile by node name: "Not working on fi1" says which node (the list's amber mark has the words). */
 export const failedNodes = (p: Pick<ProfileSummary, "warnings">): Map<string, string> =>
   new Map(p.warnings.filter((w) => w.code === "inbound_failed" && w.params.node).map((w) => [w.params.node!, w.code]));
 

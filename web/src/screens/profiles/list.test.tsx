@@ -334,7 +334,7 @@ describe("what to fix", () => {
 
   it("lists the worst first, each with the way to its cure, and shows the rest on demand", async () => {
     await mount();
-    expect(said()).toEqual(["“lonely” did not start on de1", "“lonely” isn’t given to anyone", "“nowhere” isn’t on any node"]);
+    expect(said()).toEqual(["“lonely” is not working on de1", "“lonely” isn’t given to anyone", "“nowhere” isn’t on any node"]);
     expect(issues()[0]!.textContent).toContain("udp/51842");
     expect(issues()[0]!.querySelector("a")!.getAttribute("href")).toBe("/profiles/p_lonely?tab=servers");
     expect(issues()[2]!.textContent).toContain("The “Family” group is waiting for it");

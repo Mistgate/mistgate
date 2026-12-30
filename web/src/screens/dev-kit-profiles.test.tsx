@@ -87,7 +87,7 @@ describe("the scenes of the Profiles list", () => {
     if (state === "where") expect(document.querySelectorAll(".pv-mr")).toHaveLength(13);
     if (state === "where") expect([...document.querySelectorAll(".pv-mr .pv-n")].find((x) => x.textContent?.startsWith("Routers and NAS"))?.textContent).toBe("Routers and NASwg");
     if (state === "where-ok") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Main · 443 on de1");
-    if (state === "where-bad") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Did not start on fi1");
+    if (state === "where-bad") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Not working on fi1");
     if (state === "where-part") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("2 rounds in a row failed");
     if (state === "where-busy") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Starting");
     if (state === "where-gone") expect(document.querySelector("aside.pv-dr")?.textContent).toContain("Node out of touch");

@@ -63,7 +63,7 @@ The name opens the profile's page. A click on the rest of the row, or the arrow 
 
 | What happened | What the block offers |
 |:--|:--|
-| The profile did not start on a node | **Open the server** |
+| The profile is not working on a node | **Open the server** |
 | A node is offline (one entry per node, with the profiles that do not work there) | **Open node** |
 | The check fails two rounds in a row or more | **View**: opens that place in "Where it passes" |
 | The profile is on nodes but in no group | Group buttons or **Pick a group…** (for the owner and helpers) |
@@ -178,7 +178,7 @@ When something is in the way, a bar under the head gives the reason and, if you 
 
 | Bar | Button |
 |:--|:--|
-| Did not start on de1 | **Open the server** or **Change the port on de1…** |
+| Not working on de1 | **Open the server** or **Change the port on de1…** |
 | Not on any node | **Put on nodes…** |
 | In no group | **Add to a group…** |
 | All the servers are off | **To the servers** |
