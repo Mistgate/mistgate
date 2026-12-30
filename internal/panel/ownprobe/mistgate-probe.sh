@@ -127,7 +127,7 @@ rnd() { # a number below $1 in RND, from the kernel's uuid
 	RND=$((0x${rn_h} % $1))
 }
 NAPPID=''
-nap() { # a sleep a signal can interrupt
+nap() { # a signal ends it
 	NAPPID=${!:-0} # the $! before this sleep
 	sleep "$1" &
 	wait "$!"
@@ -551,7 +551,7 @@ cmd_worker() {
 		rnd $((WAIT * 2 / 5 + 1))
 		cw_t=$(now)
 		nap $((WAIT - WAIT / 5 + RND))
-		[ $(($(now) - cw_t)) -ge 20 ] || exit 1 # a sleep that fails: the supervisor backs off
+		[ $(($(now) - cw_t)) -ge 20 ] || exit 1 # a failing sleep: the supervisor backs off
 	done
 }
 SUP_CHILD=''
@@ -573,7 +573,7 @@ cmd_supervise() {
 	mkdir -p "${S}" || die 'cannot make the state directory'
 	chmod 700 "${S}" 2>/dev/null
 	printf '%s\n' "$$" >"${S}/supervisor.pid"
-	chmod 644 "${S}/supervisor.pid" # for a worker run as nobody
+	chmod 644 "${S}/supervisor.pid" # for a worker that is nobody
 	trap sup_term TERM INT HUP
 	sp_pause=10
 	while :; do
