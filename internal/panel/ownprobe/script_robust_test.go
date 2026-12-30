@@ -397,17 +397,22 @@ func TestWorkerGoesOnWithAHiddenProc(t *testing.T) {
 		if out, code := l.run("start"); code != 0 {
 			t.Fatalf("start: %d %s", code, out)
 		}
+		// The sleep is one child for minutes (a program or a fork of the shell); those of a worker that ends are gone at once.
+		var child int
+		var since time.Time
 		waitFor(t, "the worker to sleep after a whole cycle", 90*time.Second, func() bool {
 			w := l.pidOf("worker.pid")
 			if w <= 0 || !l.stateHas("last_exec") || l.stateHas("lock") {
 				return false
 			}
-			for _, p := range procTree(w) { // a worker that ends has children too, but no sleep
-				if cmdline, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p)); strings.Contains(string(cmdline), "sleep\x00") {
-					return true
-				}
+			tree := procTree(w)
+			if len(tree) != 2 {
+				return false
 			}
-			return false
+			if tree[1] != child {
+				child, since = tree[1], time.Now()
+			}
+			return time.Since(since) > 3*time.Second
 		})
 	})
 }
@@ -423,7 +428,7 @@ func TestStopRightAfterStartLeavesNothing(t *testing.T) {
 	}
 	const looked = `"${S}/supervisor.pid" supervise && break; `
 	script := strings.NewReplacer(
-		pid, "\ti=200; while [ ! -f \"${S}/go\" ] && [ \"${i}\" -gt 0 ]; do sleep 0.1; i=$((i - 1)); done\n"+pid,
+		pid, "\ti=20; while [ ! -f \"${S}/go\" ] && [ \"${i}\" -gt 0 ]; do sleep 1; i=$((i - 1)); done\n"+pid,
 		looked, looked+`: >"${S}/go"; `,
 	).Replace(string(probeScript))
 	forShells(t, func(t *testing.T, sh shellSpec) {
