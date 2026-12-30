@@ -508,13 +508,8 @@ func (r *resolver) lookup(host, user string) (v4, v6 net.IP, err error) {
 			if isNotFound(err) {
 				if confirmed, confirmErr := lookupTCP(key, ""); confirmErr == nil && len(confirmed) > 0 {
 					ips, err = confirmed, nil
-				} else {
-					for _, server := range []string{"9.9.9.9:53", "1.1.1.1:53"} {
-						if confirmed, confirmErr := lookupTCP(key, server); confirmErr == nil && len(confirmed) > 0 {
-							ips, err = confirmed, nil
-							break
-						}
-					}
+				} else if confirmed := lookupPublic(key); len(confirmed) > 0 {
+					ips, err = confirmed, nil
 				}
 			}
 		} else {
@@ -628,6 +623,37 @@ func lookupTCP(host, server string) ([]net.IPAddr, error) {
 		host = strings.TrimSuffix(host, ".") + "."
 	}
 	return res.LookupIPAddr(ctx, host)
+}
+
+// The public servers asked about a name the host's DNS says is not there: Quad9, then Cloudflare.
+var (
+	public4 = []string{"9.9.9.9:53", "1.1.1.1:53"}
+	public6 = []string{"[2620:fe::fe]:53", "[2606:4700:4700::1111]:53"}
+)
+
+// routed says whether the server has a route to addr. It sends nothing: a UDP socket only picks its route. Tests replace it.
+var routed = func(addr string) bool {
+	c, err := net.Dial("udp", addr)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+// lookupPublic asks the public servers over TCP, over IPv6 when the server has no IPv4. One list and not both: where TCP to
+// port 53 is dropped, each server costs perServerTimeout.
+func lookupPublic(host string) []net.IPAddr {
+	servers := public4
+	if !routed(public4[0]) {
+		servers = public6
+	}
+	for _, server := range servers {
+		if ips, err := lookupTCP(host, server); err == nil && len(ips) > 0 {
+			return ips
+		}
+	}
+	return nil
 }
 
 // LookupIPv4 resolves the A record of host with the given resolvers, the way the engines resolve (servers in order, the system

@@ -1,10 +1,12 @@
 package egress
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -365,6 +367,44 @@ func TestLookupViaTCPConfirmation(t *testing.T) {
 			t.Fatalf("got %v, %v; TCP accepts %d", ips, err, accepts.Load())
 		}
 	})
+}
+
+// The host's DNS says "no such name": the public servers are asked over the family the server has a route for.
+func TestNotFoundAsksPublicServers(t *testing.T) {
+	for _, s := range public6 {
+		if a, err := netip.ParseAddrPort(s); err != nil || !a.Addr().Is6() || a.Port() != 53 {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+	if !routed("127.0.0.1:53") {
+		t.Error("no route to the loopback")
+	}
+	host, _, _ := fakeDualDNS(t, "", "", true)
+	none, asksNone, _ := fakeDualDNS(t, "", "", true)
+	over4, asks4, _ := fakeDualDNS(t, "", "192.0.2.4", true)
+	over6, asks6, _ := fakeDualDNS(t, "", "192.0.2.6", true)
+
+	old4, old6, oldRouted, oldDefault := public4, public6, routed, net.DefaultResolver
+	t.Cleanup(func() { public4, public6, routed, net.DefaultResolver = old4, old6, oldRouted, oldDefault })
+	public4, public6 = []string{none, over4}, []string{none, over6}
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, host)
+	}}
+	for _, c := range []struct {
+		ipv4        bool
+		want        string
+		used, spare *atomic.Int64
+	}{{true, "192.0.2.4", asks4, asks6}, {false, "192.0.2.6", asks6, asks4}} {
+		routed = func(addr string) bool { return c.ipv4 && addr == none }
+		asksNone.Store(0)
+		asks4.Store(0)
+		asks6.Store(0)
+		r := &resolver{cache: map[string]cacheEntry{}}
+		v4, _, err := r.lookup("nxdomain-recheck.test", "")
+		if err != nil || v4.String() != c.want || asksNone.Load() == 0 || c.used.Load() == 0 || c.spare.Load() != 0 {
+			t.Errorf("IPv4 %t: %v, %v; asked %d, %d, spare %d", c.ipv4, v4, err, asksNone.Load(), c.used.Load(), c.spare.Load())
+		}
+	}
 }
 
 // Addresses that look public and lead inside: the IPv4 inside NAT64 and 6to4 is judged, not the range, so a node with
