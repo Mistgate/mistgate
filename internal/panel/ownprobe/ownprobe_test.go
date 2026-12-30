@@ -1388,3 +1388,34 @@ func TestDeleteTakesOnlyARevokedProbe(t *testing.T) {
 		t.Errorf("audit of the Delete = %q", params)
 	}
 }
+
+// A revocation marks the row, rewrites the history and reads the row again under the lock: a Delete that comes in between waits, or
+// the revocation would answer with an error and leave no audit row.
+func TestDeleteWaitsForARevocationInProgress(t *testing.T) {
+	f := probeFixture(t)
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	p, _ := f.probe(t, "prb_de1", "de1")
+	f.mu.Lock()
+	if err := f.st.RevokeOwnProbe(ctx, p.ID); err != nil {
+		f.mu.Unlock()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := (rpc{f.Service}).Delete(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: p.ID}))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Errorf("Delete did not wait: %v", err)
+		done <- nil
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err := f.st.OwnProbe(ctx, p.ID); err != nil {
+		t.Errorf("the row went during the revocation: %v", err)
+	}
+	f.mu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

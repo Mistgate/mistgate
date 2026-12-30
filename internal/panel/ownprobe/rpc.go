@@ -159,8 +159,8 @@ func (r rpc) Revoke(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 		s.mu.Unlock()
 		return nil, s.internal("refold own probes after revoke", "own_probe_fold_failed", err)
 	}
+	row, err = s.cfg.Store.OwnProbe(ctx, row.ID) // before the unlock: a revoked probe can be deleted
 	s.mu.Unlock()
-	row, err = s.cfg.Store.OwnProbe(ctx, row.ID)
 	if err != nil {
 		return nil, s.internal("read revoked own probe", "own_probe_revoke_failed", err)
 	}
@@ -180,6 +180,8 @@ func (r rpc) Delete(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
 	}
+	s.mu.Lock() // a revocation in progress finishes first: it reads the row again and rewrites the history
+	defer s.mu.Unlock()
 	row, err := s.cfg.Store.OwnProbe(ctx, req.Msg.Id)
 	if err != nil {
 		return nil, mapStoreError(err)
@@ -191,7 +193,6 @@ func (r rpc) Delete(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 		return nil, mapStoreError(err)
 	}
 	s.audit(ctx, admin, "own_probe.delete", map[string]any{"probe": row.ID, "name": row.Name})
-	s.changed(ctx)
 	return connect.NewResponse(&ownprobev1.OwnProbeServiceDeleteResponse{}), nil
 }
 
