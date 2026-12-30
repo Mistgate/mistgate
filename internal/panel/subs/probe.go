@@ -1,6 +1,7 @@
 package subs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/clientprobe"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
+	"github.com/mistgate/mistgate/internal/panel/protocols/awg"
 	"github.com/mistgate/mistgate/internal/panel/protocols/trusttunnel"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -101,15 +103,18 @@ func (h *handler) serveProbe(w http.ResponseWriter, r *http.Request, token, clie
 	}
 	match := serversOf(v)
 	if h.fsrc != nil && slices.ContainsFunc(rep.Servers, func(s clientprobe.Server) bool { _, ok := match(s.Host, s.Port); return !ok }) {
-		// Mist and TrustTunnel are in no link format: only the Mistgate app gets them. It has them under its own key, which a report
-		// does not carry, so they are listed without a secret.
+		// Mist and TrustTunnel are in no link format: only the Mistgate app gets them. AmneziaWG is not in the view above
+		// while the owner's switch takes it off the link apps, and the Mistgate app keeps it. It has them under its own key, which a
+		// report does not carry, so they are listed without a secret.
 		own, err := h.fsrc.SubscriptionWith(ctx, token, access.SubOptions{Format: plugin.FormatMistgate, NoTouch: true, NoPageData: true,
-			MaskSecrets: true, Capabilities: []string{protocols.MistID + "=1", trusttunnel.ID + "=1"}})
+			MaskSecrets: true, Capabilities: []string{protocols.MistID + "=1", trusttunnel.ID + "=1", awg.ID + "=" + awg.Version20 + "," + awg.Version31}})
 		if err != nil && !errors.Is(err, access.ErrUnknownToken) { // the access module logged the cause
 			jsonError(w, http.StatusInternalServerError, "internal", "")
 			return
 		}
-		v.Servers = append(v.Servers, own.Servers...)
+		if !own.AppMistgateOff { // switched off, the app is served nothing at all
+			v.Servers = append(v.Servers, own.Servers...)
+		}
 		match = serversOf(v)
 	}
 	rows := clientprobe.Results(rep, match)
@@ -150,8 +155,8 @@ func serversOf(v access.SubView) clientprobe.Match {
 }
 
 // serverAddress is the server host (lower case, no brackets) and port of a line: a share link (scheme://…@host:port…), a Mihomo
-// proxy (a YAML list of one entry with server and port), or the settings of a server of the Mistgate app (JSON: server and port, or
-// the urls of Mist, the server's own first).
+// proxy (a YAML list of one entry with server and port), or the settings of a server of the Mistgate app (JSON: server and port, the
+// endpoint of AmneziaWG, or the urls of Mist, the server's own first).
 func serverAddress(line string) (string, uint16, bool) {
 	if u, err := url.Parse(line); err == nil && u.Scheme != "" && u.Host != "" {
 		p, err := strconv.ParseUint(u.Port(), 10, 16)
@@ -159,9 +164,13 @@ func serverAddress(line string) (string, uint16, bool) {
 	}
 	if strings.HasPrefix(line, "{") {
 		var s struct {
-			Server string
-			Port   uint16
-			URLs   []string
+			Server   string
+			Port     uint16
+			URLs     []string
+			Endpoint struct { // AmneziaWG
+				Host string
+				Port uint16
+			}
 		}
 		if json.Unmarshal([]byte(line), &s) != nil {
 			return "", 0, false
@@ -169,7 +178,8 @@ func serverAddress(line string) (string, uint16, bool) {
 		if len(s.URLs) > 0 {
 			return serverAddress(s.URLs[0])
 		}
-		return strings.ToLower(s.Server), s.Port, s.Server != "" && s.Port != 0
+		host, port := cmp.Or(s.Server, s.Endpoint.Host), cmp.Or(s.Port, s.Endpoint.Port)
+		return strings.ToLower(host), port, host != "" && port != 0
 	}
 	var proxy []struct {
 		Server string `yaml:"server"`
