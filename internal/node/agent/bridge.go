@@ -154,12 +154,17 @@ func bridgeSitePortAvailable(m *model, port uint16, ssh []uint16) bool {
 
 const hostMinPort = 1024
 
+// bridgeSiteCertificate is what the agent's own bridge site presents: the self-signed certificate of the first server with TLS,
+// otherwise the site's own. Both are on disk, so the pin the exits have stays true over a restart and an update of the agent.
 func (a *Agent) bridgeSiteCertificate(ctx context.Context, m *model) (func(*tls.ClientHelloInfo) (*tls.Certificate, error), func(), string, error) {
 	if a.cfg.Certs != nil {
 		for _, id := range m.ids() {
 			in := m.inbounds[id]
 			if in.parseErr != "" || in.applyErr != "" || !in.spec.Enabled || in.spec.TLS.Mode == 0 {
 				continue
+			}
+			if in.spec.TLS.Mode == plugin.TLSAcmeDomain {
+				break // an ACME certificate is given by name only, and an exit has the pin of this site and calls it without a name
 			}
 			acquireID := fmt.Sprintf("%s-%d", bridgeSiteCertID, a.bridgeCertSequence.Add(1))
 			cert, err := a.cfg.Certs.Acquire(ctx, acquireID, in.spec.TLS)
