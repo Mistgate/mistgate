@@ -71,7 +71,7 @@ Nothing moves until the host is **ready**. Until then the card lists the steps a
 5. The panel has a certificate for the subdomain (Let's Encrypt, through the host; the panel asks for it once its bridge is up).
 6. DNS has the CAA record that limits the subdomain's certificates to this panel (see [CAA record](#caa-record)), or the owner proceeds without it.
 
-Once all hold, the panel records `sub_host_ready` and the **Base of the subscription links** becomes the subdomain (*via subscription host*). Agents learn the authenticated route and try it on reconnect: mTLS stays mTLS, and link agents keep their old address until a session succeeds on the new one. New nodes enroll over the subdomain's link. Losing readiness later does not move anything back.
+Once all hold, the panel records `sub_host_ready` and the **Base of the subscription links** becomes the subdomain (*via subscription host*). Agents learn the authenticated route and try it on reconnect: mTLS stays mTLS, and link agents keep their old address until a session succeeds on the new one. New nodes enroll over the subdomain's link. Losing readiness later does not move anything back. While the host is on, a new device can also be connected with an old link, as long as the panel's previous address still leads to it.
 
 While the host is on, the card shows the domain, the site name, the node, the bridge (*bridge up* or *bridge down* with the reason, and since when) and the CAA record. The panel records `sub_host_tunnel_down` when the bridge stays down and `sub_host_tunnel_up` when it is back.
 

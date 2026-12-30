@@ -45,6 +45,8 @@ A node that was broken into could ask for a certificate for the name of a router
 
 A sign-in ends after 15 minutes with nothing done, and after 4 hours in any case. **End** closes it at once, at any step. It can also be ended at home.
 
+All sign-ins you opened end when you sign out of the panel, end another session, change your password or authenticator app, remove a passkey, or reset the login with `mistgate auth reset-login`. This includes a sign-in opened from your current session: open it again. A new link for a person or a new key for their device also ends the sign-in to their router.
+
 ## When it does not open
 
 The card names the first thing in the way and what to do about it. After a sign-in it says how it ended. The usual cases:
