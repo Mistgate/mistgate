@@ -653,7 +653,10 @@ scn_stored() {
   local last key old zone
   set_records NS "${ZONE[a]}" "${NSN[a]}" A "${NSN[a]}" "$A_IP"
   if ! wait_for 60 "node a in its zone" serves "${ZONE[a]}"; then bad stored-ready "node a does not answer in its zone"; return 0; fi
+  # the check to keep must differ from the one before it, or a check that is no longer written would look kept
+  set_records NS "${ZONE[a]}" "${NSN[a]}"
   last=$(records_of a true) || { bad stored "the check of node a's records failed"; return 0; }
+  jq -e '.verdict == "no_a"' <<<"$last" >/dev/null || { bad stored "the A record taken away: want no_a, got $(jq -r .verdict <<<"$last")"; return 0; }
   kept_is stored "$last" "the last check is kept: a read without one answers it"
   # the panel's own calls change the zone and the name server together, so each of the two is also changed alone, in the kept check
   for key in zone ns_name; do
