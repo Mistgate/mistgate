@@ -721,9 +721,11 @@ wg_page_checks() {
   priv=$(conf_get "$conf" PrivateKey) psk=$(conf_get "$conf" PresharedKey)
   open_page "$url" "$2" wg-page
   open_page "$other" "$4" wg-other
+  (umask 077; printf '%s\n' "$priv" "$psk" "$profile" >"$WORK/wg-page.needles")
+  ! grep -qF -f "$WORK/wg-page.needles" "$WORK/wg-page.html" "$WORK/wg-other.html" || die "the page itself carries the WireGuard key or names its profile"
   jq -e --arg d "$dev" '.locked == false and .user.devices_used == 1 and ([.wireguard[].id] == [$d]) and (.devices | length) == 0
     and ((.amnezia.devices // []) | length) == 0 and ((.amnezia.profiles // []) | length) == 0' "$WORK/wg-page.json" >/dev/null \
-    || die "the page: want the WireGuard key counted and listed under WireGuard alone, no WireGuard profile: $(jq -c '{locked, used: .user.devices_used, wireguard, devices: [.devices[].id], amnezia: (.amnezia | {devices: [.devices[]?.id], profiles: [.profiles[]?.id]})}' "$WORK/wg-page.json")"
+    || die "the page: want the WireGuard key counted and listed under WireGuard alone, no WireGuard profile: $(jq -c '{locked, used: .user.devices_used, wireguard: [.wireguard[]?.id], devices: [.devices[].id], amnezia: (.amnezia | {devices: [.devices[]?.id], profiles: [.profiles[]?.id]})}' "$WORK/wg-page.json")"
   jq -e --arg d "$dev" 'del(.wireguard) | tostring | contains($d) | not' "$WORK/wg-page.json" >/dev/null || die "the page names the WireGuard key outside its WireGuard list"
   jq -e '.locked == false and (has("wireguard") | not)' "$WORK/wg-other.json" >/dev/null && ! grep -qF "$dev" "$WORK/wg-other.html" || die "another person's page has the WireGuard key"
 
@@ -750,9 +752,8 @@ wg_page_checks() {
   code=$(page_call "$url" wg-page "devices/$dev/rename" "$(jq -nc --arg l "$label" '{label:$l}')")
   [ "$code" = 200 ] || die "the page call 'rename' on the person's WireGuard key: HTTP $code, want 200"
   read_page "$url" wg-page
-  jq -e --arg d "$dev" --arg l "$label" '[.wireguard[] | {id, label}] == [{id: $d, label: $l}]' "$WORK/wg-page.json" >/dev/null || die "the page does not show the key under its new name: $(jq -c .wireguard "$WORK/wg-page.json")"
-  printf '%s\n' "$priv" "$psk" "$profile" >"$WORK/wg-page.needles"
-  ! grep -qF -f "$WORK/wg-page.needles" "$WORK/wg-page.html" || die "the page itself carries the WireGuard key or names its profile"
+  jq -e --arg d "$dev" --arg l "$label" '[.wireguard[] | {id, label}] == [{id: $d, label: $l}]' "$WORK/wg-page.json" >/dev/null || die "the page does not show the key under its new name: $(jq -c '[.wireguard[]? | {id, label}]' "$WORK/wg-page.json")"
+  ! grep -qF -f "$WORK/wg-page.needles" "$WORK/wg-page.html" || die "the page itself carries the WireGuard key or names its profile after the new name"
   rm -f "$WORK/wg-page.needles"
 }
 
@@ -848,7 +849,7 @@ m3_wireguard() {
   start_wg_client "$cli9_PID" mg3wg9 "$WORK/dev-wg2.conf" "$cli9_GW:$port" || die "the third WireGuard client did not take the .conf"
   wait_for 40 "a ping with the second key" ping_ok "$cli9_PID" "$gw" || die "the second WireGuard key does not connect"
   wg_listed() { read_page "$url" wg-page && jq -e --arg d "$dev" '[.wireguard[]?.id] == [$d]' "$WORK/wg-page.json"; }
-  wait_for 40 "the second key on the page" wg_listed || die "the page does not list the second WireGuard key: $(jq -c .wireguard "$WORK/wg-page.json")"
+  wait_for 40 "the second key on the page" wg_listed || die "the page does not list the second WireGuard key: $(jq -c '[.wireguard[]? | {id, label}]' "$WORK/wg-page.json")"
   got=$(page_call "$url" wg-page "devices/$dev/revoke" '{}')
   [ "$got" = 200 ] || die "the page call 'revoke' on the person's WireGuard key: HTTP $got, want 200"
   wait_for 30 "the removed WireGuard key to stop" wg_cut || die "after the person removed the key the WireGuard client still passes traffic"
