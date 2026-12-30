@@ -3,14 +3,15 @@
 # or any Linux box, in a private network namespace and mount namespace (`unshare -n -m`, loopback only: nothing leaves the
 # machine, nothing of the host is touched), and removes its work directory when it ends.
 #
-#   MSYS_NO_PATHCONV=1 wsl -d Ubuntu -u root -- bash scripts/e2e/upgrade.sh --old DIR --new DIR [--key FILE] [--signbundle FILE] [--only a,b] [--keep] [--work DIR]
+#   MSYS_NO_PATHCONV=1 wsl -d Ubuntu -u root -- bash scripts/e2e/upgrade.sh --old DIR --new DIR [--key FILE] [--signbundle FILE] [--fakerouter FILE] [--only a,b] [--keep] [--work DIR]
 #
 # --old DIR   holds `mistgate` and `mistgate-node` of the previous release (built from its tag, linux/amd64). The checks ask the
 #             old programs what they can do (version, the agent's capabilities) and skip with a note what they cannot
 # --new DIR   the same two from this tree. Both pairs are stamped with ONE throwaway release public key (-X
 #             github.com/mistgate/mistgate/internal/buildinfo.ReleaseKey=...), --key is its private half (made by
 #             `mistgate release keygen`); --signbundle is scripts/e2e/signbundle built for this machine. Without them the
-#             node-update step (E) is skipped.
+#             node-update step (E) is skipped. --fakerouter is scripts/e2e/fakerouter built the same way; without it the router
+#             step (F) is skipped.
 #             Build each pair with CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X BI.Version=vX
 #             -X BI.Built=$(git log -1 --format=%ct) -X BI.ReleaseKey=<public key>" ./cmd/mistgate (and ./cmd/mistgate-node), BI being the
 #             package above, in a checkout of the old tag and in this tree. No web build is needed: without web/dist the panel runs
@@ -32,6 +33,8 @@
 #   parking    A: the old agent reports to the new panel, a day is simulated: the silent device is still not parked (about 3 min).
 #   resolver   D: the node resolver on a node with the old agent: in Russia it cannot be switched on, what was on stays.
 #   rollback   B: the old binary on a migrated database (a copy), as an owner would start it after a failed update.
+#   router     F: a router bound to the new panel, on the old binary and back: it is told to be silent, it polls on, its binding, a
+#              command and remote sign-ins of before (about 3 min).
 #   restore    C: the backup the old panel made, restored by the new binary (command line) and checked by the new panel.
 #   prefix     A: a default install (the admin under a secret path): does the owner's session survive?
 #   volume     A: the new panel on a copy of the data with millions of event and audit rows: how long the migrations take.
@@ -45,13 +48,14 @@
 
 set -Eeuo pipefail
 
-OLD="" NEW="" KEY="" SIGNBUNDLE="" ONLY="" KEEP="" WORK=""
+OLD="" NEW="" KEY="" SIGNBUNDLE="" FAKEROUTER="" ONLY="" KEEP="" WORK=""
 while [ $# -gt 0 ]; do
   case $1 in
     --old) OLD=${2:?--old needs a directory}; shift ;;
     --new) NEW=${2:?--new needs a directory}; shift ;;
     --key) KEY=${2:?--key needs a file}; shift ;;
     --signbundle) SIGNBUNDLE=${2:?--signbundle needs a file}; shift ;;
+    --fakerouter) FAKEROUTER=${2:?--fakerouter needs a file}; shift ;;
     --only) ONLY=${2:?--only needs a list}; shift ;;
     --work) WORK=${2:?--work needs a directory}; shift ;;
     --keep) KEEP=1 ;;
@@ -71,9 +75,11 @@ if [ "${MG_UP_INNER:-}" != 1 ]; then
   OLD=$(cd "$OLD" && pwd) NEW=$(cd "$NEW" && pwd)
   [ -z "$KEY" ] || KEY=$(realpath "$KEY")
   [ -z "$SIGNBUNDLE" ] || SIGNBUNDLE=$(realpath "$SIGNBUNDLE")
+  [ -z "$FAKEROUTER" ] || FAKEROUTER=$(realpath "$FAKEROUTER")
   args=(--old "$OLD" --new "$NEW")
   [ -z "$KEY" ] || args+=(--key "$KEY")
   [ -z "$SIGNBUNDLE" ] || args+=(--signbundle "$SIGNBUNDLE")
+  [ -z "$FAKEROUTER" ] || args+=(--fakerouter "$FAKEROUTER")
   [ -z "$ONLY" ] || args+=(--only "$ONLY")
   [ -z "$WORK" ] || args+=(--work "$WORK")
   [ -z "$KEEP" ] || args+=(--keep)
@@ -1127,6 +1133,137 @@ stage_rollback2() {
   rollback_try rb2 "$WORK/data-migrated2"
 }
 
+# ---------------------------------------------------------------- stage router (F)
+
+# rt <name> [options] <command>: the made-up router <name>; what it keeps is in router-<name>.json
+rt() { local who=$1; shift; "$FAKEROUTER" --state "$WORK/router-$who.json" "$@"; }
+rt_dev() { jq -r .device_id "$WORK/router-$1.json"; }
+router_panel() { # <old|new> <data dir>: that panel on that data, signed in
+  stop_panel
+  DATA=$2
+  start_panel "$1"
+  api AuthService/Me >/dev/null 2>&1 || login || die "F: cannot sign in to the $1 panel"
+}
+rt_given() { jq -r '.answer.cmd.act // "nothing"' <<<"$1"; }
+logins_open() { db "select count(*) from router_login where closed_at = 0"; }
+
+stage_router() {
+  step "F. a router that is bound to the new panel, the old binary, and the new panel again"
+  [ -n "$FAKEROUTER" ] || { note "F: skipped, no --fakerouter"; return 0; }
+  stop_node
+  stop_panel
+  [ -f "$DATA/mistgate.db" ] || die "no migrated database: run the upgrade stage first"
+  local saved=$DATA d=$WORK/data-router out link late who a b now url addr
+  rm -rf "$d" "$d-control" "$d-day"
+  cp -a "$DATA" "$d"
+  router_panel new "$d"
+  mutate_ok ClientApiService/UpdateClientApi '{"enabled":true}'
+  link=$(mutate UserService/CreateUser "$(jq -nc --arg g "$GRP1" '{name:"router-home", groupId:$g}')" | jq -r .subscriptionUrl) || die "F: no person for the routers"
+  for who in a b; do
+    rt "$who" enrol "$link" >/dev/null || die "F: router $who cannot connect by the link"
+    out=$(rt "$who" sync) || die "F: sync of router $who"
+    jq -e '.status == 200 and .router' <<<"$out" >/dev/null || die "F: the new panel does not say in sync that it talks to routers: $out"
+    out=$(rt "$who" hello) || die "F: hello of router $who"
+    jq -e '.status == 200' <<<"$out" >/dev/null || die "F: hello of router $who: $out"
+    out=$(rt "$who" --times 2 --every 1s poll) || die "F: the first polls of router $who"
+    jq -se 'length == 2 and all(.answer != null and (.answer.stale | not))' <<<"$out" >/dev/null || die "F: the first polls of router $who: $out"
+  done
+  a=$(rt_dev a) b=$(rt_dev b)
+  mutate_ok RouterService/SendRouterCommand "$(jq -nc --arg d "$a" '{deviceId:$d, act:"subs.refresh"}')"
+  stop_panel
+  # Two remote sign-ins, written by hand as there is no gate in the lab: a's goes on, b's waits for the router to take it.
+  now=$(date +%s)
+  db "insert into router_gate (one, node_id, domain, caa_required, set_at, pin_sha256, status_at) values (1, ?, 'gate.example.com', 0, ?, ?, ?)" "$NL1" "$now" "$(printf 'ab%.0s' {1..32})" "$now"
+  db "insert into router_command (id, device_id, seq, act, args_json, state, created_at, taken_at, closed_at) values ('rcm_lab_a', ?, 1, 'login.open', '{\"id\":\"lgn_laba\"}', 'done', ?, ?, ?)" "$a" "$now" "$now" "$now"
+  db "insert into router_command (id, device_id, act, args_json, created_at) values ('rcm_lab_b', ?, 'login.open', '{\"id\":\"lgn_labb\"}', ?)" "$b" "$now"
+  db "insert into router_login (id, device_id, public_key, command_id, addrs_json, state, created_at, asked_at, ready_at) select 'lgn_laba', device_id, public_key, 'rcm_lab_a', '[\"192.0.2.10\"]', 'active', cast(?1 as integer), cast(?1 as integer), cast(?1 as integer) from router where device_id = ?2" "$now" "$a"
+  db "insert into router_login (id, device_id, public_key, command_id, addrs_json, state, created_at, asked_at) select 'lgn_labb', device_id, public_key, 'rcm_lab_b', '[\"192.0.2.10\"]', 'asking', cast(?1 as integer), cast(?1 as integer) from router where device_id = ?2" "$now" "$b"
+  db "update router set last_seq = 1 where device_id = ?" "$a"
+  jq -c '.last = 1' "$WORK/router-a.json" >"$WORK/router-a.tmp" && mv "$WORK/router-a.tmp" "$WORK/router-a.json"
+
+  # the control: without a rollback both are handed out, so that "nothing came" below says something
+  cp -a "$d" "$d-control"
+  for who in a b; do cp "$WORK/router-$who.json" "$WORK/router-$who-control.json"; done
+  router_panel new "$d-control"
+  out="$(rt_given "$(rt a-control poll)") $(rt_given "$(rt b-control poll)")"
+  if [ "$out" = "subs.refresh login.open" ]; then ok "F: control: without a rollback the router gets the command and the sign-in that wait for it"
+  else finding "F: control: without a rollback the routers get '$out' instead of 'subs.refresh login.open'; what is said of them below proves nothing"; fi
+
+  # ---- the old binary: the router that keeps to the contract, and one that does not
+  router_panel old "$d"
+  out=$(rt a --times 3 --every 5s poll) || die "F: router a does not reach the old panel"
+  if jq -se 'length == 1 and .[0].answer != null' <<<"$(head -1 <<<"$out")" >/dev/null; then
+    note "F: skipped from here, the $OLD_VER panel talks to routers itself"
+    stop_panel; DATA=$saved; return 0
+  fi
+  echo "    the answer of the $OLD_VER panel to a poll:"
+  jq . <<<"$(head -1 <<<"$out")" | sed 's/^/      /'
+  if [ "$(wc -l <<<"$out")" = 1 ] && jq -e '.silent' "$WORK/router-a.json" >/dev/null; then ok "F: the answer of the $OLD_VER panel ($(jq -r '.status' <<<"$out")) has no code of a panel: a router that keeps to the contract asks once and is silent"
+  else finding "F: a router that keeps to the contract goes on after the answer of the $OLD_VER panel: $(wc -l <<<"$out") polls"; fi
+  out=$(rt a sync) || die "F: sync on the old panel"
+  if jq -e '.status == 200 and (.router | not)' <<<"$out" >/dev/null; then ok "F: sync goes on with the same key, and the $OLD_VER panel does not say that it talks to routers"; else finding "F: sync on the $OLD_VER panel: $out"; fi
+  # The most a router can send: the shortest pause, every poll by both ways from one address. That is over the 20 misses a minute after
+  # which the old panel closes the door to unknown links from this address.
+  out=$(rt b --deaf --times 12 --every 5s --ways 2 poll) || die "F: router b does not reach the old panel"
+  if jq -se 'length == 24 and (map([.status, .sha256]) | unique | length == 1)' <<<"$out" >/dev/null; then ok "F: 24 polls in a minute from a router that does not stop: the same answer to each"
+  else finding "F: the answers to 24 polls in a minute differ: $(jq -c '[.n, .status, .bytes]' <<<"$out" | tr '\n' ' ')"; fi
+  local shut=""
+  out=$(rt b sync) && jq -e '.status == 200' <<<"$out" >/dev/null || shut+=" sync-of-this-router"
+  late=$(mutate UserService/CreateUser "$(jq -nc --arg g "$GRP1" '{name:"router-late", groupId:$g}')" | jq -r .subscriptionUrl) || shut+=" admin-api"
+  for url in "$link" "$late"; do
+    for addr in 127.0.0.1 127.0.0.2; do # the router's address, another one
+      [ "$(curl -s -m 30 -k -4 --interface "$addr" -A curl/8.5.0 -o /dev/null -w '%{http_code}' "$url")" = 200 ] || shut+=" link-from-$addr"
+    done
+  done
+  rt late enrol "$late" >/dev/null || shut+=" connecting-a-device"
+  login || shut+=" sign-in-of-the-owner"
+  start_node old
+  wait_for 90 "the old agent ONLINE beside the polling router" node_online || shut+=" node"
+  stop_node
+  if [ -z "$shut" ]; then ok "F: after them the same address and another one are served as before: sync of this router, a known link, a new link, a new device, the owner's sign-in, a node"
+  else finding "F: after 24 polls in a minute the $OLD_VER panel does not serve:$shut"; fi
+
+  # ---- the new panel again: a few minutes later, and a day later (the same data with the clocks of the rows moved back)
+  stop_panel
+  cp -a "$d" "$d-day"
+  for who in a b; do cp "$WORK/router-$who.json" "$WORK/router-$who-day.json"; done
+  router_panel new "$d"
+  back() { # <label> <suffix of the routers>: sync wakes them, the poll goes without a new hello
+    local who out
+    GIVEN=""
+    for who in a b; do
+      out=$(rt "$who$2" sync) || die "F: $1: sync of router $who"
+      jq -e '.status == 200 and .router' <<<"$out" >/dev/null || { finding "F: $1: sync of router $who: $out"; return 0; }
+      out=$(rt "$who$2" poll) || die "F: $1: poll of router $who"
+      jq -e '.answer != null and (.answer.stale | not)' <<<"$out" >/dev/null || { finding "F: $1: router $who is not bound any more: $out"; return 0; }
+      GIVEN+="$(rt_given "$out") "
+    done
+    ok "F: $1: the binding is alive: the first sync wakes the routers and the first poll is taken without a new hello"
+  }
+  back "back after minutes" ""
+  note "F: back after minutes: handed out to router a and b: $GIVEN(both were asked for minutes ago; the panel keeps a command for 24 hours and a sign-in the router has not taken for 15 minutes)"
+  out=$(db "select state || ' ' || code from router_login where id = 'lgn_laba'")
+  if [ "${out%% *}" = closed ]; then ok "F: back after minutes: the sign-in that went on before the rollback is over ($out)"; else finding "F: back after minutes: the sign-in from before the rollback is still '$out'"; fi
+
+  stop_panel
+  DATA=$d-day
+  db "update router_command set created_at = created_at - 90000, taken_at = max(taken_at - 90000, 0), closed_at = max(closed_at - 90000, 0)"
+  db "update router_login set created_at = created_at - 90000, asked_at = max(asked_at - 90000, 0), ready_at = max(ready_at - 90000, 0)"
+  db "update router_gate set status_at = status_at - 90000"
+  router_panel new "$d-day"
+  back "back after a day" "-day"
+  case "$GIVEN" in
+    *subs.refresh* | *login.open*) finding "F: back after a day: an old command came alive: $GIVEN" ;;
+    "") ;;
+    *) ok "F: back after a day: no old command is handed out (router a and b got: $GIVEN)" ;;
+  esac
+  out=$(db "select act || '=' || state from router_command where id = 'rcm_lab_b' or act = 'subs.refresh' order by act" | tr '\n' ' ')
+  if [ "$(logins_open)" = 0 ] && [ "$(db "select count(*) from router_command where closed_at = 0 and act <> 'login.close'")" = 0 ]; then ok "F: back after a day: both sign-ins are closed, the commands are over ($out)"
+  else finding "F: back after a day: sign-ins still open: $(logins_open), commands: $out"; fi
+  stop_panel
+  DATA=$saved
+}
+
 # ---------------------------------------------------------------- stage restore (C)
 
 stage_restore() {
@@ -1378,6 +1515,7 @@ if want oldnode; then stage_oldnode; fi
 if want parking; then stage_parking; fi
 if want resolver; then stage_resolver; fi
 if want rollback; then stage_rollback; fi
+if want router; then stage_router; fi
 if want restore; then stage_restore; fi
 if want prefix; then stage_prefix; fi
 if want volume; then stage_volume; fi
