@@ -86,12 +86,12 @@ What to set on the CDN:
 2. **Allowed requests**: GET and POST on the profile's path. XHTTP sends its upload as POST requests and receives the download as one long GET. A CDN that only passes GET breaks it.
 3. **Caching**: off for that path. The CDN must not store or reshape the responses.
 4. **WebSocket**: turn it on at the CDN when the profile's transport is WebSocket.
-5. **Origin certificate**: the origin is always TLS, never plain HTTP, because the VLESS header would cross the network in the clear. Let's Encrypt works when the CDN checks the origin's certificate. A self-signed certificate works only if the CDN is set not to verify it, and Mistgate allows it only for a profile that has a CDN host.
+5. **Origin certificate**: the origin is always TLS, never plain HTTP, because the VLESS header would cross the network in the clear. Let's Encrypt works when the CDN checks the origin's certificate. That certificate is for the node's own name, not for the CDN host, so a CDN that checks the name has to expect the node's. A self-signed certificate works only if the CDN is set not to verify it, and Mistgate allows it only for a profile that has a CDN host.
 6. **Origin port**: some CDNs forward only to a fixed list of ports. Use one the CDN supports (443 is the safe choice).
 
 Check separately how the CDN passes a long answer. XHTTP receives its data in one long GET, and a CDN that holds the answer back until the origin sends the next piece looks like this: the connection is there, and pages hang after five to ten seconds. According to user reports CDNvideo and the Selectel CDN behave this way, while Yandex Cloud CDN works; we have not tested these CDNs ourselves. If you see such a hang, try the WebSocket transport on the same CDN, or another CDN.
 
-If XHTTP stalls, the CDN may be holding whole request bodies: keep **Packet up**. If it still does not work, make a second profile with WebSocket; people then see both. Against a CDN that cuts idle connections after 60 to 100 seconds, the node sends keep-alive padding on a quiet download; that has not been checked against a real CDN either.
+If XHTTP stalls, the CDN may be holding whole request bodies: keep **Packet up**. If it still does not work, make a second profile with WebSocket; people then see both. A CDN that cuts idle connections after 60 to 100 seconds can break off a quiet download: while there is no data, the node sends nothing in it, neither with XHTTP nor with WebSocket.
 
 > **Note:** real CDNs are not tested yet. The whole path, from a client through the node's TLS front to the internet, is tested in the project's end-to-end run, with the node itself standing in for the CDN. How a particular CDN treats long downloads, request sizes and idle connections is not known until someone tries it.
 

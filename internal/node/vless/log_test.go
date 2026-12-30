@@ -2,7 +2,10 @@ package vless
 
 import (
 	"context"
+	"crypto/tls"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"runtime"
 	"strings"
 	"sync"
@@ -258,5 +261,42 @@ func TestXrayLogHandlerDropsSessionsAndNoiseAndRedactsAddresses(t *testing.T) {
 	}
 	if !strings.Contains(got, "account [redacted]") || !strings.Contains(got, "safe warning") {
 		t.Fatalf("safe warning content was not forwarded after redaction: %s", got)
+	}
+}
+
+// A CDN adds X-Forwarded-For to every request. The node does not use it, and Xray's warning about it is not kept: not in the
+// node's log, not in a debug capture.
+func TestForwardedForOfACDNIsNotLogged(t *testing.T) {
+	f, source := newTLSRuntimeFixture(t)
+	source.setIssued()
+	on := new(atomic.Bool)
+	spec := withCDN(f.tlsSpec("inb_de1", "xhttp", "packet-up"), cdnTestHost)
+	if _, err := f.engine.Apply(context.Background(), spec, nil); err != nil {
+		t.Fatal(err)
+	}
+	out := gatedXrayLog(t, on)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: cdnTestHost, InsecureSkipVerify: true}}}
+	defer client.CloseIdleConnections()
+	for i, capture := range []bool{false, true} {
+		on.Store(capture)
+		// one upload of packet-up: session, sequence number, body
+		req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("https://127.0.0.1:%d/q8x2kd7w/session%d/0", spec.Listen.Port, i), strings.NewReader("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = cdnTestHost
+		req.Header.Set("Referer", "https://"+cdnTestHost+"/?x_padding="+strings.Repeat("X", 150))
+		req.Header.Set("X-Forwarded-For", "192.0.2.77")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("the upload was refused before Xray looked at the header: %s", resp.Status)
+		}
+		if got := out.String(); strings.Contains(got, "Forwarded") || strings.Contains(got, "192.0.2.77") {
+			t.Fatalf("capture=%v: a line for the request:\n%s", capture, got)
+		}
 	}
 }

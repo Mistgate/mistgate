@@ -184,8 +184,10 @@ plain-HTTP origins (the VLESS header would cross in clear). Mode `packet-up` (th
 CDNs buffer whole request bodies; packet-up sends small POSTs (≤ `scMaxEachPostBytes`, default 1 MB, under the CDN's
 body limit). `stream-up` only on CDNs that stream request bodies. Downlink is one long GET: keep Xray's defaults
 (`Content-Type: text/event-stream`, `X-Accel-Buffering: no`, `Cache-Control: no-store`) — cdnprobe found workerd
-buffered and compressed text/plain but streamed event streams. Idle timeouts (e.g. 100 s) are covered by Xray's server
-padding keepalive (`scStreamUpServerSecs`, random 20–80 s) — leave it on. Leave the server's `host` empty (CDNs may
+buffered and compressed text/plain but streamed event streams. Idle timeouts (e.g. 100 s) are not covered on
+the downlink: Xray's server padding (`scStreamUpServerSecs`, random 20–80 s) goes only into the answer to a stream-up
+upload, and WebSocket pings are off. The CDN asks the origin for `cdn.host` (SNI): the node's TLS front answers that one
+name with the certificate of its own name, and nothing is ordered for `cdn.host`. Leave the server's `host` empty (CDNs may
 rewrite Host); clients send host = sni = cdn.host. Path random per profile; the CDN must allow GET and POST and not
 cache it. ALPN h2, no h3 in v1. WS (`ws+tls`) is the fallback for CDNs that support Upgrade but break streamed POSTs.
 Accounting unchanged: the node counts payload; CDN egress is billed separately.

@@ -153,6 +153,7 @@ m3_build() {
   fi
   if [ -n "$M3_VLESS" ]; then
     go build -trimpath -o "$BIN/tlsdest" ./scripts/e2e/tlsdest
+    go build -trimpath -o "$BIN/cdnfront" ./scripts/e2e/cdnfront
     XRAY=$(xray_bin)
     say "xray client $(basename "$XRAY") and the REALITY target scripts/e2e/tlsdest ($M3_CACHE)"
   fi
@@ -1769,6 +1770,90 @@ m3_vless() {
   # ---- the old clients: apps that cannot send a post-quantum share keep working against this node. Last, because it adds ~90 users
   # (the memory budget above is the node's with the users of the steps before)
   m3_vless_oldclients "$px" "$pt"
+}
+
+# cert_name_at <port> <server name>: the names of the certificate a TLS listener shows for a server name ("" = handshake refused)
+cert_name_at() {
+  timeout 10 openssl s_client -connect "127.0.0.1:$1" -servername "$2" </dev/null 2>/dev/null \
+    | openssl x509 -noout -ext subjectAltName 2>/dev/null | sed -n 's/^ *DNS://p' || true
+}
+
+# m3_vless_cdn: a CDN of its own process (scripts/e2e/cdnfront) in front of two inbounds whose certificate is a Let's Encrypt one.
+# A CDN asks the origin for the CDN host, a name the node holds no certificate of and must not order one for. The stand has no
+# ACME server: the certificate of the node's name waits in the agent's ACME cache, as if it had been issued earlier.
+# Runs after m3_vless (its client converter) and takes its inbounds away again.
+m3_vless_cdn() {
+  step "tunnels.6b VLESS over TLS behind a CDN with a Let's Encrypt certificate: XHTTP packet-up and WebSocket through a proxy that asks the node for the CDN host"
+  local origin=acme-origin.edge.test host=cdn.edge.test cache=$NODE_STATE/certs/acme
+  local t l i sp uuid label out src want kinds=(xhttp ws)
+  local -A nport cport prof cport_of conf pid
+  mkdir -p "$cache"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=$origin" -addext "subjectAltName=DNS:$origin" \
+    -keyout "$WORK/acme-origin.key" -out "$WORK/acme-origin.pem" 2>/dev/null || die "openssl made no certificate for $origin"
+  (umask 077; cat "$WORK/acme-origin.key" "$WORK/acme-origin.pem" >"$cache/$origin") # autocert's entry: the key, then the chain
+
+  want=$(($(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq '.inbounds | length') + 2))
+  for t in "${kinds[@]}"; do
+    nport[$t]=$(free_port tcp) cport[$t]=$(free_port tcp)
+    prof[$t]=$(make_profile vless "e2e-vless-acme-$t" "$(vless_tls_settings "${nport[$t]}" "$t" \
+      ".tls_mode = \"acme_domain\" | .sni = \"$origin\" | .cdn.port = ${cport[$t]}")")
+    [ -n "${prof[$t]}" ] && [ "${prof[$t]}" != null ] || die "CreateProfile(vless, acme_domain, $t) returned no id"
+    make_inbound "${prof[$t]}"
+  done
+  wait_for 90 "the two Let's Encrypt inbounds ACTIVE" inbounds_active "$want" \
+    || die "the Let's Encrypt inbounds did not become ACTIVE: $(api NodeService/GetNode "{\"nodeId\":\"$NODE_ID\"}" | jq -c '.inbounds[] | select(.state != "INBOUND_STATE_ACTIVE") | {protocol, port, state, lastError}')"
+
+  # ---- what the node shows for a name
+  for t in "${kinds[@]}"; do
+    for i in "$origin" "$host"; do
+      out=$(cert_name_at "${nport[$t]}" "$i")
+      [ "$out" = "$origin" ] || die "$t: for the server name $i the node shows a certificate of '$out', want $origin"
+    done
+    out=$(cert_name_at "${nport[$t]}" third.edge.test)
+    [ -z "$out" ] || die "$t: the node answered the server name third.edge.test with a certificate of '$out', want a refusal"
+  done
+  pass "the node shows the certificate of its own name for that name and for the CDN host, and refuses a third name"
+
+  # ---- the CDN, one listener per inbound
+  for t in "${kinds[@]}"; do
+    spawn "$BIN/cdnfront" -listen "127.0.0.1:${cport[$t]}" -host "$host" -origin "127.0.0.1:${nport[$t]}" -origin-name "$origin" \
+      -origin-ca "$WORK/acme-origin.pem" >"$WORK/cdnfront-$t.log" 2>&1
+    pid[cdn-$t]=$LAST_PID
+    wait_for 10 "the CDN ($t)" listening "${cport[$t]}" && alive "$LAST_PID" || die "cdnfront ($t) did not start: $(cat "$WORK/cdnfront-$t.log")"
+  done
+
+  # ---- a user, two lines that lead to the CDN, a real xray client for each
+  local lines url
+  new_user ruth "$(make_group e2e-vless-acme "$(jq -nc --arg a "${prof[xhttp]}" --arg b "${prof[ws]}" '[$a, $b]')")"
+  url=$U_URL
+  cdn_lines() { curl -sk -m 15 -A 'Happ/3.0' "$url" | base64 -d 2>/dev/null | grep '^vless://' || true; }
+  two_lines() { [ "$(cdn_lines | wc -l)" = 2 ]; }
+  wait_for 40 "two vless:// lines in the subscription" two_lines || die "the subscription has $(cdn_lines | wc -l) vless:// lines, want 2"
+  lines=$(cdn_lines)
+  while IFS= read -r l; do
+    sp=$(free_port tcp)
+    read -r label uuid < <(python3 "$WORK/vless2xray.py" "$l" "$sp" "$WORK/xray-c$sp.json") || die "cannot convert a vless:// line to an xray config"
+    SECRETS+=("$uuid")
+    cport_of[$label]=$sp conf[$label]=$WORK/xray-c$sp.json
+  done <<<"$lines"
+  [ -n "${cport_of[tls-xhttp-packet-up]:-}" ] && [ -n "${cport_of[tls-ws]:-}" ] || die "the lines are not XHTTP packet-up and WebSocket: ${!cport_of[*]}"
+  for l in tls-xhttp-packet-up tls-ws; do
+    start_xray "acme-$l" "${conf[$l]}" "${cport_of[$l]}" || { tail -n 8 "$WORK/client-xray-acme-$l.log" | redact; die "the xray client ($l) did not start"; }
+    pid[$l]=$LAST_PID
+    src=$(curl -s -m 30 --socks5-hostname "127.0.0.1:${cport_of[$l]}" "http://$WHOAMI/vless-cdn-$l" | tr -d '\n' || true)
+    [ "$src" = "$DIRECT_SRC" ] || { cat "$WORK"/cdnfront-*.log | tail -n 5; die "$l behind the CDN: the fake internet saw '$src', expected the node $DIRECT_SRC"; }
+    out=$(VL_T=120 vl_get "${cport_of[$l]}" bytes/5000000 -w '%{size_download} %{time_total}')
+    [ "${out%% *}" = 5000000 ] || { cat "$WORK"/cdnfront-*.log | tail -n 5; die "5 MB through $l behind the CDN: got '$out'"; }
+    pass "$l behind the CDN: the fake internet sees the node, 5 MB in ${out#* } s"
+  done
+  ! grep -q 'X-Forwarded-For' "$WORK/node.log" || die "the node logs the X-Forwarded-For of the CDN: $(grep -c 'X-Forwarded-For' "$WORK/node.log") lines"
+  pass "no line about the CDN's X-Forwarded-For in the node's log"
+
+  for i in "${pid[@]}"; do stop_pid "$i"; done
+  for t in "${kinds[@]}"; do
+    api ProfileService/DeleteInbound "{\"inboundId\":\"$(inbound_of "${prof[$t]}" | jq -r .id)\"}" >/dev/null || die "DeleteInbound of the $t inbound failed"
+  done
+  wait_for 60 "the inbounds ACTIVE after the two are gone" inbounds_active "$((want - 2))" || die "the inbounds are not ACTIVE after the Let's Encrypt ones were deleted"
 }
 
 # ================================================================ old clients against the upgraded node

@@ -138,11 +138,13 @@ type tlsFront struct {
 }
 
 // frontLinks is what the front counts of its handshakes (links.go): into counters (nil: nothing), hellos for another name
-// than serverName, and the TCP stall of a connection that got through when stalls is set. A front knows no user key because
-// Xray authenticates it behind the Unix socket, so its connect rows have no person entry and fold into ASN 0 for k=3.
+// than serverName and cdnHost (empty without a CDN), and the TCP stall of a connection that got through when stalls is set. A
+// front knows no user key because Xray authenticates it behind the Unix socket, so its connect rows have no person entry and
+// fold into ASN 0 for k=3.
 type frontLinks struct {
 	counters      *inboundCounters
 	serverName    string
+	cdnHost       string
 	stalls        bool
 	nets          *nets.Aggregator
 	inboundID     string
@@ -153,6 +155,25 @@ type tlsFrontConn struct {
 	client   net.Conn
 	upstream net.Conn
 	asn      uint32
+}
+
+func sameName(a, b string) bool {
+	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}
+
+// cdnCertificate answers a hello for the CDN host with the certificate of serverName, the node's own name: a CDN asks its
+// origin for the name people ask it for, and an ACME source holds, and may order, only the node's. Every other hello keeps
+// its name, and so does a TLS-ALPN-01 validation, which is about the name it asks for.
+func cdnCertificate(inner func(*tls.ClientHelloInfo) (*tls.Certificate, error), cdnHost, serverName string) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		challenge := len(h.SupportedProtos) == 1 && h.SupportedProtos[0] == acme.ALPNProto
+		if !challenge && sameName(h.ServerName, cdnHost) {
+			own := *h
+			own.ServerName = strings.TrimSuffix(serverName, ".")
+			h = &own
+		}
+		return inner(h)
+	}
 }
 
 func tlsFrontProtos(transport string) []string {
@@ -244,7 +265,7 @@ func (f *tlsFront) serve(state *tlsFrontConn) {
 			if !hello && f.links.counters != nil {
 				hello = true
 				f.links.counters.hellos.Add(1)
-				if want := strings.TrimSuffix(f.links.serverName, "."); want != "" && !strings.EqualFold(strings.TrimSuffix(h.ServerName, "."), want) {
+				if f.links.serverName != "" && !sameName(h.ServerName, f.links.serverName) && !(f.links.cdnHost != "" && sameName(h.ServerName, f.links.cdnHost)) {
 					f.links.counters.hellosForeign.Add(1)
 				}
 			}
