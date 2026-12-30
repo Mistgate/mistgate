@@ -62,6 +62,7 @@ func newSealedEnv(t *testing.T) *sealedEnv {
 	e.public = "https://sub.example.com/k3xq8/"
 	e.syncEnv = newSyncEnv(t, func(c *subs.Config) {
 		c.BaseURLFunc = func() string { return e.public }
+		c.PreviousBaseURL = func() string { return "https://mirror.example.net/k3xq8" } // the Host of passOn: a sealed answer names the current address all the same
 		c.Limiter = failingOnce{c.Limiter, e}
 		c.Now = func() time.Time { return e.now }
 		c.ClientMirrors = &subs.ClientMirrors{Key: e.key, Names: func(context.Context) ([]string, error) { return e.names, e.nameErr }}

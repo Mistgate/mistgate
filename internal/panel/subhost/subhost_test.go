@@ -225,6 +225,14 @@ func TestTransitions(t *testing.T) {
 		return err
 	}
 
+	// the address an old link still works on: from the moment the panel moved to the subdomain until it is to leave it
+	previous := func(want, when string) {
+		t.Helper()
+		if got := e.addr.Previous(); got != want {
+			t.Errorf("%s: previous address %q, want %q", when, got, want)
+		}
+	}
+
 	wantCode(t, finish(false), "sub_host_wrong_state")
 	wantCode(t, cancel(), "sub_host_wrong_state")
 	wantCode(t, e.set(a, "203.0.113.4", true), "sub_host_domain_invalid")
@@ -240,6 +248,7 @@ func TestTransitions(t *testing.T) {
 	if e.addr.PublicURL() != "https://old.example" || e.fl.link != "" || e.fl.enrolLink {
 		t.Errorf("before ready: address %q, link %q, link enrolment %v", e.addr.PublicURL(), e.fl.link, e.fl.enrolLink)
 	}
+	previous("", "before ready")
 	if r := e.fl.roles[a]; r == nil || r.Path != st.Path || r.Names[0] != "sub.example.com" {
 		t.Errorf("roles %+v", e.fl.roles)
 	}
@@ -247,6 +256,7 @@ func TestTransitions(t *testing.T) {
 	if e.addr.PublicURL() != "https://sub.example.com" || e.fl.link != "wss://sub.example.com/lnk0123456789abcdef/" || !e.fl.enrolLink {
 		t.Errorf("ready: address %q, link %q", e.addr.PublicURL(), e.fl.link)
 	}
+	previous("https://old.example", "ready")
 	wantCode(t, e.set(a, "sub.example.com", true), "sub_host_wrong_state")
 
 	wantCode(t, move(a), "sub_host_same_node")
@@ -258,6 +268,7 @@ func TestTransitions(t *testing.T) {
 		e.fl.roles[b].Path != st.NextPath || e.fl.roles[a].Path != st.Path {
 		t.Fatalf("moving: %+v %+v", st, e.fl.roles)
 	}
+	previous("https://old.example", "moving")
 	cancelledID := e.state().ChangeID
 	if err := cancel(); err != nil {
 		t.Fatal(err)
@@ -333,12 +344,14 @@ func TestTransitions(t *testing.T) {
 		e.fl.link != "wss://back.example/lnk0123456789abcdef/" || e.fl.enrolLink || !e.fl.enrolReturn {
 		t.Fatalf("leaving: %+v", st)
 	}
+	previous("", "leaving")
 	if err := cancel(); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.state(); st.State != stateOn || st.PublicURL != "https://sub.example.com" {
 		t.Fatalf("cancelled leave: %+v", st)
 	}
+	previous("https://old.example", "cancelled leave")
 	if err := disable("https://back.example"); err != nil {
 		t.Fatal(err)
 	}
@@ -358,6 +371,7 @@ func TestTransitions(t *testing.T) {
 	if st := e.state(); st != (state{PublicURL: "https://back.example"}) {
 		t.Fatalf("off: %+v", st)
 	}
+	previous("", "off")
 	// off: the path is gone (a host set later gets a new one), and the old host is sent no role, which clears its agent.json
 	if st := e.state(); st.Path != "" || st.NextPath != "" {
 		t.Errorf("off keeps a bridge path")
@@ -575,8 +589,8 @@ func TestRestartInTheMiddleOfAMove(t *testing.T) {
 	if err := again.Load(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(fl.roles) != 2 || fl.roles[a] == nil || fl.roles[b] == nil || addr.PublicURL() != "https://sub.example.com" || fl.link == "" {
-		t.Fatalf("after a restart: roles %v, address %q", fl.roles, addr.PublicURL())
+	if len(fl.roles) != 2 || fl.roles[a] == nil || fl.roles[b] == nil || addr.PublicURL() != "https://sub.example.com" || addr.Previous() != "https://old.example" || fl.link == "" {
+		t.Fatalf("after a restart: roles %v, address %q, previous %q", fl.roles, addr.PublicURL(), addr.Previous())
 	}
 }
 

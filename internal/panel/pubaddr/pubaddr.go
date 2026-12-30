@@ -10,6 +10,7 @@ import (
 // Holder is the current public URL ("https://panel.example.com"; "" = none). The zero value is not usable; call New.
 type Holder struct {
 	cur  atomic.Pointer[string]
+	prev atomic.Pointer[string]
 	mu   sync.Mutex // serialises Set and Subscribe so subscribers see changes in order
 	subs []func(string)
 }
@@ -18,6 +19,7 @@ type Holder struct {
 func New(publicURL string) *Holder {
 	h := &Holder{}
 	h.cur.Store(&publicURL)
+	h.prev.Store(new(string))
 	return h
 }
 
@@ -37,6 +39,12 @@ func (h *Holder) Set(publicURL string) {
 		fn(publicURL)
 	}
 }
+
+// Previous is the public URL the panel had before the current one and still answers on; "" = none.
+func (h *Holder) Previous() string { return *h.prev.Load() }
+
+// SetPrevious changes what Previous returns. Nobody is told.
+func (h *Holder) SetPrevious(publicURL string) { h.prev.Store(&publicURL) }
 
 // Subscribe calls fn on every later change of the public URL. fn must not call Set or Subscribe.
 func (h *Holder) Subscribe(fn func(publicURL string)) {

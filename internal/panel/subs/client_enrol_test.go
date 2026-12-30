@@ -785,6 +785,51 @@ func TestReenrolRepeatOfALostAnswerIsIdempotent(t *testing.T) {
 	}
 }
 
+// An old link still leads to the panel's previous address: the client takes an answer only with the base on the host of its link. The
+// Host chooses between the two addresses the panel has and never makes a third.
+func TestEnrolOnThePreviousAddress(t *testing.T) {
+	const now, before = "https://sub.example.com/k3xq8/client", "https://old.example.net/k3xq8/client"
+	previous := "https://old.example.net/k3xq8"
+	e := newEnrolEnv(t, func(c *subs.Config) { c.PreviousBaseURL = func() string { return previous } })
+	e.switchAPI(true)
+	_, tok := e.user("alice", nil)
+	key := newKey()
+	base := func(host string, hdr ...string) string {
+		t.Helper()
+		return e.enrolWith(tok, hwidA, key, append(hdr, "Host", host)...).Base
+	}
+	if got := base("old.example.net"); got != before { // the enrolment itself; those below repeat it as after a lost answer
+		t.Fatalf("a new device on the previous address: %q", got)
+	}
+	for host, want := range map[string]string{
+		"old.example.net": before, "OLD.example.net:443": before,
+		"sub.example.com": now, "": now, "evil.example.org": now, "old.example.net:8443": now, "old.example.net.evil.example.org": now,
+		"x.old.example.net": now, "old.example.net@evil.example.org": now,
+	} {
+		if got := base(host); got != want {
+			t.Errorf("Host %q: %q, want %q", host, got, want)
+		}
+	}
+	old := key
+	key = newKey()
+	if got := base("old.example.net", "Authorization", bearer(old)); got != before {
+		t.Errorf("a re-enrolment on the previous address: %q", got)
+	}
+	previous = "https://old.example.net:8443/k3xq8"
+	if got := base("old.example.net:8443"); got != "https://old.example.net:8443/k3xq8/client" {
+		t.Errorf("a previous address with a port: %q", got)
+	}
+	if got := base("old.example.net"); got != now {
+		t.Errorf("without its port: %q", got)
+	}
+	previous = ""
+	for _, host := range []string{"old.example.net", ""} {
+		if got := base(host); got != now {
+			t.Errorf("Host %q without a previous address: %q", host, got)
+		}
+	}
+}
+
 func TestEnrolBudgets(t *testing.T) {
 	t.Run("five enrols that make credentials a link an hour; re-enrolments and repeats are free", func(t *testing.T) {
 		e := newEnrolEnv(t, func(c *subs.Config) { c.MaxEnrolsPerHour = 0 }) // the default
