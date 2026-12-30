@@ -9,6 +9,7 @@ import { StepUpRequiredSchema } from "@/gen/mistgate/admin/v1/auth_pb";
 import { dictionaries, langs, setLang, type Lang } from "@/i18n";
 import { en } from "@/i18n/en";
 import { meQuery } from "@/lib/session";
+import { RemoveModal } from "./probes";
 import { ProbesCard } from "./sources";
 
 const get = vi.fn();
@@ -401,7 +402,7 @@ describe("taking revoked probes out of the list", () => {
     await mountServed([...others, attic, barn]);
     await click(button(REMOVE, row("barn")));
     expect(dialog()?.textContent).toContain("Remove the probe “barn” from the list?");
-    expect(dialog()?.textContent).toContain("This cannot be undone. Working probes, the verdicts of the nodes and the audit log entries stay as they are.");
+    expect(dialog()?.textContent).toContain("This cannot be undone. Working probes and the audit log entries stay as they are.");
     expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /usr/local/sbin/mistgate-probe uninstall"]);
     expect(remove).not.toHaveBeenCalled();
     await click(button("Cancel", dialog()!));
@@ -414,6 +415,43 @@ describe("taking revoked probes out of the list", () => {
     expect(names()).not.toContain("barn");
     expect(names()).toContain("attic");
     expect(document.body.textContent).toContain("Removed from the list");
+  });
+
+  it("gives both commands for a probe at home: it may stand on a router or on a computer", async () => {
+    await mount({ probes: [attic] });
+    await click(button(REMOVE, row("attic")));
+    expect([...dialog()!.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["sh /opt/sbin/mistgate-probe uninstall", "sh /usr/local/sbin/mistgate-probe uninstall"]);
+  });
+
+  it("keeps the window, with what failed, when the list is empty meanwhile; and the focus stays in the card when the last ones go", async () => {
+    const panel = await mountServed([attic, barn]);
+    let refuse!: (e: unknown) => void;
+    remove.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    await click(button(ALL));
+    await click(button(REMOVE, dialog()!));
+    await panel.set([]);
+    expect(rows()).toEqual([]);
+    await act(async () => refuse(new ConnectError("internal error", Code.Internal)));
+    for (let i = 0; i < 3; i++) await settle();
+    expect(dialog()?.querySelector("[role=alert]")).not.toBeNull();
+    await click(button(REMOVE, dialog()!));
+    expect(dialog()).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Add a probe");
+  });
+
+  it("says a failure in a toast when the person left the page meanwhile", async () => {
+    const fail = vi.fn();
+    let finish!: (v: { done: number; error: unknown }) => void;
+    const actions = { fail, remove: () => new Promise((resolve) => (finish = resolve)) } as never;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<RemoveModal probes={[attic, barn] as never} actions={actions} onClose={() => {}} />));
+    await click(button(REMOVE, dialog()!));
+    await act(async () => root!.render(null));
+    const error = new Error("down");
+    await act(async () => finish({ done: 1, error }));
+    expect(fail).toHaveBeenCalledWith(error);
   });
 
   it("says nothing of a script for a probe that never connected", async () => {

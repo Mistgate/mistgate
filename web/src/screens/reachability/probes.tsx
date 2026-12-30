@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Step } from "@/components/add-node";
 import { isStepUpCancelled } from "@/components/step-up";
@@ -53,12 +53,11 @@ const lookPill: Record<ProbeLook, { kind: StatusKind; word: MessageKey }> = {
 const kindWord = (t: T, kind: string) => (kind === "home" || kind === "mobile" || kind === "dc" ? t(`pr.kind.${kind}`) : kind);
 
 /** The probes: a row each, the ones that want a look first. `scriptVersion` is the panel's script as the list names it; `now` comes from the card. */
-export function ProbeList({ probes, now, scriptVersion, actions }: { probes: readonly OwnProbeRow[]; now: number; scriptVersion: string; actions: Actions }) {
+export function ProbeList(props: { probes: readonly OwnProbeRow[]; now: number; scriptVersion: string; actions: Actions; onRemove: (probes: readonly OwnProbeRow[]) => void }) {
+  const { probes, now, scriptVersion, actions, onRemove } = props;
   const t = useT();
   const [revoking, setRevoking] = useState<OwnProbeRow | null>(null);
   const [updating, setUpdating] = useState<OwnProbeRow | null>(null);
-  // the revoked probes the window asks about: as they were when it opened, whatever the list says since
-  const [removing, setRemoving] = useState<readonly OwnProbeRow[] | null>(null);
   const revoked = probes.filter((p) => p.state === "revoked");
   // the probe that was just asked to check: its row says when it will
   const [asked, setAsked] = useState<string | null>(null);
@@ -78,7 +77,7 @@ export function ProbeList({ probes, now, scriptVersion, actions }: { probes: rea
             onConfirm={() => actions.confirmNetwork.mutate(p.id)}
             onUpdate={() => setUpdating(p)}
             onRevoke={() => setRevoking(p)}
-            onRemove={() => setRemoving([p])}
+            onRemove={() => onRemove([p])}
           />
         ))}
       </ul>
@@ -87,7 +86,7 @@ export function ProbeList({ probes, now, scriptVersion, actions }: { probes: rea
         <div className="rc-pr">
           <div className="hl-act">
             <span className="hl-sp" />
-            <Button size="md" data-act="remove-all" className={fingerCls} onClick={() => setRemoving(revoked)}>
+            <Button size="md" data-act="remove-all" className={fingerCls} onClick={() => onRemove(revoked)}>
               {t("pr.remove.all")}
             </Button>
           </div>
@@ -102,7 +101,6 @@ export function ProbeList({ probes, now, scriptVersion, actions }: { probes: rea
         />
       )}
       {updating && <UpdateModal probe={updating} onClose={() => setUpdating(null)} />}
-      {removing && <RemoveModal probes={removing} actions={actions} onClose={() => setRemoving(null)} />}
     </>
   );
 }
@@ -262,8 +260,13 @@ export function RemoveModal({ probes, actions, onClose }: { probes: readonly Own
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ done: number; n: number; error: unknown } | null>(null);
   const went = useRef(false);
-  // a probe that never connected has no script to take off
-  const hosts = (["keenetic", "server"] as const).filter((h) => left.some((p) => p.lastSeenUnix > 0 && hostOf(p.kind) === h));
+  // a probe that never connected has no script to take off; one at home may stand on a router or on a computer
+  const hosts = (["keenetic", "server"] as const).filter((h) => left.some((p) => p.lastSeenUnix > 0 && (h === "server" || hostOf(p.kind) === h)));
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
 
   async function run() {
     setBusy(true);
@@ -271,6 +274,8 @@ export function RemoveModal({ probes, actions, onClose }: { probes: readonly Own
     const { done, error } = await actions.remove(left.map((p) => p.id));
     went.current ||= done > 0;
     if (done === left.length) return onClose();
+    // the person left the page meanwhile: no window to say it in
+    if (!mounted.current) return actions.fail(error);
     setLeft(left.slice(done));
     if (!isStepUpCancelled(error)) setFailed({ done, n: left.length, error });
     setBusy(false);

@@ -66,7 +66,7 @@ import {
   type TestOutcome,
 } from "@/lib/globalping";
 import { checksQuery, countryReason, hasKey, tspuPortsText } from "@/lib/health";
-import { ownProbeQuery, probeDefaultInterval, probeIntervals, probesState, useOwnProbeActions, validFallback, type OwnProbes, type ProbesState } from "@/lib/ownprobe";
+import { ownProbeQuery, probeDefaultInterval, probeIntervals, probesState, useOwnProbeActions, validFallback, type OwnProbeRow, type OwnProbes, type ProbesState } from "@/lib/ownprobe";
 import { nodesQuery } from "@/lib/queries";
 import { useNow } from "@/lib/time";
 import {
@@ -85,7 +85,7 @@ import {
   type TspuTest,
 } from "@/lib/tspu";
 import { Gl, P } from "@/screens/health/page-parts";
-import { AddProbeModal, ProbeList } from "./probes";
+import { AddProbeModal, ProbeList, RemoveModal } from "./probes";
 import { useUnsaved } from "@/lib/unsaved";
 import {
   ConfirmDisconnect,
@@ -1152,6 +1152,8 @@ function ProbesBody({ data, act }: { data: OwnProbes; act: ReturnType<typeof use
   const s = data.settings!;
   const [adding, setAdding] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  // the revoked probes the window asks about, as they were when it opened; kept here, since the list goes when it is empty
+  const [removing, setRemoving] = useState<readonly OwnProbeRow[] | null>(null);
   const now = Math.floor(useNow() / 1000);
   const state = probesState(s, data.probes, now);
   useLook(probesLook(t, fmt, state, now));
@@ -1161,7 +1163,7 @@ function ProbesBody({ data, act }: { data: OwnProbes; act: ReturnType<typeof use
   return (
     <>
       <ProblemBox />
-      {s.enabled && data.probes.length > 0 && <ProbeList probes={data.probes} now={now} scriptVersion={data.scriptVersion} actions={act} />}
+      {s.enabled && data.probes.length > 0 && <ProbeList probes={data.probes} now={now} scriptVersion={data.scriptVersion} actions={act} onRemove={setRemoving} />}
       {s.enabled && (
         <Rows>
           <IntervalField current={s.intervalMin || probeDefaultInterval} options={probeIntervals} hint={t("pr.interval.hint")} onPick={(m) => act.update.mutate({ intervalMin: m })} />
@@ -1185,6 +1187,7 @@ function ProbesBody({ data, act }: { data: OwnProbes; act: ReturnType<typeof use
         forget={s.enabled ? () => setDisconnecting(true) : undefined}
       />
       {adding && <AddProbeModal actions={act} onClose={() => setAdding(false)} />}
+      {removing && <RemoveModal probes={removing} actions={act} onClose={() => setRemoving(null)} />}
       {disconnecting && (
         <ConfirmDisconnect
           title={t("pr.disconnect.title")}
