@@ -60,7 +60,8 @@
 # real xray-core and mihomo clients, traffic accounting, disable/enable, node RSS, and the delay of
 # the first REALITY handshake after an agent start, and Check ports (TCP): the Hysteria2 site and the REALITY ports are
 # "ours", then a VLESS inbound on 443 claims the site port. The panel sends that check itself (one node, same host), so
-# the step restarts it with the trust file of the REALITY target.
+# the step restarts it with the trust file of the REALITY target. Then XHTTP packet-up and WebSocket with a Let's Encrypt certificate
+# (put into the node's ACME cache; there is no ACME server here) behind a CDN of its own process (scripts/e2e/cdnfront).
 #
 # --json: the Xray JSON and sing-box documents of the subscription (?format=xray-json, ?format=sing-box, and sing-box by its UA)
 # run in real clients, one server at a time, each in its own namespace: Xray (the version of go.mod) and sing-box 1.12.25 and
@@ -1608,7 +1609,7 @@ if [ -n "$M3_LIVE" ]; then
     m3_revive
   fi
   [ -z "$M3_MIHOMO" ] || m3_mihomo
-  [ -z "$M3_VLESS" ] || m3_vless
+  [ -z "$M3_VLESS" ] || { m3_vless; m3_vless_cdn; }
   [ -z "$M3_WARP" ] || m3_warp
   [ -z "$M3_JSON" ] || m3_json # after the WARP step: it uses the WARP twin and the VLESS inbounds the steps above left on the node
 fi
