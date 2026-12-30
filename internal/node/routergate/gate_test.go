@@ -786,10 +786,10 @@ func TestAnAnsweredBrowserHoldsNoPlace(t *testing.T) {
 	}
 }
 
-var floodBytes = make([]byte, 32<<20)
+var floodPiece = make([]byte, 32<<10)
 
-// flood is a router that sends more than any socket holds, until stop; asked counts its browsers.
-func flood(asked *atomic.Int32, stop <-chan struct{}) http.HandlerFunc {
+// flood is a router that sends more than any socket holds, until stop; asked counts its browsers, and sent the bytes that went out.
+func flood(asked *atomic.Int32, sent *atomic.Int64, stop <-chan struct{}) http.HandlerFunc {
 	return raw(func(w http.ResponseWriter, q *http.Request) {
 		rc := http.NewResponseController(w)
 		asked.Add(1)
@@ -800,8 +800,25 @@ func flood(asked *atomic.Int32, stop <-chan struct{}) http.HandlerFunc {
 			case <-q.Context().Done():
 			}
 		}()
-		_, _ = w.Write(floodBytes)
+		for range 1024 {
+			n, err := w.Write(floodPiece)
+			if sent.Add(int64(n)); err != nil {
+				break
+			}
+		}
 		panic(http.ErrAbortHandler)
+	})
+}
+
+// full waits until nothing more goes out: the windows and the sockets are full.
+func (r *rig) full(sent *atomic.Int64) {
+	r.t.Helper()
+	last, since := int64(0), time.Now()
+	r.wait("the windows and the sockets are full", func() bool {
+		if n := sent.Load(); n != last {
+			last, since = n, time.Now()
+		}
+		return last > 0 && time.Since(since) >= 500*time.Millisecond
 	})
 }
 
@@ -811,8 +828,9 @@ func TestAnUnreadBrowserHoldsNoPlace(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			r := newRig(t, func(tm *timing) { tm.write = 3 * time.Second })
 			var asked atomic.Int32
+			var sent atomic.Int64
 			stop := make(chan struct{})
-			r.router(r1, tok1, flood(&asked, stop))
+			r.router(r1, tok1, flood(&asked, &sent, stop))
 			for range maxBrowsers {
 				c, _ := r.hello(r1) // stays open and reads nothing
 				if half {
@@ -820,7 +838,7 @@ func TestAnUnreadBrowserHoldsNoPlace(t *testing.T) {
 				}
 			}
 			r.wait("all are with the router", func() bool { return asked.Load() == maxBrowsers })
-			time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
+			r.full(&sent)
 			k := r.link(r1)
 			if n := k.open.Load(); n != maxBrowsers {
 				t.Fatalf("%d places are taken before the end", n)
@@ -840,6 +858,7 @@ func TestUnreadLastBytesDoNotBlockTheOthers(t *testing.T) {
 	const size = 256 << 10 // several windows of a stream
 	page := bytes.Repeat([]byte("p"), size)
 	var asked atomic.Int32
+	var sent atomic.Int64
 	var mode atomic.Pointer[http.HandlerFunc]
 	set := func(h http.HandlerFunc) { mode.Store(&h) }
 	r.router(r1, tok1, func(w http.ResponseWriter, q *http.Request) { (*mode.Load())(w, q) })
@@ -864,12 +883,12 @@ func TestUnreadLastBytesDoNotBlockTheOthers(t *testing.T) {
 	const others = maxBrowsers - 1
 	for round := range 3 {
 		end := make(chan struct{})
-		set(flood(&asked, end))
+		set(flood(&asked, &sent, end))
 		for range others {
 			r.hello(r1) // stays open and reads nothing
 		}
 		r.wait("all are with the router", func() bool { return asked.Load() == int32(others*(round+1)) })
-		time.Sleep(500 * time.Millisecond) // the windows and the sockets fill
+		r.full(&sent)
 		close(end)
 		// each still has bytes it did not read: with one that got all of them the reads below would prove nothing
 		r.wait("their places are free and they wait", func() bool { return k.open.Load() == 1 && k.ending.Load() == int32(others*(round+1)) })
@@ -894,12 +913,13 @@ func readsFull(r io.Reader, b []byte) bool { _, err := io.ReadFull(r, b); return
 func TestAnUnreadBrowserOfACrowdIsClosedSoon(t *testing.T) {
 	r := newRig(t, func(tm *timing) { tm.lastBytes = 500 * time.Millisecond })
 	var asked atomic.Int32
+	var sent atomic.Int64
 	stop := make(chan struct{})
-	r.router(r1, tok1, flood(&asked, stop))
+	r.router(r1, tok1, flood(&asked, &sent, stop))
 	r.link(r1).ending.Store(maxEnding)
 	r.hello(r1)
 	r.wait("it is with the router", func() bool { return asked.Load() == 1 && r.g.Stats().Browsers == 1 })
-	time.Sleep(300 * time.Millisecond) // the socket fills
+	r.full(&sent)
 	close(stop)
 	r.wait("it is closed", func() bool { return r.g.Stats().Browsers == 0 })
 }
