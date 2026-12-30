@@ -142,6 +142,9 @@ func (s *Service) recoverLoginHTTP(w http.ResponseWriter, r *http.Request) {
 		writeRecoveryError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
+	if s.routerLoginsEnded != nil {
+		s.routerLoginsEnded()
+	}
 	event := Event{Kind: EventPasswordChanged, AdminID: result.Admin.ID, Login: result.Login, Method: "password"}
 	if ip.IsValid() {
 		event.IP = ip.String()

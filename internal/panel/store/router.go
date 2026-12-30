@@ -138,7 +138,7 @@ type RouterTurn struct {
 	NoState    bool
 	WatchUntil time.Time
 	Login      string // the state of the open sign-in, "" = none
-	GateMoved  bool   // the gate's role changed with this poll: a sign-in ended
+	GateMoved  bool   // the gate's role changed with this poll or since the last one: a sign-in ended
 }
 
 // TakeRouterPoll stores what a poll said and takes the command to answer with. A command that was given and not confirmed (its number
@@ -244,7 +244,8 @@ func (s *Store) TakeRouterPoll(ctx context.Context, p RouterReport, now time.Tim
 	if err := batchRow(results[1].Rows[0]).Scan(&loginBefore); err != nil {
 		return RouterTurn{}, err
 	}
-	out.GateMoved = login != loginBefore
+	// A sign-in may have ended in another process (mistgate auth reset-login), which cannot tell the node: the router's login.close does.
+	out.GateMoved = login != loginBefore || out.Command != nil && out.Command.Act == "login.close"
 	out.WatchUntil, out.NoState, out.Moving = unixTime(watch), noState != 0, moving != 0
 	return out, nil
 }

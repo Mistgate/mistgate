@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"strconv"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -70,7 +70,7 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	open := func() RouterLogin {
 		t.Helper()
 		n++
-		id := "lgn_" + strconv.Itoa(n)
+		id := fmt.Sprintf("lgn_%02d", n) // the newest of one second is the last by name
 		l := RouterLogin{ID: id, DeviceID: "dev_g", PublicKey: routerKey, CommandID: "rcm_" + id, Addrs: []string{"192.0.2.10"}, Actor: "adm_1"}
 		must(st.OpenRouterLogin(ctx, l, here, now))
 		return l
@@ -248,12 +248,46 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	}
 	take(live(l, "ready"), "login.close")
 
+	// A reset of the admin's login ends them too, and nobody else's. It may run in another process, so the node hears of it at the next
+	// poll, with the router.
+	now = now.Add(time.Second)
+	l = open()
+	confirm(l)
+	take(nil, "login.open")
+	for _, admin := range []string{"adm_2", "adm_1"} {
+		is("asking", "")
+		_, err := st.ResetPasswordLogin(ctx, PasswordCred{AdminID: admin, Login: admin, Hash: "h", TOTPSecret: []byte{1}}, true, nil, nil, now,
+			AuditEntry{Actor: "cli", Action: "reset_login", Result: "ok"})
+		must(err)
+	}
+	is("closed", LoginEndedPanel)
+	turn := poll(live(l, "ready"))
+	if turn.Command == nil || turn.Command.Act != "login.close" || !turn.GateMoved {
+		t.Fatalf("after the reset the router gets %+v, the node is told: %v", turn.Command, turn.GateMoved)
+	}
+	last = turn.Command.Seq
+	if turn = poll(nil); turn.GateMoved {
+		t.Fatal("the node is told again")
+	}
+
+	// So does a new link of the person, and not one of somebody else.
+	now = now.Add(time.Second)
+	l = open()
+	confirm(l)
+	take(nil, "login.open")
+	exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_h', 'bob', 'grp_g', 1, x'03', x'04', 1)`)
+	must(st.Access().SetSubToken(ctx, "usr_h", []byte{5}, []byte{6}, now))
+	is("asking", "")
+	must(st.Access().SetSubToken(ctx, "usr_g", []byte{7}, []byte{8}, now))
+	is("closed", LoginEndedPanel)
+	take(live(l, "ready"), "login.close")
+
 	// The router closes it.
 	now = now.Add(time.Second)
 	l = open()
 	confirm(l)
 	take(nil, "login.open")
-	turn := poll(&routerlink.PollLogin{ID: l.ID, State: "closed", Code: "refused"})
+	turn = poll(&routerlink.PollLogin{ID: l.ID, State: "closed", Code: "refused"})
 	is("closed", "refused")
 	if !turn.GateMoved {
 		t.Fatal("the node is not told of a sign-in the router closed")

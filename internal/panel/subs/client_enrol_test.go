@@ -570,9 +570,39 @@ func TestReenrolKeepsTheDeviceAndFollowsARotatedLink(t *testing.T) {
 		t.Fatalf("enrol with the spent key = %d %q", rec.Code, rec.Body.String())
 	}
 
+	// A router with an open remote sign-in sits on the device. The key ends the sign-in and the nodes are told; so does the link.
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.st.W.ExecContext(e.ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signIn := func(id string) {
+		t.Helper()
+		at := time.Now().Unix()
+		exec(`INSERT OR REPLACE INTO router (device_id, public_key, device_key_hash, bound_at) SELECT id, zeroblob(32), key_hash, ? FROM device WHERE id = ?`, at, first.DeviceID)
+		exec(`INSERT INTO router_login (id, device_id, public_key, command_id, addrs_json, actor, state, created_at) VALUES (?, ?, zeroblob(32), 'rcm_' || ?, '[]', 'adm_1', 'ready', ?)`,
+			id, first.DeviceID, id, at)
+	}
+	ended := func(what, id string) {
+		t.Helper()
+		if e.count(`SELECT count(*) FROM router_login WHERE id = '`+id+`' AND closed_at > 0`) != 1 {
+			t.Errorf("%s left the sign-in to the router open", what)
+		}
+		if e.state.n.Load() == notified {
+			t.Errorf("%s did not tell the nodes", what)
+		}
+		notified = e.state.n.Load()
+	}
+	signIn("lgn_key")
+	second = e.enrolOK(tok, hwidA, "Authorization", bearer(second.Key))
+	ended("a new key", "lgn_key")
+	signIn("lgn_link")
+
 	// The link is rotated: the old token is dead, the device comes back with the new one and its old key, and keeps its slot.
 	link := must(e.svc.GetSubscriptionLink(e.ctx, connect.NewRequest(&adminv1.GetSubscriptionLinkRequest{UserId: uid, Rotate: true}))).Msg.Url
 	newTok := link[strings.LastIndex(link, "/")+1:]
+	ended("a new link", "lgn_link")
 	if rec := e.post(tok, enrolBody(hwidA), "Authorization", bearer(second.Key)); rec.Code != 404 {
 		t.Fatalf("enrol under the rotated token = %d, want the decoy", rec.Code)
 	}
@@ -588,8 +618,8 @@ func TestReenrolKeepsTheDeviceAndFollowsARotatedLink(t *testing.T) {
 	if strings.Contains(third.Base, newTok) || third.Base != "https://sub.example.com/k3xq8/client" {
 		t.Errorf("base = %q", third.Base)
 	}
-	if e.count(`SELECT count(*) FROM audit WHERE action = 'client_device_reenrolled'`) != 2 || e.count(`SELECT count(*) FROM audit WHERE action = 'client_device_enrolled'`) != 1 {
-		t.Error("audit rows are not one enrolment and two re-enrolments")
+	if e.count(`SELECT count(*) FROM audit WHERE action = 'client_device_reenrolled'`) != 3 || e.count(`SELECT count(*) FROM audit WHERE action = 'client_device_enrolled'`) != 1 {
+		t.Error("audit rows are not one enrolment and three re-enrolments")
 	}
 }
 

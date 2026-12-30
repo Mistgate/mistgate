@@ -900,13 +900,15 @@ func (a Access) ResetUserTraffic(ctx context.Context, id, status string) error {
 // SetSubToken replaces the subscription token of a user. The page password is computed from the token and the generation, so the
 // new token is already a new password; the generation starts again at 0 (it counts changes of one link), and page_open stays as the
 // owner left it: it is his decision about this person's page, not about this link. Only the owner changes a link, and this is the
-// one place that does: the notice "link_rotated" (user_owner.go) is written in the same batch.
+// one place that does: the notice "link_rotated" (user_owner.go) is written in the same batch. The open remote
+// sign-ins to this person's routers end with the old link.
 func (a Access) SetSubToken(ctx context.Context, id string, hash, enc []byte, now time.Time) error {
 	stmts := []Stmt{{Query: `UPDATE user SET sub_token_hash = ?, sub_token_enc = ?, page_pass_gen = 0 WHERE id = ?`, Args: []any{hash, enc, id}}}
 	notice, err := a.s.ownerPersonNotice(ctx, "link_rotated", id, linkRotatedDedupe(id, hash), now)
 	if err != nil {
 		return err
 	}
+	stmts = append(stmts, endRouterLogins(`l.device_id IN (SELECT id FROM device WHERE user_id = ?)`, []any{id}, `'`+LoginEndedPanel+`'`, now)...)
 	results, err := a.s.batch(ctx, append(stmts, notice...)...)
 	if err != nil {
 		return err
