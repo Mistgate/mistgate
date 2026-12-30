@@ -302,6 +302,36 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 	}
 }
 
+// The same for a stop that comes when the supervisor has started its worker and has not noted its pid: nobody else would end that
+// worker, it has no pid file yet. A long sleep stands for the worker, so one left behind cannot end on its own within the wait.
+func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
+	t.Parallel()
+	const worker, noted = "\t\t\tsh \"${SELF}\" worker <", "\t\tSUP_CHILD=$!\n"
+	if strings.Count(string(probeScript), worker) != 1 || strings.Count(string(probeScript), noted) != 1 {
+		t.Fatal("the start of the worker is not the one this test expects")
+	}
+	const term = "\t\tkill -TERM $$\n"
+	for _, tc := range []struct{ name, noted string }{
+		{"before its pid is noted", term + noted},
+		{"after its pid is noted", noted + term},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			forShells(t, func(t *testing.T, sh shellSpec) {
+				t.Parallel()
+				script := strings.NewReplacer(worker, "\t\t\tsleep 300 <", noted, tc.noted).Replace(string(probeScript))
+				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(script)})
+				if err := runCmd(l.cmd(nil, "supervise")); err != nil {
+					t.Errorf("supervise: %v", err)
+				}
+				if !l.waitGroupGone() {
+					t.Fatalf("the supervisor left %q", l.leftovers())
+				}
+			})
+		})
+	}
+}
+
 func readStat(pid int) (fields []string, ok bool) {
 	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
