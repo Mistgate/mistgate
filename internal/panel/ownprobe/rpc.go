@@ -146,32 +146,35 @@ func (r rpc) Revoke(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
 	}
-	row, err := s.cfg.Store.OwnProbe(ctx, req.Msg.Id)
+	row, err := s.revoke(ctx, req.Msg.Id)
 	if err != nil {
-		return nil, mapStoreError(err)
-	}
-	s.mu.Lock()
-	if err := s.cfg.Store.RevokeOwnProbe(ctx, row.ID); err != nil {
-		s.mu.Unlock()
-		return nil, mapStoreError(err)
-	}
-	if err := s.refold(ctx); err != nil {
-		s.mu.Unlock()
-		return nil, s.internal("refold own probes after revoke", "own_probe_fold_failed", err)
-	}
-	row, err = s.cfg.Store.OwnProbe(ctx, row.ID) // before the unlock: a revoked probe can be deleted
-	s.mu.Unlock()
-	if err != nil {
-		return nil, s.internal("read revoked own probe", "own_probe_revoke_failed", err)
+		return nil, err
 	}
 	s.audit(ctx, admin, "own_probe.revoke", map[string]any{"probe": row.ID})
 	s.changed(ctx)
 	return connect.NewResponse(&ownprobev1.OwnProbeServiceRevokeResponse{Probe: probeMessage(row)}), nil
 }
 
+// revoke holds the lock to the end, reading the row again included: a revoked probe can be deleted.
+func (s *Service) revoke(ctx context.Context, id string) (store.OwnProbe, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.cfg.Store.RevokeOwnProbe(ctx, id); err != nil {
+		return store.OwnProbe{}, mapStoreError(err)
+	}
+	if err := s.refold(ctx); err != nil {
+		return store.OwnProbe{}, s.internal("refold own probes after revoke", "own_probe_fold_failed", err)
+	}
+	row, err := s.cfg.Store.OwnProbe(ctx, id)
+	if err != nil {
+		return row, s.internal("read revoked own probe", "own_probe_revoke_failed", err)
+	}
+	return row, nil
+}
+
 // Delete takes a revoked probe out of the list. The revocation did the rest already (credentials, job, its points in the rows that
-// count). It cannot be repeated when it broke off before the points were out, so that part is done again here while the row still
-// says whose they are; after a whole revocation it changes nothing.
+// count). It cannot be repeated when it broke off before the points were out, so that part is done again here, before the row goes:
+// when it fails, the Delete can be repeated. After a whole revocation it changes nothing.
 func (r rpc) Delete(ctx context.Context, req *connect.Request[ownprobev1.OwnProbeServiceDeleteRequest]) (*connect.Response[ownprobev1.OwnProbeServiceDeleteResponse], error) {
 	s := r.s
 	admin, err := auth.OwnerSession(ctx)

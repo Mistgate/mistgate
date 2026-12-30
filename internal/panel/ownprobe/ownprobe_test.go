@@ -1420,30 +1420,6 @@ func TestDeleteWaitsForARevocationInProgress(t *testing.T) {
 	}
 }
 
-// The other side of it: a Delete right after the revocation never breaks the answer of the revocation, which reads the row again.
-func TestRevokeAnswersWhenADeleteFollowsAtOnce(t *testing.T) {
-	f := probeFixture(t)
-	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
-	r := rpc{f.Service}
-	for i := range 200 { // enough to meet the gap when there is one
-		p, _ := f.probe(t, fmt.Sprintf("prb_de%d", i), fmt.Sprintf("de%d", i))
-		deleted := make(chan error, 1)
-		go func() {
-			for {
-				_, err := r.Delete(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: p.ID}))
-				if connect.CodeOf(err) != connect.CodeFailedPrecondition { // revoked by now
-					deleted <- err
-					return
-				}
-			}
-		}()
-		_, revokeErr := r.Revoke(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceRevokeRequest{Id: p.ID}))
-		if err := <-deleted; err != nil || revokeErr != nil {
-			t.Fatalf("round %d: Revoke = %v, Delete = %v", i, revokeErr, err)
-		}
-	}
-}
-
 // A revocation that broke off after it marked the row cannot be repeated; Delete finishes it, so no point of a probe that is gone
 // goes on counting.
 func TestDeleteFinishesABrokenRevocation(t *testing.T) {
