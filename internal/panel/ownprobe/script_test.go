@@ -55,6 +55,10 @@ func TestScriptStaticChecks(t *testing.T) {
 	if len(probeScript) > 32<<10 {
 		t.Errorf("the script is %d bytes; the limit is 32768", len(probeScript))
 	}
+	// the worker, as nobody or not, is told the pid of its supervisor
+	if !strings.Contains(text, " worker $$\" nobody <") || !strings.Contains(text, " worker \"$$\" <") {
+		t.Error("a start of the worker does not pass the pid of the supervisor")
+	}
 	if strings.ContainsAny(text, "\r\x00") {
 		t.Error("the script has CR or NUL")
 	}

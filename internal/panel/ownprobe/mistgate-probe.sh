@@ -119,7 +119,7 @@ ms_of() { # curl's seconds ("0.041123") to whole milliseconds in MS
 # Helpers
 
 now() { date +%s; }
-rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RANDOM and no fractional sleep)
+rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RANDOM)
 	RND=0
 	{ read -r rn_u </proc/sys/kernel/random/uuid; } 2>/dev/null || return 0
 	rn_h=${rn_u%"${rn_u#????}"}
@@ -533,9 +533,10 @@ worker_term() {
 	[ ! -f "${S}/worker.pid" ] || { read -r wt_p <"${S}/worker.pid" && [ "${wt_p}" = "$$" ] && rm -f "${S}/worker.pid"; }
 	exit 0
 }
+orphan() { [ -d /proc/1 ] && [ ! -d "/proc/${cw_sup}" ]; } # hidepid hides both
 cmd_worker() { # supervisor pid
 	cw_sup=${1:-${PPID}}
-	[ -d "/proc/${cw_sup}" ] || exit 0 # a TERM was missed
+	! orphan || exit 0 # a TERM was missed
 	prepare
 	# lowest priority, where renice and ionice exist
 	renice -n 10 -p "$$" >/dev/null 2>&1; ionice -c 3 -p "$$" >/dev/null 2>&1
@@ -544,7 +545,7 @@ cmd_worker() { # supervisor pid
 	log "worker started (${VER})"
 	while :; do
 		if locked; then cycle; unlock; else WAIT=60; fi
-		[ -d "/proc/${cw_sup}" ] || worker_term
+		! orphan || worker_term
 		rnd $((WAIT * 2 / 5 + 1))
 		cw_t=$(now)
 		nap $((WAIT - WAIT / 5 + RND))
@@ -561,7 +562,7 @@ sup_term() {
 drop_ok() { # root, and a user nobody; under MGP_ROOT only when MGP_DROP is set (tests)
 	[ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1 && { [ -z "${ROOT}" ] || [ -n "${MGP_DROP:-}" ]; }
 }
-can_drop() { # the worker runs as nobody when there is su and the configuration can be read by it
+can_drop() { # the worker runs as nobody when there is su and it can read the configuration
 	drop_ok && command -v su >/dev/null 2>&1 || return 1
 	su -s /bin/sh -c "[ -r '${CONF}' ] && [ -w '${S}' ]" nobody >/dev/null 2>&1
 }
@@ -582,14 +583,14 @@ cmd_supervise() {
 		SUP_CHILD=$!
 		wait "${SUP_CHILD}"
 		SUP_CHILD=''
-		[ $(($(now) - sp_t)) -lt 300 ] || sp_pause=10 # a worker that lived 5 minutes was fine: start over
+		[ $(($(now) - sp_t)) -lt 300 ] || sp_pause=10 # it lived 5 minutes: start over
 		log "worker ended; restarting in ${sp_pause} s"
 		nap "${sp_pause}"
 		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # quick deaths: 10, 20, 40 ... 2560 s
 	done
 }
 cmd_run() {
-	if [ -z "${MGP_DROPPED:-}" ] && [ "${MODE}" = entware ] && can_drop; then # the state belongs to nobody: run as nobody
+	if [ -z "${MGP_DROPPED:-}" ] && [ "${MODE}" = entware ] && can_drop; then # the state is nobody's
 		exec su -s /bin/sh -c "MGP_DROPPED=1 MGP_ROOT='${ROOT}' MGP_MODE='${MODE}' exec sh '${BIN}' run" nobody
 	fi
 	prepare

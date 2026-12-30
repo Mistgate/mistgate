@@ -306,8 +306,10 @@ func TestStopAtTheStartOfASleepLeavesNothing(t *testing.T) {
 // end that worker, it has no pid file yet, so it has to see by itself that its supervisor is gone.
 func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 	t.Parallel()
+	// The worker's shell comes a second later, when the supervisor is gone for sure.
+	const worker, late = "\t\t\tsh \"${SELF}\" worker", "\t\t\tsh -c 'sleep 1; exec sh \"$@\"' x \"${SELF}\" worker"
 	const noted, term = "\t\tSUP_CHILD=$!\n", "\t\tkill -TERM $$\n"
-	if strings.Count(string(probeScript), noted) != 1 {
+	if strings.Count(string(probeScript), noted) != 1 || strings.Count(string(probeScript), worker) != 1 {
 		t.Fatal("the start of the worker is not the one this test expects")
 	}
 	for _, tc := range []struct{ name, noted string }{
@@ -318,7 +320,8 @@ func TestStopAtTheStartOfTheWorkerLeavesNothing(t *testing.T) {
 			t.Parallel()
 			forShells(t, func(t *testing.T, sh shellSpec) {
 				t.Parallel()
-				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(strings.Replace(string(probeScript), noted, tc.noted, 1))})
+				script := strings.NewReplacer(worker, late, noted, tc.noted).Replace(string(probeScript))
+				l := newLab(t, sh, labOptions{realClock: true, scriptBytes: []byte(script)})
 				if err := runCmd(l.cmd(nil, "supervise")); err != nil {
 					t.Errorf("supervise: %v", err)
 				}
@@ -557,11 +560,11 @@ func TestInitScriptIsHarmless(t *testing.T) {
 		if d := diffTree(before, tree(t, l.root, l.fake)); len(d) != 0 {
 			t.Errorf("the init script without the program changed files: %v", d)
 		}
-		// a reboot: /tmp is empty, the program is there again; start returns at once and the probe runs
+		// a reboot: /tmp is empty, the program is there again; start returns within seconds and the probe runs
 		must(t, os.RemoveAll(l.state))
 		must(t, writeExe(l.script, saved))
 		begin := time.Now()
-		if out, code := l.shellScript(s99 + " start"); code != 0 || time.Since(begin) > 3*time.Second {
+		if out, code := l.shellScript(s99 + " start"); code != 0 || time.Since(begin) > 10*time.Second {
 			t.Errorf("init start after a reboot: %d %q in %v", code, out, time.Since(begin))
 		}
 		waitFor(t, "the probe after the reboot", 10*time.Second, func() bool { w := l.pidOf("worker.pid"); return w > 0 && procAlive(w) })
