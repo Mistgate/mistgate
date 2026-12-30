@@ -122,27 +122,67 @@ func (s *Store) SessionsByAdmin(ctx context.Context, adminID string) ([]Session,
 	return out, rows.Err()
 }
 
-// DeleteAdminSession ends one of the admin's sessions; it reports whether there was one.
-func (s *Store) DeleteAdminSession(ctx context.Context, adminID string, tokenHash []byte) (bool, error) {
-	res, err := s.W.ExecContext(ctx, `DELETE FROM session WHERE admin_id = ? AND token_hash = ?`, adminID, tokenHash)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
+// EndedRouterLogin is a remote sign-in to a router that endSessions closed.
+type EndedRouterLogin struct{ ID, DeviceID string }
+
+// EndedSessions is what endSessions ended.
+type EndedSessions struct {
+	Count        int
+	RouterLogins []EndedRouterLogin
 }
 
-// DeleteOtherSessions ends every session of the admin except keep, returning how many.
-func (s *Store) DeleteOtherSessions(ctx context.Context, adminID string, keep []byte) (int, error) {
+// endSessions runs stmts and then del, which deletes sessions of the admin, and ends every open remote sign-in to a router that this
+// admin opened, all in one batch. A sign-in does not keep the session it was opened from, so one of a session that stays ends too.
+// A guard among stmts keeps everything as it was; the error is errGuard then.
+func (s *Store) endSessions(ctx context.Context, adminID string, now time.Time, del Stmt, stmts ...Stmt) (EndedSessions, error) {
+	const which = `l.actor = ?`
+	args := []any{adminID}
+	at := len(stmts)
+	stmts = append(stmts, del, Stmt{Query: `SELECT l.id AS id, l.device_id AS device_id FROM router_login l WHERE l.closed_at = 0 AND ` + which, Args: args, Returning: true})
+	res, err := s.batch(ctx, append(stmts, endRouterLogins(which, args, `'`+LoginEndedPanel+`'`, now)...)...)
+	if err != nil {
+		return EndedSessions{}, err
+	}
+	out := EndedSessions{Count: int(res[at].RowsAffected)}
+	for _, row := range res[at+1].Rows {
+		var l EndedRouterLogin
+		if err := batchRow(row).Scan(&l.ID, &l.DeviceID); err != nil {
+			return out, err
+		}
+		out.RouterLogins = append(out.RouterLogins, l)
+	}
+	return out, nil
+}
+
+// otherSessions deletes every session of the admin except keep.
+func otherSessions(adminID string, keep []byte) Stmt {
 	if keep == nil {
 		keep = []byte{} // nil would bind as NULL, and "<> NULL" matches nothing
 	}
-	res, err := s.W.ExecContext(ctx, `DELETE FROM session WHERE admin_id = ? AND token_hash <> ?`, adminID, keep)
-	if err != nil {
-		return 0, err
+	return Stmt{Query: `DELETE FROM session WHERE admin_id = ? AND token_hash <> ?`, Args: []any{adminID, keep}}
+}
+
+// EndSession is the logout of an admin: the session goes, and the admin's sign-ins to routers with it (endSessions).
+func (s *Store) EndSession(ctx context.Context, tokenHash []byte, adminID string, now time.Time) ([]EndedRouterLogin, error) {
+	ended, err := s.endSessions(ctx, adminID, now, Stmt{Query: `DELETE FROM session WHERE token_hash = ?`, Args: []any{tokenHash}})
+	return ended.RouterLogins, err
+}
+
+// DeleteAdminSession ends one of the admin's sessions and their sign-ins to routers (endSessions); ErrNotFound, and nothing ends, when
+// there is no such session.
+func (s *Store) DeleteAdminSession(ctx context.Context, adminID string, tokenHash []byte, now time.Time) (EndedSessions, error) {
+	ended, err := s.endSessions(ctx, adminID, now,
+		Stmt{Query: `DELETE FROM session WHERE admin_id = ? AND token_hash = ?`, Args: []any{adminID, tokenHash}},
+		guard(`EXISTS (SELECT 1 FROM session WHERE admin_id = ? AND token_hash = ?)`, adminID, tokenHash))
+	if errors.Is(err, errGuard) {
+		err = ErrNotFound
 	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
+	return ended, err
+}
+
+// DeleteOtherSessions ends every session of the admin except keep, and the admin's sign-ins to routers (endSessions).
+func (s *Store) DeleteOtherSessions(ctx context.Context, adminID string, keep []byte, now time.Time) (EndedSessions, error) {
+	return s.endSessions(ctx, adminID, now, otherSessions(adminID, keep))
 }
 
 // PurgeSessions deletes sessions past their absolute expiry or idle for longer than idle.

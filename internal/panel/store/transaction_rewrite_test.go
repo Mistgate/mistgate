@@ -151,7 +151,8 @@ func TestDeletePasskeyRaceKeepsLastMethod(t *testing.T) {
 	for _, id := range []string{keys[0].ID, second.ID} {
 		go func(id string) {
 			<-start
-			results <- s.DeletePasskey(ctx, a.ID, id)
+			_, err := s.DeletePasskey(ctx, a.ID, id, nil, t0)
+			results <- err
 		}(id)
 	}
 	close(start)

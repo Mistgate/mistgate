@@ -58,16 +58,19 @@ func (s *Store) AnyPassword(ctx context.Context) (bool, error) {
 // ErrLoginTaken: another admin signs in with this login.
 var ErrLoginTaken = errors.New("store: login taken")
 
-// SetPasswordHash replaces the password of an admin's password login; ErrNotFound if the admin has none.
-func (s *Store) SetPasswordHash(ctx context.Context, adminID, hash string) error {
-	res, err := s.W.ExecContext(ctx, `UPDATE admin_password SET hash = ? WHERE admin_id = ?`, hash, adminID)
-	if err != nil {
-		return err
+// SetPasswordHash replaces the password of an admin's password login and ends the admin's other sessions, all but keep, and sign-ins to
+// routers in the same batch (endSessions); ErrNotFound if the admin has none.
+func (s *Store) SetPasswordHash(ctx context.Context, adminID, hash string, keep []byte, now time.Time) (EndedSessions, error) {
+	return s.changePassword(ctx, adminID, keep, now, Stmt{Query: `UPDATE admin_password SET hash = ? WHERE admin_id = ?`, Args: []any{hash, adminID}})
+}
+
+func (s *Store) changePassword(ctx context.Context, adminID string, keep []byte, now time.Time, change Stmt) (EndedSessions, error) {
+	ended, err := s.endSessions(ctx, adminID, now, otherSessions(adminID, keep),
+		guard(`EXISTS (SELECT 1 FROM admin_password WHERE admin_id = ?)`, adminID), change)
+	if errors.Is(err, errGuard) {
+		err = ErrNotFound
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return ended, err
 }
 
 // UpgradePasswordHash replaces the hash of an admin's password login with newHash only while it is still oldHash
@@ -84,17 +87,11 @@ func (s *Store) UpgradePasswordHash(ctx context.Context, adminID, oldHash, newHa
 	return n == 1, nil
 }
 
-// SetTOTPSecret replaces the authenticator secret (sealed by the caller) of an admin's password login. The last
-// accepted step never goes back, so a code that was used once stays used. ErrNotFound if the admin has none.
-func (s *Store) SetTOTPSecret(ctx context.Context, adminID string, sealed []byte, step int64) error {
-	res, err := s.W.ExecContext(ctx, `UPDATE admin_password SET totp_secret = ?, totp_step = max(totp_step, ?) WHERE admin_id = ?`, sealed, step, adminID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+// SetTOTPSecret replaces the authenticator secret (sealed by the caller) of an admin's password login, and ends sessions and sign-ins as
+// SetPasswordHash does. The last accepted step never goes back, so a code that was used once stays used. ErrNotFound if the admin has none.
+func (s *Store) SetTOTPSecret(ctx context.Context, adminID string, sealed []byte, step int64, keep []byte, now time.Time) (EndedSessions, error) {
+	return s.changePassword(ctx, adminID, keep, now, Stmt{Query: `UPDATE admin_password SET totp_secret = ?, totp_step = max(totp_step, ?) WHERE admin_id = ?`,
+		Args: []any{sealed, step, adminID}})
 }
 
 // AddPassword gives an admin who has none a password login (c.Login lower case, c.Hash and the sealed c.TOTPSecret).

@@ -248,35 +248,25 @@ func (s *Store) AddPasskey(ctx context.Context, p Passkey, now time.Time) error 
 	return err
 }
 
-// DeletePasskey removes one of the admin's passkeys. It returns ErrNotFound if the admin
-// has no such passkey and ErrLastMethod if it is the only way the admin can sign in.
-func (s *Store) DeletePasskey(ctx context.Context, adminID, id string) error {
-	results, err := s.batch(ctx,
-		Stmt{Query: `SELECT EXISTS (SELECT 1 FROM passkey WHERE id = ? AND admin_id = ?) AS found,
-			(SELECT count(*) FROM passkey WHERE admin_id = ?) AS passkeys,
-			EXISTS (SELECT 1 FROM admin_password WHERE admin_id = ?) AS has_password`,
-			Args: []any{id, adminID, adminID, adminID}, Returning: true},
-		Stmt{Query: `DELETE FROM passkey WHERE id = ? AND admin_id = ?
-			AND ((SELECT count(*) FROM passkey WHERE admin_id = ?) > 1
-				 OR EXISTS (SELECT 1 FROM admin_password WHERE admin_id = ?))`,
-			Args: []any{id, adminID, adminID, adminID}},
-	)
-	if err != nil {
-		return err
+// DeletePasskey removes one of the admin's passkeys and ends the admin's other sessions, all but keep, and sign-ins to routers in the
+// same batch (endSessions). It returns ErrNotFound if the admin has no such passkey and ErrLastMethod if it is the only way the admin
+// can sign in.
+func (s *Store) DeletePasskey(ctx context.Context, adminID, id string, keep []byte, now time.Time) (EndedSessions, error) {
+	const has = `EXISTS (SELECT 1 FROM passkey WHERE id = ? AND admin_id = ?)`
+	ended, err := s.endSessions(ctx, adminID, now, otherSessions(adminID, keep),
+		guard(has+` AND ((SELECT count(*) FROM passkey WHERE admin_id = ?) > 1 OR EXISTS (SELECT 1 FROM admin_password WHERE admin_id = ?))`, id, adminID, adminID, adminID),
+		Stmt{Query: `DELETE FROM passkey WHERE id = ? AND admin_id = ?`, Args: []any{id, adminID}})
+	if !errors.Is(err, errGuard) {
+		return ended, err
 	}
-	if results[1].RowsAffected == 1 {
-		return nil
+	var found bool
+	if err := s.R.QueryRowContext(ctx, `SELECT `+has, id, adminID).Scan(&found); err != nil {
+		return ended, err
 	}
-	found, _ := results[0].Rows[0][0].(int64)
-	count, _ := results[0].Rows[0][1].(int64)
-	hasPassword, _ := results[0].Rows[0][2].(int64)
-	if found == 0 {
-		return ErrNotFound
+	if found {
+		return ended, ErrLastMethod
 	}
-	if count == 1 && hasPassword == 0 {
-		return ErrLastMethod
-	}
-	return ErrNotFound
+	return ended, ErrNotFound
 }
 
 type execer interface {

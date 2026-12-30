@@ -299,7 +299,7 @@ func TestPasskeyAddRemove(t *testing.T) {
 		t.Fatalf("first passkey: %+v", first)
 	}
 	// The only passkey of an admin without a password stays.
-	if err := s.DeletePasskey(ctx, a.ID, first[0].ID); !errors.Is(err, ErrLastMethod) {
+	if _, err := s.DeletePasskey(ctx, a.ID, first[0].ID, nil, now); !errors.Is(err, ErrLastMethod) {
 		t.Fatalf("last passkey removed: %v", err)
 	}
 	if err := s.AddPasskey(ctx, Passkey{ID: "pk_2", AdminID: a.ID, CredentialID: []byte("cred-2"), PublicKey: []byte("k"), Name: "Phone", Transports: []string{"hybrid"}}, now); err != nil {
@@ -314,13 +314,13 @@ func TestPasskeyAddRemove(t *testing.T) {
 		t.Errorf("passkey: %+v", got)
 	}
 	// Another admin's (or an unknown) id is NotFound, not a silent success.
-	if err := s.DeletePasskey(ctx, "adm_other", "pk_2"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeletePasskey(ctx, "adm_other", "pk_2", nil, now); !errors.Is(err, ErrNotFound) {
 		t.Errorf("foreign delete: %v", err)
 	}
-	if err := s.DeletePasskey(ctx, a.ID, "pk_nope"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeletePasskey(ctx, a.ID, "pk_nope", nil, now); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown delete: %v", err)
 	}
-	if err := s.DeletePasskey(ctx, a.ID, "pk_2"); err != nil {
+	if _, err := s.DeletePasskey(ctx, a.ID, "pk_2", nil, now); err != nil {
 		t.Fatal(err)
 	}
 	if pks, _ := s.PasskeysByAdmin(ctx, a.ID); len(pks) != 1 {
@@ -328,7 +328,7 @@ func TestPasskeyAddRemove(t *testing.T) {
 	}
 	// With a password on the account the last passkey may go.
 	s.W.Exec(`INSERT INTO admin_password (admin_id, login, hash, totp_secret, created_at) VALUES (?, 'ada', 'h', x'00', 1)`, a.ID)
-	if err := s.DeletePasskey(ctx, a.ID, first[0].ID); err != nil {
+	if _, err := s.DeletePasskey(ctx, a.ID, first[0].ID, nil, now); err != nil {
 		t.Fatalf("last passkey with a password fallback: %v", err)
 	}
 }
@@ -351,24 +351,24 @@ func TestAdminSessionManagement(t *testing.T) {
 	if err != nil || len(list) != 3 || string(list[0].TokenHash) != "s3" || list[2].IP != "203.0.113.1" {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	if ok, _ := s.DeleteAdminSession(ctx, "adm_other", []byte("s1")); ok {
+	if _, err := s.DeleteAdminSession(ctx, "adm_other", []byte("s1"), now); !errors.Is(err, ErrNotFound) {
 		t.Fatal("deleted another admin's session")
 	}
-	if ok, err := s.DeleteAdminSession(ctx, a.ID, []byte("s1")); !ok || err != nil {
-		t.Fatalf("delete own: %v %v", ok, err)
+	if n, err := s.DeleteAdminSession(ctx, a.ID, []byte("s1"), now); n.Count != 1 || err != nil {
+		t.Fatalf("delete own: %v %v", n, err)
 	}
-	if ok, _ := s.DeleteAdminSession(ctx, a.ID, []byte("s1")); ok {
+	if _, err := s.DeleteAdminSession(ctx, a.ID, []byte("s1"), now); !errors.Is(err, ErrNotFound) {
 		t.Fatal("deleted twice")
 	}
-	if n, err := s.DeleteOtherSessions(ctx, a.ID, []byte("s2")); n != 1 || err != nil {
-		t.Fatalf("others: %d %v", n, err)
+	if n, err := s.DeleteOtherSessions(ctx, a.ID, []byte("s2"), now); n.Count != 1 || err != nil {
+		t.Fatalf("others: %v %v", n, err)
 	}
 	if list, _ := s.SessionsByAdmin(ctx, a.ID); len(list) != 1 || string(list[0].TokenHash) != "s2" {
 		t.Fatalf("remaining: %+v", list)
 	}
 	// Without a current session to keep, "all others" is all of them.
-	if n, _ := s.DeleteOtherSessions(ctx, a.ID, nil); n != 1 {
-		t.Errorf("nil keep deleted %d", n)
+	if n, _ := s.DeleteOtherSessions(ctx, a.ID, nil, now); n.Count != 1 {
+		t.Errorf("nil keep deleted %v", n)
 	}
 }
 

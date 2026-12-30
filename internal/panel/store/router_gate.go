@@ -280,31 +280,6 @@ func (s *Store) CloseRouterLogin(ctx context.Context, deviceID, loginID string, 
 	return id, err
 }
 
-// EndedRouterLogin is a remote sign-in that EndSession closed.
-type EndedRouterLogin struct{ ID, DeviceID string }
-
-// EndSession is the logout of an admin: the session goes, and with it every open remote sign-in to a router that this admin opened,
-// from whichever of their sessions (a sign-in does not keep the session it was opened from). It returns those sign-ins.
-func (s *Store) EndSession(ctx context.Context, tokenHash []byte, adminID string, now time.Time) ([]EndedRouterLogin, error) {
-	const which = `l.actor = ?`
-	args := []any{adminID}
-	stmts := append([]Stmt{{Query: `SELECT l.id AS id, l.device_id AS device_id FROM router_login l WHERE l.closed_at = 0 AND ` + which, Args: args, Returning: true}},
-		endRouterLogins(which, args, `'`+LoginEndedPanel+`'`, now)...)
-	res, err := s.batch(ctx, append(stmts, Stmt{Query: `DELETE FROM session WHERE token_hash = ?`, Args: []any{tokenHash}})...)
-	if err != nil {
-		return nil, err
-	}
-	var out []EndedRouterLogin
-	for _, row := range res[0].Rows {
-		var l EndedRouterLogin
-		if err := batchRow(row).Scan(&l.ID, &l.DeviceID); err != nil {
-			return out, err
-		}
-		out = append(out, l)
-	}
-	return out, nil
-}
-
 // SweepRouterLogins closes the sign-in of a router that is over and says whether there was one.
 func (s *Store) SweepRouterLogins(ctx context.Context, deviceID string, now time.Time) (bool, error) {
 	res, err := s.batch(ctx, expireRouterLogins(`l.device_id = ?`, []any{deviceID}, now)...)

@@ -43,7 +43,6 @@ auth/credentials.go	add password login	1
 auth/credentials.go	clear step-up failures	1
 auth/credentials.go	consume TOTP enrollment ceremony	1
 auth/credentials.go	consume foreign TOTP enrollment ceremony	1
-auth/credentials.go	end other sessions	2
 auth/credentials.go	password credential	3
 auth/credentials.go	password lookup	1
 auth/credentials.go	set password	1

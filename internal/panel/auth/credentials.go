@@ -121,15 +121,10 @@ func (s *Service) ChangePassword(ctx context.Context, req *connect.Request[admin
 		releaseAttempt()
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("server is busy, try again"))
 	}
-	if err := s.st.SetPasswordHash(ctx, admin.ID, hash); err != nil {
-		releaseAttempt()
-		s.log.Error("set password", "err", err)
-		return nil, errInternal(err)
-	}
-	ended, err := s.st.DeleteOtherSessions(ctx, admin.ID, s.currentHash(req))
+	ended, err := s.st.SetPasswordHash(ctx, admin.ID, hash, s.currentHash(req), now)
 	if err != nil {
 		releaseAttempt()
-		s.log.Error("end other sessions", "err", err)
+		s.log.Error("set password", "err", err)
 		return nil, errInternal(err)
 	}
 	if err := s.clearLoginFailures(ctx, key); err != nil {
@@ -139,9 +134,10 @@ func (s *Service) ChangePassword(ctx context.Context, req *connect.Request[admin
 	if err := s.clearLoginFailures(ctx, codeLockPrefix+cred.Login); err != nil {
 		s.log.Warn("clear wrong codes", "code", "password_change_clear_codes_failed", "err", err)
 	}
-	s.audit(ctx, admin.ID, "password_change", "ok", ip, map[string]any{"login": cred.Login, "sessions_ended": ended})
+	s.audit(ctx, admin.ID, "password_change", "ok", ip, map[string]any{"login": cred.Login, "sessions_ended": ended.Count})
+	s.routerLoginsClosed(ctx, admin.ID, ip, ended.RouterLogins)
 	s.emit(Event{Kind: EventPasswordChanged, AdminID: admin.ID, Login: cred.Login, Method: "password", IP: ip.String()})
-	return connect.NewResponse(&adminv1.ChangePasswordResponse{EndedSessions: uint32(ended)}), nil
+	return connect.NewResponse(&adminv1.ChangePasswordResponse{EndedSessions: uint32(ended.Count)}), nil
 }
 
 // BeginTotpEnrollment makes a new authenticator secret for the signed-in admin: a re-bind of the app for an admin with
@@ -249,20 +245,17 @@ func (s *Service) FinishTotpEnrollment(ctx context.Context, req *connect.Request
 	sealed := s.vault.Seal(c.totp, TOTPSecretAAD(admin.ID))
 	resp := &adminv1.FinishTotpEnrollmentResponse{Login: c.login}
 	if c.pwHash == "" { // re-bind
-		switch err := s.st.SetTOTPSecret(ctx, admin.ID, sealed, step); {
+		ended, err := s.st.SetTOTPSecret(ctx, admin.ID, sealed, step, s.currentHash(req), now)
+		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return nil, codedErr(connect.CodeFailedPrecondition, "no_password_login")
 		case err != nil:
 			s.log.Error("set totp secret", "err", err)
 			return nil, errInternal(err)
 		}
-		ended, err := s.st.DeleteOtherSessions(ctx, admin.ID, s.currentHash(req))
-		if err != nil {
-			s.log.Error("end other sessions", "err", err)
-			return nil, errInternal(err)
-		}
-		resp.EndedSessions = uint32(ended)
-		s.audit(ctx, admin.ID, "totp_rebind", "ok", ip, map[string]any{"login": c.login, "sessions_ended": ended})
+		resp.EndedSessions = uint32(ended.Count)
+		s.audit(ctx, admin.ID, "totp_rebind", "ok", ip, map[string]any{"login": c.login, "sessions_ended": ended.Count})
+		s.routerLoginsClosed(ctx, admin.ID, ip, ended.RouterLogins)
 		s.emit(Event{Kind: EventTOTPRebound, AdminID: admin.ID, Login: c.login, Method: "password", IP: ip.String()})
 		return connect.NewResponse(resp), nil
 	}

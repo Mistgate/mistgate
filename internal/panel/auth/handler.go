@@ -825,13 +825,18 @@ func (s *Service) signOut(ctx context.Context, adminID string, h []byte, action 
 		return err
 	}
 	s.audit(ctx, adminID, action, "ok", ip, nil)
+	s.routerLoginsClosed(ctx, adminID, ip, ended)
+	return nil
+}
+
+// routerLoginsClosed says in the journal which remote sign-ins to routers ended with sessions of the admin, and tells the gate's node.
+func (s *Service) routerLoginsClosed(ctx context.Context, adminID string, ip netip.Addr, ended []store.EndedRouterLogin) {
 	for _, l := range ended {
 		s.audit(ctx, adminID, "router_login_closed", "ok", ip, map[string]any{"device": l.DeviceID, "id": l.ID})
 	}
 	if len(ended) > 0 && s.routerLoginsEnded != nil {
 		s.routerLoginsEnded()
 	}
-	return nil
 }
 
 // Me returns the signed-in admin.
