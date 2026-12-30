@@ -9,13 +9,14 @@
 #             key reported, the two records the panel asks for (zone, name server, the node's address)
 #   records   every verdict of the check the owner runs, by rewriting the registrar's records: no_ns, no_a, wrong_a, wrong_ns, taken
 #             (the zone delegated to the other node's server), has_aaaa, ok with the node reached, not_reached (port 53 of the node
-#             dropped), lookup_failed (the public resolvers gone); the last check is kept until the zone, the name server or the
-#             node's address is another
+#             dropped), lookup_failed (the public resolvers gone)
 #   sync      what the app gets: nothing without dnstunnel=1, a path per node with purpose "whitelist" and the resolvers block with
 #             it, nothing while the person's Mistgate app is switched off
 #   traffic   through the resolver chain: a page, bytes down and up with their sha256, the exit of each node, a second resolver, two
 #             devices at once, a device with a wrong key refused
 #   remove    the inbound deleted: port 53 closed on the node, the records gone from the panel
+#   stored    the last check is kept: a read without one answers it, and says "unchecked" once the zone, the name server or the
+#             node's address is another (last, because another base domain restarts the server of the node)
 #
 # Usage: bash scripts/e2e/dnstunnel.sh [--only <scenario,...>] [--quick] [--keep]
 #
@@ -479,66 +480,6 @@ ready_records() { # the registrar holds the right records of both nodes
   set_records NS "${ZONE[a]}" "${NSN[a]}" A "${NSN[a]}" "$A_IP" NS "${ZONE[b]}" "${NSN[b]}" A "${NSN[b]}" "$B_IP"
 }
 
-# The last check of an inbound is kept (inbound.dns_check_json, #165): a read without a check answers it while the zone, the name
-# server and the node's address are the ones that were checked, and says "unchecked" when one of them is another.
-# stored_edit <key> <value>: writes one field of node a's kept check in the panel's database, prints what was there
-stored_edit() {
-  python3 - "$WORK/data/mistgate.db" "${INB[a]}" "$@" <<'PY'
-import json, sqlite3, sys
-db, inbound, key, value = sys.argv[1:]
-c = sqlite3.connect(db, timeout=10)
-with c:
-    kept = json.loads(c.execute("SELECT dns_check_json FROM inbound WHERE id = ?", (inbound,)).fetchone()[0])
-    print(kept[key])
-    kept[key] = value
-    c.execute("UPDATE inbound SET dns_check_json = ? WHERE id = ?", (json.dumps(kept), inbound))
-c.close()
-PY
-}
-# kept_is <cell> <the last check> <text>: a read without a check answers that check
-kept_is() {
-  local out
-  out=$(records_of a)
-  if [ "$(jq -cS '{zone, nsName, verdict, reached, checkedUnix, records}' <<<"$out")" = "$(jq -cS '{zone, nsName, verdict, reached, checkedUnix, records}' <<<"$2")" ]; then ok "$1" "$3"; else bad "$1" "$3: got $(jq -c '{zone, verdict, reached, checkedUnix, records}' <<<"$out")"; fi
-}
-# dropped_is <cell> <jq filter that must hold too> <text>: a read without a check knows nothing
-dropped_is() {
-  local out
-  out=$(records_of a)
-  if jq -e '.verdict == "unchecked" and .reached == "unchecked" and ((.checkedUnix // 0) | tonumber) == 0 and [.records[].state] == ["unchecked", "unchecked"]' <<<"$out" >/dev/null \
-    && jq -e "$2" <<<"$out" >/dev/null; then ok "$1" "$3"; else bad "$1" "$3: got $(jq -c '{zone, verdict, reached, checkedUnix, records}' <<<"$out")"; fi
-}
-set_base() { # <base domain>
-  local cur
-  cur=$(api ProfileService/GetProfile "$(jq -nc --arg p "$PROFILE" '{profileId:$p}')") || return 1
-  mutate ProfileService/UpdateProfile "$(jq -nc --arg p "$PROFILE" --argjson v "$(jq .profile.version <<<"$cur")" --arg s "$(jq -r .settingsJson <<<"$cur" | jq -c --arg d "$1" '.base_domain = $d')" \
-    '{profileId:$p,settingsJson:$s,expectedVersion:$v}')" >/dev/null
-}
-set_address() { mutate NodeService/UpdateNode "$(jq -nc --arg n "${NODE_ID[a]}" --arg a "$1" '{nodeId:$n,address:$a}')" >/dev/null; } # <address of node a>
-saved_check() {
-  local last key old
-  last=$(records_of a true) || die "the check of node a's records failed"
-  jq -e '.verdict == "ok" and ((.checkedUnix // 0) | tonumber) > 0' <<<"$last" >/dev/null || { bad stored "the check to keep is not ok: $(jq -c '{verdict, checkedUnix}' <<<"$last")"; return 0; }
-  kept_is stored "$last" "the last check is kept: a read without one answers it"
-  # the panel's own calls change the zone and the name server together, so each of the two is also changed alone, in the kept check
-  for key in zone ns_name; do
-    old=$(stored_edit "$key" other.example.test) || die "the kept check of node a is not in the database"
-    dropped_is "stored-$key" true "the kept check is of another $key: unchecked"
-    stored_edit "$key" "$old" >/dev/null || die "could not put the kept check back"
-  done
-  kept_is stored-same "$last" "the same zone and name server again: the kept check is back"
-  set_base u.example.test || die "the base domain did not change"
-  dropped_is stored-domain '.zone | endswith(".u.example.test")' "another base domain: unchecked, the records of the new zone"
-  set_base "$BASE" || die "the base domain did not change back"
-  set_address 203.0.113.12 || die "the address of node a did not change"
-  dropped_is stored-address '.records[1].value == "203.0.113.12"' "another address of the node: unchecked, the A record has the new one"
-  set_address "$A_IP" || die "the address of node a did not change back"
-  kept_is stored-back "$last" "the domain and the address as they were: the kept check is back"
-  for key in a b; do
-    wait_for 60 "the inbound of $key ACTIVE" inbound_active "$key" "${INB[$key]}" || bad "stored-active-$key" "the inbound on $key is not ACTIVE after the changes"
-  done
-}
-
 scn_records() {
   [ -n "${ZONE[a]:-}" ] || scn_deploy
   set_records
@@ -566,7 +507,6 @@ NFT
   verdict_is lookup-failed lookup_failed 'true' "the public resolvers do not answer"
   start_resolver || die "the public resolver did not come back"
   verdict_is ok-again ok '.reached == "yes"' "the resolvers back"
-  saved_check
 }
 
 DEV1="" DEV2=""
@@ -670,7 +610,73 @@ scn_remove() {
   listening_udp a 53 && ok a-stays "node a still serves its zone" || bad a-stays "port 53 of a closed too"
 }
 
-SCENARIOS=(profile deploy records sync traffic remove)
+# The last check of an inbound is kept (inbound.dns_check_json, #165): a read without a check answers it while the zone, the name
+# server and the node's address are the ones that were checked, and says "unchecked" when one of them is another.
+# stored_edit <key> <value>: writes one field of node a's kept check in the panel's database, prints what was there
+stored_edit() {
+  python3 - "$WORK/data/mistgate.db" "${INB[a]}" "$@" <<'PY'
+import json, sqlite3, sys
+db, inbound, key, value = sys.argv[1:]
+c = sqlite3.connect(db, timeout=10, isolation_level=None)
+c.execute("BEGIN IMMEDIATE")  # the panel writes here too
+kept = json.loads(c.execute("SELECT dns_check_json FROM inbound WHERE id = ?", (inbound,)).fetchone()[0])
+print(kept[key])
+kept[key] = value
+c.execute("UPDATE inbound SET dns_check_json = ? WHERE id = ?", (json.dumps(kept), inbound))
+c.execute("COMMIT")
+PY
+}
+# kept_is <cell> <the last check> <text>: a read without a check answers that check
+kept_is() {
+  local out got want fields='{zone, nsName, verdict, reached, checkedUnix, records}'
+  out=$(records_of a)
+  got=$(jq -cS "$fields" <<<"$out") want=$(jq -cS "$fields" <<<"$2")
+  if [ -n "$got" ] && [ "$got" = "$want" ]; then ok "$1" "$3"; else bad "$1" "$3: got $(jq -c '{zone, verdict, reached, checkedUnix, records}' <<<"$out")"; fi
+}
+# dropped_is <cell> <jq filter that must hold too> <text>: a read without a check knows nothing
+dropped_is() {
+  local out
+  out=$(records_of a)
+  if [ -n "$out" ] && jq -e '.verdict == "unchecked" and .reached == "unchecked" and ((.checkedUnix // 0) | tonumber) == 0 and [.records[].state] == ["unchecked", "unchecked"]' <<<"$out" >/dev/null \
+    && jq -e "$2" <<<"$out" >/dev/null; then ok "$1" "$3"; else bad "$1" "$3: got $(jq -c '{zone, verdict, reached, checkedUnix, records}' <<<"$out")"; fi
+}
+set_base() { # <base domain>
+  local cur
+  cur=$(api ProfileService/GetProfile "$(jq -nc --arg p "$PROFILE" '{profileId:$p}')") || return 1
+  mutate ProfileService/UpdateProfile "$(jq -nc --arg p "$PROFILE" --argjson v "$(jq .profile.version <<<"$cur")" --arg s "$(jq -r .settingsJson <<<"$cur" | jq -c --arg d "$1" '.base_domain = $d')" \
+    '{profileId:$p,settingsJson:$s,expectedVersion:$v}')" >/dev/null
+}
+set_address() { mutate NodeService/UpdateNode "$(jq -nc --arg n "${NODE_ID[a]}" --arg a "$1" '{nodeId:$n,address:$a}')" >/dev/null; } # <address of node a>
+serves() { records_of a true | jq -e --arg z "$1" '.zone == $z and .verdict == "ok" and .reached == "yes"' >/dev/null; } # <zone>: node a answers in it
+scn_stored() {
+  [ -n "${ZONE[a]:-}" ] || scn_deploy
+  local last key old zone
+  set_records NS "${ZONE[a]}" "${NSN[a]}" A "${NSN[a]}" "$A_IP"
+  if ! wait_for 60 "node a in its zone" serves "${ZONE[a]}"; then bad stored-ready "node a does not answer in its zone"; return 0; fi
+  last=$(records_of a true) || { bad stored "the check of node a's records failed"; return 0; }
+  kept_is stored "$last" "the last check is kept: a read without one answers it"
+  # the panel's own calls change the zone and the name server together, so each of the two is also changed alone, in the kept check
+  for key in zone ns_name; do
+    old=$(stored_edit "$key" other.example.test) || { bad "stored-$key" "the kept check of node a is not in the database"; return 0; }
+    dropped_is "stored-$key" true "the kept check is of another $key: unchecked"
+    stored_edit "$key" "$old" >/dev/null || { bad "stored-$key" "could not put the kept check back"; return 0; }
+  done
+  kept_is stored-same "$last" "the same zone and name server again: the kept check counts"
+  # another base domain, there and back: node a must follow, and a check of the one zone is never told for the other
+  set_base u.example.test || { bad stored-domain "the base domain did not change"; return 0; }
+  dropped_is stored-domain '.zone | endswith(".u.example.test")' "another base domain: unchecked, the records of the new zone"
+  zone=${ZONE[a]%%.*}.u.example.test
+  set_records NS "$zone" "ns-$zone" A "ns-$zone" "$A_IP" NS "${ZONE[a]}" "${NSN[a]}" A "${NSN[a]}" "$A_IP"
+  if wait_for 60 "node a in the new zone" serves "$zone"; then ok stored-moved "node a answers in the new zone"; else bad stored-moved "node a does not answer in $zone"; fi
+  set_base "$BASE" || { bad stored-return "the base domain did not change back"; return 0; }
+  dropped_is stored-return ".zone == \"${ZONE[a]}\"" "the first domain again: the check of the other zone is not told"
+  if wait_for 60 "node a back in its zone" serves "${ZONE[a]}"; then ok stored-back "node a answers in its first zone again"; else bad stored-back "node a does not answer in ${ZONE[a]}"; return 0; fi
+  set_address 203.0.113.12 || { bad stored-address "the address of node a did not change"; return 0; }
+  dropped_is stored-address '.records[1].value == "203.0.113.12"' "another address of the node: unchecked, the A record has the new one"
+  set_address "$A_IP" || bad stored-address-back "the address of node a did not change back"
+}
+
+SCENARIOS=(profile deploy records sync traffic remove stored)
 run_scn() {
   local n=$1 t
   if [ -n "$ONLY" ] && ! grep -qw "$n" <<<"${ONLY//,/ }"; then return 0; fi
