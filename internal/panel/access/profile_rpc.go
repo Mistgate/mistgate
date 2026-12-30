@@ -137,6 +137,39 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 	return out, nil
 }
 
+// stoppedInbound is why an inbound does not run and when its node said so (unix, panel time).
+type stoppedInbound struct {
+	why string
+	at  int64
+}
+
+// stoppedInbounds is what the nodes' statistics say and the stored state (the last apply's) cannot: the inbounds that stopped while
+// they ran, with the reason. The node's page reads the same (fleet.GetNode).
+func (s *Service) stoppedInbounds(ctx context.Context) (map[string]stoppedInbound, error) {
+	now := s.now()
+	live, err := s.st.NodeLive(ctx, now, "", false)
+	if err != nil {
+		return nil, s.internal("node live", err)
+	}
+	stopped := map[string]stoppedInbound{}
+	for _, n := range live {
+		for _, x := range n.Failing {
+			if n.Connected && x.Down(now) {
+				stopped[x.ID] = stoppedInbound{x.Detail, n.SampleAt}
+			}
+		}
+	}
+	return stopped, nil
+}
+
+// showStopped goes by statistics newer than the inbound's last edit or apply only: until then they tell of the server as it was, and
+// the wizard, which waits for the outcome of an edit, would take the old failure for it.
+func showStopped(in *store.AccessInbound, stopped map[string]stoppedInbound) {
+	if x, ok := stopped[in.ID]; ok && in.Enabled && in.State == "active" && x.at > in.UpdatedAt.Unix() {
+		in.State, in.LastError = "failed", x.why
+	}
+}
+
 func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.ListProfilesRequest]) (*connect.Response[adminv1.ListProfilesResponse], error) {
 	a := s.st.Access()
 	ps, err := a.Profiles(ctx)
@@ -151,11 +184,18 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 	if err != nil {
 		return nil, s.internal("node engines", err)
 	}
+	stopped, err := s.stoppedInbounds(ctx)
+	if err != nil {
+		return nil, err
+	}
 	resp := &adminv1.ListProfilesResponse{SavedProfileOrder: order}
 	for _, p := range ps {
 		ins, err := a.InboundsOfProfile(ctx, p.ID)
 		if err != nil {
 			return nil, s.internal("profile inbounds", err)
+		}
+		for i := range ins {
+			showStopped(&ins[i], stopped)
 		}
 		sum, err := s.profileSummary(ctx, p, ins)
 		if err != nil {
@@ -195,6 +235,13 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	if err != nil {
 		return nil, s.internal("profile inbounds", err)
 	}
+	stopped, err := s.stoppedInbounds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ins {
+		showStopped(&ins[i], stopped)
+	}
 	sum, err := s.profileSummary(ctx, p, ins)
 	if err != nil {
 		return nil, err
@@ -229,6 +276,7 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	for _, f := range full {
 		if f.Profile.ID == p.ID {
+			showStopped(&f.Inbound, stopped)
 			in := s.inboundProto(ctx, f, merged)
 			in.Engine = nodeEngines(engines).ofInbound(in)
 			resp.Inbounds = append(resp.Inbounds, in)
