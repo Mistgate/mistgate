@@ -97,7 +97,7 @@ The mode is set in the card **Device limit for apps on the link**, under the rul
 
 By default, a device becomes idle after 30 days without a connection seen by a node or a subscription fetch from that device. Set **Device idle after** to 7–365 days, or 0 to turn idling off. A device that has never connected counts from its creation. An idle device is not deleted and does not fill a place. This applies to link and Mistgate app devices and to AmneziaWG, WireGuard and TrustTunnel keys.
 
-In **Limit** and **Strict** mode, what an idle device can do depends on the places of the person (since v0.2.4-dev.4; in the stable v0.2.3 its keys always work):
+In **Limit** and **Strict** mode, what an idle device can do depends on the places of the person (since v0.2.4-dev.4; in the stable v0.2.4 its keys always work):
 
 - **There is a free place:** its keys work. When it connects, it counts again.
 - **Every place is taken:** the nodes do not accept its keys, and its app is told that the limit is reached (a panel on Cloudflare can stop them up to 10 minutes late). A key that was added by file or QR code just does not connect. When a place frees up, the same keys work again within a minute or so (up to 10 minutes with the panel on Cloudflare), and nothing has to be set up again. An app that was refused by the link comes back the next time it refreshes the subscription. The panel asks for that within an hour, but the app may take longer; a refresh by hand works at once.
