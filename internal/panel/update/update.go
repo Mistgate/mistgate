@@ -201,7 +201,9 @@ type Service struct {
 	mu              sync.Mutex // serialises every change of a rollout: the worker pass and the admin calls
 	panelInstalling bool       // an InstallPanelUpdate call is running (afterwards PanelUpdater.Status().Installing holds)
 	bundleSyncing   bool
-	bundleWaits     string // why the last sync could not start (syncBlock...), "" when none waits
+	bundleWaits     string    // why the last sync could not start (syncBlock...), "" when none waits
+	bundleFails     int       // syncs that failed in a row
+	bundleRetryAt   time.Time // when a failed sync is tried again before the next poll; zero = the poll does it
 	runCtx          context.Context
 	wg              sync.WaitGroup
 	osInflight      map[string]bool      // node id -> an UpdateOs goroutine owns its step

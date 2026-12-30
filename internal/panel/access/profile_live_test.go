@@ -77,6 +77,15 @@ func TestProfileShowsAServerThatStopped(t *testing.T) {
 		t.Errorf("still down after the apply: %v %q", in.State, in.LastError)
 	}
 
+	// Asked for again with nothing changed, it answers with the failure: the wizard restarts the server by it. One that runs is active.
+	for name, want := range map[string]adminv1.InboundState{"de1": adminv1.InboundState_INBOUND_STATE_FAILED, "fi1": adminv1.InboundState_INBOUND_STATE_ACTIVE} {
+		on := true
+		got := must(e.s.UpdateInbound(e.ctx, req(&adminv1.UpdateInboundRequest{InboundId: ids[name], Enabled: &on}))).Msg.Inbound
+		if got.State != want {
+			t.Errorf("%s, asked for again: %v, want %v", name, got.State, want)
+		}
+	}
+
 	// What the node refused stays the reason.
 	e.sql(`UPDATE inbound SET state = 'failed', last_error = 'refused' WHERE id = ?`, ids["de1"])
 	if in := de1(); in.LastError != "refused" {

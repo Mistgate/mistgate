@@ -55,6 +55,14 @@ func TestScriptStaticChecks(t *testing.T) {
 	if len(probeScript) > 32<<10 {
 		t.Errorf("the script is %d bytes; the limit is 32768", len(probeScript))
 	}
+	// the worker, as nobody or not, is told the pid of its supervisor
+	if !strings.Contains(text, " worker $$\" nobody <") || !strings.Contains(text, " worker \"$$\" <") {
+		t.Error("a start of the worker does not pass the pid of the supervisor")
+	}
+	// the lab has one user: that a worker run as nobody can read this file is seen only here
+	if !strings.Contains(text, "\n\tchmod 644 \"${S}/supervisor.pid\"") {
+		t.Error("the pid file of the supervisor is not readable for nobody")
+	}
 	if strings.ContainsAny(text, "\r\x00") {
 		t.Error("the script has CR or NUL")
 	}

@@ -119,7 +119,7 @@ ms_of() { # curl's seconds ("0.041123") to whole milliseconds in MS
 # Helpers
 
 now() { date +%s; }
-rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RANDOM and no fractional sleep)
+rnd() { # a number below $1 in RND, from the kernel's uuid
 	RND=0
 	{ read -r rn_u </proc/sys/kernel/random/uuid; } 2>/dev/null || return 0
 	rn_h=${rn_u%"${rn_u#????}"}
@@ -127,7 +127,7 @@ rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RAND
 	RND=$((0x${rn_h} % $1))
 }
 NAPPID=''
-nap() { # a sleep a signal can interrupt
+nap() { # a signal ends it
 	NAPPID=${!:-0} # the $! before this sleep
 	sleep "$1" &
 	wait "$!"
@@ -333,7 +333,7 @@ check_target() {
 				 curl_check "${ct_out}.k" --connect-timeout 5 -m 20 --max-filesize 65536 --limit-rate 200k --speed-limit 1 --speed-time 6 \
 					 --resolve "${ct_sni}:${ct_port}:${ct_ip}" "https://${ct_sni}:${ct_port}${ct_path}"
 			 else
-				 # without the 7.75 curl there is no reliable size or exit status: a fetch is a plain tls check, no freeze
+				 # before curl 7.75: a plain tls check
 				 ct_kind=tls
 				 curl_check "${ct_out}.k" --connect-timeout 5 -m 8 --resolve "${ct_sni}:${ct_port}:${ct_ip}" "https://${ct_sni}:${ct_port}${ct_path}"
 			 fi ;;
@@ -499,7 +499,7 @@ cycle() {
 	if [ $((cy_now - GN)) -lt "${MIN_CYCLE}" ] && [ "${GN}" -gt 0 ]; then log 'job skipped: too soon'; return 0; fi
 	run_job
 	EXECUTED=1
-	# the report goes at once; the answer to it only gives the next poll time, a job in it waits for the next cycle
+	# a job in the answer waits for the next cycle
 	sync_once
 	case ${HTTP} in
 		200) rm -f "${S}/report"; if parse_answer "${S}/resp"; then WAIT=${A_NEXT}; fi; rm -f "${S}/job.new" ;;
@@ -533,21 +533,25 @@ worker_term() {
 	[ ! -f "${S}/worker.pid" ] || { read -r wt_p <"${S}/worker.pid" && [ "${wt_p}" = "$$" ] && rm -f "${S}/worker.pid"; }
 	exit 0
 }
+orphan() { # hidepid hides /proc/1 too: then the pid file, gone after a stop or another's
+	if [ -d /proc/1 ]; then [ ! -d "/proc/${cw_sup}" ]; else getn "${S}/supervisor.pid" 0; [ "${GN}" != "${cw_sup}" ]; fi
+}
 cmd_worker() {
+	cw_sup=${1:-${PPID}}
+	! orphan || exit 0 # a TERM was missed
 	prepare
-	# the worker and its curls at the lowest priority, where renice and ionice exist (a failure is no error)
+	# lowest priority, where renice and ionice exist
 	renice -n 10 -p "$$" >/dev/null 2>&1; ionice -c 3 -p "$$" >/dev/null 2>&1
 	printf '%s\n' "$$" >"${S}/worker.pid"
 	trap worker_term TERM INT HUP
-	cw_sup=${PPID}
 	log "worker started (${VER})"
 	while :; do
 		if locked; then cycle; unlock; else WAIT=60; fi
-		[ -d "/proc/${cw_sup}" ] || worker_term
+		! orphan || worker_term
 		rnd $((WAIT * 2 / 5 + 1))
 		cw_t=$(now)
 		nap $((WAIT - WAIT / 5 + RND))
-		[ $(($(now) - cw_t)) -ge 20 ] || exit 1 # no busy loop on a sleep that fails: the supervisor backs off
+		[ $(($(now) - cw_t)) -ge 20 ] || exit 1 # a failing sleep: the supervisor backs off
 	done
 }
 SUP_CHILD=''
@@ -560,7 +564,7 @@ sup_term() {
 drop_ok() { # root, and a user nobody; under MGP_ROOT only when MGP_DROP is set (tests)
 	[ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1 && { [ -z "${ROOT}" ] || [ -n "${MGP_DROP:-}" ]; }
 }
-can_drop() { # the worker runs as nobody when there is su and the configuration can be read by it
+can_drop() { # as nobody, when su is there and it can read the configuration
 	drop_ok && command -v su >/dev/null 2>&1 || return 1
 	su -s /bin/sh -c "[ -r '${CONF}' ] && [ -w '${S}' ]" nobody >/dev/null 2>&1
 }
@@ -569,26 +573,27 @@ cmd_supervise() {
 	mkdir -p "${S}" || die 'cannot make the state directory'
 	chmod 700 "${S}" 2>/dev/null
 	printf '%s\n' "$$" >"${S}/supervisor.pid"
+	chmod 644 "${S}/supervisor.pid" # for a worker that is nobody
 	trap sup_term TERM INT HUP
 	sp_pause=10
 	while :; do
 		sp_t=$(now)
 		if can_drop; then
-			su -s /bin/sh -c "MGP_ROOT='${ROOT}' MGP_MODE='${MODE}' exec sh '${BIN}' worker" nobody </dev/null >/dev/null 2>&1 &
+			su -s /bin/sh -c "MGP_ROOT='${ROOT}' MGP_MODE='${MODE}' exec sh '${BIN}' worker $$" nobody </dev/null >/dev/null 2>&1 &
 		else
-			sh "${SELF}" worker </dev/null >/dev/null 2>&1 &
+			sh "${SELF}" worker "$$" </dev/null >/dev/null 2>&1 &
 		fi
 		SUP_CHILD=$!
 		wait "${SUP_CHILD}"
 		SUP_CHILD=''
-		[ $(($(now) - sp_t)) -lt 300 ] || sp_pause=10 # a worker that lived 5 minutes was fine: start over
+		[ $(($(now) - sp_t)) -lt 300 ] || sp_pause=10 # it lived 5 minutes: start over
 		log "worker ended; restarting in ${sp_pause} s"
 		nap "${sp_pause}"
-		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # quick deaths: 10, 20, 40 ... 2560 s
+		[ "${sp_pause}" -ge 1800 ] || sp_pause=$((sp_pause * 2)) # up to 2560 s
 	done
 }
 cmd_run() {
-	if [ -z "${MGP_DROPPED:-}" ] && [ "${MODE}" = entware ] && can_drop; then # the state belongs to nobody: run as nobody
+	if [ -z "${MGP_DROPPED:-}" ] && [ "${MODE}" = entware ] && can_drop; then # the state is nobody's
 		exec su -s /bin/sh -c "MGP_DROPPED=1 MGP_ROOT='${ROOT}' MGP_MODE='${MODE}' exec sh '${BIN}' run" nobody
 	fi
 	prepare
@@ -607,7 +612,9 @@ svc_start() {
 			if pid_is "${S}/supervisor.pid" supervise; then echo 'already running'; return 0; fi
 			mkdir -p "${S}" || return 1
 			if drop_ok; then chown nobody "${S}" 2>/dev/null; fi
-			( trap '' HUP; MGP_ROOT=${ROOT}; MGP_MODE=${MODE}; MGP_DROP=${MGP_DROP:-}; export MGP_ROOT MGP_MODE MGP_DROP; exec sh "${BIN}" supervise </dev/null >/dev/null 2>&1 ) &
+			( trap '' HUP; export MGP_ROOT="${ROOT}" MGP_MODE="${MODE}" MGP_DROP="${MGP_DROP:-}"; exec sh "${BIN}" supervise </dev/null >/dev/null 2>&1 ) &
+			for _ in 1 2 3 4 5; do pid_is "${S}/supervisor.pid" supervise && break; sleep 1; done # stop needs it
+			return 0
 			;;
 	esac
 }
@@ -692,7 +699,7 @@ enroll() { # $1 base, $2 token: writes the configuration
 	mv "${CONF}.new" "${CONF}" || die 'cannot write the configuration'
 	rm -f "${S}/resp"
 }
-share_conf() { # the worker may be nobody: it reads the configuration through the group, and nobody else does
+share_conf() { # the worker may be nobody: it reads the configuration through the group
 	[ "${MODE}" = entware ] && drop_ok || return 0
 	sc_g=$(id -g nobody 2>/dev/null) || return 0
 	if chown "0:${sc_g}" "${CDIR}" "${CONF}" 2>/dev/null; then chmod 750 "${CDIR}"; chmod 640 "${CONF}"; fi
@@ -787,7 +794,7 @@ case ${cmd} in
 	upgrade) cmd_upgrade "$@" ;;
 	uninstall) cmd_uninstall ;;
 	run) cmd_run ;;
-	worker) cmd_worker ;;
+	worker) cmd_worker "$@" ;;
 	supervise) cmd_supervise ;;
 	status) cmd_status ;;
 	start) svc_start ;;

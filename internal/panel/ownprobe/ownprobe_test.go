@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -1279,4 +1280,260 @@ func TestSyncLimitPerProbe(t *testing.T) {
 	if w := post(h, "/sync", homeIP, "Bearer "+secret, report(noJobID, "ok", "blocked")); w.Code != http.StatusOK {
 		t.Fatalf("after the refill = %d", w.Code)
 	}
+}
+
+// Delete takes a revoked probe out of the list and nothing else: the other probes and the rows of the checks stay byte for byte, a
+// probe in any other state and an unknown one are refused, and only the owner with a fresh step-up gets that far.
+func TestDeleteTakesOnlyARevokedProbe(t *testing.T) {
+	stepUp := error(nil)
+	f := probeFixture(t, func(c *Config) { c.StepUp = func(context.Context) error { return stepUp } })
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	r := rpc{f.Service}
+	a, _ := f.probe(t, "prb_de1", "de1")
+	b, _ := f.probe(t, "prb_nl1", "nl1")
+	changed, _ := f.probe(t, "prb_fi1", "fi1")
+	if _, err := f.st.W.ExecContext(ctx, `UPDATE own_probe SET state = 'network_changed' WHERE id = ?`, changed.ID); err != nil {
+		t.Fatal(err)
+	}
+	created, err := r.Create(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceCreateRequest{Name: "pending", City: "de1", Kind: "home"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// more rows than a revocation rewrites, so the oldest still hold the point of a
+	var rows []store.ExtCheck
+	for i := range refoldRows + 2 {
+		at := f.now.Add(time.Duration(i-60) * time.Minute)
+		check, err := extCheck("nod_de1", []countryreach.Vantage{
+			{Key: "probe:" + a.ID, State: "dark", At: at.Unix(), Kind: "home"}, {Key: "probe:" + b.ID, State: "reach", At: at.Unix(), Kind: "home"}}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, check)
+	}
+	if err := f.st.InsertExtChecks(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	del := func(c context.Context, id string) connect.Code {
+		if _, err := r.Delete(c, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: id})); err != nil {
+			return connect.CodeOf(err)
+		}
+		return 0
+	}
+	for _, id := range []string{a.ID, changed.ID, created.Msg.Probe.Id} {
+		if got := del(ctx, id); got != connect.CodeFailedPrecondition {
+			t.Errorf("Delete of %s, which is not revoked: %v", id, got)
+		}
+	}
+	if _, err := r.Revoke(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceRevokeRequest{Id: a.ID})); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]context.Context{
+		"no admin": context.Background(), "helper": auth.WithAdmin(context.Background(), store.Admin{ID: "adm_x", Role: store.RoleHelper}),
+		"token": auth.WithAdmin(context.Background(), store.Admin{ID: "token:abc", Role: store.RoleOwner}),
+		"mcp":   auth.WithAdmin(context.Background(), store.Admin{ID: "mcp:abc", Role: store.RoleOwner}),
+	} {
+		if got := del(c, a.ID); got != connect.CodePermissionDenied {
+			t.Errorf("Delete as %s: %v", name, got)
+		}
+	}
+	stepUp = errStepUp
+	if got := del(ctx, a.ID); got != connect.CodePermissionDenied {
+		t.Errorf("Delete without step-up: %v", got)
+	}
+	stepUp = nil
+	if left, err := f.st.OwnProbes(ctx); err != nil || len(left) != 4 {
+		t.Fatalf("a refused Delete changed the list: %+v, %v", left, err)
+	}
+
+	history := func() string {
+		t.Helper()
+		all, err := f.st.RecentExtChecks(ctx, 100, countryreach.SourceProbes)
+		if err != nil || len(all) != len(rows) {
+			t.Fatalf("history = %d rows, %v", len(all), err)
+		}
+		return fmt.Sprint(all)
+	}
+	before := history()
+	if got := del(ctx, a.ID); got != 0 {
+		t.Fatalf("Delete of a revoked probe: %v", got)
+	}
+	if after := history(); after != before {
+		t.Errorf("Delete changed the history:\n%s\n%s", before, after)
+	}
+	for _, id := range []string{a.ID, "prb_nope", ""} {
+		if got := del(ctx, id); got != connect.CodeNotFound {
+			t.Errorf("Delete of %q, which is not there: %v", id, got)
+		}
+	}
+	left, err := r.Get(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceGetRequest{}))
+	if err != nil || len(left.Msg.Probes) != 3 {
+		t.Fatalf("Get after the Delete = %+v, %v", left, err)
+	}
+	for _, p := range left.Msg.Probes {
+		if p.Id == a.ID || p.State == "revoked" {
+			t.Errorf("left in the list: %+v", p)
+		}
+	}
+	// one audit row, for the one that happened, with the name
+	audit, err := f.st.ListAudit(ctx, "", 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var params []string
+	for _, row := range audit {
+		if row.Action == "own_probe.delete" {
+			params = append(params, row.Params)
+		}
+	}
+	if len(params) != 1 || params[0] != `{"name":"de1","probe":"prb_de1"}` {
+		t.Errorf("audit of the Delete = %q", params)
+	}
+}
+
+// A revocation marks the row, rewrites the history and reads the row again under the lock: a Delete that comes in between waits, or
+// the revocation would answer with an error and leave no audit row.
+func TestDeleteWaitsForARevocationInProgress(t *testing.T) {
+	f := probeFixture(t)
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	p, _ := f.probe(t, "prb_de1", "de1")
+	f.mu.Lock()
+	if err := f.st.RevokeOwnProbe(ctx, p.ID); err != nil {
+		f.mu.Unlock()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := (rpc{f.Service}).Delete(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: p.ID}))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Errorf("Delete did not wait: %v", err)
+		done <- nil
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err := f.st.OwnProbe(ctx, p.ID); err != nil {
+		t.Errorf("the row went during the revocation: %v", err)
+	}
+	f.mu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A revocation that broke off after it marked the row cannot be repeated; Delete finishes it, so no point of a probe that is gone
+// goes on counting.
+func TestDeleteFinishesABrokenRevocation(t *testing.T) {
+	f := probeFixture(t)
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	a, _ := f.probe(t, "prb_de1", "de1")
+	b, _ := f.probe(t, "prb_nl1", "nl1")
+	check, err := extCheck("nod_de1", []countryreach.Vantage{
+		{Key: "probe:" + a.ID, State: "dark", At: f.now.Unix(), Kind: "home"}, {Key: "probe:" + b.ID, State: "reach", At: f.now.Unix(), Kind: "home"}}, f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.InsertExtChecks(ctx, []store.ExtCheck{check}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.RevokeOwnProbe(ctx, a.ID); err != nil { // the row only
+		t.Fatal(err)
+	}
+	if _, err := (rpc{f.Service}).Delete(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceDeleteRequest{Id: a.ID})); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.st.RecentExtChecks(ctx, 10, countryreach.SourceProbes)
+	if err != nil || len(rows) != 1 || strings.Contains(rows[0].DetailJSON, a.ID) || !strings.Contains(rows[0].DetailJSON, b.ID) {
+		t.Fatalf("rows after the Delete = %+v, %v", rows, err)
+	}
+}
+
+// A probe revoked and deleted while its report is being read gets the answer of a revoked one, not a server error.
+func TestSyncOfAProbeDeletedMeanwhileIsTheDecoy(t *testing.T) {
+	var gone func()
+	f := probeFixture(t, func(c *Config) { c.OnChange = func(context.Context) { gone() } })
+	f.enable(t)
+	p, secret := f.probe(t, "prb_de1", "de1")
+	gone = func() { // the report is folded, the answer is not built yet
+		if err := f.st.RevokeOwnProbe(context.Background(), p.ID); err != nil {
+			t.Error(err)
+		}
+		if err := f.st.DeleteOwnProbe(context.Background(), p.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	f.setJob(t, p.ID, testJobID, defaultTargets)
+	h := f.PublicHandler("")
+	got := post(h, "/sync", homeIP, "Bearer "+secret, report(testJobID, "ok", "blocked", rowTLSOnly))
+	want := post(h, "/sync", homeIP, "Bearer "+secret, report(noJobID, "ok", "blocked")) // unknown by now
+	if got.Code != http.StatusNotFound || got.Code != want.Code || got.Body.String() != want.Body.String() {
+		t.Errorf("sync of a deleted probe = %d %q, want the decoy %d %q", got.Code, got.Body, want.Code, want.Body)
+	}
+	if applied, err := f.applyReport(context.Background(), p.ID, SyncReport{JobID: testJobID}); applied || err != nil {
+		t.Errorf("the report of a deleted probe = %v, %v", applied, err)
+	}
+}
+
+// The revocation holds the lock at every step after it marked the row: while it rewrites the history, and while it reads the row again
+// at its end. The test holds the connections of the store in turn, so the revocation stands still at a known step, and looks at the lock
+// there. No step is timed: a connection that is waited for is counted by the pool.
+func TestRevocationHoldsTheLockToItsEnd(t *testing.T) {
+	f := probeFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	p, _ := f.probe(t, "prb_de1", "de1")
+	f.st.R.SetMaxOpenConns(1)
+	f.st.W.SetMaxOpenConns(1)
+	take := func(db *sql.DB) *sql.Conn {
+		t.Helper()
+		c, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	// waits says that the revocation has come to wait for a connection of db, of which it had waited for n before
+	waits := func(db *sql.DB, n int64, step string) {
+		t.Helper()
+		for db.Stats().WaitCount == n {
+			if ctx.Err() != nil {
+				t.Fatalf("the revocation did not come to: %s", step)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if f.mu.TryLock() {
+			f.mu.Unlock()
+			t.Errorf("the lock is free while the revocation is at: %s", step)
+		}
+	}
+	read, write := take(f.st.R), f.st.W.Stats().WaitCount
+	reads := f.st.R.Stats().WaitCount
+	type answer struct {
+		row store.OwnProbe
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		row, err := f.revoke(ctx, p.ID)
+		done <- answer{row, err}
+	}()
+	waits(f.st.R, reads, "the read of the probes that are left") // the row is marked: that write is done
+
+	written := take(f.st.W)
+	_ = read.Close()
+	waits(f.st.W, write, "the write of the history")
+
+	read = take(f.st.R)
+	reads = f.st.R.Stats().WaitCount
+	_ = written.Close()
+	waits(f.st.R, reads, "the last read of the row")
+
+	_ = read.Close()
+	if got := <-done; got.err != nil || got.row.State != "revoked" {
+		t.Fatalf("revoke = %+v, %v", got.row, got.err)
+	}
+	if !f.mu.TryLock() {
+		t.Fatal("the revocation left the lock taken")
+	}
+	f.mu.Unlock()
 }

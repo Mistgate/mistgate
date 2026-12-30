@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -293,5 +294,57 @@ func TestNodeBundleIsFetchedOnceTheDatabaseAnswersAgain(t *testing.T) {
 	e.s.wg.Wait()
 	if n := source.calls.Load(); n != 1 {
 		t.Fatalf("%d syncs, want one", n)
+	}
+}
+
+// failingSource fails while down is set.
+type failingSource struct {
+	syncCounter
+	down atomic.Bool
+}
+
+func (s *failingSource) Sync(ctx context.Context, built int64) (bool, error) {
+	changed, _ := s.syncCounter.Sync(ctx, built)
+	if s.down.Load() {
+		return false, errors.New("connection reset")
+	}
+	return changed, nil
+}
+
+// A download that broke off is tried again after 1, 2, 4 and 8 minutes, then only by the poll; one that worked starts the pauses anew.
+func TestAFailedNodeBundleSyncIsTriedAgainSoon(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	source := &failingSource{}
+	source.down.Store(true)
+	e.s.cfg.NodeBundleSource = source
+	look := func(what string, want int32) {
+		t.Helper()
+		e.s.startWaitingNodeBundleSync(e.ctx) // every tick of the worker
+		e.s.wg.Wait()
+		if n := source.calls.Load(); n != want {
+			t.Fatalf("%s: %d syncs, want %d", what, n, want)
+		}
+	}
+	for round := range 2 {
+		source.calls.Store(0)
+		e.syncBundle()
+		n := int32(1)
+		for _, pause := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute} {
+			e.clk.Advance(pause - time.Second)
+			look("before the pause of "+pause.String(), n)
+			e.clk.Advance(time.Second)
+			n++
+			look("after the pause of "+pause.String(), n)
+		}
+		e.clk.Advance(24 * time.Hour)
+		look("after the last pause", n)
+		if round == 0 {
+			source.down.Store(false)
+			e.syncBundle() // the poll
+			e.clk.Advance(24 * time.Hour)
+			look("after one that worked", n+1)
+			source.down.Store(true)
+		}
 	}
 }

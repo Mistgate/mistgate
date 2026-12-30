@@ -684,7 +684,8 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 		resp.Facts = nf
 	}
 	// What the statistics say and the stored state (the last apply's) cannot: an inbound that stopped while it ran, and why
-	// HTTP/3 alone is down.
+	// HTTP/3 alone is down. An inbound is stopped by statistics newer than its last edit or apply only, as on the profile's page
+	// (access.showStopped): until then they tell of the server as it was.
 	stopped, h3Down := map[string]string{}, map[string]string{}
 	if live.Connected {
 		for _, x := range view.Failing {
@@ -699,7 +700,7 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 		}
 	}
 	for _, row := range inbounds {
-		if why, ok := stopped[row.ID]; ok && row.Enabled && row.State != "failed" {
+		if why, ok := stopped[row.ID]; ok && row.Enabled && row.State == "active" && live.SampleAt > row.UpdatedAt.Unix() {
 			row.State, row.LastError = "failed", why // as the health alert says (health.derive)
 		}
 		resp.Inbounds = append(resp.Inbounds, f.inboundMsg(ctx, n, row, h3Down[row.ID]))

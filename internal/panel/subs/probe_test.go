@@ -249,6 +249,34 @@ func TestProbeReportOfFirstPartyServers(t *testing.T) {
 	}
 }
 
+// "AmneziaWG in apps on the link" switched off takes it from the other apps of the link; the Mistgate app keeps it, and its reports
+// about those servers count. Not once the person may not use that app.
+func TestProbeReportOfAWGWithTheLinkSwitchOff(t *testing.T) {
+	r := newProbeRig(t)
+	id, tok := r.newUser("alice", nil)
+	r.switchProbe(true)
+	servers := r.servers(tok)
+	if len(servers) != 2 {
+		t.Fatalf("want the Hysteria2 and the AmneziaWG server, got %+v", servers)
+	}
+	off := subsettings.Defaults()
+	off.LinkAwg = new(bool)
+	if _, err := r.cache.Update(r.ctx, off); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		appOff int
+		want   string
+	}{{0, `{"accepted":2}`}, {1, `{"accepted":1}`}} {
+		if _, err := r.st.W.Exec(`UPDATE user SET app_mistgate_off = ? WHERE id = ?`, step.appOff, id); err != nil {
+			t.Fatal(err)
+		}
+		if rec := r.post(tok, "application/json", report(servers, "ok", "freeze")); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != step.want {
+			t.Errorf("app_mistgate_off = %d: %d %q, want %s", step.appOff, rec.Code, rec.Body.String(), step.want)
+		}
+	}
+}
+
 // assertNoAddress looks through every text of every table: the address a report came from is stored nowhere.
 func assertNoAddress(t *testing.T, st *store.Store) {
 	t.Helper()

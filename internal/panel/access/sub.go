@@ -466,7 +466,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	v := SubView{
 		UserID: u.ID, GroupID: u.GroupID, UserName: u.Name, SubscriptionName: u.SubscriptionName, Status: status,
 		Total: u.QuotaBytes, Expires: u.ExpiresAt, QuotaReset: u.QuotaReset, NextReset: NextReset(u.QuotaReset, u.PeriodStart),
-		DeviceLimit: u.DeviceLimit, AppAmnezia: u.AppAmnezia, AppTelegram: u.AppTelegram, AppTrustTunnel: u.AppTrustTunnel,
+		DeviceLimit: u.DeviceLimit, AppAmnezia: u.AppAmnezia, AppTelegram: u.AppTelegram, AppTrustTunnel: u.AppTrustTunnel, AppMistgateOff: u.AppMistgateOff,
 		Page: PageState{Gen: u.PagePassGen, Open: u.PageOpen},
 	}
 	var hash []byte // the request's device: its HWID, hashed with the user; nil = the shared device
@@ -800,6 +800,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 				dnsServers, _ = dnsOf().awg(ctx, f.Node)
 			}
 			in.Peer, in.DNS, in.NodeAddr = json.RawMessage(secret), dnsServers, f.Node.Address
+			if opt.MaskSecrets {
+				in.Peer = json.RawMessage("{}") // a peer is a document, not one word: the preview's, with no key in it
+			}
 		}
 		if opt.Name != nil {
 			in.DisplayName = opt.Name(srv)
