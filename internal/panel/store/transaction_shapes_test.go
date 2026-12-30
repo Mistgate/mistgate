@@ -180,6 +180,7 @@ var transactionShape2 = map[string]string{
 	"router_gate.go:OpenRouterLogin":                 "The router's sign-in that is over is closed, a guard (the router may have one and has none open, the gate is the one that was checked) precedes the insert, in one atomic batch.",
 	"router_gate.go:ConfirmRouterLogins":             "The login.open command and the move from preparing to asking are conditional writes in one batch, so a repeat writes nothing.",
 	"router_gate.go:CloseRouterLogin":                "The id is read and the sign-in ends (command cancelled or followed by login.close) in one fixed batch.",
+	"router_gate.go:EndSession":                      "The admin's open sign-ins are read and end (command cancelled or followed by login.close) and the session is deleted in one fixed batch.",
 	"router_gate.go:SweepRouterLogins":               "Closes a sign-in that is over and settles its command in one fixed batch.",
 	"client_debug.go:CreateClientDebug":              "A live-keyed-device guard and a no-open-request guard follow the expiry of a request that ran out and precede the insert in one atomic batch.",
 	"client_debug.go:DeleteClientDebug":              "A guard (the row exists and is not an open request that has time left) precedes the delete of the lines and of the row in one atomic batch.",

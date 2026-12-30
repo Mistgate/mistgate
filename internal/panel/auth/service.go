@@ -125,6 +125,8 @@ type Service struct {
 	eventRunner func(func()) // see SetEventRunner
 	edge        atomic.Bool  // the Cloudflare edge edition (SetEdge): Me says so, and MCP tokens cannot be made
 
+	routerLoginsEnded func() // see SetRouterLoginsEnded
+
 	// API tokens (bearer.go): the per-token request limiter, and the once-a-minute gates that keep a polling
 	// script from rewriting last_used_* or filling the audit log with reads.
 	tokMu      sync.Mutex

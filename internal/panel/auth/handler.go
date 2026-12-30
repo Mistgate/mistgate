@@ -798,18 +798,30 @@ func nonEmpty(s, def string) string {
 	return s
 }
 
-// Logout deletes the session (if any) and clears the cookie. Only the end of a real session is audited: the procedure
+// Logout deletes the session (if any), ends the remote sign-ins to routers that its admin has open, and clears the cookie. Only the end of a real session is audited: the procedure
 // is public, and an audit row per anonymous call would let anyone who reaches the admin grow the audit log (pruned
 // only after its retention, 400 days by default) and the database at the admin request rate.
 func (s *Service) Logout(ctx context.Context, req *connect.Request[adminv1.LogoutRequest]) (*connect.Response[adminv1.LogoutResponse], error) {
 	if tok := s.sessionToken(req.Header()); tok != "" {
 		admin, err := s.resolve(ctx, tok)
-		if err := s.st.DeleteSession(ctx, hashToken(tok)); err != nil {
-			s.log.Error("delete session", "err", err)
-			return nil, errInternal(err)
-		}
-		if err == nil {
+		if err != nil { // no session, or one that is over
+			if err := s.st.DeleteSession(ctx, hashToken(tok)); err != nil {
+				s.log.Error("delete session", "err", err)
+				return nil, errInternal(err)
+			}
+		} else {
+			ended, err := s.st.EndSession(ctx, hashToken(tok), admin.ID, s.now())
+			if err != nil {
+				s.log.Error("delete session", "err", err)
+				return nil, errInternal(err)
+			}
 			s.audit(ctx, admin.ID, "logout", "ok", s.clientIP(req), nil)
+			for _, l := range ended {
+				s.audit(ctx, admin.ID, "router_login_closed", "ok", s.clientIP(req), map[string]any{"device": l.DeviceID, "id": l.ID})
+			}
+			if len(ended) > 0 && s.routerLoginsEnded != nil {
+				s.routerLoginsEnded()
+			}
 		}
 	}
 	resp := connect.NewResponse(&adminv1.LogoutResponse{})

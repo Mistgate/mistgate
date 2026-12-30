@@ -224,6 +224,30 @@ func routerGateStoreProof(t *testing.T, st *Store) {
 	must(err)
 	take(live(l, "ready"), "login.close")
 
+	// A logout ends the sign-ins of its admin with the session, and nobody else's.
+	now = now.Add(time.Second)
+	l = open()
+	confirm(l)
+	take(nil, "login.open")
+	exec(`INSERT INTO admin (id, display_name, role, user_handle, created_at) VALUES ('adm_1', 'alice', 'owner', x'01', 1), ('adm_2', 'bob', 'owner', x'02', 1)`)
+	for admin, hash := range map[string][]byte{"adm_1": {1}, "adm_2": {2}} {
+		must(st.CreateSession(ctx, Session{TokenHash: hash, AdminID: admin, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}))
+	}
+	if ended, err := st.EndSession(ctx, []byte{2}, "adm_2", now); err != nil || len(ended) != 0 {
+		t.Fatalf("another admin's logout ended %v, %v", ended, err)
+	}
+	is("asking", "")
+	if ended, err := st.EndSession(ctx, []byte{1}, "adm_1", now); err != nil || len(ended) != 1 || ended[0] != (EndedRouterLogin{ID: l.ID, DeviceID: "dev_g"}) {
+		t.Fatalf("the logout ended %v, %v", ended, err)
+	}
+	is("closed", LoginEndedPanel)
+	var sessions int
+	must(st.R.QueryRowContext(ctx, `SELECT count(*) FROM session`).Scan(&sessions))
+	if sessions != 0 || len(members()) != 0 {
+		t.Fatalf("%d sessions and %d routers of the gate are left", sessions, len(members()))
+	}
+	take(live(l, "ready"), "login.close")
+
 	// The router closes it.
 	now = now.Add(time.Second)
 	l = open()
