@@ -364,11 +364,15 @@ func (in *inbound) start(ctx context.Context) error {
 		// the connection is the CDN's)
 		// The front sees direct TCP peers before XHTTP or WebSocket framing; a CDN path hides the real client.
 		links := frontLinks{
-			counters: in.e.handshakeCounters(in.spec.ID), serverName: in.spec.TLS.ServerName,
+			counters: in.e.handshakeCounters(in.spec.ID), serverName: in.spec.TLS.ServerName, cdnHost: in.cfg.cdnHost,
 			stalls: in.cfg.cdnHost == "", nets: in.e.env.Nets, inboundID: in.spec.ID,
 			countNetworks: in.cfg.cdnHost == "",
 		}
-		front, err := startTLSFront(in.spec.ID, in.spec.Listen.Port, shared, in.cert.GetCertificate, tlsFrontProtos(in.cfg.transport), in.tlsSocketNetwork, in.tlsSocketAddr, links)
+		certificate := in.cert.GetCertificate
+		if in.cfg.cdnHost != "" {
+			certificate = cdnCertificate(certificate, in.cfg.cdnHost, in.spec.TLS.ServerName)
+		}
+		front, err := startTLSFront(in.spec.ID, in.spec.Listen.Port, shared, certificate, tlsFrontProtos(in.cfg.transport), in.tlsSocketNetwork, in.tlsSocketAddr, links)
 		if err != nil {
 			return err
 		}
