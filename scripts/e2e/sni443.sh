@@ -702,6 +702,30 @@ svc_gone() { # remove the inbound of b
   wait_for 60 "node b without inbounds" b_empty
 }
 
+# usual_h2 <addr> <sni>: the first HTTP/2 frames of the server in the order most of 21 connections get them
+usual_h2() {
+  local i
+  for ((i = 0; i < 21; i++)); do
+    fp_to "$WORK/fp/order" "$1" "$2" h2
+    tr '\n' '|' <"$WORK/fp/order"; echo
+  done | sort | uniq -c | sort -rn | sed -n '1s/^ *[0-9]* //p'
+}
+# h2_order <sni> <file of b> <file of a>: Go's HTTP/2 server sends its SETTINGS ACK and its WINDOW_UPDATE in either order, as
+# the client's SETTINGS happen to arrive (about 1 connection in 100 gets the rarer one). When the frames of the two files differ
+# in nothing but the order, what counts is the usual order of each node: if it is the same, a's file gets b's lines.
+h2_order() {
+  local fb fa ub ua
+  fb=$(grep '^h2: frame' "$2") fa=$(grep '^h2: frame' "$3") || return 0
+  [ "$fb" != "$fa" ] || return 0
+  [ "$(sed 's/frame [0-9]*//' <<<"$fb" | sort)" = "$(sed 's/frame [0-9]*//' <<<"$fa" | sort)" ] || return 0
+  ub=$(usual_h2 "$B_IP" "$1") ua=$(usual_h2 "$A_IP" "$1")
+  note "h2-order:${1:-no-name}" "the first frames came in another order; the usual one of the reference: $ub of the shared node: $ua"
+  [ "$ub" = "$ua" ] || return 0
+  case $ub in "$(tr '\n' '|' <<<"$fb")" | "$(tr '\n' '|' <<<"$fa")") ;; *) return 0 ;; esac # one of the two seen, not an error
+  { sed '/^h2: frame/,$d' "$3"; echo "$fb"; sed '1,/^h2: frame/d' "$3" | grep -v '^h2: frame'; } >"$3.same" || true
+  mv "$3.same" "$3"
+}
+
 # diffwhat <cell> <expected file> <actual file> <what>
 diffwhat() {
   if diff -u "$2" "$3" >"$WORK/diff.out" 2>&1; then ok "$1" "$4: identical ($(wc -l <"$2") observations)"
@@ -719,12 +743,14 @@ scn_shape() {
     for n in ${NAMES[$svc]}; do
       fp_to "$WORK/fp/b-$svc-$n" "$B_IP" "$n" "$NAMED_PROBES"
       fp_to "$WORK/fp/a-$svc-$n" "$A_IP" "$n" "$NAMED_PROBES"
+      h2_order "$n" "$WORK/fp/b-$svc-$n" "$WORK/fp/a-$svc-$n"
       diffwhat "$svc:$n" "$WORK/fp/b-$svc-$n" "$WORK/fp/a-$svc-$n" "TLS, HTTP/2 frames, HTTP answer, hello by 1 byte and in 3 records under the name"
     done
     if [ "$svc" = "$DEFAULT_SVC" ]; then
       for n in "" "$UNKNOWN_NAME"; do
         fp_to "$WORK/fp/b-d-$n" "$B_IP" "$n" "$UNNAMED_PROBES"
         fp_to "$WORK/fp/a-d-$n" "$A_IP" "$n" "$UNNAMED_PROBES"
+        h2_order "$n" "$WORK/fp/b-d-$n" "$WORK/fp/a-d-$n"
         diffwhat "default:${n:-no-name}" "$WORK/fp/b-d-$n" "$WORK/fp/a-d-$n" "what a stranger without the name (or with a name no one holds) sees: the default route $DEFAULT_SVC alone vs shared"
       done
     fi
