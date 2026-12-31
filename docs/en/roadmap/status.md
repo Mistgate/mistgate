@@ -91,7 +91,7 @@ Mistgate is in **beta**; the current release is `v0.2.4`. It runs in production,
         - "[Response time through an open tunnel and connect time apart from it](../operations/health/checks.md#what-the-numbers-mean), and a [notice when the panel's host loses UDP](../operations/health/checks.md#when-the-panels-server-loses-udp)."
         - "[Alerts](../operations/health/alerts.md) in the admin and in Telegram."
         - "The [panel watcher](../operations/panel-watcher.md): a Cloudflare Worker checks the panel every minute and writes to Telegram when it does not answer."
-        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [25 checks](../operations/health/doctor.md#the-checks) (26 in the trial v0.2.5-dev.2), among them CPU steal, connection tracking and the agent's open files."
+        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [25 checks](../operations/health/doctor.md#the-checks) (26 in the trial v0.2.5-dev.3), among them CPU steal, connection tracking and the agent's open files."
     - title: Updates
       section: updates
       points:
@@ -123,15 +123,16 @@ Mistgate is in **beta**; the current release is `v0.2.4`. It runs in production,
         - "[Panel logs, retention, export and metrics](../operations/troubleshooting.md#panel-logs-retention-export-and-metrics) for the owner, and the reveal animation (on by default, switched off per device in **Settings → Interface**)."
 - status: now
   title: Now
-  meta: v0.1.34 – v0.2.5-dev.2
+  meta: v0.1.34 – v0.2.5-dev.3
   lead: "Released, and still being proven: first the trial release of the panel (not for production panels) and the trial versions of the Windows app, then what is new in v0.2.3, the experimental parts of v0.2.0 and the Windows app (a separate project), then what earlier releases added."
   cards:
     - title: Trial release of the panel
       section: updates
-      release: v0.2.5-dev.2
+      release: v0.2.5-dev.3
       tag: Trial release
       text: "Not for a production panel. Update the panel first, then the nodes, and make a backup before: the database migrations only go forward, and an older panel may not work with the new database. Once it is installed, stay on the Development channel: the stable v0.2.4 does not know this database. Below is the main part of what the trial release has on top of the stable one. If you update from the stable version, read the notes of [all the trial releases](https://github.com/Mistgate/mistgate/releases), starting with v0.2.4-dev.1: they say what will work differently, and those of [v0.2.4-dev.2](https://github.com/Mistgate/mistgate/releases/tag/v0.2.4-dev.2) also name a file to check on the panel's server."
       points:
+        - "**Fixes in v0.2.5-dev.3.** VLESS behind a CDN works with a Let's Encrypt certificate, not only a self-signed one (checked on a stand, not yet with a real CDN); a server that stopped while it ran is shown as not working on the profile's page and in the list too; people on Mist and the DNS tunnel are counted. Update the nodes as well."
         - "**The XHTTP fix.** The same as in the stable v0.2.4. The trial v0.2.4-dev builds do not have it: if you run one of them, update the nodes with a VLESS profile over XHTTP."
         - "**Plain WireGuard** for routers, NAS and TV boxes: a profile of its own, a `.conf` file or a QR code for each device. Only the owner and helpers give out the keys; a person sees their own on their page. Not yet tried on a live panel or real devices."
         - "**Subscription mirrors.** A node answers for the subscription when the panel cannot be reached. They are turned on in **Settings → Domains**; apps do not switch to a mirror by themselves, and the second link is in the person's card."
