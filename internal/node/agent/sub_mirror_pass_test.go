@@ -311,7 +311,7 @@ func TestSubMirrorPassPanelAway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = closed.Close()
+	defer closed.Close()
 	stop := make(chan struct{})
 	defer close(stop)
 
@@ -359,7 +359,10 @@ func TestSubMirrorPassPanelAway(t *testing.T) {
 				roots = c.roots
 			}
 			s := newPassSite(t, base, roots)
-			switch what { // these two end only by the clock
+			switch what {
+			case "refused": // only now: a server started after it could get the same port
+				_ = closed.Close()
+			// these two end only by the clock
 			case "silent":
 				s.h.pass.dialWait = 100 * time.Millisecond
 			case "slow headers":

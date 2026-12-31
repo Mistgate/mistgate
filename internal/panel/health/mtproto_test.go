@@ -107,11 +107,11 @@ func TestDialMTProtoClientEye(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		dcAddr := dead.Addr().String()
-		if err := dead.Close(); err != nil {
+		defer dead.Close()
+		addr := startMTProtoNode(t, key, mtprotoTestDomain, dead.Addr().String(), siteFallback)
+		if err := dead.Close(); err != nil { // only now: the node started after it could get the same port
 			t.Fatal(err)
 		}
-		addr := startMTProtoNode(t, key, mtprotoTestDomain, dcAddr, siteFallback)
 		assertMTProtoDialCode(t, mtprotoTarget(addr, mtprotoTestDomain, key), DialOptions{
 			HandshakeTimeout: time.Second, ProbeTimeout: time.Second,
 		}, "exit_unreachable")

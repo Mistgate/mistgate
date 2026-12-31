@@ -666,8 +666,8 @@ func TestREALITYProbeClassifiesLocalTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer refusedListener.Close()
 	refused := refusedListener.Addr().String()
-	_ = refusedListener.Close()
 
 	hangingListener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -687,6 +687,7 @@ func TestREALITYProbeClassifiesLocalTargets(t *testing.T) {
 	tls12 := startProbeTLSServer(t, tls.VersionTLS12, tls.VersionTLS12, []tls.CurveID{tls.X25519})
 	x25519 := startProbeTLSServer(t, tls.VersionTLS13, tls.VersionTLS13, []tls.CurveID{tls.X25519})
 	mlkem := startProbeTLSServer(t, tls.VersionTLS13, tls.VersionTLS13, []tls.CurveID{tls.X25519MLKEM768})
+	_ = refusedListener.Close() // only now: a server started after it could get the same port
 	for _, tc := range []struct {
 		name    string
 		target  string
