@@ -150,7 +150,7 @@ const morePlans = (say: Say) => [
   plain("pln_users", "user_disable", say("Disable 3 users", "Отключить 3 людей"), [fact("count", "3"), named("users", "alice"), named("users", "bob"), named("users", "carol")], { needsApproval: true }),
 ];
 
-const question = (say: Say, page: string) => msg({ role: ChatRole.USER, createdUnix: at(2), text: say("Which nodes had problems today?", "У каких нод сегодня были проблемы?"), context: { kind: "overview", id: "", label: page, route: "/" } as never });
+const question = (say: Say, page: string) => msg({ role: ChatRole.USER, createdUnix: today(2), text: say("Which nodes had problems today?", "У каких нод сегодня были проблемы?"), context: { kind: "overview", id: "", label: page, route: "/" } as never });
 
 const answerText = (say: Say) =>
   say(
@@ -173,7 +173,7 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
         tool("t6", "health_summary", "{}", { count: 1, ms: 700 }),
       ]
     : [digest];
-  const base = { role: ChatRole.ASSISTANT, createdUnix: at(1), tools: more as never, t0: NOW * 1000 - 4300, workedMs: 4300 } as const;
+  const base = { role: ChatRole.ASSISTANT, createdUnix: today(1), tools: more as never, t0: NOW * 1000 - 4300, workedMs: 4300 } as const;
   const interim = mods.has("think-open") ? say("Let me look at the fleet digest first.", "Сначала посмотрю сводку по флоту.") : "";
   const text = (body: string) => (interim ? `${interim}\n\n${body}` : body);
   const interimEnd = interim ? interim.length + 2 : undefined;
@@ -191,33 +191,33 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
     case "answer":
       if (mods.has("cast"))
         return [
-          msg({ role: ChatRole.USER, createdUnix: at(2), text: say("Tell the family the de1 server will be down for a couple of hours on Saturday night", "Напиши семье, что в субботу ночью de1 будет недоступен пару часов"), context: q.context } as never),
+          msg({ role: ChatRole.USER, createdUnix: today(2), text: say("Tell the family the de1 server will be down for a couple of hours on Saturday night", "Напиши семье, что в субботу ночью de1 будет недоступен пару часов"), context: q.context } as never),
           msg({ ...base, text: say("I prepared a broadcast. Check the text: people get it as it is", "Подготовил рассылку. Проверь текст: люди получат его как есть"), plans: plan(PlanState.PROPOSED), end: "end" } as never),
         ];
       return [q, msg({ ...base, text: text(long || answerText(say)), interimEnd, plans: plan(mods.has("rej") ? PlanState.DISMISSED : PlanState.PROPOSED), end: "end" } as never)];
     case "done":
       return [q, msg({ ...base, text: text(long || answerText(say)), interimEnd, plans: plan(PlanState.APPLIED), end: "end" } as never)];
     case "err":
-      return [q, msg({ role: ChatRole.ASSISTANT, createdUnix: at(1), text: "", tools: [], end: "error" })];
+      return [q, msg({ role: ChatRole.ASSISTANT, createdUnix: today(1), text: "", tools: [], end: "error" })];
     default:
       break;
   }
   if (mods.has("fu")) {
     return [
-      msg({ role: ChatRole.USER, createdUnix: at(40), text: say("Capture de1 for 10 minutes", "Сними трафик de1 за 10 минут") }),
-      msg({ role: ChatRole.ASSISTANT, createdUnix: at(39), text: say("Started. I will come back with the result when it ends.", "Запустил. Вернусь с результатом, когда закончится."), tools: [digest] as never, end: "end" }),
-      msg({ role: ChatRole.USER, createdUnix: at(2), text: say("read node_debug_logs of req_1", "прочитать node_debug_logs запроса req_1"), followUp: { id: "afu_0", note: "", setUnix: at(39), dueUnix: at(2), outcome: "", reason: "", planId: "" } as never }),
-      msg({ role: ChatRole.ASSISTANT, createdUnix: at(1), text: say("The capture of de1 is done: 412 packets, nothing unusual.", "Съёмка de1 закончилась: 412 пакетов, ничего необычного."), tools: [tool("t9", "node_journal", '{"node":"de1"}', { count: 40 })] as never, end: "end", followUp: { id: "afu_0", note: "", setUnix: at(39), dueUnix: at(2), outcome: "", reason: "", planId: "" } as never }),
-      msg({ role: ChatRole.USER, createdUnix: at(0), text: say("And nl1?", "А nl1?") }),
-      msg({ role: ChatRole.ASSISTANT, createdUnix: at(0), text: "", end: "end", followUp: { id: "afu_x", note: say("compare nl1 with the capture", "сравнить nl1 со съёмкой"), setUnix: at(30), dueUnix: at(3), outcome: "missed", reason: "", planId: "" } as never }),
+      msg({ role: ChatRole.USER, createdUnix: today(40), text: say("Capture de1 for 10 minutes", "Сними трафик de1 за 10 минут") }),
+      msg({ role: ChatRole.ASSISTANT, createdUnix: today(39), text: say("Started. I will come back with the result when it ends.", "Запустил. Вернусь с результатом, когда закончится."), tools: [digest] as never, end: "end" }),
+      msg({ role: ChatRole.USER, createdUnix: today(2), text: say("read node_debug_logs of req_1", "прочитать node_debug_logs запроса req_1"), followUp: { id: "afu_0", note: "", setUnix: at(39), dueUnix: at(2), outcome: "", reason: "", planId: "" } as never }),
+      msg({ role: ChatRole.ASSISTANT, createdUnix: today(1), text: say("The capture of de1 is done: 412 packets, nothing unusual.", "Съёмка de1 закончилась: 412 пакетов, ничего необычного."), tools: [tool("t9", "node_journal", '{"node":"de1"}', { count: 40 })] as never, end: "end", followUp: { id: "afu_0", note: "", setUnix: at(39), dueUnix: at(2), outcome: "", reason: "", planId: "" } as never }),
+      msg({ role: ChatRole.USER, createdUnix: today(0), text: say("And nl1?", "А nl1?") }),
+      msg({ role: ChatRole.ASSISTANT, createdUnix: today(0), text: "", end: "end", followUp: { id: "afu_x", note: say("compare nl1 with the capture", "сравнить nl1 со съёмкой"), setUnix: at(30), dueUnix: at(3), outcome: "missed", reason: "", planId: "" } as never }),
     ];
   }
   if (mods.has("cards")) {
     return [
-      msg({ role: ChatRole.USER, createdUnix: at(5), text: say("Where do I see the ways of nl1, and put in the key of DeepSeek", "Где пути nl1, и добавь ключ DeepSeek") }),
+      msg({ role: ChatRole.USER, createdUnix: today(5), text: say("Where do I see the ways of nl1, and put in the key of DeepSeek", "Где пути nl1, и добавь ключ DeepSeek") }),
       msg({
         role: ChatRole.ASSISTANT,
-        createdUnix: at(4),
+        createdUnix: today(4),
         text: say("The page is below. For the key I gave you a secure field: the assistant never sees what you type.", "Страница ниже. Для ключа я дал защищённое поле: ассистент не видит того, что ты вводишь."),
         tools: [tool("o1", "ui_open", '{"id":"nl1","page":"node_ways"}'), tool("k1", "ui_secret_form", '{"kind":"provider_key","provider":"deepseek"}')] as never,
         remembered: [{ id: "mem_1", text: say("nl1 is the test node", "nl1 — тестовая нода"), createdUnix: NOW, updatedUnix: NOW, byAssistant: true, conversationId: "cnv_a" }],
@@ -228,10 +228,10 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
   if (mods.has("memory")) {
     const note = (id: string, en: string, ru: string) => ({ id, text: say(en, ru), createdUnix: NOW, updatedUnix: NOW, byAssistant: true, conversationId: "cnv_a" });
     return [
-      msg({ role: ChatRole.USER, createdUnix: at(5), text: say("nl1 is no longer a test node, and forget about the quota of alice", "nl1 больше не тестовая, а про квоту alice забудь") }),
+      msg({ role: ChatRole.USER, createdUnix: today(5), text: say("nl1 is no longer a test node, and forget about the quota of alice", "nl1 больше не тестовая, а про квоту alice забудь") }),
       msg({
         role: ChatRole.ASSISTANT,
-        createdUnix: at(4),
+        createdUnix: today(4),
         text: say("Done.", "Готово."),
         remembered: [note("3", "de1 is for the family", "de1 для семьи")],
         memoryChanges: [
@@ -245,10 +245,10 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
   }
   if (mods.has("install")) {
     return [
-      msg({ role: ChatRole.USER, createdUnix: at(5), text: say("Add the node de2 at 203.0.113.9", "Добавь ноду de2 на 203.0.113.9") }),
+      msg({ role: ChatRole.USER, createdUnix: today(5), text: say("Add the node de2 at 203.0.113.9", "Добавь ноду de2 на 203.0.113.9") }),
       msg({
         role: ChatRole.ASSISTANT,
-        createdUnix: at(4),
+        createdUnix: today(4),
         text: say("I prepared the install: compare the host key and type the password on the card below.", "Подготовил установку: сверь ключ сервера и введи пароль на карточке ниже."),
         plans: [{ planId: "pln_install", tool: "node_install", summary: say("Install a node on 203.0.113.9 as de2", "Поставить ноду на 203.0.113.9 как de2"), facts: [fact("host", "203.0.113.9"), fact("name", "de2")], danger: [], needsApproval: true, inboxOnly: true, expiresUnix: NOW + 9 * MIN, state: PlanState.PROPOSED, result: "", error: "", outcomeCode: "" }] as never,
         end: "end",

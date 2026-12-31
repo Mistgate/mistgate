@@ -12,6 +12,9 @@ import { frames, parse, seeded, Window } from "./dev-kit-assistant";
 // The scenes of /dev-kit?only=pn-assistant draw the real window on made-up data: every state a scene names must draw, in every language, and leave
 // nothing behind in the browser's storage.
 
+// One minute past midnight for the whole file: a scene has a conversation of today at that hour too, and no day ends in the middle of a test.
+vi.hoisted(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 31, 0, 1) }));
+
 // the scene's own calls are put on these objects by `seeded`; the pages behind it are not drawn here (the window is)
 vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, assistant: {}, approvals: {}, provisioning: {}, nodes: {}, telegram: {}, warp: {} }));
 vi.mock("@tanstack/react-router", () => ({
