@@ -432,8 +432,12 @@ describe("SSH", () => {
     expect(inDialog(en["bulk.bind.go"])?.disabled).toBe(true);
 
     await enter(field, goKeys[0][0]);
+    // the browser's hash of the key comes when it is ready, not within a set number of turns
+    await vi.waitFor(async () => {
+      await settle();
+      expect(dialog()?.textContent).toContain(goKeys[0][1]);
+    });
     expect(dialog()?.textContent).toContain("ED25519");
-    expect(dialog()?.textContent).toContain(goKeys[0][1]);
     expect(dialog()?.textContent).toContain(`lv1 — ${en["bulk.skip.noAccess"]}`);
     await press(inDialog(en["bulk.bind.go"]));
     await settle();
