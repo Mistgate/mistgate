@@ -407,8 +407,8 @@ stage_seed() {
   flag() { sed -n "s/.* --$1 \([^ ]*\).*/\1/p" <<<"$cmd"; }
   "$BIN/old/mistgate-node" enroll --panel "$(flag panel)" --sni "$(flag sni)" --ca-sha256 "$(flag ca-sha256)" --token "$(flag token)" \
     --state-dir "$NODE_STATE" >"$WORK/node-enroll.log" 2>&1 || { sed 's/--token [^ ]*/--token [x]/' "$WORK/node-enroll.log" | tail -5; die "enroll failed"; }
-  NL1=$(mutate NodeService/CreateEnrollment '{"name":"nl1","address":"192.0.2.10"}' | jq -r .node.id)
-  FI1=$(mutate NodeService/CreateEnrollment '{"name":"fi1","address":"2001:db8::5"}' | jq -r .node.id)
+  NL1=$(mutate NodeService/CreateEnrollment '{"name":"nl1","address":"192.0.2.10","sharing":{"mode":"NODE_SHARE_MODE_ALL"}}' | jq -r .node.id)
+  FI1=$(mutate NodeService/CreateEnrollment '{"name":"fi1","address":"2001:db8::5","sharing":{"mode":"NODE_SHARE_MODE_ALL"}}' | jq -r .node.id)
   mutate_ok NodeService/UpdateNode "$(jq -nc --arg n "$DE1" '{nodeId:$n, countryCode:"DE", location:"Falkenstein", provider:"ExampleHost", notes:"main exit"}')"
   mutate_ok NodeService/UpdateNode "$(jq -nc --arg n "$NL1" '{nodeId:$n, countryCode:"NL", location:"Amsterdam", provider:"ExampleHost", bandwidthMbps:1000, publicLabel:"Amsterdam"}')"
   mutate_ok NodeService/UpdateNode "$(jq -nc --arg n "$FI1" '{nodeId:$n, countryCode:"FI", location:"Helsinki", provider:"SampleCloud", notes:"spare"}')"
