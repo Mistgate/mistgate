@@ -702,6 +702,32 @@ svc_gone() { # remove the inbound of b
   wait_for 60 "node b without inbounds" b_empty
 }
 
+# usual_h2 <addr> <sni>: the first HTTP/2 frames of the server in the order most of 21 connections get them
+usual_h2() {
+  local i
+  for ((i = 0; i < 21; i++)); do
+    fp_to "$WORK/fp/order" "$1" "$2" h2
+    tr '\n' '|' <"$WORK/fp/order"; echo
+  done | sort | uniq -c | sort -rn | sed -n '1s/^ *[0-9]* //p'
+}
+# h2_canon: the frames on one line without their numbers, a SETTINGS ACK right before a WINDOW_UPDATE put after it
+h2_canon() { sed 's/frame [0-9]* //' | tr '\n' '|' | sed 's/\(h2: type=4 flags=1 len=0|\)\(h2: type=8 flags=0 len=4 inc=[0-9]*|\)/\2\1/'; }
+# h2_order <sni> <expected file> <actual file> [address of the actual one, node a] [usual_h2 of the expected one, asked of b now]:
+# Go's HTTP/2 server sends its SETTINGS ACK and its WINDOW_UPDATE in either order: the client's SETTINGS race with the first
+# flush (about 1 connection in 100 gets the rarer one). When the two files differ in nothing but the order of these two, what
+# counts is the usual order of each server: if it is the same, the actual file gets the expected lines.
+h2_order() {
+  local fe fa ue ua
+  fe=$(grep '^h2: frame' "$2") fa=$(grep '^h2: frame' "$3") || return 0
+  [ "$fe" != "$fa" ] && [ "$(h2_canon <<<"$fe")" = "$(h2_canon <<<"$fa")" ] || return 0
+  ue=${5:-$(usual_h2 "$B_IP" "$1")} ua=$(usual_h2 "${4:-$A_IP}" "$1")
+  note "h2-order:${1:-no-name}" "one sample had the SETTINGS ACK and the WINDOW_UPDATE the other way round; usual for the expected one: $ue for the actual one: $ua"
+  [ "$ue" = "$ua" ] || return 0
+  case $ue in "$(tr '\n' '|' <<<"$fe")" | "$(tr '\n' '|' <<<"$fa")") ;; *) return 0 ;; esac # one of the two seen, not an error
+  { sed '/^h2: frame/,$d' "$3"; echo "$fe"; sed '1,/^h2: frame/d' "$3" | grep -v '^h2: frame'; } >"$3.same" || true
+  mv "$3.same" "$3"
+}
+
 # diffwhat <cell> <expected file> <actual file> <what>
 diffwhat() {
   if diff -u "$2" "$3" >"$WORK/diff.out" 2>&1; then ok "$1" "$4: identical ($(wc -l <"$2") observations)"
@@ -719,12 +745,14 @@ scn_shape() {
     for n in ${NAMES[$svc]}; do
       fp_to "$WORK/fp/b-$svc-$n" "$B_IP" "$n" "$NAMED_PROBES"
       fp_to "$WORK/fp/a-$svc-$n" "$A_IP" "$n" "$NAMED_PROBES"
+      h2_order "$n" "$WORK/fp/b-$svc-$n" "$WORK/fp/a-$svc-$n"
       diffwhat "$svc:$n" "$WORK/fp/b-$svc-$n" "$WORK/fp/a-$svc-$n" "TLS, HTTP/2 frames, HTTP answer, hello by 1 byte and in 3 records under the name"
     done
     if [ "$svc" = "$DEFAULT_SVC" ]; then
       for n in "" "$UNKNOWN_NAME"; do
         fp_to "$WORK/fp/b-d-$n" "$B_IP" "$n" "$UNNAMED_PROBES"
         fp_to "$WORK/fp/a-d-$n" "$A_IP" "$n" "$UNNAMED_PROBES"
+        h2_order "$n" "$WORK/fp/b-d-$n" "$WORK/fp/a-d-$n"
         diffwhat "default:${n:-no-name}" "$WORK/fp/b-d-$n" "$WORK/fp/a-d-$n" "what a stranger without the name (or with a name no one holds) sees: the default route $DEFAULT_SVC alone vs shared"
       done
     fi
@@ -828,11 +856,12 @@ scn_flood() {
 
 scn_transition() {
   setup_a
-  local id_mt p mh mp ms out
+  local id_mt p mh mp ms out usual
   svc_alone xh || { bad xh-alone "REALITY did not start alone on node b"; svc_gone; return; }
   # the person's lines for node b come with the next subscription
   sleep 3
   fp_to "$WORK/fp/t-base" "$B_IP" "$NAME_XH" "$NAMED_PROBES"
+  usual=$(usual_h2 "$B_IP" "$NAME_XH")
   start_xray xh "$B_IP" p || { bad xh-alone "no Xray client towards node b"; return; }
   out=$(via "$p" get -n 3000000 -seed "$(seed)" 2>&1) && ok alone-bytes "REALITY alone on b: $out" || bad alone-bytes "REALITY alone on b: $out"
   if grep -q 'shared port opened' "$WORK/node-b.log"; then bad alone-front "the agent opened a shared port with one service on it"; else ok alone-front "one service on 443: no front ('shared port opened' is not in the agent's log); REALITY listens itself"; fi
@@ -850,6 +879,7 @@ scn_transition() {
   start_xray xh "$B_IP" p || { bad join-bytes "no Xray client towards node b"; return; }
   out=$(retry 3 via "$p" get -n 3000000 -seed "$(seed)") && ok join-xh "REALITY works after the port became shared: $out" || bad join-xh "REALITY after the port became shared: $out"
   fp_to "$WORK/fp/t-shared" "$B_IP" "$NAME_XH" "$NAMED_PROBES"
+  h2_order "$NAME_XH" "$WORK/fp/t-base" "$WORK/fp/t-shared" "$B_IP" "$usual"
   diffwhat join-fp "$WORK/fp/t-base" "$WORK/fp/t-shared" "what REALITY shows under its name, alone and then beside MTProto"
   read -r mh mp ms < <(mt_link b) || true
   if [ -n "${ms:-}" ]; then
@@ -883,6 +913,7 @@ scn_transition() {
   start_xray xh "$B_IP" p || { bad leave-bytes "no Xray client towards node b"; return; }
   out=$(retry 4 via "$p" get -n 3000000 -seed "$(seed)") && ok leave-xh "REALITY listens alone again and works: $out" || bad leave-xh "REALITY after MTProto left: $out"
   fp_to "$WORK/fp/t-after" "$B_IP" "$NAME_XH" "$NAMED_PROBES"
+  h2_order "$NAME_XH" "$WORK/fp/t-base" "$WORK/fp/t-after" "$B_IP" "$usual"
   diffwhat leave-fp "$WORK/fp/t-base" "$WORK/fp/t-after" "what REALITY shows under its name, at the start and after the port was shared and then left alone again"
   svc_gone
 }
