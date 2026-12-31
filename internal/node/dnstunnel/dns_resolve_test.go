@@ -137,9 +137,9 @@ func TestResolveNXDOMAINConfirmation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newHarness(t) // first: its echo server could get the TCP port that a resolver without TCP leaves free
 			first := startResolver(t, tt.udp1, tt.tcp1, tt.tcpListen)
 			var second *testResolver
+			h := newHarness(t)
 			h.dns = []string{first.addr}
 			if tt.second {
 				second = startResolver(t, 0, 0, true)
