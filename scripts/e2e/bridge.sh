@@ -455,7 +455,7 @@ node_cmd() { # <name>: the agent, in its namespace, with its own sysctl.d and jo
 make_node() { # <name> <address> <country> <namespace short name>
   local name=$1 address=$2 country=$3 n=$4 out line
   NODE_NS[$name]=$n NODE_ADDR[$name]=$address
-  out=$(api NodeService/CreateEnrollment "$(jq -nc --arg n "$name" --arg a "$address" --arg c "$country" '{name:$n,address:$a,countryCode:$c}')") \
+  out=$(api NodeService/CreateEnrollment "$(jq -nc --arg n "$name" --arg a "$address" --arg c "$country" '{name:$n,address:$a,countryCode:$c,sharing:{mode:"NODE_SHARE_MODE_ALL"}}')") \
     || die "CreateEnrollment failed for $name"
   NODE_ID[$name]=$(jq -r .node.id <<<"$out")
   line=$(jq -r .installCommand <<<"$out" | grep -m1 ' enroll ')
