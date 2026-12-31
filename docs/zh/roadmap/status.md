@@ -91,7 +91,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.4`。
         - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health/checks.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health/checks.md#面板服务器丢失-udp-时)。"
         - "在管理后台和 Telegram 中接收[告警](../operations/health/alerts.md)。"
         - "[面板监视器](../operations/panel-watcher.md)：Cloudflare Worker 每分钟检查一次面板，并在其无响应时向 Telegram 发送消息。"
-        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [25 项检查](../operations/health/doctor.md#检查项目)（试用版本 v0.2.5-dev.2 为 26 项），其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
+        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [25 项检查](../operations/health/doctor.md#检查项目)（试用版本 v0.2.5-dev.3 为 26 项），其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
     - title: 更新
       section: updates
       points:
@@ -123,15 +123,16 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.4`。
         - "所有者可用的[面板日志、保留时间、导出和指标](../operations/troubleshooting.md#面板日志保留时间导出和指标)，以及出现动画（默认开启，可在**设置 → 界面**中针对本设备关闭）。"
 - status: now
   title: 进行中
-  meta: v0.1.34 – v0.2.5-dev.2
+  meta: v0.1.34 – v0.2.5-dev.3
   lead: "已经发布、但仍在验证中的内容：先是面板的试用版本（不用于生产面板）和 Windows 应用的试用版本，然后是 v0.2.3 的新增内容、v0.2.0 的实验性部分以及 Windows 应用（一个独立项目），最后是更早的发布新增的内容。"
   cards:
     - title: 面板的试用版本
       section: updates
-      release: v0.2.5-dev.2
+      release: v0.2.5-dev.3
       tag: 试用版本
       text: "不用于生产面板。先更新面板，再更新节点，并且更新前请先备份：数据库迁移只能向前，旧面板可能无法使用新数据库。安装后请留在「开发版」渠道：稳定版 v0.2.4 不认识这个数据库。以下是试用版本在稳定版之上增加的主要内容。如果从稳定版更新，请阅读从 v0.2.4-dev.1 起的[所有试用版本](https://github.com/Mistgate/mistgate/releases)的发布说明：其中写明了哪些行为会改变，[v0.2.4-dev.2](https://github.com/Mistgate/mistgate/releases/tag/v0.2.4-dev.2) 的说明还写明了要在面板服务器上检查哪个文件。"
       points:
+        - "**v0.2.5-dev.3 中的修复。** CDN 之后的 VLESS 除自签名证书外，也可以使用 Let's Encrypt 证书（已在测试环境中检查，尚未用真实的 CDN 试过）；运行中停止的服务器，在协议配置页面和列表中也会显示为不工作；使用 Mist 和 DNS 隧道的用户会被计入人数。请同时更新节点。"
         - "**XHTTP 修复。** 与稳定版 v0.2.4 中的相同。试用版本 v0.2.4-dev 没有此修复：如果你正在使用其中之一，请更新带有 VLESS（XHTTP）协议配置的节点。"
         - "**原版 WireGuard**，用于路由器、NAS 和电视盒子：单独的协议配置，每台设备一个 `.conf` 文件或二维码。密钥只由所有者和助手发放，用户可以在自己的页面上看到自己的密钥。尚未在真实面板和真实设备上试过。"
         - "**订阅镜像。** 面板无法访问时，由节点响应订阅请求。在**设置 → 域名**中开启；应用不会自动切换到镜像，第二个链接在用户卡片中。"
