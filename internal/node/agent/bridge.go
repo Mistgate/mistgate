@@ -18,6 +18,7 @@ import (
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	nodebridge "github.com/mistgate/mistgate/internal/node/bridge"
+	"github.com/mistgate/mistgate/internal/node/certs"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -432,7 +433,7 @@ func (s *bridgeSiteServer) certificate(hello *tls.ClientHelloInfo) (*tls.Certifi
 		return nil, errors.New("identity_unavailable")
 	}
 	cert, err := getCertificate(hello)
-	if err == nil && cert != nil && len(cert.Certificate) != 0 {
+	if err == nil && cert != nil && len(cert.Certificate) != 0 && !certs.Second(cert) {
 		sum := sha256.Sum256(cert.Certificate[0])
 		s.certMu.Lock()
 		s.pin = hex.EncodeToString(sum[:])

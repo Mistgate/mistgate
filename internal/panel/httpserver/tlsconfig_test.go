@@ -289,3 +289,27 @@ func TestServeListeners(t *testing.T) {
 		t.Error("missing certificate accepted")
 	}
 }
+
+// Handshakes do not start an order after one has failed: they get its error, not a new try or autocert's "missing certificate".
+func TestFailedOrderPausesHandshakes(t *testing.T) {
+	e := newTestEnv(t)
+	client := &acme.Client{DirectoryURL: "https://ca.test/directory", HTTPClient: &http.Client{Transport: refusedByCA{}}}
+	cfg, mgr, err := e.srv.publicTLS(ServeOptions{ACMEDomains: []string{"panel.example.com"}, ACMEDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.Client = client
+	get := cfg.GetCertificate
+	for range 3 {
+		_, err := get(&tls.ClientHelloInfo{ServerName: "panel.example.com", SupportedVersions: []uint16{tls.VersionTLS13}})
+		if err == nil || !strings.Contains(err.Error(), "refused by the test") {
+			t.Fatalf("a handshake after a failed order: %v", err)
+		}
+	}
+}
+
+type refusedByCA struct{}
+
+func (refusedByCA) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("refused by the test"))}, nil
+}

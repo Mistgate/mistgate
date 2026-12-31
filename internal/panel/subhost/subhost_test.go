@@ -8,8 +8,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/tls"
 	"errors"
+	"golang.org/x/crypto/acme"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"os"
 	"strings"
@@ -1012,4 +1014,27 @@ func TestCAAReadinessAndWaiver(t *testing.T) {
 	if h := view(); strings.Join(h.NotReady, ",") != "caa" || h.CaaWaived {
 		t.Fatalf("new domain: not ready %v, waived %v", h.NotReady, h.CaaWaived)
 	}
+}
+
+// Handshakes do not start an order after one has failed: they get its error, not a new try or autocert's "missing certificate".
+func TestFailedOrderPausesHandshakes(t *testing.T) {
+	e := newEnv(t)
+	if err := e.set(e.node("a", "203.0.113.1", allCaps, true), "sub.example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	client := &acme.Client{DirectoryURL: "https://ca.test/directory", HTTPClient: &http.Client{Transport: refusedByCA{}}}
+	e.svc.tun.acme.Client = client
+	get := e.svc.PublicTLS().GetCertificate
+	for range 3 {
+		_, err := get(&tls.ClientHelloInfo{ServerName: "sub.example.com", SupportedVersions: []uint16{tls.VersionTLS13}})
+		if err == nil || !strings.Contains(err.Error(), "refused by the test") {
+			t.Fatalf("a handshake after a failed order: %v", err)
+		}
+	}
+}
+
+type refusedByCA struct{}
+
+func (refusedByCA) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("refused by the test"))}, nil
 }
