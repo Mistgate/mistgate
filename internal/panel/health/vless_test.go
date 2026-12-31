@@ -250,12 +250,8 @@ func (r *vlessProbeRig) runProbeWithSecret(t *testing.T, secret string, testPin 
 	return result, client
 }
 
-func (r *vlessProbeRig) runProbeWithTarget(t *testing.T, target Target, testPin []byte) Result {
+func (r *vlessProbeRig) probeThrough(t *testing.T, client Tunnel) Result {
 	t.Helper()
-	client, err := dialVLESS(r.e.ctx, target, DialOptions{HandshakeTimeout: r.e.s.cfg.HandshakeTimeout, testTLSPin: testPin})
-	if err != nil {
-		t.Fatalf("dialVLESS: %v", err)
-	}
 	result := r.e.s.probe(r.e.ctx, client, r.target.node, time.Now())
 	closeErr := client.Close()
 	logVLESSHelperFailure(t, client, result, closeErr)
@@ -412,8 +408,18 @@ func TestVLESSClosedPortIsRefused(t *testing.T) {
 		Node: rig.target.node, Inbound: rig.target.in, Spec: rig.target.spec, Settings: rig.target.settings,
 		CredID: row.CredID, Secret: secret,
 	}
-	target.Spec.Listen.Port = freeVLESSTCPPort(t)
-	result := rig.runProbeWithTarget(t, target, rig.pin)
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closed.Close()
+	target.Spec.Listen.Port = uint16(closed.Addr().(*net.TCPAddr).Port)
+	client, err := dialVLESS(rig.e.ctx, target, DialOptions{HandshakeTimeout: rig.e.s.cfg.HandshakeTimeout, testTLSPin: rig.pin})
+	if err != nil {
+		t.Fatalf("dialVLESS: %v", err)
+	}
+	_ = closed.Close() // only now: the helper takes a port of its own when it starts and could get the same one
+	result := rig.probeThrough(t, client)
 	if result.Status != cFail || result.ErrorCode != "refused" {
 		t.Fatalf("closed port result: %+v", result)
 	}

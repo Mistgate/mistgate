@@ -188,6 +188,8 @@ Keep the admin URL to yourself. Setup is safe to run again: it keeps the existin
 
 `--acme-domain` takes plain host names only, no wildcards. It can be repeated for several names.
 
+If the certificate could not be issued, the panel's log says why and when the next try is. After you have fixed the DNS record or the port, restart the panel and open its address: it then asks for the certificate at once. The same works for the certificate of a [subscription host](../guide/subscription-host.md): restart the panel and, once it is connected to the host, open its subdomain.
+
 > **Note:** a Let's Encrypt certificate for a secret admin host puts that name into public Certificate Transparency logs. To keep it secret, cover it with a wildcard certificate of your own.
 
 #### 5. The decoy site

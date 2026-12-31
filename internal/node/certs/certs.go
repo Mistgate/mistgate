@@ -13,6 +13,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -27,6 +28,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -35,6 +37,7 @@ import (
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 
+	"github.com/mistgate/mistgate/internal/acmegate"
 	"github.com/mistgate/mistgate/internal/decoy"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -344,10 +347,44 @@ type acmeEntry struct {
 	mgr    *autocert.Manager
 	refs   int
 	cancel context.CancelFunc
-	leaf   atomic.Pointer[x509.Certificate] // last certificate handed to a normal handshake
+	leaf   atomic.Pointer[x509.Certificate] // last certificate handed to a normal handshake, Second ones aside
 	// failed is why the last try to obtain a first certificate did not work; nil = none failed or there is one.
 	failed atomic.Pointer[error]
+	ready  atomic.Bool // warmUp has got the first certificate (its key is ECDSA)
+	second secondKey
 	httpH  http.Handler // HTTP-01 handler, nil when :80 was not free
+	log    *slog.Logger
+}
+
+// secondKey is the pause after a failed order for the certificate with an RSA key, the one for clients without ECDSA. All
+// handshakes of the name share it. It is apart from warmUp's pause, so that the first certificate keeps its own timing.
+type secondKey struct {
+	mu    sync.Mutex
+	since time.Time // the first failure
+	until time.Time // no order before this
+	delay time.Duration
+}
+
+func (k *secondKey) paused() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return time.Now().Before(k.until)
+}
+
+// fail starts the next pause and returns it; 0 = another handshake that waited for the same order has done it.
+func (k *secondKey) fail() time.Duration {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	now := time.Now()
+	if now.Before(k.until) {
+		return 0
+	}
+	if k.since.IsZero() {
+		k.since, k.delay = now, firstDelay
+	}
+	k.delay = acmegate.Delay(k.delay, now.Sub(k.since))
+	k.until = now.Add(k.delay)
+	return k.delay
 }
 
 func (s *Source) acquireACME(inboundID, name string) (engine.Cert, error) {
@@ -390,14 +427,14 @@ func (s *Source) newEntry(name string) *acmeEntry {
 		m.Client = &acme.Client{DirectoryURL: s.DirectoryURL}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	e := &acmeEntry{name: name, mgr: m, cancel: cancel}
+	e := &acmeEntry{name: name, mgr: m, cancel: cancel, log: s.log()}
 	if s.ensureHTTP() {
 		// Non-challenge requests get the decoy 404 (identical to TCP 443), not autocert's https redirect or
 		// its text/plain 400. A wrong challenge token on a known host still gets autocert's own
 		// text error; only someone who already knows the exact name can see it.
 		e.httpH = m.HTTPHandler(decoy.NotFound()) // also switches http-01 on for this manager
 	}
-	go e.warmUp(ctx, s.log())
+	go e.warmUp(ctx)
 	return e
 }
 
@@ -440,16 +477,57 @@ func (s *Source) LastError(inboundID string) string {
 }
 
 // getCertificate is what a handshake gets. While a name has no certificate and the last try failed, only warmUp asks the CA
-// again: autocert would start another order for the next handshake a minute later, and clients of a name that does not
-// point here would use up Let's Encrypt's limits.
+// again, at the pauses of acmegate.Delay. Handshakes must not start orders of their own beside it: the pauses would mean
+// nothing, and the name could stay refused by the CA after the owner has corrected it.
+//
+// A client of TLS 1.3 gets the certificate with the ECDSA key if its signature schemes take one. Do not judge such a client by
+// its cipher suites: they do not name the kind of key, and one certificate has to serve everybody who takes ECDSA.
+// Clients without ECDSA share the pause of secondKey when the order for their certificate, with an RSA key, fails.
 func (e *acmeEntry) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	// a TLS-ALPN-01 validation is part of a try that is running now
 	if challenge := len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acme.ALPNProto; !challenge {
 		if err := e.failed.Load(); err != nil {
 			return nil, *err
 		}
+		// TLS 1.3 does not tie the key of the certificate to the cipher suite; no listener of the node stops below 1.3.
+		if slices.Contains(hello.SupportedVersions, tls.VersionTLS13) && slices.Contains(hello.SignatureSchemes, tls.ECDSAWithP256AndSHA256) {
+			return e.obtain(ecdsaHello(hello.ServerName))
+		}
+		if e.ready.Load() {
+			return e.obtainEither(hello)
+		}
 	}
 	return e.obtain(hello)
+}
+
+func (e *acmeEntry) obtainEither(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if e.second.paused() {
+		return e.obtain(ecdsaHello(hello.ServerName))
+	}
+	c, err := e.obtain(hello)
+	if err == nil {
+		return c, nil
+	}
+	// A name that is not ours is refused here too; if the first certificate is there for it, the second one was the trouble.
+	first, firstErr := e.obtain(ecdsaHello(hello.ServerName))
+	if firstErr != nil {
+		return nil, err
+	}
+	if delay := e.second.fail(); delay > 0 {
+		e.log.Warn("certs: second acme certificate (RSA key) not obtained", "server_name", e.name, "err", err, "retry_in", delay)
+	}
+	return first, nil
+}
+
+// ecdsaHello is a hello that autocert answers with the certificate that has an ECDSA key.
+func ecdsaHello(name string) *tls.ClientHelloInfo {
+	return &tls.ClientHelloInfo{
+		ServerName:       name,
+		SignatureSchemes: []tls.SignatureScheme{tls.ECDSAWithP256AndSHA256},
+		SupportedCurves:  []tls.CurveID{tls.CurveP256},
+		CipherSuites:     []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
+		SupportedProtos:  []string{"h2"},
+	}
 }
 
 func (e *acmeEntry) obtain(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
@@ -459,6 +537,9 @@ func (e *acmeEntry) obtain(hello *tls.ClientHelloInfo) (*tls.Certificate, error)
 	}
 	// A TLS-ALPN-01 answer is a throw-away challenge certificate, not the one clients get.
 	if len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acme.ALPNProto {
+		return c, nil
+	}
+	if Second(c) {
 		return c, nil
 	}
 	if c.Leaf != nil {
@@ -471,31 +552,21 @@ func (e *acmeEntry) obtain(hello *tls.ClientHelloInfo) (*tls.Certificate, error)
 	return c, nil
 }
 
-// retryDelay is the pause before the next try: it doubles, up to a cap that grows with how long the name has been failing.
-// Let's Encrypt allows five failed validations an hour and pauses a name after 1152 in a row, which a try every ten minutes
-// for a name that does not point here reaches in days.
-func retryDelay(prev, failing time.Duration) time.Duration {
-	limit := 10 * time.Minute
-	switch {
-	case failing >= 24*time.Hour:
-		limit = 6 * time.Hour
-	case failing >= time.Hour:
-		limit = time.Hour
-	}
-	return min(prev*2, limit)
+// Second reports whether c is the certificate with an RSA key that only clients without ECDSA get. Whoever compares the
+// certificate of a site with the one reported for it (an exit of a bridge, the panel) is shown the other one, so this one is
+// never what a site reports.
+func Second(c *tls.Certificate) bool {
+	_, ok := c.PrivateKey.(*rsa.PrivateKey)
+	return ok
 }
 
+const firstDelay = 3 * time.Second // before warmUp's first try, and what acmegate.Delay starts from
+
 // warmUp obtains the certificate now instead of at the first client handshake, and retries with
-// backoff (retryDelay). The first try waits a little so the engine's TCP 443 listener is up for TLS-ALPN-01.
-func (e *acmeEntry) warmUp(ctx context.Context, log *slog.Logger) {
-	hello := &tls.ClientHelloInfo{
-		ServerName:       e.name,
-		SignatureSchemes: []tls.SignatureScheme{tls.ECDSAWithP256AndSHA256},
-		SupportedCurves:  []tls.CurveID{tls.CurveP256},
-		CipherSuites:     []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
-		SupportedProtos:  []string{"h2"},
-	}
-	delay := 3 * time.Second
+// backoff (acmegate.Delay). The first try waits a little so the engine's TCP 443 listener is up for TLS-ALPN-01.
+func (e *acmeEntry) warmUp(ctx context.Context) {
+	hello := ecdsaHello(e.name)
+	delay := firstDelay
 	var since time.Time // the first failed try
 	for {
 		select {
@@ -505,16 +576,17 @@ func (e *acmeEntry) warmUp(ctx context.Context, log *slog.Logger) {
 		}
 		_, err := e.obtain(hello)
 		if err == nil {
+			e.ready.Store(true)
 			e.failed.Store(nil)
-			log.Info("certs: acme certificate ready", "server_name", e.name)
+			e.log.Info("certs: acme certificate ready", "server_name", e.name)
 			return
 		}
 		if since.IsZero() {
 			since = time.Now()
 		}
 		e.failed.Store(&err)
-		delay = retryDelay(delay, time.Since(since))
-		log.Warn("certs: acme certificate not obtained yet", "server_name", e.name, "err", err, "retry_in", delay)
+		delay = acmegate.Delay(delay, time.Since(since))
+		e.log.Warn("certs: acme certificate not obtained yet", "server_name", e.name, "err", err, "retry_in", delay)
 	}
 }
 

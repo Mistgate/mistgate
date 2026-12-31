@@ -104,22 +104,15 @@ func describeRefusals(r plugin.TunnelRefusals) map[string]uint32 {
 	return out
 }
 
-func closedLoopbackAddr(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	return addr
-}
-
 // Every reason of a refused CONNECT is counted once on the inbound, and the client gets the answer it always got.
 func TestTunnelRequestsRefusedByReasonAreCountedAndAnsweredAsBefore(t *testing.T) {
 	forEachTransport(t, func(t *testing.T, v transportKind) {
 		alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
-		closed := closedLoopbackAddr(t) // a real "connection refused" of the operating system
+		refusing, err := net.Listen("tcp", "127.0.0.1:0") // closed below: a real "connection refused" of the operating system
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer refusing.Close()
 		errs := map[string]error{
 			"blocked.example:80":     egress.ErrBlocked,
 			"nov4.example:80":        egress.ErrNoIPv4,
@@ -132,12 +125,13 @@ func TestTunnelRequestsRefusedByReasonAreCountedAndAnsweredAsBefore(t *testing.T
 		}
 		outbound := &testEgress{tcpDial: func(target string) (net.Conn, error) {
 			if target == "refused.example:80" {
-				return net.Dial("tcp", closed)
+				return net.Dial("tcp", refusing.Addr().String())
 			}
 			return nil, errs[target]
 		}}
 		h := v.harness(t, []plugin.UserCred{alice.cred}, outbound, timings{})
 		client := v.client(t, h.addr)
+		_ = refusing.Close() // only now: a server started after it could get the same port
 		for _, tc := range []struct {
 			target  string
 			reason  plugin.TunnelRefusal

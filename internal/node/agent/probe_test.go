@@ -119,11 +119,12 @@ func TestTCPProbeConnectKindAnswersWithTimings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer closed.Close()
 	closedPort := closed.Addr().(*net.TCPAddr).Port
-	_ = closed.Close()
 
 	h := newHarness(t, harnessOpts{})
 	h.waitConnected()
+	_ = closed.Close() // only now: a server started after it could get the same port
 	r := askTCPProbe(h, "connect", "127.0.0.1",
 		&pb.TcpTarget{Port: uint32(openPort), Kind: "connect"}, &pb.TcpTarget{Port: uint32(closedPort), Kind: "connect"})
 	if !r.Ok || r.Params["t"+strconv.Itoa(openPort)] != "ours" || r.Params["t"+strconv.Itoa(closedPort)] != "refused" {

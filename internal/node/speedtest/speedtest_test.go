@@ -401,11 +401,13 @@ type fakeOokla struct {
 	sizes           atomic.Value // the last size= asked
 }
 
-// closedHost is a host:port nobody listens on.
-func closedHost() string {
+// refusingHost is a host:port nobody listens on once free is called: after the other servers of the test have started, or one
+// of them could get the same port.
+func refusingHost(t *testing.T) (host string, free func()) {
+	t.Helper()
 	s := httptest.NewServer(http.NotFoundHandler())
-	s.Close()
-	return strings.TrimPrefix(s.URL, "http://")
+	t.Cleanup(s.Close)
+	return strings.TrimPrefix(s.URL, "http://"), s.Close
 }
 
 func newFakeOokla(t *testing.T, delay time.Duration, status int) *fakeOokla {
@@ -562,13 +564,15 @@ func TestOoklaUsesTheServerWithTheLowestLatency(t *testing.T) {
 	slow := newFakeOokla(t, 150*time.Millisecond, 0)
 	near := newFakeOokla(t, 0, 0)
 	mid := newFakeOokla(t, 60*time.Millisecond, 0)
+	dead, free := refusingHost(t)
 	url := list(t,
 		entry(slow.host, "Far ISP", "Farville"),
-		entry(closedHost(), "Nobody", "Nowhere"), // nothing listens there
-		entry("not a/host", "Broken", "Entry"),   // dropped, not asked
+		entry(dead, "Nobody", "Nowhere"),       // nothing listens there
+		entry("not a/host", "Broken", "Entry"), // dropped, not asked
 		entry(mid.host, "Mid ISP", "Midtown"),
 		entry(near.host, "МТС", "Москва"),
 	)
+	free()
 	cfg := ooklaCfg(url)
 	cfg.DownFor, cfg.UpFor = 800*time.Millisecond, 400*time.Millisecond
 	r, err := Run(context.Background(), cfg)
@@ -619,15 +623,17 @@ func TestFallsBackToTheChainWhenOoklaIsNotUsable(t *testing.T) {
 	defer down.Close()
 	junk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>captcha</html>")) }))
 	defer junk.Close()
-	dead := closedHost()
-	for name, listURL := range map[string]string{
+	dead, free := refusingHost(t)
+	lists := map[string]string{
 		"the list answers 403":     down.URL,
 		"the list is not JSON":     junk.URL,
 		"the list is unreachable":  "http://" + dead,
 		"the list is empty":        list(t),
 		"no listed server answers": list(t, entry(dead, "Dead", "Town")),
 		"a server without /hello":  list(t, entry(strings.TrimPrefix(down.URL, "http://"), "Forbidden", "Town")),
-	} {
+	}
+	free()
+	for name, listURL := range lists {
 		cfg := ooklaCfg(listURL, chain)
 		cfg.DownFor, cfg.UpFor = 600*time.Millisecond, 300*time.Millisecond
 		r, err := Run(context.Background(), cfg)

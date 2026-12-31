@@ -251,11 +251,12 @@ func TestTCPProbeReachesALocalMarkListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer closed.Close()
 	closedPort := closed.Addr().(*net.TCPAddr).Port
-	_ = closed.Close()
 
 	h := newHarness(t, harnessOpts{})
 	h.waitConnected()
+	_ = closed.Close() // only now: a server started after it could get the same port
 	r := askTCPProbe(h, "probe_local", "127.0.0.1",
 		&pb.TcpTarget{Port: uint32(port), Kind: "http_mark", Token: markToken, Answer: markAnswer},
 		&pb.TcpTarget{Port: uint32(closedPort), Kind: "tls", Sni: "node-a.example.com"})
