@@ -313,7 +313,7 @@ func newHostSite(ln net.Listener, getCertificate func(*tls.ClientHelloInfo) (*tl
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			cert, err := getCertificate(hello)
 			challenge := len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acme.ALPNProto // its certificate is thrown away
-			if err == nil && !challenge && cert != nil && len(cert.Certificate) != 0 {
+			if err == nil && !challenge && cert != nil && len(cert.Certificate) != 0 && !certs.Second(cert) {
 				sum := sha256.Sum256(cert.Certificate[0])
 				s.setPin(hex.EncodeToString(sum[:]))
 			}

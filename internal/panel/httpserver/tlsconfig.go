@@ -13,6 +13,8 @@ import (
 
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
+
+	"github.com/mistgate/mistgate/internal/acmegate"
 )
 
 // keyPair is a certificate loaded from files that is reloaded when the certificate file
@@ -85,6 +87,7 @@ func (s *Server) publicTLS(o ServeOptions) (*tls.Config, *autocert.Manager, erro
 		}
 	}
 	var mgr *autocert.Manager
+	var fromACME func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	acmeNames := map[string]bool{}
 	if len(o.ACMEDomains) > 0 {
 		for _, d := range o.ACMEDomains {
@@ -104,13 +107,14 @@ func (s *Server) publicTLS(o ServeOptions) (*tls.Config, *autocert.Manager, erro
 			Cache:      autocert.DirCache(o.ACMEDir),
 			Email:      o.ACMEEmail,
 		}
+		fromACME = acmegate.Wrap(mgr.GetCertificate, mgr.HostPolicy, s.cfg.Log)
 		cfg.NextProtos = append(cfg.NextProtos, acme.ALPNProto)
 	}
 	cfg.GetCertificate = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		useACME := mgr != nil && (static == nil || acmeNames[normSNI(h.ServerName)] || wantsACMEChallenge(h))
 		switch {
 		case useACME:
-			return mgr.GetCertificate(h)
+			return fromACME(h)
 		case static != nil:
 			return static.get(), nil
 		}

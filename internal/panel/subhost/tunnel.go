@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
+	"github.com/mistgate/mistgate/internal/acmegate"
 	"github.com/mistgate/mistgate/internal/node/bridge"
 	nodesubhost "github.com/mistgate/mistgate/internal/node/subhost"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -79,7 +80,7 @@ func (s *Service) newTunnel() {
 	if s.cfg.ACMEClient != nil {
 		t.acme.Client = s.cfg.ACMEClient
 	}
-	t.get = t.acme.GetCertificate
+	t.get = acmegate.Wrap(t.acme.GetCertificate, t.acme.HostPolicy, s.cfg.Log)
 	if s.cfg.Certificate != nil {
 		t.get = s.cfg.Certificate
 	}

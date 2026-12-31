@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/acmegate"
 	"github.com/mistgate/mistgate/internal/decoy"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/tcpcheck"
@@ -372,7 +373,7 @@ func TestFailedACMENameIsNotHammered(t *testing.T) {
 	delay, failing := 3*time.Second, time.Duration(0)
 	tries := 0
 	for failing < 10*24*time.Hour {
-		delay = retryDelay(delay, failing)
+		delay = acmegate.Delay(delay, failing)
 		failing += delay
 		tries++
 	}
