@@ -403,8 +403,10 @@ type fakeOokla struct {
 
 // refusingHost is a host:port nobody listens on once free is called: after the other servers of the test have started, or one
 // of them could get the same port.
-func refusingHost() (host string, free func()) {
+func refusingHost(t *testing.T) (host string, free func()) {
+	t.Helper()
 	s := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(s.Close)
 	return strings.TrimPrefix(s.URL, "http://"), s.Close
 }
 
@@ -562,7 +564,7 @@ func TestOoklaUsesTheServerWithTheLowestLatency(t *testing.T) {
 	slow := newFakeOokla(t, 150*time.Millisecond, 0)
 	near := newFakeOokla(t, 0, 0)
 	mid := newFakeOokla(t, 60*time.Millisecond, 0)
-	dead, free := refusingHost()
+	dead, free := refusingHost(t)
 	url := list(t,
 		entry(slow.host, "Far ISP", "Farville"),
 		entry(dead, "Nobody", "Nowhere"),       // nothing listens there
@@ -621,7 +623,7 @@ func TestFallsBackToTheChainWhenOoklaIsNotUsable(t *testing.T) {
 	defer down.Close()
 	junk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>captcha</html>")) }))
 	defer junk.Close()
-	dead, free := refusingHost()
+	dead, free := refusingHost(t)
 	lists := map[string]string{
 		"the list answers 403":     down.URL,
 		"the list is not JSON":     junk.URL,

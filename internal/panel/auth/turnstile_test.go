@@ -524,13 +524,13 @@ func TestTurnstileFailsClosedAndKillSwitch(t *testing.T) {
 	s.tsClient = &http.Client{Timeout: turnstileTimeout}
 
 	url := cf.srv.URL
+	good := newFakeCF(t) // before the other one closes: started after it, it could get the same port
 	cf.srv.Close()
 	denied("Cloudflare unreachable", "ok-f")
 	s.tsURL = url // (closed server; keep pointing at it for the kill switch check below)
 
 	// The secret cannot be opened (master key changed): closed as well.
 	other, _ := vault.New(bytes.Repeat([]byte{9}, vault.KeySize))
-	good := newFakeCF(t)
 	s.tsURL = good.srv.URL
 	if err := begin("ok-g"); err != nil {
 		t.Fatalf("a healthy setup must pass: %v", err)

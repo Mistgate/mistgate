@@ -107,6 +107,7 @@ func TestDialMTProtoClientEye(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer dead.Close()
 		addr := startMTProtoNode(t, key, mtprotoTestDomain, dead.Addr().String(), siteFallback)
 		if err := dead.Close(); err != nil { // only now: the node started after it could get the same port
 			t.Fatal(err)

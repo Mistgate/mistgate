@@ -666,6 +666,7 @@ func TestREALITYProbeClassifiesLocalTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer refusedListener.Close()
 	refused := refusedListener.Addr().String()
 
 	hangingListener, err := net.Listen("tcp", "127.0.0.1:0")

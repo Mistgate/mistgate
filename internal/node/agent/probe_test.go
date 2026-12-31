@@ -119,6 +119,7 @@ func TestTCPProbeConnectKindAnswersWithTimings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer closed.Close()
 	closedPort := closed.Addr().(*net.TCPAddr).Port
 
 	h := newHarness(t, harnessOpts{})
